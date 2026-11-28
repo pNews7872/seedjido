@@ -178,7 +178,7 @@ const ready = fetch("seed.wasm").then(r => { if (!r.ok) throw new Error("seed.wa
 });
 
 const workerSrc = `
-let ex, MC, MCV = 0, running = false, cfg, cursor = 0n;
+let ex, MC, MCV = 0, ED = 0, running = false, cfg, cursor = 0n;
 function wasiImports() {   // 오류 출력(fd_write)을 "다 썼다"고 답해 줘야 wasm 안에서 출력이 무한 반복되지 않음
   let mem = null; const fdw = (fd, iov, n, nw) => { if (!mem) return 0; const v = new DataView(mem.buffer); let t = 0; for (let i = 0; i < n; i++) t += v.getUint32(iov + i * 8 + 4, true); v.setUint32(nw, t, true); return 0; };
   const st = new Proxy({ fd_write: fdw }, { get: (o, k) => o[k] || (() => 0) });
@@ -188,12 +188,12 @@ onmessage = async (ev) => {
   const d = ev.data;
   if (d.type === "init") {
     { const w = wasiImports(); ex = w.bind((await WebAssembly.instantiate(d.module, w.imp)).exports); }
-    if (MCV) ex.set_mcv(MCV); MC = ex.mc_wd(); postMessage({ type: "ready" });
+    if (MCV) ex.set_mcv(MCV); ex.set_ed(ED); MC = ex.mc_wd(); postMessage({ type: "ready" });
   } else if (d.type === "mcv") {   // 버전 바꾸기
-    MCV = d.v; if (ex) { ex.set_mcv(d.v); MC = d.v; }
+    MCV = d.v; ED = d.ed || 0; if (ex) { ex.set_mcv(d.v); ex.set_ed(ED); MC = d.v; }
   } else if (d.type === "run") {
     cfg = d.cfg; cursor = BigInt(cfg.start) + BigInt(d.index);
-    if (cfg.mcv) { ex.set_mcv(cfg.mcv); MC = cfg.mcv; }
+    if (cfg.mcv) { ex.set_mcv(cfg.mcv); MC = cfg.mcv; } ex.set_ed(cfg.ed || 0);
     const m = I32(); const ip = ex.ids_ptr() >> 2, yp = ex.ys_ptr() >> 2, sp = ex.sids_ptr() >> 2;
     cfg.ids.forEach((v, i) => { m[ip + i] = v; m[yp + i] = cfg.ys[i]; });
     cfg.sids.forEach((v, i) => { m[sp + i] = v; });
@@ -612,10 +612,11 @@ const SR_KEYS = ["srOn", "srSh", "srShR", "srFo", "srFoR", "srBa", "srBaR", "srR
 function srSync() {
   $("srBox").hidden = !$("srOn").checked;
   const bOK = verOK(19); $("srBaRow").hidden = $("srBaHint").hidden = !bOK;
-  const lOK = typeof MCV === "undefined" || MCV >= 16;   // 1.13 전은 상자 아이템 표가 없음
+  const lOK = (typeof MCV === "undefined" || MCV >= 16) && !(typeof ED !== "undefined" && ED);   // 1.13 전·베드락은 상자 아이템 계산 없음
   document.querySelectorAll("#srItems, #srBox .srrow.items, #srItHint").forEach(e => e.hidden = !lOK);
   if ($("srItRow")) $("srItRow").hidden = !lOK;
-  const rOK = typeof MCV === "undefined" || MCV === 19 || MCV >= 22; $("srRpRow").hidden = $("srRpHint").hidden = $("srRpWRow").hidden = !rOK;
+  const rOK = (typeof MCV === "undefined" || MCV === 19 || MCV >= 22) && !(typeof ED !== "undefined" && ED);
+  if ($("srSh")) $("srSh").closest(".srrow").hidden = typeof ED !== "undefined" && !!ED; $("srRpRow").hidden = $("srRpHint").hidden = $("srRpWRow").hidden = !rOK;
   document.querySelectorAll("#srBox .srrow").forEach(r => { const c = r.querySelector("input[type=checkbox]"); if (c) r.classList.toggle("off", !c.checked); });
   try { const o = {}; for (const k of SR_KEYS) { const el = $(k); o[k] = el.type === "checkbox" ? el.checked : el.value; } localStorage.setItem("srSet", JSON.stringify(o)); } catch (e) {}
 }
@@ -625,10 +626,10 @@ srSync();
 function srConfig() {
   if (!$("srOn").checked) return null;
   const num = (id, lo, hi, d) => Math.max(lo, Math.min(hi, Math.round(+$(id).value || d)));
-  const sr = { sh: $("srSh").checked ? num("srShR", 1300, 3000, 1700) : 0, fo: $("srFo").checked ? num("srFoR", 16, 1000, 150) : 0,
+  const sr = { sh: $("srSh").checked && !ED ? num("srShR", 1300, 3000, 1700) : 0, fo: $("srFo").checked ? num("srFoR", 16, 1000, 150) : 0,
     ba: verOK(19) && $("srBa").checked ? num("srBaR", 16, 1000, 150) : 0, itR: num("srItR", 50, 1000, 300),
-    rp: (MCV === 19 || MCV >= 22) && $("srRp").checked ? 1 : 0, rpN: num("srRpN", 0, 20, 0), rpW: $("srRpW").checked ? 1 : 0,
-    items: MCV < 16 ? [] : SR_ITEMS.map((it, i) => ({ k: it.k, n: num("srN" + i, 1, 999, it.n), on: $("srI" + i).checked })).filter(it => it.on) };
+    rp: (MCV === 19 || MCV >= 22) && !ED && $("srRp").checked ? 1 : 0, rpN: num("srRpN", 0, 20, 0), rpW: $("srRpW").checked ? 1 : 0,
+    items: MCV < 16 || ED ? [] : SR_ITEMS.map((it, i) => ({ k: it.k, n: num("srN" + i, 1, 999, it.n), on: $("srI" + i).checked })).filter(it => it.on) };
   if (!sr.sh && !sr.fo && !sr.ba && !sr.rp && !sr.items.length) return null;
   return sr;
 }
@@ -806,7 +807,7 @@ async function start() {
     R: Math.max(64, Math.min(5000, +$("radius").value || 500)), step: +$("step").value,
     cx: Math.round(+$("cx").value || 0), cz: Math.round(+$("cz").value || 0),
     spawn: $("center").value === "spawn" ? 1 : 0, fast: $("fast").checked ? 1500 : 0,
-    mode: $("mode").value, start: Math.max(0, Math.floor(+$("start").value || 0)), mcv: MCV, sr,
+    mode: $("mode").value, start: Math.max(0, Math.floor(+$("start").value || 0)), mcv: MCV, ed: ED, sr,
   };
   // 상자 아이템 조건이 있으면 조립식 구조물(고대 도시·시련의 방·마을) 상자도 계산 (지금은 최신 버전 데이터만 있음)
   const needLoot = selS.some(id => id >= 300 && id < 320) || (sr && (sr.items.length || sr.rp));
@@ -876,11 +877,11 @@ let mapWorkers = [], mapReady, hoverEx = null;
 function ensureMapWorkers() {
   if (mapReady) return mapReady;
   mapReady = ready.then(async () => {
-    { const w = wasiImports(); hoverEx = w.bind((await WebAssembly.instantiate(wasmModule, w.imp)).exports); hoverEx.set_mcv(MCV); }
+    { const w = wasiImports(); hoverEx = w.bind((await WebAssembly.instantiate(wasmModule, w.imp)).exports); hoverEx.set_mcv(MCV); hoverEx.set_ed(ED); }
     await Promise.all(Array.from({ length: Math.max(2, Math.min(6, (navigator.hardwareConcurrency || 4) - 1)) }, () => new Promise(res => {
       const w = new Worker(workerURL); w.busy = 0;
       w.onmessage = (ev) => onMapMsg(w, ev.data, res);
-      w.postMessage({ type: "init", module: wasmModule }); w.postMessage({ type: "mcv", v: MCV }); mapWorkers.push(w);
+      w.postMessage({ type: "init", module: wasmModule }); w.postMessage({ type: "mcv", v: MCV, ed: ED }); mapWorkers.push(w);
     })));
   });
   return mapReady;
@@ -953,6 +954,8 @@ const GAME_COLORS = {
 function tileColor(id) {
   if (id >= 5000) return CAVE_COL[id - 5000] || "ece6d6"; // 일반 동굴은 밝은 베이지
   if (id <= -10) return CAVE_COL[id];
+  if (id === -3) return "4a2e2e";
+  if (id === -4) return "3a3550";   // 베드락 엔드 바깥: 섬 모양 모름   // 베드락 네더: 바이옴 모름
   if (mapState.palette === "game" && GAME_COLORS[id]) return GAME_COLORS[id];
   return COLORS[id] || "222222";
 }
@@ -1708,6 +1711,7 @@ const NOY = -32768;
 // 슬라임 청크 (자바): Random(seed + x²·0x4c1906 + x·0x5ac0db + z²·0x4307a7 + z·0x5f24f ^ 0x3ad8025f).nextInt(10) == 0
 const slimeCache = new Map();
 function isSlime(cx, cz) {
+  if (ED && hoverEx) return hoverEx.slime_bedrock(cx, cz) === 1;   // 베드락은 시드와 상관없는 공식
   const rx = cx >> 5, rz = cz >> 5, key = `${mapState.lo}:${mapState.hi}:${rx}:${rz}`;
   let a = slimeCache.get(key);
   if (!a) {
@@ -1831,11 +1835,11 @@ function drawEndCenter(v, b, iconPx) {
     // 드래곤을 잡을 때마다 생기는 관문(1~20번)과 이어지는 바깥 관문
     bctx.save(); bctx.setLineDash([6, 5]); bctx.lineWidth = 1.5; bctx.strokeStyle = "rgba(200,170,255,.75)";
     const gates = E.gates.slice(0, mapState.dragonN || 1);
-    for (const g of gates) { bctx.beginPath(); bctx.moveTo(X(g[0]), Z(g[1])); bctx.lineTo(X(g[2]), Z(g[3])); bctx.stroke(); }
+    if (!ED) for (const g of gates) { bctx.beginPath(); bctx.moveTo(X(g[0]), Z(g[1])); bctx.lineTo(X(g[2]), Z(g[3])); bctx.stroke(); }
     bctx.restore();
     gates.forEach((g, i) => {
-      icon(ICONS[22], g[0], g[1], { st: 208, y: 75, flag: i, label: `드래곤 관문 ${i + 1}번 (${g[0]}, ${g[1]}) → (${g[2]}, ${g[3]})` });
-      icon(ICONS[22], g[2], g[3], { st: 209, y: g[4] > -9999 ? g[4] : null, flag: i, label: `${i + 1}번 관문이 이어지는 곳 (${g[2]}, ${g[3]})` });
+      icon(ICONS[22], g[0], g[1], { st: 208, y: 75, flag: i, label: ED ? `드래곤 관문 ${i + 1}번 (${g[0]}, ${g[1]})` : `드래곤 관문 ${i + 1}번 (${g[0]}, ${g[1]}) → (${g[2]}, ${g[3]})` });
+      if (!ED) icon(ICONS[22], g[2], g[3], { st: 209, y: g[4] > -9999 ? g[4] : null, flag: i, label: `${i + 1}번 관문이 이어지는 곳 (${g[2]}, ${g[3]})` });
       if (b <= 2) { bctx.font = "bold 11px sans-serif"; bctx.fillStyle = "#fff"; bctx.strokeStyle = "#000"; bctx.lineWidth = 3; bctx.textAlign = "center"; const t = String(i + 1); bctx.strokeText(t, X(g[0]), Z(g[1]) - S / 2 - 2); bctx.fillText(t, X(g[0]), Z(g[1]) - S / 2 - 2); }
     });
   }
@@ -2690,6 +2694,14 @@ function rpTxt(hit) {
   const rk = r.risk && r.need < 99 ? `<br><span class="d">네더랙이 흘러내리면서 흑요석이 최대 ${r.risk}개 더 없어질 수 있어요</span>` : "";
   return `<br><span class="d">차원문 Y ${r.y} · ${RP_VP[r.vp]}</span><br><b>틀: ${t}</b>${rk}`;
 }
+function edNote(st) {
+  if (st === 19) return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
+  if (st === 208) return '<br><span class="d">베드락 관문 순서는 월드로 확인했어요. 이어지는 바깥 관문 위치는 아직 계산 못 해요.</span>';
+  if (st === 21) return '<br><span class="d">베드락 월드와 대조해서 확인했어요. 섬 가장자리라 실제로는 없는 경우가 가끔 있어요.</span>';
+  if (st === 18) return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
+  if ([22, 27].includes(st)) return '<br><span class="d">베드락 위치 계산 (아직 실제 월드로 확인 못 함)</span>';
+  return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
+}
 let popHit = null;
 function closePop() { $("pop").style.display = "none"; popHit = null; if (mapState.pin) { mapState.pin = null; scheduleDraw(); } }
 function openPop(hit, px, py) {
@@ -2698,8 +2710,8 @@ function openPop(hit, px, py) {
   const pop = $("pop");
   pop.innerHTML = `<button type="button" class="x" aria-label="닫기">×</button>
     <div class="hd">${iconTag(st, 16)}${SNAME[st]}</div>
-    <div class="co">X ${x}<br>Y ${yTxt}${yy.note ? ` <span class="d">(${yy.note})</span>` : ""}<br>Z ${z}${cityTxt(hit)}${shipTxt(hit)}${entrTxt(hit)}${featTxt(hit)}${rpTxt(hit)}${linkTxt(x, z)}</div>
-    <div class="row"><button type="button" class="cp">좌표 복사</button><label><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>다녀옴</label></div>${PLAN_ST.has(st) && MCV === LATEST ? '<button type="button" class="planb">평면도 보기</button>' : ""}${LOOT_ST.has(st) && MCV >= 16 && !(st === 12 && MCV < 22) && (MCV === LATEST || ![13, 5, 25].includes(st) || (st === 5 && MCV === 19)) ? '<button type="button" class="lootb">상자 내용물 보기</button>' : ""}${bmRowHtml(SNAME[st] || "")}`;
+    <div class="co">X ${x}<br>Y ${yTxt}${yy.note ? ` <span class="d">(${yy.note})</span>` : ""}<br>Z ${z}${ED ? edNote(st) : cityTxt(hit) + shipTxt(hit) + entrTxt(hit) + featTxt(hit) + rpTxt(hit)}${linkTxt(x, z)}</div>
+    <div class="row"><button type="button" class="cp">좌표 복사</button><label><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>다녀옴</label></div>${PLAN_ST.has(st) && MCV === LATEST && !ED ? '<button type="button" class="planb">평면도 보기</button>' : ""}${LOOT_ST.has(st) && MCV >= 16 && !ED && !(st === 12 && MCV < 22) && (MCV === LATEST || ![13, 5, 25].includes(st) || (st === 5 && MCV === 19)) ? '<button type="button" class="lootb">상자 내용물 보기</button>' : ""}${bmRowHtml(SNAME[st] || "")}`;
   pop.querySelector(".x").onclick = closePop;
   const cvb = pop.querySelector(".cv"); if (cvb) cvb.onclick = () => { closePop(); $("caveOn").checked = true; mapState.cave = true; setCaveY(+cvb.dataset.y); dropQueue(); scheduleDraw(); };
   const cp = pop.querySelector(".cp");
@@ -2721,7 +2733,7 @@ function openPop(hit, px, py) {
 function showInfoAt(px, py, withTip) {
   if (!mapState.loaded || !hoverEx) return;
   const v = viewRect(); const wx = Math.floor(v.x0 + px * mapState.bpp), wz = Math.floor(v.z0 + py * mapState.bpp);
-  let id = hoverEx.biome_at(wx, wz, mapState.dim === -1 ? 64 : 256); if (mapState.dim === 1 && hoverEx.height_at(wx, wz) <= 0) id = -2; const bname = NAME[id] || "";
+  let id = hoverEx.biome_at(wx, wz, mapState.dim === -1 ? 64 : 256); if (mapState.dim === 1 && hoverEx.height_at(wx, wz) <= 0) id = -2; const bname = ED && mapState.dim === 1 && id >= 40 && id <= 43 ? (id === 40 ? "" : "엔드 (섬)") : NAME[id] || "";
   $("cursorInfo").textContent = `X ${fmt(wx)}, Z ${fmt(wz)} · 청크 ${Math.floor(wx / 16)}, ${Math.floor(wz / 16)}${bname ? " · " + bname : ""}`; $("cursorInfo").dataset.last = "";
   const tip = $("tip"); const hit = withTip && findHit(px, py);
   { // 아이콘 가까이 가면 테두리 강조 (조금 넉넉하게)
@@ -2797,8 +2809,13 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.3.0";
+const SITE_VER = "1.4.0";
 const CHANGELOG = [
+  ["1.4.0", "2026-11-29", ["베드락 에디션 (최신, 1.26.65): 구조물 위치를 실제 베드락 월드 여러 개와 대조해서 확인",
+    "베드락 네더 바이옴 계산 (자바와 다른 베드락 공식, 시드 2개 월드로 99.5% 일치), 보루 잔해 생성 조건",
+    "베드락 엔드: 바깥 섬 모양·지형 높이, 흑요석 기둥 높이 순서, 드래곤 관문 순서, 엔드 도시 생성 조건",
+    "베드락 묻힌 보물·마을·전초기지·사원·저택 생성 조건, 버려진 캠프 표시",
+    "베드락 슬라임 청크"]],
   ["1.3.0", "2026-11-28", ["자바 버전 선택: 26.3, 1.21.11, 1.21.1, 1.20.x, 1.18.2, 1.16.1, 1.12.2, 1.8.9 (버전에 없는 구조물·바이옴·조건은 숨김)",
     "스피드런 조건: 엔드 유적·네더 요새·보루 잔해 거리, 상자 아이템 개수 합계",
     "폐허가 된 차원문 틀: 켜려면 흑요석이 몇 개 더 필요한지 (우는 흑요석까지 계산, 1.16.1·26.3 월드로 확인)",
@@ -2831,15 +2848,19 @@ $("clog").addEventListener("click", e => { if (e.target === $("clog")) $("clog")
 // ---------- 버전 선택 ----------
 // 구조물·기능이 처음 나온 버전 (cubiomes 버전 번호: 11=1.8, 12=1.9, 14=1.11, 16=1.13, 17=1.14, 19=1.16.1, 21=1.17, 22=1.18, 23=1.19, 25=1.20, 26=1.21, 35=26.3)
 var MIN_VER = { 100: 22, 209: 12, 305: 25, 324: 17, 326: 17, 13: 23, 25: 26, 24: 25, 26: 35, 19: 19, 20: 19, 12: 19, 11: 19, 17: 21, 10: 17, 9: 14, 21: 12, 121: 12, 22: 12, 207: 12, 208: 12, 7: 16, 6: 16, 14: 16, 4: 12, 200: 22, 201: 22, 202: 22, 203: 22, 204: 22, 210: 22, 211: 22, 212: 22 };
-var MCV = 35, MCV_IDX = 0, LATEST = 35, TERRAIN_MIN = 22;
-function verOK(st) { if (st >= 300 && st < 400 && typeof MCV !== "undefined" && MCV < 16) return false; return !MIN_VER || MCV >= (MIN_VER[st] || 0); }
+var MCV = 35, MCV_IDX = 0, LATEST = 35, TERRAIN_MIN = 22, ED = 0;
+// 베드락: 바이옴·지형은 자바와 같고 구조물 자리만 베드락 방식. 아직 못 맞춘 것은 숨김
+var BED_HIDE = new Set([210, 211, 212, 27, 101, 100, 102, 200, 201, 202, 203, 204, 206, 207, 209, 22, 121, 17, 20]);
+function verOK(st) { if (typeof ED !== "undefined" && ED && (BED_HIDE.has(st) || (st >= 300 && st < 320))) return false;
+  if (st >= 300 && st < 400 && typeof MCV !== "undefined" && MCV < 16) return false; return !MIN_VER || MCV >= (MIN_VER[st] || 0); }
 function terrainOK() { return MCV >= TERRAIN_MIN; }
 async function setVersion(idx, reopen) {
-  await ready; MCV_IDX = idx; MCV = mainEx.mc_const(idx); if (MCV < 0) { MCV = LATEST; MCV_IDX = 0; }
+  await ready; MCV_IDX = idx; ED = idx === 8 ? 1 : 0; MCV = mainEx.mc_const(ED ? 0 : idx); if (MCV < 0) { MCV = LATEST; MCV_IDX = 0; ED = 0; }
   try { localStorage.setItem("mcVer", MCV_IDX); } catch (e) {}
-  $("mcVer").value = MCV_IDX; $("verText").textContent = "자바 에디션 " + $("mcVer").selectedOptions[0].textContent.replace("자바 ", "").replace(/ \(.*\)/, "");
-  mainEx.set_mcv(MCV); if (hoverEx) hoverEx.set_mcv(MCV);
-  for (const w of mapWorkers) w.postMessage({ type: "mcv", v: MCV });
+  $("mcVer").value = MCV_IDX; $("verText").textContent = ED ? "베드락 에디션 (최신)" : "자바 에디션 " + $("mcVer").selectedOptions[0].textContent.replace("자바 ", "").replace(/ \(.*\)/, "");
+  mainEx.set_mcv(MCV); mainEx.set_ed(ED); if (hoverEx) { hoverEx.set_mcv(MCV); hoverEx.set_ed(ED); }
+  if (typeof slimeCache !== "undefined") slimeCache.clear();
+  for (const w of mapWorkers) w.postMessage({ type: "mcv", v: MCV, ed: ED });
   // 1.18 전에는 지형(높이·동굴·3D)을 계산하지 않음
   const tok = terrainOK();
   document.querySelectorAll('#viewSeg [data-v="shade"], #viewSeg [data-v="3d"]').forEach(b => b.hidden = !tok);

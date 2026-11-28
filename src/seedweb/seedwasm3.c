@@ -12,6 +12,75 @@
 #include "../xcub/features/piece.h"
 
 static Generator G;
+/* ---------- 에디션: 0 자바, 1 베드락 (바이옴·지형은 같고 구조물 자리 뽑기가 다름) ---------- */
+#include "bedrock.h"
+static int G_ED = 0;
+void set_ed(int e) { G_ED = e; }
+int ed_wd(void) { return G_ED; }
+static int edGetStructureConfig(int st, int mc, StructureConfig *sc) {
+    int ok = getStructureConfig(st, mc, sc);
+    if (G_ED) { int r = bedrockRegionSize(st, mc); if (!r) return 0; if (!ok) memset(sc, 0, sizeof *sc); sc->regionSize = r; return 1; }
+    return ok;
+}
+static int edGetStructurePos(int st, int mc, uint64_t seed, int rx, int rz, Pos *p) {
+    return G_ED ? bedrockStructPos(st, mc, seed, rx, rz, p) : getStructurePos(st, mc, seed, rx, rz, p);
+}
+static int edGetMineshafts(int mc, uint64_t seed, int cx0, int cz0, int cx1, int cz1, Pos *out, int nout) {
+    if (!G_ED) return getMineshafts(mc, seed, cx0, cz0, cx1, cz1, out, nout);
+    int n = 0;
+    for (int cx = cx0; cx <= cx1; cx++) for (int cz = cz0; cz <= cz1; cz++)
+        if (bedrockMineshaft(seed, cx, cz)) { if (n < nout) { out[n].x = cx * 16; out[n].z = cz * 16; } n++; }
+    return n;
+}
+/* 베드락 슬라임 청크: 월드 시드와 상관없이 청크 좌표로만 정해짐 */
+int slime_bedrock(int cx, int cz) { BMT m; bmtSeed(&m, (uint32_t)cx * 0x1f1f1f1fu ^ (uint32_t)cz); return bmtNext(&m) % 10 == 0; }
+static int edViable(int st, Generator *g, int x, int z, uint32_t fl) {
+    if (G_ED && st == Fortress) return 1;
+    if (G_ED && st == Bastion) return bedrockNetherBiome(g->seed, (x & ~15) >> 2, (z & ~15) >> 2) != basalt_deltas;   /* 베드락: 청크 모서리 바이옴이 현무암 삼각주면 안 생김 (월드 대조 11곳) */
+    if (G_ED && st == End_City) return bedrockEndCityOk(&g->en.perlin, x, z);   /* 베드락: 섬 높이값으로 (월드 대조) */
+    return isViableStructurePos(st, g, x, z, fl);
+}
+#define isViableStructurePos edViable
+/* 베드락 스폰: 계산 방법이 달라서 0, 0 기준으로 봄 */
+static Pos edSpawn(Generator *g, int exact) { if (G_ED) { Pos p = {0, 0}; return p; } return exact ? getSpawn(g) : estimateSpawn(g, 0); }
+/* 베드락 네더 바이옴: 자바와 노이즈가 달라서 따로 계산 (bedrock.h) */
+static int edNetherBx(int scale, int x) { return scale == 1 ? (x >> 2) : scale == 4 ? x : x * (scale / 4) + scale / 8; }
+static int edGetBiomeAt(const Generator *g, int scale, int x, int y, int z) {
+    if (G_ED && g->dim == DIM_NETHER) return bedrockNetherBiome(g->seed, edNetherBx(scale, x), edNetherBx(scale, z));
+    return getBiomeAt(g, scale, x, y, z);
+}
+static int edGenBiomes(const Generator *g, int *cache, Range r) {
+    if (G_ED && g->dim == DIM_NETHER) {
+        int sy = r.sy < 1 ? 1 : r.sy;
+        for (int k = 0; k < sy; k++) for (int j = 0; j < r.sz; j++) for (int i = 0; i < r.sx; i++)
+            cache[(size_t)k * r.sx * r.sz + (size_t)j * r.sx + i] = bedrockNetherBiome(g->seed, edNetherBx(r.scale, r.x + i), edNetherBx(r.scale, r.z + j));
+        return 0;
+    }
+    return genBiomes(g, cache, r);
+}
+#define getBiomeAt edGetBiomeAt
+#define genBiomes edGenBiomes
+/* 베드락 엔드 지형: 노이즈를 베드락 방식으로 만들어서 자바 계산 함수에 넣음 */
+static void edInitSurfaceNoise(SurfaceNoise *sn, int dim, uint64_t seed) {
+    if (G_ED && dim == DIM_END) bedrockEndSurfaceNoise(sn, seed); else initSurfaceNoise(sn, dim, seed);
+}
+static int edGetEndSurfaceHeight(int mc, uint64_t seed, int x, int z) {
+    if (!G_ED) return getEndSurfaceHeight(mc, seed, x, z);
+    static EndNoise en; static SurfaceNoise sn; static uint64_t s0; static int ok = 0;
+    if (!ok || s0 != seed) { en.mc = mc; bedrockEndNoise(&en.perlin, seed); bedrockEndSurfaceNoise(&sn, seed); s0 = seed; ok = 1; }
+    int cellx = x >> 3, cellz = z >> 3; double dx = (x & 7) / 8.0, dz = (z & 7) / 8.0;
+    double c00[33], c01[33], c10[33], c11[33];
+    sampleNoiseColumnEnd(c00, &sn, &en, cellx, cellz, 0, 32); sampleNoiseColumnEnd(c01, &sn, &en, cellx, cellz + 1, 0, 32);
+    sampleNoiseColumnEnd(c10, &sn, &en, cellx + 1, cellz, 0, 32); sampleNoiseColumnEnd(c11, &sn, &en, cellx + 1, cellz + 1, 0, 32);
+    return getSurfaceHeight(c00, c01, c10, c11, 0, 32, 4, dx, dz);
+}
+#define initSurfaceNoise edInitSurfaceNoise
+#define getEndSurfaceHeight edGetEndSurfaceHeight
+#define getSpawn(g) edSpawn(g, 1)
+#define estimateSpawn(g, x) edSpawn(g, 0)
+#define getStructureConfig edGetStructureConfig
+#define getStructurePos edGetStructurePos
+#define getMineshafts edGetMineshafts
 static void ensureAQ(void); static void aqReset(void); static int aquiferSubstance(int x, int y, int z, double density);
 static int curMc = -1;
 static int idsBuf[16];
@@ -45,6 +114,7 @@ void set_seed(uint32_t lo, uint32_t hi, int mc) {
 void set_seed_dim(uint32_t lo, uint32_t hi, int mc, int dim) {
     if (mc != curMc) { setupGenerator(&G, mc, 0); curMc = mc; }
     applySeed(&G, dim, ((uint64_t)hi << 32) | lo); curDim = dim;
+    if (G_ED && dim == DIM_END) bedrockEndNoise(&G.en.perlin, G.seed);   /* 베드락 엔드 섬 노이즈 */
 }
 
 
@@ -107,6 +177,14 @@ static int sidsBuf[16];
 int *sids_ptr(void) { return sidsBuf; }
 static int floorDiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 static int viableAt(int st, int x, int z) {
+    if (G_ED && st == Treasure) { int id = getBiomeAt(&G, 4, x >> 2, 64 >> 2, z >> 2); return id == beach || id == snowy_beach || id == stone_shore; }   /* 베드락 묻힌 보물: 바위 해안도 됨 (월드 대조 32곳) */
+    if (G_ED && (st == Desert_Pyramid || st == Jungle_Temple || st == Swamp_Hut || st == Igloo)) { int id = getBiomeAt(&G, 4, x >> 2, 64 >> 2, z >> 2); if (id >= 0 && isViableFeatureBiome(G.mc, st, id)) return 1; }   /* 베드락 사원: Y64 바이옴도 인정 (아니면 자바 검사) */
+    if (G_ED && st == Mansion) {   /* 베드락 저택: 반경 32칸 안이 전부 어두운 숲이어야 함 (월드 대조) */
+        for (int dz = -32; dz <= 32; dz += 8) for (int dx = -32; dx <= 32; dx += 8) { if (dx * dx + dz * dz > 32 * 32) continue;
+            int id = getBiomeAt(&G, 4, (x + dx) >> 2, 64 >> 2, (z + dz) >> 2); if (id != dark_forest && id != pale_garden) return 0; }
+        return 1; }
+    if (G_ED && st == Village) { int id = getBiomeAt(&G, 4, x >> 2, 320 >> 2, z >> 2); if (id == snowy_taiga) return 1; }   /* 베드락: 눈 덮인 타이가에도 마을 */
+    if (G_ED && st == Outpost) { int id = getBiomeAt(&G, 4, x >> 2, 320 >> 2, z >> 2); return id >= 0 && isViableFeatureBiome(G.mc, st, id); }   /* 마을 거리 검사 없음 */
     if (st == Trail_Ruins || st == Abandoned_Camp) {
         /* 바이옴 검사 지점 보정 (월드 파일 대조): 길의 잔해는 청크 시작 지점,
            버려진 캠프는 회전에 따라 시작 지점 또는 한 칸(4블록) 서쪽/북쪽 */
@@ -276,6 +354,7 @@ static void doEndCity(int wantShip) {
         Pos p; if (!getStructurePos(End_City, G.mc, G.seed, rx, rz, &p)) continue;
         if (p.x < rx0_ || p.x > rx1_ || p.z < rz0_ || p.z > rz1_) continue;
         if (!viableAt(End_City, p.x, p.z)) continue;
+        if (G_ED) { if (!wantShip) emit(p.x, surfaceY(p.x, p.z), p.z, 0); continue; }   /* 베드락: 자바식 높이·조각 검사 없이 자리만 */
         int baseY = 0;
         {   /* game check: lowest of 4 surface samples (rotation dependent) must be >= 60 */
             uint64_t rr = chunkGenerateRnd(G.seed, p.x >> 4, p.z >> 4); int rot = nextInt(&rr, 4);
@@ -522,13 +601,16 @@ int *end_center(void) {
     int list[10]; for (int i = 0; i < 10; i++) list[i] = i;
     uint64_t r2; setSeed(&r2, (uint64_t)l);
     for (int j = 10; j > 1; j--) { int k = nextInt(&r2, j); int t = list[j - 1]; list[j - 1] = list[k]; list[k] = t; }
+    if (G_ED) bedrockPillarOrder(G.seed, list);   /* 베드락 기둥 순서 */
     for (int i = 0; i < 10; i++) {
         double a = 2.0 * (-3.141592653589793 + (3.141592653589793 / 10.0) * i);
         int x = (int)floor(42.0 * cos(a)), z = (int)floor(42.0 * sin(a)), k = list[i];
+        if (G_ED) { x = (int)(42.0 * cos(a)); z = (int)(42.0 * sin(a)); }   /* 베드락: 0 쪽으로 버림 (월드 대조) */
         int *o = &endBuf2[i * 5]; o[0] = x; o[1] = z; o[2] = 2 + k / 3; o[3] = 76 + k * 3; o[4] = (k == 1 || k == 2);
     }
     endBuf2[50] = getEndSurfaceHeight(G.mc, G.seed, 0, 0);
     Pos src[20]; getFixedEndGateways(G.mc, G.seed, src);
+    if (G_ED) bedrockGateways(G.seed, src);   /* 베드락 관문 순서·위치 */
     static SurfaceNoise sn; initSurfaceNoise(&sn, DIM_END, G.seed);
     for (int i = 0; i < 20; i++) {
         Pos d = getLinkedGatewayPos(&G.en, &sn, G.seed, src[i]);
@@ -1140,6 +1222,7 @@ int ec_dbg(int px, int pz, int oi, int oj, int off) {
 }
 /* 슬라임 청크 (자바): 2×2로 붙은 슬라임 청크 묶음 중 (cx,cz)에서 R 안에 가장 가까운 것. 거리 반환, 없으면 -1. 위치는 outBuf[90..91] */
 static int isSlimeC(int x, int z) {
+    if (G_ED) return slime_bedrock(x, z);
     int64_t s = (int64_t)G.seed + (int64_t)(int32_t)((uint32_t)x * (uint32_t)x * 0x4c1906u) + (int64_t)(int32_t)((uint32_t)x * 0x5ac0dbu)
               + (int64_t)(int32_t)((uint32_t)z * (uint32_t)z) * 0x4307a7LL + (int64_t)(int32_t)((uint32_t)z * 0x5f24fu);
     uint64_t r = ((uint64_t)s ^ 0x3ad8025fULL ^ 0x5DEECE66DULL) & ((1ULL << 48) - 1);
@@ -1180,7 +1263,7 @@ int sh_near(int R, int cx, int cz, int spawner) {
 }
 /* 시드 찾기용: 첫 번째 드래곤 관문의 바깥 출구 (x,z) → outBuf[90..91] */
 int end_gate1(void) {
-    Pos src[20]; getFixedEndGateways(G.mc, G.seed, src);
+    Pos src[20]; getFixedEndGateways(G.mc, G.seed, src); if (G_ED) bedrockGateways(G.seed, src);
     static SurfaceNoise sn; initSurfaceNoise(&sn, DIM_END, G.seed);
     Pos d = getLinkedGatewayPos(&G.en, &sn, G.seed, src[0]);
     outBuf[90] = d.x; outBuf[91] = d.z; return 1;
@@ -1348,6 +1431,7 @@ int dbg_pos(int st, int cx, int cz) {   /* 그 청크가 속한 지역의 구조
 }
 int dbg_viable(int st, int x, int z) { return viableAt(st, x, z); }
 int dbg_vpos(int st, int x, int z) { return isViableStructurePos(st, &G, x, z, 0) | (isViableStructureTerrain(st, &G, x, z) << 1); }
+int dbg_bvb(int st, int x, int z, int y) { int id = getBiomeAt(&G, 4, x >> 2, y >> 2, z >> 2); return id; }
 int dbg_bv(int st, int x, int z, int y) { int id = getBiomeAt(&G, 4, x >> 2, y >> 2, z >> 2); return isViableFeatureBiome(G.mc, st, id); }
 /* 표 이름 번호와 상자 시드로 내용물만 계산 (조각 조립식 구조물용). 0 고대 도시, 1 고대 도시 얼음 상자 */
 static char *lootNamed(const char *tname, uint32_t lo, uint32_t hi);
