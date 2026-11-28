@@ -1835,11 +1835,11 @@ function drawEndCenter(v, b, iconPx) {
     // 드래곤을 잡을 때마다 생기는 관문(1~20번)과 이어지는 바깥 관문
     bctx.save(); bctx.setLineDash([6, 5]); bctx.lineWidth = 1.5; bctx.strokeStyle = "rgba(200,170,255,.75)";
     const gates = E.gates.slice(0, mapState.dragonN || 1);
-    if (!ED) for (const g of gates) { bctx.beginPath(); bctx.moveTo(X(g[0]), Z(g[1])); bctx.lineTo(X(g[2]), Z(g[3])); bctx.stroke(); }
+    for (const g of gates) { bctx.beginPath(); bctx.moveTo(X(g[0]), Z(g[1])); bctx.lineTo(X(g[2]), Z(g[3])); bctx.stroke(); }
     bctx.restore();
     gates.forEach((g, i) => {
-      icon(ICONS[22], g[0], g[1], { st: 208, y: 75, flag: i, label: ED ? `드래곤 관문 ${i + 1}번 (${g[0]}, ${g[1]})` : `드래곤 관문 ${i + 1}번 (${g[0]}, ${g[1]}) → (${g[2]}, ${g[3]})` });
-      if (!ED) icon(ICONS[22], g[2], g[3], { st: 209, y: g[4] > -9999 ? g[4] : null, flag: i, label: `${i + 1}번 관문이 이어지는 곳 (${g[2]}, ${g[3]})` });
+      icon(ICONS[22], g[0], g[1], { st: 208, y: 75, flag: i, label: `드래곤 관문 ${i + 1}번 (${g[0]}, ${g[1]}) → (${g[2]}, ${g[3]})${ED ? ' (대략)' : ''}` });
+      icon(ICONS[22], g[2], g[3], { st: 209, y: g[4] > -9999 ? g[4] : null, flag: i, label: `${i + 1}번 관문이 이어지는 곳 (${g[2]}, ${g[3]})` });
       if (b <= 2) { bctx.font = "bold 11px sans-serif"; bctx.fillStyle = "#fff"; bctx.strokeStyle = "#000"; bctx.lineWidth = 3; bctx.textAlign = "center"; const t = String(i + 1); bctx.strokeText(t, X(g[0]), Z(g[1]) - S / 2 - 2); bctx.fillText(t, X(g[0]), Z(g[1]) - S / 2 - 2); }
     });
   }
@@ -2696,7 +2696,8 @@ function rpTxt(hit) {
 }
 function edNote(st) {
   if (st === 19) return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
-  if (st === 208) return '<br><span class="d">베드락 관문 순서는 월드로 확인했어요. 이어지는 바깥 관문 위치는 아직 계산 못 해요.</span>';
+  if (st === 208) return '<br><span class="d">베드락 관문 순서는 월드로 확인했어요. 이어지는 바깥 관문은 대략적인 위치예요 (최대 40칸쯤 차이).</span>';
+  if (st === 209) return '<br><span class="d">베드락 바깥 관문은 대략적인 위치예요. 실제로는 최대 40칸쯤 떨어진 곳에 생길 수 있어요.</span>';
   if (st === 21) return '<br><span class="d">베드락 월드와 대조해서 확인했어요. 섬 가장자리라 실제로는 없는 경우가 가끔 있어요.</span>';
   if (st === 18) return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
   if ([22, 27].includes(st)) return '<br><span class="d">베드락 위치 계산 (아직 실제 월드로 확인 못 함)</span>';
@@ -2809,8 +2810,11 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.4.0";
+const SITE_VER = "1.5.0";
 const CHANGELOG = [
+  ["1.5.0", "2026-11-29", ["베드락 엔드: 작은 떠다니는 섬 계산 (월드 615곳 위치·높이 일치)",
+    "베드락 드래곤 관문이 이어지는 바깥 관문 표시 (대략적인 위치, 최대 40칸쯤 차이)",
+    "베드락 엔드 지형 높이를 관문 찾기에도 반영"]],
   ["1.4.0", "2026-11-29", ["베드락 에디션 (최신, 1.26.65): 구조물 위치를 실제 베드락 월드 여러 개와 대조해서 확인",
     "베드락 네더 바이옴 계산 (자바와 다른 베드락 공식, 시드 2개 월드로 99.5% 일치), 보루 잔해 생성 조건",
     "베드락 엔드: 바깥 섬 모양·지형 높이, 흑요석 기둥 높이 순서, 드래곤 관문 순서, 엔드 도시 생성 조건",
@@ -2850,7 +2854,7 @@ $("clog").addEventListener("click", e => { if (e.target === $("clog")) $("clog")
 var MIN_VER = { 100: 22, 209: 12, 305: 25, 324: 17, 326: 17, 13: 23, 25: 26, 24: 25, 26: 35, 19: 19, 20: 19, 12: 19, 11: 19, 17: 21, 10: 17, 9: 14, 21: 12, 121: 12, 22: 12, 207: 12, 208: 12, 7: 16, 6: 16, 14: 16, 4: 12, 200: 22, 201: 22, 202: 22, 203: 22, 204: 22, 210: 22, 211: 22, 212: 22 };
 var MCV = 35, MCV_IDX = 0, LATEST = 35, TERRAIN_MIN = 22, ED = 0;
 // 베드락: 바이옴·지형은 자바와 같고 구조물 자리만 베드락 방식. 아직 못 맞춘 것은 숨김
-var BED_HIDE = new Set([210, 211, 212, 27, 101, 100, 102, 200, 201, 202, 203, 204, 206, 207, 209, 22, 121, 17, 20]);
+var BED_HIDE = new Set([210, 211, 212, 27, 101, 100, 102, 200, 201, 202, 203, 204, 206, 207, 22, 121, 17, 20]);
 function verOK(st) { if (typeof ED !== "undefined" && ED && (BED_HIDE.has(st) || (st >= 300 && st < 320))) return false;
   if (st >= 300 && st < 400 && typeof MCV !== "undefined" && MCV < 16) return false; return !MIN_VER || MCV >= (MIN_VER[st] || 0); }
 function terrainOK() { return MCV >= TERRAIN_MIN; }

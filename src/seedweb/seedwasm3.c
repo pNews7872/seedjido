@@ -74,6 +74,20 @@ static int edGetEndSurfaceHeight(int mc, uint64_t seed, int x, int z) {
     sampleNoiseColumnEnd(c10, &sn, &en, cellx + 1, cellz, 0, 32); sampleNoiseColumnEnd(c11, &sn, &en, cellx + 1, cellz + 1, 0, 32);
     return getSurfaceHeight(c00, c01, c10, c11, 0, 32, 4, dx, dz);
 }
+extern int (*getEndIslandsHook)(EndIsland islands[2], int mc, uint64_t seed, int chunkX, int chunkZ);
+static int edEndIslands(EndIsland is[2], int mc, uint64_t seed, int cx, int cz) {
+    static EndNoise en; static uint64_t s0; static int ok = 0;
+    if (!ok || s0 != seed) { en.mc = mc; bedrockEndNoise(&en.perlin, seed); s0 = seed; ok = 1; }
+    return bedrockEndIslandsAt(&en.perlin, is, seed, cx, cz);
+}
+static int edNoIslands(EndIsland is[2], int mc, uint64_t seed, int cx, int cz) { (void)is; (void)mc; (void)seed; (void)cx; (void)cz; return 0; }
+/* 베드락 관문 연결: 자바 1.12 방식(버그 없는 블록 찾기) + 베드락 작은 섬 */
+static Pos edLinkedGateway(const EndNoise *en, const SurfaceNoise *sn, uint64_t seed, Pos src) {
+    if (!G_ED) return getLinkedGatewayPos(en, sn, seed, src);
+    EndNoise e2 = *en; e2.mc = MC_1_16; getEndIslandsHook = edNoIslands;   /* 베드락: 작은 섬은 빈 청크로 봄 (월드 대조) */
+    Pos p = getLinkedGatewayPos(&e2, sn, seed, src); getEndIslandsHook = 0; return p;
+}
+#define getLinkedGatewayPos edLinkedGateway
 #define initSurfaceNoise edInitSurfaceNoise
 #define getEndSurfaceHeight edGetEndSurfaceHeight
 #define getSpawn(g) edSpawn(g, 1)

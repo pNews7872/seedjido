@@ -744,8 +744,10 @@ int getMineshafts(int mc, uint64_t seed, int cx0, int cz0, int cx1, int cz1,
     return n;
 }
 
+int (*getEndIslandsHook)(EndIsland islands[2], int mc, uint64_t seed, int chunkX, int chunkZ) = 0;   /* 베드락용 바꿔치기 */
 int getEndIslands(EndIsland islands[2], int mc, uint64_t seed, int chunkX, int chunkZ)
 {
+    if (getEndIslandsHook) return getEndIslandsHook(islands, mc, seed, chunkX, chunkZ);
     StructureConfig sconf;
     if (!getStructureConfig(End_Island, mc, &sconf))
         return 0;

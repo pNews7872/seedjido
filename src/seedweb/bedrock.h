@@ -211,3 +211,39 @@ static void bedrockEndSurfaceNoise(SurfaceNoise *sn, uint64_t seed) {
     bpOctave(&sn->octmain, &m, sn->oct + 32, -7, 8);
     sn->xzScale = 2.0; sn->yScale = 1.0; sn->xzFactor = 80; sn->yFactor = 160;
 }
+/* 작은 엔드 섬 (자바 1.12 엔드 populate와 같은 순서, 난수만 MT19937)
+ *  청크 씨앗: MT(시드)에서 a=(다음>>1)|1, b=(다음>>1)|1 → (uint32)(a·cx + b·cz) ^ 시드
+ *  뽑기: 1번 버림, %14==0 이면 섬, x=cx·16+8+%16, y=55+%16, z=cz·16+8+%16, 반지름 %3+4, 층마다 %2+0.5씩 줄임, %4==0 이면 두 번째 섬
+ *  조건: cx²+cz² > 4096 이고 섬 높이값(1.12 방식) < -20
+ *  베드락 1.26.65 엔드(시드 12345): 섬 중심 615곳 위치·높이 전부 일치, 반지름 93% */
+static float bedrockIslandGate(const PerlinNoise *pn, int cx, int cz) {
+    float f = (float)(cx * 2 + 1), f1 = (float)(cz * 2 + 1);
+    float f2 = 100.0f - sqrtf(f * f + f1 * f1) * 8.0f; if (f2 > 80) f2 = 80; if (f2 < -100) f2 = -100;
+    for (int i = -12; i <= 12; i++) for (int j = -12; j <= 12; j++) {
+        long k = cx + i, l = cz + j;
+        if (k * k + l * l > 4096 && sampleSimplex2D(pn, (double)k, (double)l) < -0.8999999761581421) {
+            float f3 = fmodf(fabsf((float)k) * 3439.0f + fabsf((float)l) * 147.0f, 13.0f) + 9.0f;
+            f = (float)(1 - i * 2); f1 = (float)(1 - j * 2);
+            float f4 = 100.0f - sqrtf(f * f + f1 * f1) * f3; if (f4 > 80) f4 = 80; if (f4 < -100) f4 = -100; if (f4 > f2) f2 = f4;
+        }
+    }
+    return f2;
+}
+static int bedrockEndIslandsAt(const PerlinNoise *pn, EndIsland is[2], uint64_t seed, int cx, int cz) {
+    if ((long)cx * cx + (long)cz * cz <= 4096) return 0;
+    BMT m; bmtSeed(&m, (uint32_t)seed);
+    uint32_t a = (bmtNext(&m) >> 1) | 1, b = (bmtNext(&m) >> 1) | 1;
+    bmtSeed(&m, (a * (uint32_t)cx + b * (uint32_t)cz) ^ (uint32_t)seed);
+    bmtNext(&m);
+    if (bmtNext(&m) % 14 != 0) return 0;
+    if (bedrockIslandGate(pn, cx, cz) >= -20.0f) return 0;
+    int n = 0;
+    for (;;) {
+        is[n].x = cx * 16 + 8 + (int)(bmtNext(&m) % 16); is[n].y = 55 + (int)(bmtNext(&m) % 16); is[n].z = cz * 16 + 8 + (int)(bmtNext(&m) % 16);
+        is[n].r = (int)(bmtNext(&m) % 3) + 4;
+        for (float f = (float)is[n].r; f > 0.5f; f -= (float)(bmtNext(&m) % 2) + 0.5f) {}
+        n++;
+        if (n == 2 || bmtNext(&m) % 4 != 0) break;
+    }
+    return n;
+}
