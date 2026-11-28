@@ -2810,8 +2810,10 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.5.1";
+const SITE_VER = "1.6.0";
 const CHANGELOG = [
+  ["1.6.0", "2026-11-29", ["베드락 옛 버전 추가: 1.21.0 ~ 1.21.4x, 1.20.x, 1.19.x, 1.18.x (공식 베드락 서버로 만든 월드로 확인)",
+    "베드락 버전에 맞게 구조물 표시 (1.18은 고대 도시 없음, 1.19는 길의 잔해 없음, 1.20은 시련의 방 없음, 1.21.4x까지는 버려진 캠프 없음)"]],
   ["1.5.1", "2026-11-29", ["베드락 바깥 관문 위치 정확도 개선: 월드 관문 11개 중 10개가 10칸 안, 관문 높이 일치"]],
   ["1.5.0", "2026-11-29", ["베드락 엔드: 작은 떠다니는 섬 계산 (월드 615곳 위치·높이 일치)",
     "베드락 드래곤 관문이 이어지는 바깥 관문 표시 (대략적인 위치, 최대 40칸쯤 차이)",
@@ -2859,10 +2861,11 @@ var BED_HIDE = new Set([210, 211, 212, 27, 101, 100, 102, 200, 201, 202, 203, 20
 function verOK(st) { if (typeof ED !== "undefined" && ED && (BED_HIDE.has(st) || (st >= 300 && st < 320))) return false;
   if (st >= 300 && st < 400 && typeof MCV !== "undefined" && MCV < 16) return false; return !MIN_VER || MCV >= (MIN_VER[st] || 0); }
 function terrainOK() { return MCV >= TERRAIN_MIN; }
+const BED_JAVA = { 8: 0, 9: 2, 10: 3, 11: 9, 12: 4 }, BED_NAME = { 8: "(최신)", 9: "1.21.0 ~ 1.21.4x", 10: "1.20.x", 11: "1.19.x", 12: "1.18.x" };   // 베드락 목록 번호 → 지형을 빌려 올 자바 번호
 async function setVersion(idx, reopen) {
-  await ready; MCV_IDX = idx; ED = idx === 8 ? 1 : 0; MCV = mainEx.mc_const(ED ? 0 : idx); if (MCV < 0) { MCV = LATEST; MCV_IDX = 0; ED = 0; }
+  await ready; MCV_IDX = idx; ED = idx >= 8 ? 1 : 0; MCV = mainEx.mc_const(ED ? BED_JAVA[idx] : idx);   // 베드락 옛 버전 지형 = 같은 시기 자바 (월드 대조) if (MCV < 0) { MCV = LATEST; MCV_IDX = 0; ED = 0; }
   try { localStorage.setItem("mcVer", MCV_IDX); } catch (e) {}
-  $("mcVer").value = MCV_IDX; $("verText").textContent = ED ? "베드락 에디션 (최신)" : "자바 에디션 " + $("mcVer").selectedOptions[0].textContent.replace("자바 ", "").replace(/ \(.*\)/, "");
+  $("mcVer").value = MCV_IDX; $("verText").textContent = ED ? "베드락 에디션 " + BED_NAME[MCV_IDX] : "자바 에디션 " + $("mcVer").selectedOptions[0].textContent.replace("자바 ", "").replace(/ \(.*\)/, "");
   mainEx.set_mcv(MCV); mainEx.set_ed(ED); if (hoverEx) { hoverEx.set_mcv(MCV); hoverEx.set_ed(ED); }
   if (typeof slimeCache !== "undefined") slimeCache.clear();
   for (const w of mapWorkers) w.postMessage({ type: "mcv", v: MCV, ed: ED });
