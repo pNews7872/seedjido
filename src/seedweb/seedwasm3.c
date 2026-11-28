@@ -81,11 +81,47 @@ static int edEndIslands(EndIsland is[2], int mc, uint64_t seed, int cx, int cz) 
     return bedrockEndIslandsAt(&en.perlin, is, seed, cx, cz);
 }
 static int edNoIslands(EndIsland is[2], int mc, uint64_t seed, int cx, int cz) { (void)is; (void)mc; (void)seed; (void)cx; (void)cz; return 0; }
-/* 베드락 관문 연결: 자바 1.12 방식(버그 없는 블록 찾기) + 베드락 작은 섬 */
+/* 베드락 관문 연결 (월드 관문 11개로 맞춤: 3개 정확, 8개 5칸 안)
+ *  방향 = 관문 블록 가운데(x+0.5, z+0.5), 1024칸에서 시작해 자바 1.12처럼 16칸씩 안/밖으로
+ *  빈 청크 = 지형(작은 섬 제외) 표면이 있는 칸이 64칸 중 16칸 미만
+ *  착지 후보 = 그 청크 안 표면(작은 섬 포함) 중 원점에서 가장 가까운 곳 (없으면 v+0.5)
+ *  그 둘레 ±16칸에서 가장 높은 곳(x 먼저, 처음 나온 것) → 관문은 그 위 10칸. 아무것도 없으면 섬을 만들어 높이 75 */
+static int edGetEndSurfaceHeight(int mc, uint64_t seed, int x, int z);
+static int edEndTop(uint64_t seed, int x, int z) {
+    int h = edGetEndSurfaceHeight(G.mc, seed, x, z); if (h <= 0) h = -1;
+    for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
+        EndIsland is[2]; int n = edEndIslands(is, G.mc, seed, (x >> 4) + a, (z >> 4) + b);
+        for (int i = 0; i < n; i++) { int dx = x - is[i].x, dz = z - is[i].z;
+            if (dx >= -is[i].r && dx <= is[i].r && dz >= -is[i].r && dz <= is[i].r && dx * dx + dz * dz <= (is[i].r + 1) * (is[i].r + 1) && is[i].y > h) h = is[i].y; }
+    }
+    return h;
+}
+static int edChunkEmpty(uint64_t seed, int cx, int cz) {
+    int n = 0; for (int a = 0; a < 16; a += 2) for (int b = 0; b < 16; b += 2) if (edGetEndSurfaceHeight(G.mc, seed, cx * 16 + a, cz * 16 + b) > 0) n++;
+    return n < 16;
+}
+static int edGateTopY = -1;
 static Pos edLinkedGateway(const EndNoise *en, const SurfaceNoise *sn, uint64_t seed, Pos src) {
     if (!G_ED) return getLinkedGatewayPos(en, sn, seed, src);
-    EndNoise e2 = *en; e2.mc = MC_1_16; getEndIslandsHook = edNoIslands;   /* 베드락: 작은 섬은 빈 청크로 봄 (월드 대조) */
-    Pos p = getLinkedGatewayPos(&e2, sn, seed, src); getEndIslandsHook = 0; return p;
+    double gx = src.x + 0.5, gz = src.z + 0.5, L = sqrt(gx * gx + gz * gz), dx = gx / L, dz = gz / L, vx = dx * 1024, vz = dz * 1024;
+    #define VCX ((int)floor(vx) >> 4)
+    #define VCZ ((int)floor(vz) >> 4)
+    for (int i = 16; !edChunkEmpty(seed, VCX, VCZ) && i-- > 0; ) { vx -= dx * 16; vz -= dz * 16; }
+    for (int j = 16; edChunkEmpty(seed, VCX, VCZ) && j-- > 0; ) { vx += dx * 16; vz += dz * 16; }
+    int cx = VCX, cz = VCZ, sx = 0, sy = -1, sz = 0; double sd = 0;
+    #undef VCX
+    #undef VCZ
+    for (int a = 0; a < 16; a++) for (int b = 0; b < 16; b++) {
+        int x = cx * 16 + a, z = cz * 16 + b, y = edEndTop(seed, x, z); if (y < 0) continue;
+        double d = (x + .5) * (x + .5) + (y + .5) * (y + .5) + (z + .5) * (z + .5);
+        if (sy < 0 || d < sd) { sx = x; sy = y; sz = z; sd = d; }
+    }
+    if (sy < 0) { sx = (int)floor(vx + 0.5); sz = (int)floor(vz + 0.5); }
+    Pos best = { sx, sz }; int by = -1;
+    for (int a = -16; a <= 16; a++) for (int b = -16; b <= 16; b++) { int h = edEndTop(seed, sx + a, sz + b); if (h > by) { by = h; best.x = sx + a; best.z = sz + b; } }
+    if (by < 0) { best.x = sx; best.z = sz; by = 75; }
+    edGateTopY = by; (void)en; (void)sn;
+    return best;
 }
 #define getLinkedGatewayPos edLinkedGateway
 #define initSurfaceNoise edInitSurfaceNoise
@@ -633,6 +669,7 @@ int *end_center(void) {
         int top = 0;
         for (int dz = -16; dz <= 16; dz += 2) for (int dx = -16; dx <= 16; dx += 2) { int h = getEndSurfaceHeight(G.mc, G.seed, d.x + dx, d.z + dz); if (h > top) top = h; }
         endBuf2[131 + i] = top > 0 ? top + 10 : -9999;
+        if (G_ED) endBuf2[131 + i] = edGateTopY + 10;   /* 베드락: 가장 높은 곳 + 10 */
     }
     return endBuf2;
 }
@@ -1755,3 +1792,5 @@ int rp_frame(int px, int pz) {
 int rp_height(int x, int z) { if (rpNew()) { ensureTN(); return rp18Base(x, z, 0); } if (G.mc < MC_1_16_1 || G.mc >= MC_1_17) return -1; rpInitNoise(); return rpBaseHeight(x, z, 0); }
 /* 고른 버전에 그 바이옴이 생기는지 */
 int biome_ok(int id) { return isOverworld(G_MCV, id); }
+int dbg_endtop(int x, int z) { return edEndTop(G.seed, x, z); }
+int dbg_endempty(int cx, int cz) { return edChunkEmpty(G.seed, cx, cz); }
