@@ -1093,7 +1093,7 @@ static double beardAt(int x, int y, int z) {
     for (int n = 0; n < bLjn; n++) { const int *jj = BJ[bLj[n]]; int a = x - jj[0], b = y - jj[1], c = z - jj[2]; d += beardK(a, b, c, b) * 0.4; }
     return d;
 }
-static int noCarve = 0; static double lastFin;
+static int noCarve = 0; static double lastFin; static int NOCARVE_ED = 1; void set_nocarve_ed(int v) { NOCARVE_ED = v; }
 static int blockAt(int x, int y, int z) {
     if (y < -64) return B_SOLID; if (y > 319) return B_AIR;
     int cx = fdiv(x, 4), cz = fdiv(z, 4), cy = (y + 64) / 8;
@@ -1154,6 +1154,32 @@ static int tryDungeon(Xoroshiro *xr, int x, int y, int z, int *openOut) {
     *openOut = open;
     return xNextIntJ(xr, 4);
 }
+/* 베드락 던전: 자바 tryDungeon과 같은 검사, 난수만 MT (다음값 % n) */
+static int tryDungeonB(BMT *m, int x, int y, int z, int *openOut) {
+    int j = (int)(bmtNext(m) % 2) + 2, i1 = (int)(bmtNext(m) % 2) + 2;
+    int k = -j - 1, l = j + 1, j1 = -i1 - 1, k1 = i1 + 1, open = 0;
+    for (int dx = k; dx <= l; dx++) for (int dy = -1; dy <= 4; dy++) for (int dz = j1; dz <= k1; dz++) {
+        int b = blockAt(x + dx, y + dy, z + dz);
+        if (dy == -1 && b != B_SOLID) return -1;
+        if (dy == 4 && b != B_SOLID) return -1;
+        if ((dx == k || dx == l || dz == j1 || dz == k1) && dy == 0 && b == B_AIR && blockAt(x + dx, y + 1, z + dz) == B_AIR) open++;
+    }
+    if (open < 1 || open > 5) return -1;
+    for (int dx = k; dx <= l; dx++) for (int dz = j1; dz <= k1; dz++)
+        if (blockAt(x + dx, y - 2, z + dz) == B_SOLID) bmtNext(m);
+    for (int c = 0; c < 2; c++) for (int t = 0; t < 3; t++) {
+        int px = x + (int)(bmtNext(m) % (uint32_t)(j * 2 + 1)) - j, pz = z + (int)(bmtNext(m) % (uint32_t)(i1 * 2 + 1)) - i1, n = 0;
+        int ddx[4] = {1, -1, 0, 0}, ddz[4] = {0, 0, 1, -1};
+        for (int d = 0; d < 4; d++) {
+            int nx = px + ddx[d], nz = pz + ddz[d];
+            int wall = nx - x == k || nx - x == l || nz - z == j1 || nz - z == k1;
+            if (wall && blockAt(nx, y, nz) == B_SOLID) n++;
+        }
+        if (n == 1) { bmtNext(m); break; }
+    }
+    *openOut = open;
+    return (int)(bmtNext(m) % 4);
+}
 static int lakeShapeOK(Xoroshiro *xr, int ox, int oy, int oz, int lava) {
     if (oy <= -64 + 4) return 0;
     oy -= 4;
@@ -1188,6 +1214,22 @@ int features_tile(int tx, int tz) { if (G.mc < MC_1_18) { return 0; }  /* 1.18 �
     ensureCarve3D(x0, z0);
     cornerReset(x0 / 4, z0 / 4);
     featN = 0;
+    if (G_ED) { noCarve = NOCARVE_ED;   /* 베드락 동굴 깎기(카버)는 자바와 달라서 시험용 */
+    {   /* 베드락 던전: 청크 씨앗 MT((a·cx + b·cz) ^ 시드), 1번 버림, 깊은 곳 4번(y -58~-1) 다음 보통 10번(y 0~319), +8칸 (월드 던전 893개로 찾음) */
+        BMT m0; bmtSeed(&m0, (uint32_t)G.seed); uint32_t a = (bmtNext(&m0) >> 1) | 1, b = (bmtNext(&m0) >> 1) | 1;
+        for (int cz = z0 >> 4; cz < (z0 >> 4) + 16; cz++) for (int cx = x0 >> 4; cx < (x0 >> 4) + 16; cx++) {
+            BMT m; bmtSeed(&m, (a * (uint32_t)cx + b * (uint32_t)cz) ^ (uint32_t)G.seed); if (G.mc >= MC_26_3) bmtNext(&m);   /* 최신(26.x)은 앞에 하나 더 뽑음, 1.21.4x 이하는 없음 */
+            for (int deep = 1; deep >= 0; deep--) for (int t = 0; t < (deep ? 4 : 10); t++) {
+                int x = cx * 16 + 8 + (int)(bmtNext(&m) % 16);
+                int y = deep ? (int)(bmtNext(&m) % 58) - 58 : (int)(bmtNext(&m) % 320);
+                int z = cz * 16 + 8 + (int)(bmtNext(&m) % 16);
+                int open = 0, mob = tryDungeonB(&m, x, y, z, &open);
+                if (mob >= 0) femit(x, y, z, 1 | (mob << 4) | (open << 8));
+            }
+        }
+        noCarve = 0;
+        return featN;
+    }}
     for (int cz = z0 >> 4; cz < (z0 >> 4) + 16; cz++) for (int cx = x0 >> 4; cx < (x0 >> 4) + 16; cx++) {
         uint64_t pop = getPopulationSeed(G.mc, G.seed, cx * 16, cz * 16);
         Xoroshiro xr;
