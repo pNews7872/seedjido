@@ -5,6 +5,7 @@
 #include <math.h>
 #include <string.h>
 #include <stdint.h>
+#include <stdlib.h>
 #define CPI 3.14159265358979323846
 
 static int TX0, TZ0, TS, SLICEY; /* SLICEY != NOSLICE 이면 그 높이만 2D로 기록 */
@@ -145,11 +146,13 @@ static void caveInner(CaveCarverConfig c, uint64_t *rnd, int cx, int cz) {
         }
     }
 }
+extern int g_carveBedrock; static void bedrock_carve_tile(uint64_t seed64, int x0, int z0, int size);
 /* 타일 [x0, x0+size) × [z0, z0+size)에 닿는 모든 카버를 판다. sliceY가 NOSLICE면 3D 비트맵 */
 void carve_tile_into(uint64_t seed, int mc, int x0, int z0, int size, int sliceY, uint8_t *mask) {
     TX0 = x0; TZ0 = z0; TS = size; SLICEY = sliceY; TM = mask;
     long bytes = sliceY != NOSLICE ? ((long)size * size + 7) / 8 : ((long)size * size * 384 + 7) / 8;
     memset(mask, 0, bytes);
+    if (g_carveBedrock) { bedrock_carve_tile(seed, x0, z0, size); return; }
     int cx0 = (x0 >> 4) - 8, cx1 = ((x0 + size - 1) >> 4) + 8, cz0 = (z0 >> 4) - 8, cz1 = ((z0 + size - 1) >> 4) + 8;
     CaveCarverConfig cc[2]; CanyonCarverConfig ky;
     getCaveCarverConfig(CAVE_CARVER, mc, -1, &cc[0]);
@@ -194,4 +197,197 @@ int canyon_trace(uint64_t seed, int mc, int cx, int cz, int out[6][3], int *ymin
         while (k < 6 && bi >= (long)(bc - 1) * k / 5) { out[k][0] = (int)floor(x); out[k][1] = (int)floor(y); out[k][2] = (int)floor(z); k++; }
     }
     return bc;
+}
+
+/* ===================== 베드락 카버 (동굴 2종 + 협곡) =====================
+ * 베드락 전용 서버의 동굴·협곡 순서를 참고해 새로 씀. 시드 MT로 홀수 곱수 a,b를 뽑고,
+ * 출발 청크마다 MT(시드 ^ (a·sx + b·sz)). 높이는 내부 좌표(0 = Y-64) */
+int g_carveBedrock = 0;
+typedef struct { uint32_t s[624]; int i; } CMT;
+static void cmtSeed(CMT *m, uint32_t s) { m->s[0] = s; for (int i = 1; i < 624; i++) m->s[i] = 1812433253u * (m->s[i - 1] ^ (m->s[i - 1] >> 30)) + (uint32_t)i; m->i = 624; }
+static uint32_t cmtNext(CMT *m) {
+    if (m->i >= 624) { for (int k = 0; k < 624; k++) { uint32_t y = (m->s[k] & 0x80000000u) | (m->s[(k + 1) % 624] & 0x7fffffffu); m->s[k] = m->s[(k + 397) % 624] ^ (y >> 1) ^ ((y & 1) ? 0x9908b0dfu : 0); } m->i = 0; }
+    uint32_t y = m->s[m->i++]; y ^= y >> 11; y ^= (y << 7) & 0x9d2c5680u; y ^= (y << 15) & 0xefc60000u; y ^= y >> 18; return y;
+}
+static inline int cmtInt(CMT *m, int n) { return n <= 0 ? 0 : (int)(cmtNext(m) % (uint32_t)n); }
+static inline float cmtF(CMT *m) { return (float)((double)cmtNext(m) * 2.3283064365386963e-10); }
+#define PI32 3.14159265f
+static inline float s32(float v) { return (float)sin((double)v); }
+static inline float c32(float v) { return (float)cos((double)v); }
+typedef struct { float x, y, z, hr, vr, hm, vm, fl; int step, len; float th; } BNode;
+static BNode *bnodes; static int bnN, bnCap;
+static void bnPush(BNode n) { if (bnN >= bnCap) { bnCap = bnCap ? bnCap * 2 : 4096; bnodes = realloc(bnodes, sizeof(BNode) * bnCap); } bnodes[bnN++] = n; }
+static int bcvHeight; static const float WIDTH0 = 0;
+static float lerpD(CMT *r, float a, float b) { return a == b ? a : a + (b - a) * cmtF(r); }
+static void bTunnel(CMT *parent, float x, float y, float z, float th, float yaw, float pitch, float ys, int startStep, int length, float hm, float vm, float fl) {
+    CMT *m = malloc(sizeof(CMT)); cmtSeed(m, cmtNext(parent) >> 1);
+    int split = 0, l = length;
+    if (length <= 0) l = (int)(112 - cmtNext(m) % 28); else if (length == 1) l = 1;
+    if (length != 1) split = (int)(cmtNext(m) % (uint32_t)(l >> 1));
+    float damp = (cmtNext(m) % 6 == 0) ? 0.92f : 0.7f;
+    if (l <= startStep) { free(m); return; }
+    split += l >> 2;
+    float pm = 0, ym = 0;
+    for (int i = startStep; i < l; i++) {
+        float s = s32((float)i * PI32 / (float)l), cp = c32(pitch), sp = s32(pitch);
+        x += c32(yaw) * cp; y += sp; z += s32(yaw) * cp;
+        pitch *= damp;
+        float u1 = cmtF(m), u2 = cmtF(m), u3 = cmtF(m), u4 = cmtF(m), u5 = cmtF(m), u6 = cmtF(m);
+        float radius = s * (WIDTH0 + th) + 1.5f;
+        pitch += pm * 0.1f; yaw += ym * 0.1f;
+        float ap = (u3 * (u1 - u2)) * 2, ay = (u6 * (u4 - u5)) * 4;
+        if (th > 1 && split == i) {
+            float t = (float)((double)(float)((double)cmtNext(m) * 2.3283064365386963e-10 * 0.5) + 0.5);
+            bTunnel(m, x, y, z, t, yaw + -1.5707964f, pitch / 3, 1, split, l, hm, vm, fl);
+            t = (float)((double)(float)((double)cmtNext(m) * 2.3283064365386963e-10 * 0.5) + 0.5);
+            bTunnel(m, x, y, z, t, yaw + 1.5707964f, pitch / 3, 1, split, l, hm, vm, fl);
+            free(m); return;
+        }
+        if (cmtNext(m) % 4 != 0) bnPush((BNode){x, y, z, radius, ys * radius, hm, vm, fl, i, l, th});
+        pm = pm * 0.9f + ap; ym = ym * 0.75f + ay;
+    }
+    free(m);
+}
+static void bCaveStart(CMT *r, int sx, int sz, int skipChance, int height) {
+    int n = cmtInt(r, cmtInt(r, cmtInt(r, 40) + 1) + 1);
+    int skip = cmtInt(r, skipChance);
+    if (!(n > 0 && skip == 0)) return;
+    for (int k = 0; k < n; k++) {
+        float z = (float)(16 * sz + cmtInt(r, 16)), y = (float)(cmtInt(r, height) + 8), x = (float)(16 * sx + cmtInt(r, 16));
+        float hm = lerpD(r, 0.7f, 1.4f), vm = lerpD(r, 0.8f, 1.3f), fl = lerpD(r, -1, -0.4f);
+        int tunnels = 1;
+        if (cmtInt(r, 4) == 0) {   /* 큰 방 */
+            float f = cmtF(r); CMT mm; cmtSeed(&mm, cmtNext(r) >> 1);
+            float th = f * 6 + 1, ysc = 0.1f + (0.9f - 0.1f) * cmtF(&mm);
+            int l = (int)(112 - cmtNext(&mm) % 28);
+            float s = s32(((float)(l >> 1) * PI32) / (float)l), rad = s * (WIDTH0 + th) + 1.5f;
+            bnPush((BNode){x, y, z, rad * hm, ysc * rad * vm, hm, vm, fl, l >> 1, l, th});
+            tunnels = cmtInt(r, 4) + 1;
+        }
+        for (int t = 0; t < tunnels; t++) {
+            float f = cmtF(r), yaw = f * PI32 + f * PI32, g = cmtF(r), pitch = ((g + -0.5f) + (g + -0.5f)) * 0.125f;
+            float a = cmtF(r), th = (a + a) + cmtF(r);
+            if (cmtInt(r, 10) == 0) { float b = cmtF(r), c = cmtF(r); th = th * ((c * b) * 3 + 1); }
+            int length = 112 - cmtInt(r, 28);
+            bTunnel(r, x, y, z, th, yaw, pitch, 1, 0, length, hm, vm, fl);
+        }
+    }
+}
+/* 내부 좌표 ly 블록을 타일 마스크에 기록 (세계 Y = ly - 64) */
+static inline void bset(int wx, int ly, int wz) { int y = ly - 64; if (y < -64 || y > 319) return; if (wx < TX0 || wx >= TX0 + TS || wz < TZ0 || wz >= TZ0 + TS) return; tset(wx, y, wz); }
+static void bCarveNode(int cx, int cz, const BNode *n) {
+    int bx = 16 * cx, bz = 16 * cz;
+    int minX = (int)floorf(n->x - n->hr) - bx - 1; if (minX < 0) minX = 0;
+    int maxX = (int)floorf(n->x + n->hr) - bx; if (maxX > 15) maxX = 15; maxX += 1;
+    int minZ = (int)floorf(n->z - n->hr) - bz - 1; if (minZ < 0) minZ = 0;
+    int maxZ = (int)floorf(n->z + n->hr) - bz; if (maxZ > 15) maxZ = 15; maxZ += 1;
+    int top = 318 < bcvHeight ? 318 : bcvHeight, yHi = (int)floorf(n->vr + n->y), maxY = top;
+    if (!(top <= yHi)) maxY = (yHi > 0 ? yHi : 0) + 1;
+    int yLo = (int)floorf(n->y - n->vr) - 1, minY = yLo >= 2 ? yLo : 1; if (yLo > maxY) minY = maxY;
+    for (int x = minX; x < maxX; x++) {
+        float ex = (((float)(x + bx) + 0.5f) - n->x) / n->hr, ex2 = ex * ex;
+        for (int z = minZ; z < maxZ; z++) {
+            float ez = (((float)(z + bz) + 0.5f) - n->z) / n->hr, ez2 = ez * ez;
+            if (!(ex2 + ez2 < 1)) continue;
+            for (int y = maxY; y > minY; y--) {
+                float ey = (((float)(y - 1) + 0.5f) - n->y) / n->vr;
+                if (n->fl >= ey || (ey * ey + ex2) + ez2 >= 1) continue;
+                bset(bx + x, y, bz + z);
+            }
+        }
+    }
+}
+static void bCanyonWalk(int cx, int cz, float cX, float cZ, uint32_t seed, float x, float y, float z, float yaw, float pitch, float width, float ysc) {
+    CMT t, t2; cmtSeed(&t, seed); cmtSeed(&t2, seed);
+    int l = (int)(120 - cmtNext(&t) % 30);
+    float rs[320]; float f = cmtF(&t), g = cmtF(&t) * f + 1; rs[0] = g * g;
+    for (int m = 1; m < 128; m++) { if (cmtInt(&t, 3) == 0) { float ff = cmtF(&t); g = cmtF(&t) * ff + 1; } rs[m] = g * g; }
+    for (int m = 128; m < 320; m++) { if (cmtInt(&t2, 3) == 0) { float ff = cmtF(&t2); g = cmtF(&t2) * ff + 1; } rs[m] = g * g; }
+    float reach = (width + 2) + 16, reach2 = reach * reach, fl = (float)l, ym = 0, pm = 0; int rem = l;
+    for (int step = 1;; step++) {
+        float radius = s32(((float)(step - 1) * PI32) / fl) * width + 1.5f;
+        uint32_t hrD = cmtNext(&t), vrD = cmtNext(&t);
+        float cp = c32(pitch), sp = s32(pitch);
+        x += c32(yaw) * cp; y += sp; z += s32(yaw) * cp;
+        pitch *= 0.7f;
+        float dYaw = ym * 0.5f, dPitch = pm * 0.8f;
+        float u1 = cmtF(&t), u2 = cmtF(&t), u3 = cmtF(&t), u4 = cmtF(&t), u5 = cmtF(&t), u6 = cmtF(&t);
+        float aYaw = (u6 * (u4 - u5)) * 4, aPitch = (u3 * (u1 - u2)) * 2;
+        if (cmtNext(&t) & 3) {
+            float dx = x - cX, dz = z - cZ;
+            if ((dx * dx + dz * dz) - (float)rem * (float)rem > reach2) return;
+            float hr = ((float)((double)hrD * 2.3283064365386963e-10) * 0.25f + 0.75f) * radius;
+            float vr = ((float)((double)vrD * 2.3283064365386963e-10 * 0.25) + 0.75f) * (radius * ysc);
+            if (!(cX + 16 + 2 * hr < x || x < cX - 16 - 2 * hr || cZ + 16 + 2 * hr < z || z < cZ - 16 - 2 * hr)) {
+                int bx = 16 * cx, bz = 16 * cz;
+                int minX = (int)((float)(int)floorf(x - hr) - (float)bx + -1); if (minX < 0) minX = 0;
+                int maxX = (int)((float)(int)floorf(x + hr) - (float)bx + 1); if (maxX > 16) maxX = 16;
+                int yLo = (int)((float)(int)floorf(y - vr) + -1), yHi = (int)((float)(int)floorf(y + vr) + 1);
+                int top = yHi >= 2 ? yHi : 1; if (312 < yHi) top = 312;
+                int bottom = yLo >= 2 ? yLo : 1; if (top < yLo) bottom = top;
+                int minZ = (int)((float)(int)floorf(z - hr) - (float)bz + -1); if (minZ < 0) minZ = 0;
+                int maxZ = (int)((float)(int)floorf(z + hr) - (float)bz + 1); if (maxZ > 16) maxZ = 16;
+                if (minX < maxX && minZ < maxZ && top > bottom)
+                for (int lx = minX; lx < maxX; lx++) {
+                    float ex = (((float)(lx + bx) + 0.5f) - x) / hr, ex2 = ex * ex;
+                    for (int lz = minZ; lz < maxZ; lz++) {
+                        float ez = (((float)(lz + bz) + 0.5f) - z) / hr, d2 = ez * ez + ex2;
+                        if (!(d2 < 1)) continue;
+                        for (int ly = top; ly > bottom; ly--) {
+                            if (ly - 2 < 0 || ly - 2 >= 320) continue;
+                            float ey = (((float)(ly - 1) + 0.5f) - y) / vr;
+                            if (!(rs[ly - 2] * d2 + (ey * ey) / 6 < 1)) continue;
+                            bset(bx + lx, ly, bz + lz);
+                        }
+                    }
+                }
+            }
+        }
+        if (step >= l) return;
+        pitch += pm * 0.05f; yaw += ym * 0.05f; rem--;
+        ym = aYaw + dYaw; pm = aPitch + dPitch;
+    }
+}
+static void bedrock_carve_tile(uint64_t seed64, int x0, int z0, int size) {
+    uint32_t seed = (uint32_t)seed64;
+    CMT r; cmtSeed(&r, seed); int32_t a = (int32_t)(cmtNext(&r) >> 1) | 1, b = (int32_t)(cmtNext(&r) >> 1) | 1;
+    int tcx0 = x0 >> 4, tcx1 = (x0 + size - 1) >> 4, tcz0 = z0 >> 4, tcz1 = (z0 + size - 1) >> 4;
+    static const int SK[2] = {33, 66}, HT[2] = {236, 103};
+    for (int v = 0; v < 2; v++) {
+        bcvHeight = HT[v];
+        for (int sx = tcx0 - 8; sx <= tcx1 + 8; sx++) for (int sz = tcz0 - 8; sz <= tcz1 + 8; sz++) {
+            bnN = 0; CMT *m = malloc(sizeof(CMT)); cmtSeed(m, seed ^ (uint32_t)(a * sx + b * sz));
+            bCaveStart(m, sx, sz, SK[v], HT[v]); free(m);
+            for (int i = 0; i < bnN; i++) {
+                const BNode *n = &bnodes[i];
+                float reach = (n->th + 2) + 16; int remn = n->len - n->step; float span = (n->hr + n->hr) + 16;
+                float fx = (float)(int)floorf(n->x), fz = (float)(int)floorf(n->z);
+                for (int cx = tcx0; cx <= tcx1; cx++) {
+                    float cX = (float)(16 * cx + 8); if (!(cX - span <= fx && fx <= cX + span)) continue;
+                    for (int cz = tcz0; cz <= tcz1; cz++) {
+                        float cZ = (float)(16 * cz + 8); if (!(cZ - span <= fz && fz <= cZ + span)) continue;
+                        float dx = n->x - cX, dz = n->z - cZ;
+                        if (!(reach * reach >= (dx * dx + dz * dz) - (float)(remn * remn))) continue;
+                        bCarveNode(cx, cz, n);
+                    }
+                }
+            }
+        }
+    }
+    /* 협곡: 대상 청크마다 주변 출발 청크를 처음부터 다시 걸음 */
+    for (int cx = tcx0; cx <= tcx1; cx++) for (int cz = tcz0; cz <= tcz1; cz++) {
+        float cX = (float)((16 * cx) | 8), cZ = (float)((16 * cz) | 8);
+        for (int sx = cx - 8; sx <= cx + 8; sx++) for (int sz = cz - 8; sz <= cz + 8; sz++) {
+            CMT q; cmtSeed(&q, seed ^ (uint32_t)(a * sx + b * sz));
+            if (cmtInt(&q, 100) != 0) continue;
+            float x = (float)(16 * sx + cmtInt(&q, 16)), y = (float)(cmtInt(&q, 58) + 64 + 10);
+            cmtNext(&q); cmtNext(&q);
+            float z = (float)(16 * sz + cmtInt(&q, 16));
+            float yaw = cmtF(&q) * PI32, pitch = (cmtF(&q) + -0.5f) * 0.25f, w1 = cmtF(&q), width = w1 * 3 + cmtF(&q) * 3;
+            (void)(cmtF(&q) < 0.05f);
+            yaw += yaw;
+            uint32_t st = cmtNext(&q) >> 1;
+            bCanyonWalk(cx, cz, cX, cZ, st, x, y, z, yaw, pitch, width, 4.0f);
+        }
+    }
 }

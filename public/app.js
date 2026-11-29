@@ -1730,11 +1730,11 @@ function isSlime(cx, cz) {
 }
 function structY(hit) {
   const { st, x, z, y } = hit;
-  if (st === 7 || st === 8) return '<br><span class="d">자리 계산은 베드락 월드로 확인했어요. 안 생기는 자리 대부분(약 80%)을 걸러냈지만 일부는 아직 실제로 안 생길 수 있어요.</span>';
+  if (st === 7 || st === 8) return '<br><span class="d">베드락 월드 5개로 확인했어요. 베드락 방식의 바이옴 검사로 안 생기는 자리를 걸러요 (난파선은 가끔 하나쯤 안 생길 수 있음).</span>';
   if (st === 200) return { y, note: "입구 지표" };
   if (st === 210) return { y, note: "스포너" };
   if (st === 211 || st === 212) return { y, note: "용암 맨 위" };
-  if (st === 200) return '<br><span class="d">베드락 동굴 입구: 치즈·스파게티 같은 노이즈 동굴은 자바와 같아서 계산돼요. 옛날식으로 판 굴(카버)의 입구는 아직 빠져 있어요.</span>';
+  if (st === 200) return '<br><span class="d">베드락 동굴 입구: 노이즈 동굴과 베드락식 굴(카버)·협곡까지 계산해요 (월드 대조: 땅속 빈 공간의 98% 일치).</span>';
   if (st === 201) return { y, note: "스포너 높이" };
   if (st === 202) return { y, note: "" };
   if (st === 203) return { y, note: "" };
@@ -1745,7 +1745,7 @@ function structY(hit) {
   if (st === 17) return { y: null, note: "-58 ~ 30 사이" };
   if (st === 19) return { y: null, note: "대략 33 부근" };
   if (st === 20) return { y, note: "화석 바닥" };
-  if (st === 201) return '<br><span class="d">베드락 던전: 표시된 곳은 열에 아홉은 실제로 있어요. 다만 동굴에 붙은 던전은 절반쯤 못 찾아요 (베드락 동굴 깎기는 아직 계산 못 함).</span>';
+  if (st === 201) return '<br><span class="d">베드락 던전: 표시된 곳의 약 8할이 실제로 있고, 실제 던전의 약 7할을 찾아요 (월드 던전 318개 대조).</span>';
   if (st === 207) return '<br><span class="d">흑요석 기둥 위치·높이는 베드락 월드로 확인했어요.</span>';
   if (st === 208) return { y: 75, note: "고정" };
   if (st === 209) return { y, note: "근사" };
@@ -2704,7 +2704,11 @@ function edNote(st) {
   if (st === 209) return '<br><span class="d">베드락 바깥 관문 위치는 대개 10칸 안으로 맞아요 (월드 관문 11개 중 10개). 가끔 30칸쯤 어긋날 수 있어요.</span>';
   if (st === 21) return '<br><span class="d">베드락 엔드 월드 2개와 대조해서 확인했어요 (땅 높이 조건까지 맞춰서 실제 28곳 모두 일치).</span>';
   if (st === 18) return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
-  if ([22, 27].includes(st)) return '<br><span class="d">베드락 위치 계산 (아직 실제 월드로 확인 못 함)</span>';
+  if (st === 27) return '<br><span class="d">베드락 엔드 유적: 마을 밑 3개 + 3200블록 칸마다 일부. 청크베이스 목록 106곳 중 105곳 일치, 실제 월드 1곳 일치.</span>';
+  if (st === 101) return '<br><span class="d">베드락 차원문 방 좀벌레 스포너 (실제 월드 1곳 좌표·높이 일치)</span>';
+  if (st === 102) return '<br><span class="d">베드락 블레이즈 스포너 (실제 월드 40개 모두 좌표·높이 일치)</span>';
+  if (st === 100) return '<br><span class="d">베드락 동굴 거미 스포너: 실제 스포너의 95%가 표시한 곳 2칸 안. 다만 표시한 곳의 절반쯤은 물·용암 때문에 실제로는 안 생겨요.</span>';
+  if ([22].includes(st)) return '<br><span class="d">베드락 위치 계산 (아직 실제 월드로 확인 못 함)</span>';
   return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
 }
 let popHit = null;
@@ -2814,8 +2818,15 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.8.0";
+const SITE_VER = "1.9.0";
 const CHANGELOG = [
+  ["1.9.0", "2026-11-29", ["베드락 동굴(카버)·협곡 계산 추가: 땅속 빈 공간이 실제 월드와 98% 일치 (전에는 83%)",
+    "베드락 던전을 더 많이 찾음: 실제 던전 중 31% → 70%",
+    "베드락 동굴 입구에 카버 굴·협곡 입구도 표시",
+    "베드락 엔드 유적 위치 (마을 밑 3개 + 3200블록 칸마다 일부, 청크베이스 106곳 중 105곳 일치)",
+    "베드락 스포너: 블레이즈(실제 40개 모두 일치), 차원문 방 좀벌레, 동굴 거미(실제의 95%가 2칸 안)",
+    "베드락 네더 요새 높이를 베드락 방식으로 계산",
+    "베드락 묻힌 보물·바다 신전·난파선: 베드락 방식 바이옴 검사로 바꿔서 실제로 안 생기는 자리를 거의 다 걸러냄"]],
   ["1.8.0", "2026-11-29", ["베드락 엔드 시티: 땅 높이 조건 추가 (엔드 월드 2개 대조: 실제 28곳 모두 일치, 가짜 자리 30곳 모두 걸러짐)",
     "베드락 난파선·바다 신전: 실제로 안 생기는 자리 대부분 걸러냄 (땅속이 동굴 바이옴이면 안 생김, 난파선은 주변이 전부 바다여야 함)",
     "베드락 동굴 입구 표시"]],
@@ -2866,7 +2877,7 @@ $("clog").addEventListener("click", e => { if (e.target === $("clog")) $("clog")
 var MIN_VER = { 100: 22, 209: 12, 305: 25, 324: 17, 326: 17, 13: 23, 25: 26, 24: 25, 26: 35, 19: 19, 20: 19, 12: 19, 11: 19, 17: 21, 10: 17, 9: 14, 21: 12, 121: 12, 22: 12, 207: 12, 208: 12, 7: 16, 6: 16, 14: 16, 4: 12, 200: 22, 201: 22, 202: 22, 203: 22, 204: 22, 210: 22, 211: 22, 212: 22 };
 var MCV = 35, MCV_IDX = 0, LATEST = 35, TERRAIN_MIN = 22, ED = 0;
 // 베드락: 바이옴·지형은 자바와 같고 구조물 자리만 베드락 방식. 아직 못 맞춘 것은 숨김
-var BED_HIDE = new Set([210, 211, 212, 27, 101, 100, 102, 202, 203, 204, 206, 22, 121, 17, 20]);
+var BED_HIDE = new Set([210, 211, 212, 202, 203, 204, 206, 22, 121, 17, 20]);
 function verOK(st) { if (typeof ED !== "undefined" && ED && (BED_HIDE.has(st) || (st >= 300 && st < 320))) return false;
   if (st >= 300 && st < 400 && typeof MCV !== "undefined" && MCV < 16) return false; return !MIN_VER || MCV >= (MIN_VER[st] || 0); }
 function terrainOK() { return MCV >= TERRAIN_MIN; }

@@ -226,23 +226,50 @@ int prefilter(int mc, int n, int R, int step, int cx, int cz, int margin) {
 static int sidsBuf[16];
 int *sids_ptr(void) { return sidsBuf; }
 static int floorDiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
+
+/* 베드락 구조물 바이옴 검사: (x,y,z) 둘레 r칸을 4칸 간격으로 (x,z,y 모두) 본 바이옴이 전부 set 안 */
+static int bedBiomesOnly(int x, int y, int z, int r, int (*ok)(int, int), int arg) {
+    int y0 = y - r < -64 ? -64 : y - r, y1 = y + r > 319 ? 319 : y + r;
+    for (int bx = x - r; bx <= x + r; bx += 4) for (int bz = z - r; bz <= z + r; bz += 4) for (int by = y0; by <= y1; by += 4)
+        if (!ok(getBiomeAt(&G, 4, bx >> 2, by >> 2, bz >> 2), arg)) return 0;
+    return 1;
+}
+static int okTreasure(int b, int a) { (void)a; return b == beach || b == snowy_beach || b == stone_shore || b == mushroom_field_shore; }
+static int okSame(int b, int a) { return b == a; }
+static int okDeep(int b, int a) { (void)a; return b == deep_ocean || b == deep_cold_ocean || b == deep_lukewarm_ocean || b == deep_warm_ocean || b == deep_frozen_ocean; }
+static int okWater(int b, int a) { (void)a; return okDeep(b, 0) || b == ocean || b == cold_ocean || b == frozen_ocean || b == lukewarm_ocean || b == warm_ocean || b == frozen_river || b == river; }
+static int prelimSurfaceQ(int qx, int qz);
+static int bedStructY(int cx, int cz) { int y = prelimSurfaceQ(cx * 4, cz * 4); return y == 0x7FFF ? 1 : y; }
+static int bedMonumentChunk(int cx, int cz) {
+    int y = bedStructY(cx, cz), x = cx * 16 + 8, z = cz * 16 + 8;
+    return bedBiomesOnly(x, y, z, 16, okDeep, 0) && bedBiomesOnly(x, y, z, 29, okWater, 0);
+}
+static int bedrockOceanOK(int st, int cx, int cz) {
+    int y = bedStructY(cx, cz), x = cx * 16 + 8, z = cz * 16 + 8;
+    if (st == Treasure) return bedBiomesOnly(x, y, z, 3, okTreasure, 0);
+    if (st == Monument) return bedMonumentChunk(cx, cz);
+    /* 난파선 */
+    int b = getBiomeAt(&G, 4, x >> 2, y >> 2, z >> 2);
+    int beachy = b == beach || b == snowy_beach || b == mushroom_field_shore;
+    int ok = beachy || b == ocean || b == deep_ocean || b == cold_ocean || b == deep_cold_ocean || b == lukewarm_ocean || b == deep_lukewarm_ocean || b == frozen_ocean || b == deep_frozen_ocean || b == warm_ocean;
+    if (!ok) return 0;
+    if (!bedBiomesOnly(x, y, z, beachy ? 10 : 20, okSame, b)) return 0;
+    /* 둘레 청크(-5 ~ +4)에 바다 신전이 있으면 안 생김 */
+    BConf c; bedrockConf(Monument, G.mc, &c);
+    for (int rx = floorDiv(cx - 5, c.region); rx <= floorDiv(cx + 4, c.region); rx++) for (int rz = floorDiv(cz - 5, c.region); rz <= floorDiv(cz + 4, c.region); rz++) {
+        Pos p; if (!bedrockStructPos(Monument, G.mc, G.seed, rx, rz, &p)) continue;
+        int mx = p.x >> 4, mz = p.z >> 4;
+        if (mx >= cx - 5 && mx <= cx + 4 && mz >= cz - 5 && mz <= cz + 4 && bedMonumentChunk(mx, mz)) return 0;
+    }
+    return 1;
+}
 static int viableAt(int st, int x, int z) {
-    if (G_ED && st == Treasure) { int id = getBiomeAt(&G, 4, x >> 2, 64 >> 2, z >> 2); return id == beach || id == snowy_beach || id == stone_shore; }   /* 베드락 묻힌 보물: 바위 해안도 됨 (월드 대조 32곳) */
+    if (G_ED && (st == Treasure || st == Shipwreck || st == Monument)) return bedrockOceanOK(st, x >> 4, z >> 4);   /* 베드락: 예비 땅 높이에서 둘레 바이옴 검사 */
     if (G_ED && (st == Desert_Pyramid || st == Jungle_Temple || st == Swamp_Hut || st == Igloo)) { int id = getBiomeAt(&G, 4, x >> 2, 64 >> 2, z >> 2); if (id >= 0 && isViableFeatureBiome(G.mc, st, id)) return 1; }   /* 베드락 사원: Y64 바이옴도 인정 (아니면 자바 검사) */
     if (G_ED && st == Mansion) {   /* 베드락 저택: 반경 32칸 안이 전부 어두운 숲이어야 함 (월드 대조) */
         for (int dz = -32; dz <= 32; dz += 8) for (int dx = -32; dx <= 32; dx += 8) { if (dx * dx + dz * dz > 32 * 32) continue;
             int id = getBiomeAt(&G, 4, (x + dx) >> 2, 64 >> 2, (z + dz) >> 2); if (id != dark_forest && id != pale_garden) return 0; }
         return 1; }
-    if (G_ED && (st == Shipwreck || st == Monument)) {   /* 베드락 난파선·바다 신전: Y0 바이옴이 동굴 바이옴이면 안 생김 (월드 5개 대조) */
-        int id0 = getBiomeAt(&G, 4, x >> 2, 0, z >> 2);
-        if (id0 == dripstone_caves || id0 == lush_caves || id0 == deep_dark) return 0;
-        if (st == Shipwreck) {   /* 난파선: 반경 16칸이 전부 바다여야 함 */
-            for (int dx = -16; dx <= 16; dx += 8) for (int dz = -16; dz <= 16; dz += 8) {
-                int b = getBiomeAt(&G, 4, (x + dx) >> 2, 64 >> 2, (z + dz) >> 2);
-                if (!isOceanic(b)) return 0;
-            }
-        }
-    }
     if (G_ED && st == Village) { int id = getBiomeAt(&G, 4, x >> 2, 320 >> 2, z >> 2); if (id == snowy_taiga) return 1; }   /* 베드락: 눈 덮인 타이가에도 마을 */
     if (G_ED && st == Outpost) { int id = getBiomeAt(&G, 4, x >> 2, 320 >> 2, z >> 2); return id >= 0 && isViableFeatureBiome(G.mc, st, id); }   /* 마을 거리 검사 없음 */
     if (st == Trail_Ruins || st == Abandoned_Camp) {
@@ -262,9 +289,82 @@ static int viableAt(int st, int x, int z) {
     if (!isViableStructureTerrain(st, &G, x, z)) return 0;
     return 1;
 }
+
+/* ===== 베드락 엔드 유적 자리 =====
+ * 처음 3개: MT(시드)로 각도·거리를 뽑고 나선으로 돌며 16x16청크 안의 마을 시작 청크를 찾음 (찾으면 108° 돌고 8청크 멀리, 못 찾으면 45°, 4청크).
+ * 나머지: 200청크 칸마다 MT(시드 + 97858791 + 칸가운데x·-1683231919 + 칸가운데z·-1100435783), 자리 50+n%100, 다음 소수 < 0.25 이면 있음 */
+static int bshF[3][2], bshFN = -1;
+static int bshVMode = 1, bshYC = 0, bshYS = 0; void set_bshv(int m) { bshVMode = m & 15; bshYC = (m >> 4) & 1; bshYS = (m >> 8) - 32; if (!(m >> 8)) bshYS = 0; bshFN = -1; }
+static int surfaceY(int x, int z);
+static int prelimSurfaceQ(int qx, int qz);
+static float bshSin[65536]; static int bshSinInit = 0;
+static int bshVillageChunk(int cx, int cz) {
+    BConf c; bedrockConf(Village, G.mc, &c);
+    int rx = floorDiv(cx, c.region), rz = floorDiv(cz, c.region);
+    Pos p; if (!bedrockStructPos(Village, G.mc, G.seed, rx, rz, &p)) return 0;
+    if ((p.x >> 4) != cx || (p.z >> 4) != cz) return 0;
+    if (bshVMode == 0) return viableAt(Village, p.x, p.z);
+    /* 베드락: 청크 모서리 기둥의 대략 땅 높이에서, 청크 가운데 ±2칸 (x,y,z 각 2점, 8곳) 바이옴이 모두 마을 바이옴 */
+    int y = bshYC == 0 && bshYS == 0 ? prelimSurfaceQ(cx * 4, cz * 4) : (bshYC ? surfaceY(cx * 16 + 8, cz * 16 + 8) : surfaceY(cx * 16, cz * 16)) + bshYS, x0 = cx * 16 + 8, z0 = cz * 16 + 8;
+    if (y == 0x7FFF) y = 1;
+    for (int dx = -2; dx <= 2; dx += 4) for (int dz = -2; dz <= 2; dz += 4) for (int dy = -2; dy <= 2; dy += 4) {
+        int b = getBiomeAt(&G, 4, (x0 + dx) >> 2, (y + dy) >> 2, (z0 + dz) >> 2);
+        int ok = b == plains || b == desert || b == savanna || b == snowy_plains || b == taiga || b == meadow || b == snowy_taiga;
+        if (bshVMode >= 2) ok = ok || b == sunflower_plains || b == savanna_plateau;
+        if (bshVMode >= 3) ok = ok || b == cherry_grove;
+        if (!ok) return 0;
+    }
+    return 1;
+}
+static uint64_t bshFSeed; static int bshFMc;
+static void bshFirst(void) {
+    if (bshFN >= 0 && bshFSeed == G.seed && bshFMc == G.mc) return;
+    if (!bshSinInit) { for (int i = 0; i < 65536; i++) bshSin[i] = (float)sin(i * 3.141592653589793 * 2.0 / 65536.0); bshSinInit = 1; }
+    bshFN = 0; bshFSeed = G.seed; bshFMc = G.mc;
+    BMT r; bmtSeed(&r, (uint32_t)G.seed);
+    float angle = (float)(bmtFloat(&r) * 6.2831855f); int dist = bmtInt(&r, 16) + 40;
+    for (int i = 0; i < 1000 && bshFN < 3; i++) {
+        float a = angle * 10430.378f;
+        float fx = (float)dist * bshSin[(uint16_t)(int32_t)(a + 16384.0f)], fz = (float)dist * bshSin[(uint16_t)(int32_t)a];
+        int cx = (int)floorf(fx), cz = (int)floorf(fz), found = 0;
+        for (int x = cx - 8; x <= cx + 7 && !found; x++) for (int z = cz - 8; z <= cz + 7; z++)
+            if (bshVillageChunk(x, z)) { bshF[bshFN][0] = x; bshF[bshFN][1] = z; bshFN++; found = 1; break; }
+        if (found) { angle = angle + 1.8849558f; dist += 8; } else { angle = angle + 0.7853982f; dist += 4; }
+    }
+}
+static int bshCell(int gx, int gz, int *ox, int *oz) {
+    int mx = gx * 200 + 100, mz = gz * 200 + 100;
+    if ((uint32_t)(mx * mx + mz * mz) < 100) return 0;
+    BMT r; bmtSeed(&r, (uint32_t)G.seed + 97858791u + (uint32_t)(mx * -1683231919) + (uint32_t)(mz * -1100435783));
+    int x = bmtInt(&r, 100) + 200 * gx + 50, z = bmtInt(&r, 100) + 200 * gz + 50;
+    if (!((double)bmtNext(&r) * (1.0 / 4294967296.0) < 0.25)) return 0;
+    if ((uint32_t)(x * x + z * z) < 100) return 0;
+    *ox = x; *oz = z; return 1;
+}
+/* 블록 사각형 안의 베드락 엔드 유적 (계단 자리 = 청크 + 4) */
+static int bshList(int x0, int z0, int x1, int z1, int *xs, int *zs, int max) {
+    bshFirst(); int n = 0;
+    for (int i = 0; i < bshFN && n < max; i++) { int x = bshF[i][0] * 16 + 4, z = bshF[i][1] * 16 + 4; if (x >= x0 && x <= x1 && z >= z0 && z <= z1) { xs[n] = x; zs[n] = z; n++; } }
+    int g0x = floorDiv(x0 >> 4, 200), g1x = floorDiv(x1 >> 4, 200), g0z = floorDiv(z0 >> 4, 200), g1z = floorDiv(z1 >> 4, 200);
+    for (int gx = g0x; gx <= g1x; gx++) for (int gz = g0z; gz <= g1z && n < max; gz++) {
+        int cx, cz; if (!bshCell(gx, gz, &cx, &cz)) continue;
+        int dup = 0; for (int i = 0; i < bshFN; i++) if (bshF[i][0] == cx && bshF[i][1] == cz) dup = 1;
+        int x = cx * 16 + 4, z = cz * 16 + 4;
+        if (!dup && x >= x0 && x <= x1 && z >= z0 && z <= z1) { xs[n] = x; zs[n] = z; n++; }
+    }
+    return n;
+}
+int dbg_prelim(int qx, int qz) { return prelimSurfaceQ(qx, qz); }
+int dbg_vill(int cx, int cz, int mode) { int m = bshVMode; bshVMode = mode; int r = bshVillageChunk(cx, cz); bshVMode = m; return r; }
+int bsh_test(int x0, int z0, int x1, int z1) { static int xs[4096], zs[4096]; int n = bshList(x0, z0, x1, z1, xs, zs, 60); for (int i = 0; i < n; i++) { outBuf[i * 2] = xs[i]; outBuf[i * 2 + 1] = zs[i]; } return n; }
 /* nearest viable instance of structure st within R of (cx,cz). returns squared distance or -1 */
 static long long nearestStruct(int st, int R, int cx, int cz, int *ox, int *oz, int anyOk) {
     long long R2 = (long long)R * R, best = -1;
+    if (st == Stronghold && G_ED) {
+        static int xs[512], zs[512]; int n = bshList(cx - R, cz - R, cx + R, cz + R, xs, zs, 512);
+        for (int i = 0; i < n; i++) { long long dx = xs[i] - cx, dz = zs[i] - cz, d2 = dx*dx + dz*dz; if (d2 <= R2 && (best < 0 || d2 < best)) { best = d2; *ox = xs[i]; *oz = zs[i]; } }
+        return best;
+    }
     if (st == Stronghold) {
         StrongholdIter sh; initFirstStronghold(&sh, G.mc, G.seed);
         for (int i = 0; i < 128; i++) {
@@ -347,7 +447,167 @@ static int mineshaftYOffset(int n, int mesa) {
     if (j < i) j += nextInt(&rng, i - j);
     return j - maxY;
 }
+
+static int bmsBlock(int x, int y, int z);
+/* ===== 베드락 폐광 조각 (베드락 전용 서버 순서를 참고해 새로 씀) =====
+ * 자리 검사(MT(시드 ^ cx·a ^ cz·b), 1번 버림, 소수 < 0.004, 정수80)에 이어서 같은 난수로: 방 크기 z,y,x 순,
+ * 방은 소수 하나를 먼저 뽑고(악지는 0.5 넘으면 가지 없음), 조각은 만들자마자 바로 가지를 뻗음 */
+typedef struct { int kind, x0, y0, z0, x1, y1, z1, orient, dir, depth, rails, spider, two; } BMS;
+#define BMS_MAX 1024
+static BMS bms[BMS_MAX]; static int bmsN; static BMT *bmsR; static int bmsMesa;
+static int bmsCollide(int x0, int y0, int z0, int x1, int y1, int z1) {
+    for (int i = 0; i < bmsN; i++) { BMS *p = &bms[i]; if (p->x1 >= x0 && p->x0 <= x1 && p->y1 >= y0 && p->y0 <= y1 && p->z1 >= z0 && p->z0 <= z1) return 1; }
+    return 0;
+}
+static int bmsPiece(int x, int y, int z, int dir, int depth);
+static void bmsChildren(int idx) {
+    BMS b = bms[idx]; BMT *r = bmsR;
+    if (b.kind == 0) {   /* 방 */
+        float chance = bmsMesa ? 0.5f : 1.0f;
+        if (bmtFloat(r) > chance) return;
+        int ysp = b.y1 - b.y0 + 1, ys = (ysp > 6 ? ysp : 6) - 4; if (ysp < 6) ys = 1;
+        int xs = b.x1 - b.x0 + 1, zs = b.z1 - b.z0 + 1;
+        for (int side = 0; side < 4; side++) {
+            int span = side < 2 ? xs : zs;
+            for (int j = 0; j < span; j += 4) {
+                int k = bmtInt(r, span); if (j + k + 3 > span) break; j += k;
+                int yy = b.y0 + bmtInt(r, ys) + 1;
+                if (side == 0) bmsPiece(b.x0 + j, yy, b.z0 - 1, 2, b.depth);
+                else if (side == 1) bmsPiece(b.x0 + j, yy, b.z1 + 1, 0, b.depth);
+                else if (side == 2) bmsPiece(b.x0 - 1, yy, b.z0 + j, 1, b.depth);
+                else bmsPiece(b.x1 + 1, yy, b.z0 + j, 3, b.depth);
+            }
+        }
+    } else if (b.kind == 1) {   /* 통로 */
+        int d = b.depth, j = bmtInt(r, 4), y = b.y0 - 1 + bmtInt(r, 3);
+        switch (b.orient) {
+        case 0: if (j <= 1) bmsPiece(b.x0, y, b.z1 + 1, 0, d); else if (j == 2) bmsPiece(b.x0 - 1, y, b.z1 - 3, 1, d); else bmsPiece(b.x1 + 1, y, b.z1 - 3, 3, d); break;
+        case 1: if (j <= 1) bmsPiece(b.x0 - 1, y, b.z0, 1, d); else if (j == 2) bmsPiece(b.x0, y, b.z0 - 1, 2, d); else bmsPiece(b.x0, y, b.z1 + 1, 0, d); break;
+        case 2: if (j <= 1) bmsPiece(b.x0, y, b.z0 - 1, 2, d); else if (j == 2) bmsPiece(b.x0 - 1, y, b.z0, 1, d); else bmsPiece(b.x1 + 1, y, b.z0, 3, d); break;
+        case 3: if (j <= 1) bmsPiece(b.x1 + 1, y, b.z0, 3, d); else if (j == 2) bmsPiece(b.x1 - 3, y, b.z0 - 1, 2, d); else bmsPiece(b.x1 - 3, y, b.z1 + 1, 0, d); break;
+        }
+        if (d > 7) return;
+        if (b.orient & ~2) { for (int k = b.x0 + 6; k <= b.x1; k += 5) { int q = bmtInt(r, 5); if (q == 1) bmsPiece(k - 3, b.y0, b.z1 + 1, 0, d + 1); else if (q == 0) bmsPiece(k - 3, b.y0, b.z0 - 1, 2, d + 1); } }
+        else { for (int k = b.z0 + 6; k <= b.z1; k += 5) { int q = bmtInt(r, 5); if (q == 1) bmsPiece(b.x1 + 1, b.y0, k - 3, 3, d + 1); else if (q == 0) bmsPiece(b.x0 - 1, b.y0, k - 3, 1, d + 1); } }
+    } else if (b.kind == 2) {   /* 교차로 */
+        int d = b.depth;
+        int ex[4][4] = {{0,1,3,-1},{2,0,1,-1},{2,1,3,-1},{2,0,3,-1}};   /* 0남 1서 2북 3동 */
+        for (int e = 0; e < 3; e++) { int dd = ex[b.dir][e];
+            if (dd == 2) bmsPiece(b.x0 + 1, b.y0, b.z0 - 1, 2, d); else if (dd == 0) bmsPiece(b.x0 + 1, b.y0, b.z1 + 1, 0, d);
+            else if (dd == 1) bmsPiece(b.x0 - 1, b.y0, b.z0 + 1, 1, d); else bmsPiece(b.x1 + 1, b.y0, b.z0 + 1, 3, d); }
+        if (b.two) {
+            if ((bmtNext(r) >> 27) & 1) bmsPiece(b.x0 + 1, b.y0 + 4, b.z0 - 1, 2, d);
+            if ((bmtNext(r) >> 27) & 1) bmsPiece(b.x0 - 1, b.y0 + 4, b.z0 + 1, 1, d);
+            if ((bmtNext(r) >> 27) & 1) bmsPiece(b.x1 + 1, b.y0 + 4, b.z0 + 1, 3, d);
+            if ((bmtNext(r) >> 27) & 1) bmsPiece(b.x0 + 1, b.y0 + 4, b.z1 + 1, 0, d);
+        }
+    } else {   /* 계단 */
+        int d = b.depth;
+        switch (b.orient) { case 0: bmsPiece(b.x0, b.y0, b.z1 + 1, 0, d); break; case 1: bmsPiece(b.x0 - 1, b.y0, b.z0, 1, d); break;
+                            case 2: bmsPiece(b.x0, b.y0, b.z0 - 1, 2, d); break; case 3: bmsPiece(b.x1 + 1, b.y0, b.z0, 3, d); break; }
+    }
+}
+static int bmsPiece(int x, int y, int z, int dir, int depth) {
+    if (depth > 8 || bmsN >= BMS_MAX) return -1;
+    if (abs(x - bms[0].x0) > 80 || abs(z - bms[0].z0) > 80) return -1;
+    BMT *r = bmsR; BMS p; memset(&p, 0, sizeof p);
+    int n = bmtInt(r, 100);
+    if (n >= 80) {
+        int t = bmtInt(r, 4);
+        switch (dir) { case 0: p.x0 = x - 1; p.z0 = z; p.x1 = x + 3; p.z1 = z + 4; break; case 1: p.x0 = x - 4; p.z0 = z - 1; p.x1 = x; p.z1 = z + 3; break;
+                       case 2: p.x0 = x - 1; p.z0 = z - 4; p.x1 = x + 3; p.z1 = z; break; default: p.x0 = x; p.z0 = z - 1; p.x1 = x + 4; p.z1 = z + 3; }
+        p.y0 = y; p.y1 = t == 0 ? y + 6 : y + 2;
+        if (bmsCollide(p.x0, p.y0, p.z0, p.x1, p.y1, p.z1)) return -1;
+        p.kind = 2; p.orient = -1; p.dir = dir; p.depth = depth + 1; p.two = t == 0;
+    } else if (n < 70) {
+        int found = 0;
+        for (int k = bmtInt(r, 3) + 2; k > 0; k--) {
+            int l = 5 * k;
+            switch (dir) { case 0: p.x0 = x; p.z0 = z; p.x1 = x + 2; p.z1 = z + l - 1; break; case 1: p.x0 = x + 1 - l; p.z0 = z; p.x1 = x; p.z1 = z + 2; break;
+                           case 2: p.x0 = x; p.z0 = z + 1 - l; p.x1 = x + 2; p.z1 = z; break; default: p.x0 = x; p.z0 = z; p.x1 = x - 1 + l; p.z1 = z + 2; }
+            p.y0 = y; p.y1 = y + 2;
+            if (!bmsCollide(p.x0, p.y0, p.z0, p.x1, p.y1, p.z1)) { found = 1; break; }
+        }
+        if (!found) return -1;
+        p.kind = 1; p.orient = dir; p.depth = depth + 1;
+        p.rails = bmtInt(r, 3) == 0; p.spider = !p.rails && bmtInt(r, 23) == 0;
+    } else {
+        switch (dir) { case 0: p.x0 = x; p.z0 = z; p.x1 = x + 2; p.z1 = z + 8; break; case 1: p.x0 = x - 8; p.z0 = z; p.x1 = x; p.z1 = z + 2; break;
+                       case 2: p.x0 = x; p.z0 = z - 8; p.x1 = x + 2; p.z1 = z; break; default: p.x0 = x; p.z0 = z; p.x1 = x + 8; p.z1 = z + 2; }
+        p.y0 = y - 5; p.y1 = y + 2;
+        if (bmsCollide(p.x0, p.y0, p.z0, p.x1, p.y1, p.z1)) return -1;
+        p.kind = 3; p.orient = dir; p.depth = depth + 1;
+    }
+    int idx = bmsN; bms[bmsN++] = p;
+    bmsChildren(idx);
+    return idx;
+}
+static int bmsIsMesa(int b) { return b == badlands || b == eroded_badlands || b == wooded_badlands; }
+/* 시작 청크에 폐광이 있으면 조각 수 (bms[]에 최종 높이로), 없으면 0 */
+static int bedrockMineshaftLayout(int cx, int cz) {
+    BMT m; bmtSeed(&m, (uint32_t)G.seed);
+    uint32_t a = bmtNext(&m) >> 1, b = bmtNext(&m) >> 1;
+    bmtSeed(&m, (uint32_t)G.seed ^ ((uint32_t)cx * a) ^ ((uint32_t)cz * b));
+    bmtNext(&m); float f = bmtFloat(&m); int n80 = bmtInt(&m, 80);
+    int ax = cx < 0 ? -cx : cx, az = cz < 0 ? -cz : cz;
+    if (!(f < 0.004f && n80 < (ax > az ? ax : az))) return 0;
+    bmsMesa = bmsIsMesa(getBiomeAt(&G, 4, (cx * 16) >> 2, 0, (cz * 16) >> 2));
+    int dz = bmtInt(&m, 6), dy = bmtInt(&m, 6), dx = bmtInt(&m, 6);
+    bmsN = 0; bmsR = &m;
+    BMS room; memset(&room, 0, sizeof room);
+    room.kind = 0; room.orient = -1; room.x0 = cx * 16 + 2; room.y0 = 50; room.z0 = cz * 16 + 2; room.x1 = cx * 16 + 9 + dx; room.y1 = 54 + dy; room.z1 = cz * 16 + 9 + dz;
+    bms[bmsN++] = room;
+    bmsChildren(0);
+    int X0 = 1 << 30, Y0 = 1 << 30, Z0 = 1 << 30, X1 = -(1 << 30), Y1 = -(1 << 30), Z1 = -(1 << 30);
+    for (int i = 0; i < bmsN; i++) { BMS *p = &bms[i]; if (p->x0 < X0) X0 = p->x0; if (p->y0 < Y0) Y0 = p->y0; if (p->z0 < Z0) Z0 = p->z0; if (p->x1 > X1) X1 = p->x1; if (p->y1 > Y1) Y1 = p->y1; if (p->z1 > Z1) Z1 = p->z1; }
+    int dyAll;
+    if (bmsMesa) {
+        int y = 63, midX = X0 + (X1 - X0 + 1) / 2, midZ = Z0 + (Z1 - Z0 + 1) / 2, h = prelimSurfaceQ(midX >> 2, midZ >> 2);
+        if (h != 0x7FFF && y < h) y += bmtInt(&m, h - y + 1);
+        dyAll = y - (Y0 + (Y1 - Y0 + 1) / 2);
+    } else {
+        int top = Y1 - Y0 + -64 + 2, lim = 63 - 10;
+        if (lim > top) top += bmtInt(&m, lim - top);
+        dyAll = top - Y1;
+    }
+    for (int i = 0; i < bmsN; i++) { bms[i].y0 += dyAll; bms[i].y1 += dyAll; }
+    return bmsN;
+}
+/* 통로 안 좌표 (x 0~2, z 길이 방향) -> 세계 좌표 */
+static void bmsWorld(const BMS *p, int x, int z, int *wx, int *wz) {
+    switch (p->orient) { case 0: *wx = p->x0 + x; *wz = p->z0 + z; break; case 1: *wx = p->x1 - z; *wz = p->z0 + x; break;
+                         case 2: *wx = p->x0 + x; *wz = p->z1 - z; break; case 3: *wx = p->x0 + z; *wz = p->z0 + x; break; default: *wx = x; *wz = z; }
+}
 static void doMineshafts(int spiders) {
+    if (G_ED) {   /* 베드락: 바이옴 검사 없음. 동굴 거미 스포너는 거미 통로의 첫 칸(통로 방향으로 ±1칸 오차) */
+        int pad = spiders ? 112 : 0;
+        int cx0 = floorDiv(rx0_ - pad, 16), cx1 = floorDiv(rx1_ + pad, 16), cz0 = floorDiv(rz0_ - pad, 16), cz1 = floorDiv(rz1_ + pad, 16);
+        for (int cx = cx0; cx <= cx1 && rcnt < rmax; cx++) for (int cz = cz0; cz <= cz1 && rcnt < rmax; cz++) {
+            int np = bedrockMineshaftLayout(cx, cz); if (!np) continue;
+            if (!spiders) { BMS *r0 = &bms[0]; emit(r0->x0 + (r0->x1 - r0->x0) / 2, r0->y0, r0->z0 + (r0->z1 - r0->z0) / 2, bmsMesa); continue; }
+            for (int i = 0; i < np; i++) if (bms[i].kind == 1 && bms[i].spider) {
+                BMS *q = &bms[i];
+                {   /* 짓지 않는 조각: 가운데가 깊은 어둠, 또는 상자 겉면(1칸 넓혀서)에 물·용암 */
+                    int mx = (q->x0 + q->x1) / 2, my = (q->y0 + q->y1) / 2, mz = (q->z0 + q->z1) / 2;
+                    if (getBiomeAt(&G, 4, mx >> 2, my >> 2, mz >> 2) == deep_dark) continue;
+                    int wet = 0;
+                    for (int x = q->x0 - 1; x <= q->x1 + 1 && !wet; x++) for (int z = q->z0 - 1; z <= q->z1 + 1 && !wet; z++) for (int y = q->y0 - 1; y <= q->y1 + 1; y++) {
+                        int face = x == q->x0 - 1 || x == q->x1 + 1 || z == q->z0 - 1 || z == q->z1 + 1 || y == q->y0 - 1 || y == q->y1 + 1;
+                        if (!face) continue; int b = bmsBlock(x, y, z); if (b == 2 || b == 3) { wet = 1; break; }   /* 물·용암 */
+                    }
+                    if (wet) continue;
+                }
+                /* 청크마다 따로 지어서, 통로가 지나는 청크마다 그 청크 안 첫 칸에 하나씩 */
+                int len = (bms[i].orient & ~2) ? bms[i].x1 - bms[i].x0 + 1 : bms[i].z1 - bms[i].z0 + 1, secs = len / 5, lastCh = 1 << 30;
+                for (int sct = 0; sct < secs; sct++) {
+                    int wx, wz; bmsWorld(&bms[i], 1, 5 * sct + 2, &wx, &wz);
+                    int ch = ((wx >> 4) * 4099) ^ (wz >> 4); if (ch == lastCh) continue; lastCh = ch;
+                    if (wx >= rx0_ && wx <= rx1_ && wz >= rz0_ && wz <= rz1_) emit(wx, bms[i].y0, wz, 0);
+                }
+            }
+        }
+        return;
+    }
     int pad = spiders ? 112 : 0;
     int cx0 = floorDiv(rx0_ - pad, 16), cx1 = floorDiv(rx1_ + pad, 16), cz0 = floorDiv(rz0_ - pad, 16), cz1 = floorDiv(rz1_ + pad, 16);
     static Pos ms[2048];
@@ -369,7 +629,162 @@ static void doMineshafts(int spiders) {
         }
     }
 }
+
+static int bshSeedMode = 16; void set_bshseed(int m) { bshSeedMode = m; }
+/* ===== 베드락 엔드 유적 조각 (베드락 전용 서버 순서를 참고해 새로 씀) =====
+ * 시작 난수 = 청크 개체군 씨앗 MT((b·cz + a·cx) ^ 시드). 가지를 고를 때마다 부모 난수를 복사해서 쓰고, 시작 난수는 남은 조각을 고를 때만 움직임 */
+typedef struct { int kind, x0, y0, z0, x1, y1, z1, o, depth, open[4], source; } BSH;
+typedef struct { int kind, w, max, minDepth, placed; } BSW;
+enum { BSH_STRAIGHT, BSH_PRISON, BSH_LTURN, BSH_RTURN, BSH_RCROSS, BSH_SSTAIRS, BSH_STAIRS, BSH_FIVE, BSH_CHEST, BSH_LIB, BSH_PORTAL, BSH_FILLER, BSH_NONE = 255 };
+#define BSH_MAX 1024
+static BSH bsh[BSH_MAX]; static int bshN, bshPend[BSH_MAX], bshPN, bshPrev, bshImp, bshSX, bshSZ, bshPortal;
+static BSW bshW[11]; static int bshWN;
+static void bshBox(int x, int y, int z, int ox, int oy, int w, int h, int d, int o, BSH *b) {
+    int y0 = y + oy, y1 = y + oy + h - 1; b->y0 = y0; b->y1 = y1;
+    switch (o) { case 1: b->x0 = x - d + 1; b->z0 = z + ox; b->x1 = x; b->z1 = z + ox + w - 1; break;
+                 case 2: b->x0 = x + ox; b->z0 = z - d + 1; b->x1 = x + ox + w - 1; b->z1 = z; break;
+                 case 3: b->x0 = x; b->z0 = z + ox; b->x1 = x + d - 1; b->z1 = z + ox + w - 1; break;
+                 default: b->x0 = x + ox; b->z0 = z; b->x1 = x + ox + w - 1; b->z1 = z + d - 1; }
+}
+static int bshHit(int x0, int y0, int z0, int x1, int y1, int z1) { for (int i = 0; i < bshN; i++) { BSH *p = &bsh[i]; if (p->x0 <= x1 && p->x1 >= x0 && p->y0 <= y1 && p->y1 >= y0 && p->z0 <= z1 && p->z1 >= z0) return i; } return -1; }
+static int bshFits(const BSH *b) { return b->y0 > 10 && bshHit(b->x0, b->y0, b->z0, b->x1, b->y1, b->z1) < 0; }
+static void bshAddP(BSH *p) { if (bshN >= BSH_MAX) return; if (p->kind == BSH_PORTAL) bshPortal = bshN; bsh[bshN] = *p; bshPend[bshPN++] = bshN; bshN++; }
+static int bshDoor(BMT *r) { return bmtInt(r, 5); }
+static int bshFactory(int k, BMT *r, int x, int y, int z, int o, int depth, BSH *p) {
+    memset(p, 0, sizeof *p);
+    switch (k) {
+    case BSH_STRAIGHT: case BSH_CHEST: bshBox(x, y, z, -1, -1, 5, 5, 7, o, p); break;
+    case BSH_LTURN: case BSH_RTURN: bshBox(x, y, z, -1, -1, 5, 5, 5, o, p); break;
+    case BSH_PRISON: bshBox(x, y, z, -1, -1, 9, 5, 11, o, p); break;
+    case BSH_RCROSS: bshBox(x, y, z, -4, -1, 11, 7, 11, o, p); break;
+    case BSH_STAIRS: bshBox(x, y, z, -1, -7, 5, 11, 5, o, p); break;
+    case BSH_SSTAIRS: bshBox(x, y, z, -1, -7, 5, 11, 8, o, p); break;
+    case BSH_FIVE: bshBox(x, y, z, -4, -3, 10, 9, 11, o, p); break;
+    case BSH_PORTAL: bshBox(x, y, z, -4, -1, 11, 8, 16, o, p); break;
+    case BSH_LIB: bshBox(x, y, z, -4, -1, 14, 11, 15, o, p); if (!bshFits(p)) bshBox(x, y, z, -4, -1, 14, 6, 15, o, p); break;
+    default: return 0;
+    }
+    if (!bshFits(p)) return 0;
+    p->kind = k; p->o = o; p->depth = depth;
+    if (k != BSH_PORTAL) bshDoor(r);
+    if (k == BSH_STRAIGHT) { p->open[0] = bmtInt(r, 2) == 0; p->open[1] = bmtInt(r, 2) == 0; }
+    else if (k == BSH_RCROSS) bmtInt(r, 5);
+    else if (k == BSH_FIVE) { p->open[1] = (bmtNext(r) >> 27) & 1; p->open[0] = (bmtNext(r) >> 27) & 1; p->open[3] = (bmtNext(r) >> 27) & 1; p->open[2] = bmtInt(r, 3) > 0; }
+    return 1;
+}
+static int bshFlat(const BSH *h, int x0, int z0, int x1, int z1) { return h->z0 <= z1 && h->z1 >= z0 && h->x1 >= x0 && h->x0 <= x1; }
+static int bshFiller(int x, int y, int z, int o, int depth, BSH *p) {
+    int bx0, by0 = y - 1, bz0, bx1, by1 = y + 3, bz1;
+    switch (o) { case 0: bx0 = x - 1; bz0 = z; bx1 = x + 3; bz1 = z + 3; break; case 1: bx0 = x - 3; bz0 = z - 1; bx1 = x; bz1 = z + 3; break;
+                 case 2: bx0 = x - 1; bz0 = z - 3; bx1 = x + 3; bz1 = z; break; default: bx0 = x; bz0 = z - 1; bx1 = x + 3; bz1 = z + 3; }
+    int hi = bshHit(bx0, by0, bz0, bx1, by1, bz1); if (hi < 0 || bsh[hi].y0 != y - 1) return 0;
+    BSH *h = &bsh[hi]; int len = 3, x0, z0, x1, z1;
+    switch (o) { case 0: x0 = x - 1; z0 = z; x1 = x + 3; z1 = z + 1; break; case 1: x0 = x - 1; z0 = z - 1; x1 = x; z1 = z + 3; break;
+                 case 2: x0 = x - 1; z0 = z - 1; x1 = x + 3; z1 = z; break; default: x0 = x; z0 = z - 1; x1 = x + 1; z1 = z + 3; }
+    if (bshFlat(h, x0, z0, x1, z1)) {
+        len = 2;
+        if (o == 1 || o == 3) { x0 = x; z0 = z - 1; x1 = x; z1 = z + 3; } else { x0 = x - 1; z0 = z; x1 = x + 3; z1 = z; }
+        if (bshFlat(h, x0, z0, x1, z1)) {
+            len = 1;
+            switch (o) { case 0: x0 = x - 1; z0 = z; x1 = x + 3; z1 = z - 1; break; case 1: x0 = x + 1; z0 = z - 1; x1 = x; z1 = z + 3; break;
+                         case 2: x0 = x - 1; z0 = z + 1; x1 = x + 3; z1 = z; break; default: x0 = x; z0 = z - 1; x1 = x - 1; z1 = z + 3; }
+            if (bshFlat(h, x0, z0, x1, z1)) return 0;
+        }
+    }
+    x0 = x - 1; x1 = x + 3; z0 = z - 1; z1 = z + 3;
+    switch (o) { case 0: z0 = z; z1 = z - 1 + len; break; case 1: x0 = x - len + 1; x1 = x; break; case 2: z0 = z - len + 1; z1 = z; break; default: x0 = x; x1 = x - 1 + len; }
+    if (x1 < x0 || y < 3 || z1 < z0) return 0;
+    memset(p, 0, sizeof *p); p->kind = BSH_FILLER; p->o = o; p->depth = depth; p->x0 = x0; p->y0 = y - 1; p->z0 = z0; p->x1 = x1; p->y1 = y + 3; p->z1 = z1;
+    return 1;
+}
+static void bshNext(BMT *r, int x, int y, int z, int o, int depth) {
+    if (depth > 50 || abs(x - bshSX) > 112 || abs(z - bshSZ) > 112) return;
+    static BMT cp; cp = *r; int d = depth + 1; BSH p;
+    if (bshImp != BSH_NONE) { int k = bshImp; bshImp = BSH_NONE; if (bshFactory(k, &cp, x, y, z, o, d, &p)) { bshAddP(&p); return; } }
+    int total = 0, room = 0;
+    for (int i = 0; i < bshWN; i++) { total += bshW[i].w; room = room || (bshW[i].max > 0 && bshW[i].placed < bshW[i].max); }
+    if (total <= 0 || !room) return;
+    for (int t = 0; t < 5; t++) {
+        int n = (int)(bmtNext(&cp) % (uint32_t)total);
+        for (int i = 0; i < bshWN; i++) {
+            BSW *w = &bshW[i]; n -= w->w; if (n >= 0) continue;
+            if ((w->max != 0 && w->placed >= w->max) || d < w->minDepth) break;
+            if (w->kind == bshPrev && bshWN > 1) break;
+            if (!bshFactory(w->kind, &cp, x, y, z, o, d, &p)) continue;
+            w->placed++; bshPrev = w->kind;
+            if (w->max != 0 && w->placed >= w->max) { for (int j = i; j + 1 < bshWN; j++) bshW[j] = bshW[j + 1]; bshWN--; }
+            bshAddP(&p); return;
+        }
+    }
+    if (bshFiller(x, y, z, o, d, &p)) bshAddP(&p);
+}
+static void bshFwd(BMT *r, const BSH *p, int xo) {
+    switch (p->o) { case 0: bshNext(r, p->x0 + xo, p->y0 + 1, p->z1 + 1, 0, p->depth); break; case 1: bshNext(r, p->x0 - 1, p->y0 + 1, p->z0 + xo, 1, p->depth); break;
+                    case 2: bshNext(r, p->x0 + xo, p->y0 + 1, p->z0 - 1, 2, p->depth); break; case 3: bshNext(r, p->x1 + 1, p->y0 + 1, p->z0 + xo, 3, p->depth); break; }
+}
+static void bshL(BMT *r, const BSH *p, int yo, int ho) { if (p->o == 0 || p->o == 2) bshNext(r, p->x0 - 1, p->y0 + yo, p->z0 + ho, 1, p->depth); else bshNext(r, p->x0 + ho, p->y0 + yo, p->z0 - 1, 2, p->depth); }
+static void bshR(BMT *r, const BSH *p, int yo, int ho) { if (p->o == 0 || p->o == 2) bshNext(r, p->x1 + 1, p->y0 + yo, p->z0 + ho, 3, p->depth); else bshNext(r, p->x0 + ho, p->y0 + yo, p->z1 + 1, 0, p->depth); }
+static void bshKids(BMT *r, int idx) {
+    BSH p = bsh[idx];
+    switch (p.kind) {
+    case BSH_STRAIGHT: bshFwd(r, &p, 1); if (p.open[0]) bshL(r, &p, 1, 2); if (p.open[1]) bshR(r, &p, 1, 2); break;
+    case BSH_LTURN: case BSH_RTURN: { int toLeft = p.o == 2 || p.o == 3; if (p.kind == BSH_RTURN) toLeft = !toLeft; if (toLeft) bshL(r, &p, 1, 1); else bshR(r, &p, 1, 1); } break;
+    case BSH_RCROSS: bshFwd(r, &p, 4); bshL(r, &p, 1, 4); bshR(r, &p, 1, 4); break;
+    case BSH_FIVE: { int i = 3, j = 5; if (p.o == 1 || p.o == 2) { i = 5; j = 3; } bshFwd(r, &p, 5); if (p.open[1]) bshL(r, &p, i, 1); if (p.open[0]) bshL(r, &p, j, 7); if (p.open[3]) bshR(r, &p, i, 1); if (p.open[2]) bshR(r, &p, j, 7); } break;
+    case BSH_STAIRS: if (p.source) bshImp = BSH_FIVE; bshFwd(r, &p, 1); break;
+    case BSH_PRISON: case BSH_CHEST: case BSH_SSTAIRS: bshFwd(r, &p, 1); break;
+    }
+}
+/* 시작 청크 (cx,cz)의 조각들. 차원문 방 번호는 bshPortal (-1 이면 없음) */
+static int bedrockStrongholdLayout(int cx, int cz) {
+    BMT m0; bmtSeed(&m0, (uint32_t)G.seed); uint32_t a = (bmtNext(&m0) >> 1) | 1, b = (bmtNext(&m0) >> 1) | 1;
+    static BMT r; uint32_t a2 = a >> 0, b2 = b;
+    switch (bshSeedMode & 15) {
+    case 0: bmtSeed(&r, (b * (uint32_t)cz + a * (uint32_t)cx) ^ (uint32_t)G.seed); break;
+    case 1: { BMT q; bmtSeed(&q, (uint32_t)G.seed); uint32_t aa = bmtNext(&q) >> 1, bb = bmtNext(&q) >> 1; bmtSeed(&r, (uint32_t)G.seed ^ ((uint32_t)cx * aa) ^ ((uint32_t)cz * bb)); } break;
+    case 2: bmtSeed(&r, (uint32_t)G.seed ^ ((uint32_t)cx * a2) ^ ((uint32_t)cz * b2)); break;
+    case 3: bmtSeed(&r, (uint32_t)((uint64_t)cx * 341873128712ULL + (uint64_t)cz * 132897987541ULL + G.seed)); break;
+    case 4: bmtSeed(&r, (uint32_t)G.seed); break;
+    case 5: bmtSeed(&r, (uint32_t)((uint64_t)cx * 341873128712ULL + (uint64_t)cz * 132897987541ULL + G.seed + 97858791u)); break;
+    }
+    for (int k = 0; k < (bshSeedMode >> 4); k++) bmtNext(&r);
+    BSW w[11] = {{BSH_STRAIGHT,40,0,0,0},{BSH_PRISON,5,5,0,0},{BSH_LTURN,20,0,0,0},{BSH_RTURN,20,0,0,0},{BSH_RCROSS,10,6,0,0},{BSH_SSTAIRS,5,5,0,0},{BSH_STAIRS,5,5,0,0},{BSH_FIVE,5,4,0,0},{BSH_CHEST,5,4,0,0},{BSH_LIB,10,2,5,0},{BSH_PORTAL,10,1,6,0}};
+    memcpy(bshW, w, sizeof w); bshWN = 11; bshN = 0; bshPN = 0; bshPrev = BSH_NONE; bshImp = BSH_NONE; bshPortal = -1;
+    BSH st; memset(&st, 0, sizeof st); st.kind = BSH_STAIRS; st.source = 1; st.o = bmtInt(&r, 4);
+    st.x0 = cx * 16 + 2; st.y0 = 64; st.z0 = cz * 16 + 2; st.x1 = cx * 16 + 6; st.y1 = 74; st.z1 = cz * 16 + 6;
+    bshSX = st.x0; bshSZ = st.z0; bsh[bshN++] = st;
+    bshKids(&r, 0);
+    while (bshPN > 0) { int i = bmtInt(&r, bshPN), id = bshPend[i]; for (int j = i; j + 1 < bshPN; j++) bshPend[j] = bshPend[j + 1]; bshPN--; bshKids(&r, id); }
+    if (bshPortal < 0 && bshN >= 2) {   /* 차원문 방이 없으면 마지막 조각을 차원문 방으로 바꿈 */
+        BSH last = bsh[bshN - 1]; bshN--; BSH *pv = &bsh[bshN - 1]; BSH q; memset(&q, 0, sizeof q);
+        int mid;
+        switch (last.o) {
+        case 0: mid = (pv->x0 + pv->x1) / 2; q.x0 = mid - 3; q.y0 = pv->y0; q.z0 = pv->z1; q.x1 = mid + 7; q.y1 = pv->y0 + 7; q.z1 = pv->z1 + 15; break;
+        case 1: mid = (pv->z0 + pv->z1) / 2; q.x0 = pv->x0 - 15; q.y0 = pv->y0; q.z0 = mid - 5; q.x1 = pv->x0; q.y1 = pv->y0 + 7; q.z1 = mid + 5; break;
+        case 2: mid = (pv->x0 + pv->x1) / 2; q.x0 = mid - 5; q.y0 = pv->y0; q.z0 = pv->z0 - 15; q.x1 = mid + 5; q.y1 = pv->y0 + 7; q.z1 = pv->z0; break;
+        default: mid = (pv->z0 + pv->z1) / 2; q.x0 = pv->x1; q.y0 = pv->y0; q.z0 = mid - 3; q.x1 = pv->x1 + 15; q.y1 = pv->y0 + 7; q.z1 = mid + 7; break;
+        }
+        if (pv->y0 >= 11) { q.kind = BSH_PORTAL; q.o = last.o; q.depth = pv->depth; bshPortal = bshN; bsh[bshN++] = q; }
+    }
+    int Y0 = 1 << 30, Y1 = -(1 << 30); for (int i = 0; i < bshN; i++) { if (bsh[i].y0 < Y0) Y0 = bsh[i].y0; if (bsh[i].y1 > Y1) Y1 = bsh[i].y1; }
+    int top = Y1 - Y0 + -64 + 2, lim = 63 - 10; if (lim > top) top += bmtInt(&r, lim - top);
+    int dy = top - Y1; for (int i = 0; i < bshN; i++) { bsh[i].y0 += dy; bsh[i].y1 += dy; }
+    return bshN;
+}
+static void bshWorld(const BSH *p, int x, int y, int z, int *wx, int *wy, int *wz) {
+    *wy = p->y0 + y;
+    switch (p->o) { case 0: *wx = p->x0 + x; *wz = p->z0 + z; break; case 1: *wx = p->x1 - z; *wz = p->z0 + x; break;
+                    case 2: *wx = p->x0 + x; *wz = p->z1 - z; break; default: *wx = p->x0 + z; *wz = p->z0 + x; }
+}
 static void doStrongholdSpawners(void) {
+    if (G_ED) {   /* 베드락: 차원문 방 (5,3,6) 좀벌레 스포너 */
+        static int xs[512], zs[512]; int n = bshList(rx0_ - 160, rz0_ - 160, rx1_ + 160, rz1_ + 160, xs, zs, 512);
+        for (int i = 0; i < n && rcnt < rmax; i++) {
+            bedrockStrongholdLayout(xs[i] >> 4, zs[i] >> 4); if (bshPortal < 0) continue;
+            int x, y, z; bshWorld(&bsh[bshPortal], 5, 3, 6, &x, &y, &z); emit(x, y, z, 0);
+        }
+        return;
+    }
     StrongholdIter sh; initFirstStronghold(&sh, G.mc, G.seed);
     for (int i = 0; i < 128 && rcnt < rmax; i++) {
         int more = nextStronghold(&sh, &G);
@@ -383,7 +798,137 @@ static void doStrongholdSpawners(void) {
         if (!more) break;
     }
 }
+
+/* ===== 베드락 네더 요새 조각 (베드락 전용 서버 순서를 참고해 새로 씀) =====
+ * 지역 난수(위치 2번 + 종류 1번 다음)를 이어서 씀. 시작 다리 교차로 방향 → 가지 → 남은 조각 중 무작위로 하나씩 */
+typedef struct { int kind, x0, y0, z0, x1, y1, z1, o, depth; } BNB;
+typedef struct { int kind, w, max, row, placed; } BNW;
+#define BNB_MAX 2048
+static BNB bnb[BNB_MAX]; static int bnbN, bnbPend[BNB_MAX], bnbPN, bnbPrev, bnbSX, bnbSZ;
+static BNW bnbBr[6], bnbCa[7]; static int bnbBrN, bnbCaN; static BMT *bnbR;
+enum { NB_START, NB_BRIDGE, NB_BCROSS, NB_RCROSS, NB_STAIRS, NB_THRONE, NB_ENTRANCE, NB_FILLER, NB_COR, NB_CCROSS, NB_RTURN, NB_LTURN, NB_CSTAIRS, NB_TBALC, NB_STALK };
+static void bnbBox(int x, int y, int z, int ox, int oy, int w, int h, int d, int o, BNB *b) {
+    int y0 = y + oy, y1 = y + oy + h - 1; b->y0 = y0; b->y1 = y1;
+    switch (o) { case 1: b->x0 = x - d + 1; b->z0 = z + ox; b->x1 = x; b->z1 = z + ox + w - 1; break;
+                 case 2: b->x0 = x + ox; b->z0 = z - d + 1; b->x1 = x + ox + w - 1; b->z1 = z; break;
+                 case 3: b->x0 = x; b->z0 = z + ox; b->x1 = x + d - 1; b->z1 = z + ox + w - 1; break;
+                 default: b->x0 = x + ox; b->z0 = z; b->x1 = x + ox + w - 1; b->z1 = z + d - 1; }
+}
+static int bnbCollide(const BNB *b) { for (int i = 0; i < bnbN; i++) { BNB *p = &bnb[i]; if (p->x0 <= b->x1 && p->x1 >= b->x0 && p->y0 <= b->y1 && p->y1 >= b->y0 && p->z0 <= b->z1 && p->z1 >= b->z0) return 1; } return 0; }
+static void bnbAdd(BNB *b) { if (bnbN >= BNB_MAX) return; bnb[bnbN] = *b; bnbPend[bnbPN++] = bnbN; bnbN++; }
+static int bnbFiller(int x, int y, int z, int o, int depth) {
+    BNB b; bnbBox(x, y, z, -1, -3, 5, 10, 8, o, &b); if (b.y0 < 11 || bnbCollide(&b)) return 0;
+    b.kind = NB_FILLER; b.o = o; b.depth = depth; bmtNext(bnbR); bnbAdd(&b); return 1;
+}
+static int bnbCreate(int k, int x, int y, int z, int o, int depth, BNB *b) {
+    switch (k) {
+    case NB_BRIDGE: bnbBox(x, y, z, -1, -3, 5, 10, 19, o, b); break;
+    case NB_BCROSS: bnbBox(x, y, z, -8, -3, 19, 10, 19, o, b); break;
+    case NB_RCROSS: bnbBox(x, y, z, -2, 0, 7, 9, 7, o, b); break;
+    case NB_STAIRS: bnbBox(x, y, z, -2, 0, 7, 11, 7, o, b); break;
+    case NB_THRONE: bnbBox(x, y, z, -2, 0, 7, 8, 9, o, b); break;
+    case NB_ENTRANCE: case NB_STALK: bnbBox(x, y, z, -5, -3, 13, 14, 13, o, b); break;
+    case NB_COR: case NB_CCROSS: case NB_RTURN: case NB_LTURN: bnbBox(x, y, z, -1, 0, 5, 7, 5, o, b); break;
+    case NB_CSTAIRS: bnbBox(x, y, z, -1, -7, 5, 14, 10, o, b); break;
+    case NB_TBALC: bnbBox(x, y, z, -3, 0, 9, 7, 9, o, b); break;
+    default: return 0;
+    }
+    if (b->y0 < 11 || bnbCollide(b)) return 0;
+    b->kind = k; b->o = o; b->depth = depth;
+    if (k == NB_RTURN || k == NB_LTURN) bmtInt(bnbR, 3);   /* 상자 여부 */
+    return 1;
+}
+static void bnbNext(int x, int y, int z, int o, int depth, int castle) {
+    BMT *r = bnbR;
+    if (abs(x - bnbSX) > 112 || abs(z - bnbSZ) > 112) { bnbFiller(x, y, z, o, depth); return; }
+    BNW *ws = castle ? bnbCa : bnbBr; int *wn = castle ? &bnbCaN : &bnbBrN;
+    int total = 0, open = 0;
+    for (int i = 0; i < *wn; i++) { open = open || (ws[i].max > 0 && ws[i].placed < ws[i].max); total += ws[i].w; }
+    if (depth <= 29 && open && total > 0) {
+        for (int t = 0; t < 5; t++) {
+            int left = bmtInt(r, total);
+            for (int i = 0; i < *wn; i++) {
+                BNW *w = &ws[i];
+                if ((left -= w->w) >= 0) continue;
+                if ((w->max != 0 && w->placed >= w->max) || (w->kind == bnbPrev && !w->row)) break;
+                BNB b; if (!bnbCreate(w->kind, x, y, z, o, depth + 1, &b)) continue;
+                w->placed++; bnbPrev = w->kind;
+                if (w->max != 0 && w->placed >= w->max) { for (int j = i; j + 1 < *wn; j++) ws[j] = ws[j + 1]; (*wn)--; }
+                bnbAdd(&b); return;
+            }
+        }
+    }
+    bnbFiller(x, y, z, o, depth + 1);
+}
+static void bnbFwd(const BNB *p, int xo, int yo, int castle) {
+    switch (p->o) { case 0: bnbNext(p->x0 + xo, p->y0 + yo, p->z1 + 1, 0, p->depth, castle); break; case 1: bnbNext(p->x0 - 1, p->y0 + yo, p->z0 + xo, 1, p->depth, castle); break;
+                    case 2: bnbNext(p->x0 + xo, p->y0 + yo, p->z0 - 1, 2, p->depth, castle); break; case 3: bnbNext(p->x1 + 1, p->y0 + yo, p->z0 + xo, 3, p->depth, castle); break; }
+}
+static void bnbLeft(const BNB *p, int yo, int zo, int castle) {
+    if (p->o == 0 || p->o == 2) bnbNext(p->x0 - 1, p->y0 + yo, p->z0 + zo, 1, p->depth, castle); else bnbNext(p->x0 + zo, p->y0 + yo, p->z0 - 1, 2, p->depth, castle);
+}
+static void bnbRight(const BNB *p, int yo, int zo, int castle) {
+    if (p->o == 0 || p->o == 2) bnbNext(p->x1 + 1, p->y0 + yo, p->z0 + zo, 3, p->depth, castle); else bnbNext(p->x0 + zo, p->y0 + yo, p->z1 + 1, 0, p->depth, castle);
+}
+static void bnbChildren(int idx) {
+    BNB p = bnb[idx];
+    switch (p.kind) {
+    case NB_START: case NB_BCROSS: bnbFwd(&p, 8, 3, 0); bnbLeft(&p, 3, 8, 0); bnbRight(&p, 3, 8, 0); break;
+    case NB_BRIDGE: bnbFwd(&p, 1, 3, 0); break;
+    case NB_RCROSS: bnbFwd(&p, 2, 0, 0); bnbLeft(&p, 0, 2, 0); bnbRight(&p, 0, 2, 0); break;
+    case NB_STAIRS: bnbRight(&p, 6, 2, 0); break;
+    case NB_ENTRANCE: bnbFwd(&p, 5, 3, 1); break;
+    case NB_STALK: bnbFwd(&p, 5, 3, 1); bnbFwd(&p, 5, 11, 1); break;
+    case NB_COR: case NB_CSTAIRS: bnbFwd(&p, 1, 0, 1); break;
+    case NB_CCROSS: bnbFwd(&p, 1, 0, 1); bnbLeft(&p, 0, 1, 1); bnbRight(&p, 0, 1, 1); break;
+    case NB_RTURN: bnbRight(&p, 0, 1, 1); break;
+    case NB_LTURN: bnbLeft(&p, 0, 1, 1); break;
+    case NB_TBALC: { int off = (p.o == 1 || p.o == 2) ? 5 : 1; int c1 = bmtInt(bnbR, 8) > 0; bnbLeft(&p, 0, off, c1); int c2 = bmtInt(bnbR, 8) > 0; bnbRight(&p, 0, off, c2); } break;
+    }
+}
+/* 지역 (rx,rz)의 요새 조각. 요새가 아니면 0 */
+static int bedrockFortressLayout(int rx, int rz) {
+    BMT m; bmtSeed(&m, (uint32_t)((uint64_t)rx * 341873128712ULL + (uint64_t)rz * 132897987541ULL + G.seed + 30084232u));
+    int cx = 30 * rx + bmtInt(&m, 26), cz = 30 * rz + bmtInt(&m, 26);
+    if (!(bmtInt(&m, 6) < 2)) return 0;
+    bnbR = &m; bnbN = 0; bnbPN = 0; bnbPrev = -1;
+    BNW br[6] = {{NB_BRIDGE,30,0,1,0},{NB_BCROSS,10,4,0,0},{NB_RCROSS,10,4,0,0},{NB_STAIRS,10,3,0,0},{NB_THRONE,5,2,0,0},{NB_ENTRANCE,5,1,0,0}};
+    BNW ca[7] = {{NB_COR,25,0,1,0},{NB_CCROSS,15,5,0,0},{NB_RTURN,5,10,0,0},{NB_LTURN,5,10,0,0},{NB_CSTAIRS,10,3,1,0},{NB_TBALC,7,2,0,0},{NB_STALK,5,2,0,0}};
+    memcpy(bnbBr, br, sizeof br); memcpy(bnbCa, ca, sizeof ca); bnbBrN = 6; bnbCaN = 7;
+    BNB st; st.kind = NB_START; st.o = bmtInt(&m, 4); st.depth = 0;
+    st.x0 = cx * 16 + 2; st.y0 = 64; st.z0 = cz * 16 + 2; st.x1 = cx * 16 + 20; st.y1 = 73; st.z1 = cz * 16 + 20;
+    bnbSX = st.x0; bnbSZ = st.z0; bnb[bnbN++] = st;
+    bnbChildren(0);
+    while (bnbPN > 0) { int i = bmtInt(&m, bnbPN), id = bnbPend[i]; for (int j = i; j + 1 < bnbPN; j++) bnbPend[j] = bnbPend[j + 1]; bnbPN--; bnbChildren(id); }
+    int Y0 = 1 << 30, Y1 = -(1 << 30); for (int i = 0; i < bnbN; i++) { if (bnb[i].y0 < Y0) Y0 = bnb[i].y0; if (bnb[i].y1 > Y1) Y1 = bnb[i].y1; }
+    int y = 32 + 16, span = Y0 + 32 + 38 - Y1 - (32 + 16); if (span >= 2) y += bmtInt(&m, span);
+    int dy = y - Y0; for (int i = 0; i < bnbN; i++) { bnb[i].y0 += dy; bnb[i].y1 += dy; }
+    return bnbN;
+}
+static void bnbWorld(const BNB *p, int x, int y, int z, int *wx, int *wy, int *wz) {
+    *wy = p->y0 + y;
+    switch (p->o) { case 0: *wx = p->x0 + x; *wz = p->z0 + z; break; case 1: *wx = p->x1 - z; *wz = p->z0 + x; break;
+                    case 2: *wx = p->x0 + x; *wz = p->z1 - z; break; default: *wx = p->x0 + z; *wz = p->z0 + x; }
+}
 static void doFortress(int spawners) {
+    if (G_ED && !spawners) {   /* 베드락 요새 자리: 시작 다리 가운데, 높이는 조각을 다 놓고 옮긴 뒤 */
+        int a0 = floorDiv(rx0_, 480), a1 = floorDiv(rx1_, 480), b0 = floorDiv(rz0_, 480), b1 = floorDiv(rz1_, 480);
+        for (int rx = a0; rx <= a1; rx++) for (int rz = b0; rz <= b1 && rcnt < rmax; rz++) {
+            Pos p; if (!getStructurePos(Fortress, G.mc, G.seed, rx, rz, &p)) continue;
+            if (p.x < rx0_ || p.x > rx1_ || p.z < rz0_ || p.z > rz1_) continue;
+            int np = bedrockFortressLayout(rx, rz); if (!np) continue;
+            emit(p.x, bnb[0].y0 + 5, p.z, 0);
+        }
+        return;
+    }
+    if (G_ED && spawners) {   /* 베드락 블레이즈 스포너: 괴물 왕좌 방 (3,5,5) */
+        int a0 = floorDiv(rx0_ - 128, 480), a1 = floorDiv(rx1_ + 128, 480), b0 = floorDiv(rz0_ - 128, 480), b1 = floorDiv(rz1_ + 128, 480);
+        for (int rx = a0; rx <= a1; rx++) for (int rz = b0; rz <= b1 && rcnt < rmax; rz++) {
+            int np = bedrockFortressLayout(rx, rz);
+            for (int i = 0; i < np; i++) if (bnb[i].kind == NB_THRONE) { int x, y, z; bnbWorld(&bnb[i], 3, 5, 5, &x, &y, &z); if (x >= rx0_ && x <= rx1_ && z >= rz0_ && z <= rz1_) emit(x, y, z, 0); }
+        }
+        return;
+    }
     StructureConfig sc;
     if (!getStructureConfig(Fortress, G.mc, &sc)) return;
     int rs = sc.regionSize * 16, pad = spawners ? 128 : 0;
@@ -515,6 +1060,11 @@ int structs_rect(int st, int x0, int z0, int x1, int z1, int max) {
     case End_City: doEndCity(0); return rcnt;
     case 121: doEndCity(1); return rcnt;           /* end city with ship */
     case 204: doCanyons(); return rcnt;            /* canyons */
+    }
+    if (st == Stronghold && G_ED) {
+        static int xs[4096], zs[4096]; int n = bshList(rx0_, rz0_, rx1_, rz1_, xs, zs, rmax);
+        for (int i = 0; i < n; i++) emit(xs[i], NOY, zs[i], 0);
+        return rcnt;
     }
     if (st == Stronghold) {
         StrongholdIter sh; initFirstStronghold(&sh, G.mc, G.seed);
@@ -758,6 +1308,7 @@ static void cornerDensFull(int cx, int cz, int cy, const CellP *p, float o[6]) {
 }
 static int caveBuf[64 * 64];
 void carve_tile_into(uint64_t seed, int mc, int x0, int z0, int size, int sliceY, uint8_t *mask);
+extern int g_carveBedrock;
 #define NOSLICE (-99999)
 static uint8_t carve2D[(1024 * 1024) / 8];
 static uint8_t carve3D[(256 * 256 * 384) / 8];
@@ -800,18 +1351,18 @@ static void stampMineshafts(int x0, int z0) {
     }
 }
 static void ensureCarve3D(int x0, int z0) {
-    if (c3x == x0 && c3z == z0 && c3seed == G.seed) return;
-    carve_tile_into(G.seed, G.mc, x0, z0, 256, NOSLICE, carve3D);
-    stampMineshafts(x0, z0);
+    static int c3ed = -1;
+    if (c3x == x0 && c3z == z0 && c3seed == G.seed && c3ed == G_ED) return;
+    c3ed = G_ED;
+    g_carveBedrock = G_ED; carve_tile_into(G.seed, G.mc, x0, z0, 256, NOSLICE, carve3D);
+    if (!G_ED) stampMineshafts(x0, z0);   /* 베드락 폐광 조각은 아직 모름 */
     c3x = x0; c3z = z0; c3seed = G.seed;
 }
 static inline int carved3(int x, int y, int z) {
-    if (G_ED) return 0;   /* 베드락 카버는 자바와 달라서 아직 없음 (노이즈 동굴만) */
     long i = ((long)(y + 64) * 256 + (z - c3z)) * 256 + (x - c3x);
     return (carve3D[i >> 3] >> (i & 7)) & 1;
 }
 static inline int carved2(int x, int z, int x0, int z0, int size) {
-    if (G_ED) return 0;
     long i = (long)(z - z0) * size + (x - x0);
     return (carve2D[i >> 3] >> (i & 7)) & 1;
 }
@@ -822,7 +1373,7 @@ int cave_slice(int cx0, int cz0, int w, int h, int step, int y) { if (G.mc < MC_
     if (y < -64) y = -64; if (y > 319) y = 319;
     int x0b = cx0 * 4, z0b = cz0 * 4, size = w * step * 4, carveOn = size <= 1024 && w == h;
     ensureAQ(); aqReset();
-    if (carveOn) carve_tile_into(G.seed, G.mc, x0b, z0b, size, y, carve2D);
+    if (carveOn) { g_carveBedrock = G_ED; carve_tile_into(G.seed, G.mc, x0b, z0b, size, y, carve2D); }
     int cy = (y + 64) / 8; double t = ((y + 64) - cy * 8) / 8.0;
     for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
         int cx = cx0 + i * step, cz = cz0 + j * step;
@@ -864,7 +1415,7 @@ static int topY(int cx, int cz, const CellP *p, int from, int to, int useTerr) {
 }
 int cave_entrances(int cx0, int cz0, int w, int h, int step) { if (G.mc < MC_1_18) { return 0; }  /* 1.18 전 지형은 이 계산이 없음 */
     ensureTN();
-    int carveOn = step == 1 && w == 64 && h == 64 && !G_ED;   /* 베드락: 카버는 자바와 달라서 노이즈 동굴만 */
+    int carveOn = step == 1 && w == 64 && h == 64;
     if (carveOn) ensureCarve3D(cx0 * 4, cz0 * 4);
     for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
         int cx = cx0 + i * step, cz = cz0 + j * step;
@@ -1111,7 +1662,7 @@ static double beardAt(int x, int y, int z) {
     for (int n = 0; n < bLjn; n++) { const int *jj = BJ[bLj[n]]; int a = x - jj[0], b = y - jj[1], c = z - jj[2]; d += beardK(a, b, c, b) * 0.4; }
     return d;
 }
-static int noCarve = 0; static double lastFin; static int NOCARVE_ED = 1; void set_nocarve_ed(int v) { NOCARVE_ED = v; }
+static int noCarve = 0; static double lastFin; static int NOCARVE_ED = 0; void set_nocarve_ed(int v) { NOCARVE_ED = v; }
 static int blockAt(int x, int y, int z) {
     if (y < -64) return B_SOLID; if (y > 319) return B_AIR;
     int cx = fdiv(x, 4), cz = fdiv(z, 4), cy = (y + 64) / 8;
@@ -1320,6 +1871,31 @@ int dbg_dungeon(int x, int y, int z, int j, int i1) {
     }
     return open | (floorBad << 8) | (ceilBad << 16);
 }
+
+/* 베드락 예비 땅 높이 (구조물 바이옴 검사용): 248부터 8칸씩 내려가며 들쭉날쭉함 없는 밀도가 50을 넘는 첫 높이. 없으면 0x7FFF */
+static int prelimSurfaceQ(int qx, int qz) {
+    ensureTN(); CellP p = cellParams(qx, qz);
+    float off = (float)p.depth, fac = (float)p.factor * 128.0f;
+    int y = 248, seg = 1;
+    for (int j = 41 - 2; j >= 0; j--) {
+        float d = (((float)y * -0.0078125f + 1) + off) * fac;
+        if (d > 0) d *= 4;
+        d += -90;
+        float v = -10, sg = (float)seg * 0.5f;
+        if (sg >= 0) { if (sg <= 1) d = (d + 10) * sg - 10; v = d; }
+        float t = (float)(uint8_t)j / 3; if (!(1 < t)) v = (v - 15) * t + 15;
+        if (v > 50) return y & ~7;
+        seg++; y -= 8;
+    }
+    return 0x7FFF;
+}
+
+/* 폐광 조각 건너뛰기 검사용 블록 (카버 없이 노이즈 동굴·대수층만). 64칸 타일마다 모서리 캐시를 다시 잡음 */
+static int bmsBlock(int x, int y, int z) {
+    ensureTN(); int tx = fdiv(x, 64) * 64, tz = fdiv(z, 64) * 64;
+    if (ccx0 != tx / 4 - 1 || ccz0 != tz / 4 - 1) cornerReset(tx / 4, tz / 4);
+    int nc = noCarve; noCarve = 1; int b = blockAt(x, y, z); noCarve = nc; return b;
+}
 int dbg_block(int x, int y, int z) {
     ensureTN(); int tx = fdiv(x, 256) * 256, tz = fdiv(z, 256) * 256;
     if (c3x != tx || c3z != tz) { ensureCarve3D(tx, tz); cornerReset(tx / 4, tz / 4); }
@@ -1357,6 +1933,11 @@ int slime_near(int R, int cx, int cz) {
 }
 /* 시드 찾기용: 첫 번째 고리(가장 가까운 3개)의 엔드 유적만 보고 R 안에서 가장 가까운 것. spawner면 차원문 방의 좀벌레 스포너 위치 */
 int sh_near(int R, int cx, int cz, int spawner) {
+    if (G_ED) { bshFirst(); long long best = -1, R2 = (long long)R * R;
+        for (int i = 0; i < bshFN; i++) { int x = bshF[i][0] * 16 + 4, z = bshF[i][1] * 16 + 4;
+            if (spawner) { bedrockStrongholdLayout(bshF[i][0], bshF[i][1]); if (bshPortal >= 0) { int yy; bshWorld(&bsh[bshPortal], 5, 3, 6, &x, &yy, &z); } }
+            long long dx = x - cx, dz = z - cz, d2 = dx*dx + dz*dz; if (d2 <= R2 && (best < 0 || d2 < best)) { best = d2; outBuf[90] = x; outBuf[91] = z; } }
+        return best < 0 ? -1 : isqrtll(best); }
     StrongholdIter sh; initFirstStronghold(&sh, G.mc, G.seed);
     long long best = -1, R2 = (long long)R * R;
     for (int i = 0; i < 3; i++) {
