@@ -26,7 +26,7 @@ for (const h of R.hardcoded) { const st = { fortress: 18, swamp_hut: 3, monument
 for (const b of (R.blocks.bell || [])) ev.push({ st: 5, dim: b[0], x: b[1], z: b[3], src: '종' });
 for (const s of (R.spawners || [])) if (/cave_spider/.test(s.mob || '')) ev.push({ st: 15, dim: s.dim, x: s.x, z: s.z, src: '동굴 거미 스포너' });
 { const bells = [...(R.blocks.bell || []), ...(R.blocks.be_Bell || [])], pots = R.blocks.be_FlowerPot || [];
-  for (const b of [...(R.blocks.cauldron || []), ...(R.blocks.be_Cauldron || [])]) if (!bells.some(q => Math.hypot(q[1] - b[1], q[3] - b[3]) < 150) && pots.some(q => Math.hypot(q[1] - b[1], q[3] - b[3]) < 10) && !(R.blocks.be_BrewingStand || []).some(q => Math.hypot(q[1] - b[1], q[3] - b[3]) < 10)) ev.push({ st: 3, dim: b[0], x: b[1], z: b[3], src: '가마솥+화분' }); }
+  for (const b of [...(R.blocks.cauldron || []), ...(R.blocks.be_Cauldron || [])]) if (!bells.some(q => Math.hypot(q[1] - b[1], q[3] - b[3]) < 150) && pots.some(q => Math.hypot(q[1] - b[1], q[3] - b[3]) < 10) && !(R.blocks.be_BrewingStand || []).some(q => Math.hypot(q[1] - b[1], q[3] - b[3]) < 10) && !R.chests.some(c => c.loot && /woodland_mansion/.test(c.loot) && Math.hypot(c.x - b[1], c.z - b[3]) < 120)) ev.push({ st: 3, dim: b[0], x: b[1], z: b[3], src: '가마솥+화분' }); }
 for (const b of (R.blocks.be_Bell || [])) ev.push({ st: 5, dim: b[0], x: b[1], z: b[3], src: '종' });
 for (const k of ['sponge', 'wet_sponge', 'dark_prismarine']) for (const b of (R.blocks[k] || [])) ev.push({ st: 8, dim: b[0], x: b[1], z: b[3], src: '젖은 스펀지' });
 // 탐험한 범위

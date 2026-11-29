@@ -264,6 +264,19 @@ static int bedrockOceanOK(int st, int cx, int cz) {
     return 1;
 }
 
+
+static int surfaceY(int x, int z);
+/* 베드락 마을 바이옴 (베드락 전용 서버 방식): 청크 모서리 예비 땅 높이에서 청크 가운데 ±2칸 8곳 */
+static int prelimSurfaceQ(int qx, int qz);
+static int bedVillageBiomes(int cx, int cz) {
+    int y = prelimSurfaceQ(cx * 4, cz * 4); if (y == 0x7FFF) y = 1;
+    int x0 = cx * 16 + 8, z0 = cz * 16 + 8;
+    for (int dx = -2; dx <= 2; dx += 4) for (int dz = -2; dz <= 2; dz += 4) for (int dy = -2; dy <= 2; dy += 4) {
+        int b = getBiomeAt(&G, 4, (x0 + dx) >> 2, (y + dy) >> 2, (z0 + dz) >> 2);
+        if (!(b == plains || b == desert || b == savanna || b == snowy_plains || b == taiga || b == meadow || b == snowy_taiga)) return 0;
+    }
+    return 1;
+}
 static int bedExact = 1; void set_bedexact(int v) { bedExact = v; }
 /* 베드락 땅 위 구조물 검사 (베드락 전용 서버 방식): 예비 땅 높이의 바이옴 */
 static int okMansion(int b, int a) { (void)a; return b == pale_garden || b == dark_forest || b == dark_forest_hills || b == dripstone_caves || b == lush_caves || b == sulfur_caves; }
@@ -305,6 +318,7 @@ static int viableAt(int st, int x, int z) {
         for (int dz = -32; dz <= 32; dz += 8) for (int dx = -32; dx <= 32; dx += 8) { if (dx * dx + dz * dz > 32 * 32) continue;
             int id = getBiomeAt(&G, 4, (x + dx) >> 2, 64 >> 2, (z + dz) >> 2); if (id != dark_forest && id != pale_garden) return 0; }
         return 1; }
+    if (G_ED && bedExact && st == Village) return bedVillageBiomes(x >> 4, z >> 4);
     if (G_ED && st == Village) { int id = getBiomeAt(&G, 4, x >> 2, 320 >> 2, z >> 2); if (id == snowy_taiga) return 1; }   /* 베드락: 눈 덮인 타이가에도 마을 */
     if (G_ED && st == Outpost) { int id = getBiomeAt(&G, 4, x >> 2, 320 >> 2, z >> 2); return id >= 0 && isViableFeatureBiome(G.mc, st, id); }   /* 마을 거리 검사 없음 */
     if (st == Trail_Ruins || st == Abandoned_Camp) {
@@ -316,7 +330,9 @@ static int viableAt(int st, int x, int z) {
             StructureVariant sv; memset(&sv, 0, sizeof sv); getVariant(&sv, st, G.mc, G.seed, x, z, -1);
             if (sv.rotation == 1) qx -= 1; else if (sv.rotation == 3) qz -= 1;
         }
-        int id = getBiomeAt(&G, 4, qx, 320 >> 2, qz);
+        int by = 320;
+        if (G_ED && st == Abandoned_Camp) by = surfaceY(qx * 4, qz * 4);   /* 베드락: 시작 조각을 땅에 붙인 높이에서 바이옴 (높은 곳 바이옴과 다를 수 있음) */
+        int id = getBiomeAt(&G, 4, qx, by >> 2, qz);
         if (id < 0 || !isViableFeatureBiome(G.mc, st, id)) return 0;
         return isViableStructureTerrain(st, &G, x, z);
     }
@@ -997,6 +1013,82 @@ static void doFortress(int spawners) {
         }
     }
 }
+
+/* ===== 베드락 엔드 시티 (베드락 전용 서버 순서를 참고해 새로 씀) =====
+ * 회전 = MT(cx + 소금·cz) & 3, 높이 = 회전으로 고른 네 기둥 중 가장 낮은 땅 (60 이상이어야 생김).
+ * 조각은 지역 난수(위치 4번 다음)로 자바와 같은 순서, 겹침 검사 없음. 배는 도시마다 하나 */
+typedef struct { int x, y, z, rot; } ECP;
+static BMT *ecR; static int ecShip, ecSX, ecSY, ecSZ, ecSRot;
+static void ecRotPos(int x, int z, int r, int *ox, int *oz) { switch (r & 3) { case 1: *ox = -z; *oz = x; break; case 2: *ox = -x; *oz = -z; break; case 3: *ox = z; *oz = -x; break; default: *ox = x; *oz = z; } }
+static ECP ecAdd(ECP par, int dx, int dy, int dz, int rot) { int ox, oz; ecRotPos(dx, dz, par.rot, &ox, &oz); ECP p = { par.x + ox, par.y + dy, par.z + oz, rot }; return p; }
+static int ecBool(void) { return (bmtNext(ecR) & (1u << 27)) != 0; }
+static int ecChildren(int g, int depth, ECP par, int ox, int oy, int oz);
+static int ecTower(int depth, ECP par) {
+    int rot = par.rot, dx = bmtInt(ecR, 2), dz = bmtInt(ecR, 2);
+    ECP p = ecAdd(par, 3 + dx, -3, 3 + dz, rot); p = ecAdd(p, 0, 7, 0, rot);
+    ECP from = p; int bridged = bmtInt(ecR, 3) == 0;
+    int n = bmtInt(ecR, 3);
+    for (int i = 0; i <= n; i++) { p = ecAdd(p, 0, 4, 0, rot); if (i < n && ecBool()) { from = p; bridged = 1; } }
+    if (!bridged) { if (depth != 7) return ecChildren(1, depth + 1, p, 0, 0, 0); return 1; }
+    static const int B[4][4] = {{0,1,-1,0},{1,6,-1,1},{3,0,-1,5},{2,5,-1,6}};
+    for (int k = 0; k < 4; k++) { if (!ecBool()) continue; ECP e = ecAdd(from, B[k][1], B[k][2], B[k][3], (rot + B[k][0]) % 4); ecChildren(2, depth + 1, e, 0, 0, 0); }
+    return 1;
+}
+static int ecFat(int depth, ECP par) {
+    int rot = par.rot; ECP p = ecAdd(par, -3, 4, -3, rot); p = ecAdd(p, 0, 4, 0, rot);
+    static const int B[4][4] = {{0,4,-1,0},{1,12,-1,4},{3,0,-1,8},{2,8,-1,12}};
+    for (int i = 0; i < 2 && bmtInt(ecR, 3) != 0; i++) {
+        p = ecAdd(p, 0, 8, 0, rot);
+        for (int k = 0; k < 4; k++) { if (!ecBool()) continue; ECP e = ecAdd(p, B[k][1], B[k][2], B[k][3], (rot + B[k][0]) % 4); ecChildren(2, depth + 1, e, 0, 0, 0); }
+    }
+    return 1;
+}
+static int ecBridge(int depth, ECP par) {
+    int rot = par.rot, n = bmtInt(ecR, 4) + 1; ECP p = ecAdd(par, 0, 0, -4, rot); int y = 0;
+    for (int i = 0; i < n; i++) {
+        if (ecBool()) { p = ecAdd(p, 0, y, -4, rot); y = 0; continue; }
+        if (ecBool()) p = ecAdd(p, 0, y, -4, rot); else p = ecAdd(p, 0, y, -8, rot);
+        y = 4;
+    }
+    if (!ecShip && bmtInt(ecR, 10 - depth) == 0) {
+        int sx = bmtInt(ecR, 8), sz = bmtInt(ecR, 10); ECP sp = ecAdd(p, sx - 8, y, sz - 70, rot);
+        ecShip = 1; ecSX = sp.x; ecSY = sp.y; ecSZ = sp.z; ecSRot = sp.rot;
+    } else if (!ecChildren(3, depth + 1, p, -3, y + 1, -11)) return 0;
+    return 1;
+}
+static int ecHouse(int depth, ECP par, int ox, int oy, int oz) {
+    int rot = par.rot; ECP p = ecAdd(par, ox, oy, oz, rot);
+    switch (bmtInt(ecR, 3)) {
+    case 0: break;
+    case 1: p = ecAdd(p, -1, 0, -1, rot); p = ecAdd(p, -1, 8, -1, rot); ecChildren(0, depth + 1, p, 0, 0, 0); break;
+    default: p = ecAdd(p, -1, 0, -1, rot); p = ecAdd(p, -1, 4, -1, rot); p = ecAdd(p, -1, 8, -1, rot); ecChildren(0, depth + 1, p, 0, 0, 0); break;
+    }
+    return 1;
+}
+static int ecChildren(int g, int depth, ECP par, int ox, int oy, int oz) {
+    if (depth >= 9) return 0;
+    int ok = g == 0 ? ecTower(depth, par) : g == 1 ? ecFat(depth, par) : g == 2 ? ecBridge(depth, par) : ecHouse(depth, par, ox, oy, oz);
+    if (!ok) return 0;
+    bmtNext(ecR); return 1;
+}
+static int edEndTop(uint64_t seed, int x, int z);
+/* 시작 청크 (cx,cz)의 도시: 생기면 1, 높이 *y, 배가 있으면 *ship = 1 과 배 가운데 (블록) */
+static int bedrockEndCity(int rx, int rz, int cx, int cz, int *cy, int *ship, int *sx, int *sy, int *sz) {
+    BMT rr; bmtSeed(&rr, (uint32_t)(cx + 10387313u * (uint32_t)cz)); int rot = (int)(bmtNext(&rr) & 3);
+    int fz = (int[]){12, 12, 2, 2}[rot], fx = (int[]){12, 2, 2, 12}[rot], P[4][2] = {{7, 7}, {7, fz}, {fx, 7}, {fx, fz}}, low = 1 << 30;
+    for (int k = 0; k < 4; k++) { int t = edEndTop(G.seed, cx * 16 + P[k][0], cz * 16 + P[k][1]); int h = t < 0 ? 0 : t + 1; if (h < low) low = h; }
+    if (low < 60) return 0;
+    *cy = low;
+    BMT m; bmtSeed(&m, (uint32_t)((uint64_t)rx * 341873128712ULL + (uint64_t)rz * 132897987541ULL + G.seed + 10387313u));
+    for (int k = 0; k < 4; k++) bmtInt(&m, 9);
+    ecR = &m; ecShip = 0;
+    ECP p = { (cx * 16) | 8, low, (cz * 16) | 8, rot };
+    p = ecAdd(p, -1, 0, -1, rot); p = ecAdd(p, -1, 4, -1, rot); p = ecAdd(p, -1, 8, -1, rot);
+    ecChildren(0, 1, p, 0, 0, 0);
+    *ship = ecShip;
+    if (ecShip) { int ex, ez; ecRotPos(12, 28, ecSRot, &ex, &ez); *sx = ecSX + ex / 2; *sy = ecSY; *sz = ecSZ + ez / 2; }
+    return 1;
+}
 static void doEndCity(int wantShip) {
     StructureConfig sc;
     if (!getStructureConfig(End_City, G.mc, &sc)) return;
@@ -1007,11 +1099,11 @@ static void doEndCity(int wantShip) {
         Pos p; if (!getStructurePos(End_City, G.mc, G.seed, rx, rz, &p)) continue;
         if (p.x < rx0_ || p.x > rx1_ || p.z < rz0_ || p.z > rz1_) continue;
         if (!viableAt(End_City, p.x, p.z)) continue;
-        if (G_ED) {   /* 베드락: 청크 가운데 2x2 칸 중 가장 높은 땅이 Y60 이상이어야 생김 (엔드 월드 2개 대조: 실제 28곳 모두 통과, 가짜 30곳 모두 걸러짐) */
-            int k = (p.x & ~15) + 7, l = (p.z & ~15) + 7, h = surfaceY(k, l), t;
-            t = surfaceY(k + 1, l); if (t > h) h = t; t = surfaceY(k, l + 1); if (t > h) h = t; t = surfaceY(k + 1, l + 1); if (t > h) h = t;
-            if (h < 60) continue;
-            if (!wantShip) emit(p.x, surfaceY(p.x, p.z), p.z, 0);
+        if (G_ED) {   /* 베드락: 회전으로 고른 네 기둥 중 가장 낮은 땅이 Y60 이상 (베드락 전용 서버 방식), 배도 계산 */
+            int cy, ship, sx, sy, sz;
+            if (!bedrockEndCity(rx, rz, p.x >> 4, p.z >> 4, &cy, &ship, &sx, &sy, &sz)) continue;
+            if (!wantShip) emit(p.x, cy, p.z, ship);
+            else if (ship) emit(sx, sy, sz, 0);
             continue;
         }
         int baseY = 0;
@@ -1035,13 +1127,14 @@ static void doEndCity(int wantShip) {
 }
 /* all instances of st inside rectangle; returns count of (x,y,z,flag) quads in rectBuf, -1 if too many regions */
 int canyon_trace(uint64_t seed, int mc, int cx, int cz, int out[6][3], int *ymin, int *ymax);
+int bedrock_canyon_trace(uint64_t seed64, int cx, int cz, int out[6][3], int *ymin, int *ymax);
 /* 협곡: 시작 청크가 범위 안에 있는 것. 협곡마다 6개 점 (flag 하위 4비트 = 0 표시점(가운데), 1~6 경로 점; 표시점 flag>>4 = 길이, y = 가장 낮은 바닥) */
 static void doCanyons(void) {
     int c0 = rx0_ >> 4, c1 = rx1_ >> 4, d0 = rz0_ >> 4, d1 = rz1_ >> 4;
     for (int cx = c0; cx <= c1; cx++) for (int cz = d0; cz <= d1; cz++) {
         if (rcnt + 7 > rmax) return;
         int p[6][3], lo, hi;
-        int bc = canyon_trace(G.seed, G.mc, cx, cz, p, &lo, &hi);
+        int bc = G_ED ? bedrock_canyon_trace(G.seed, cx, cz, p, &lo, &hi) : canyon_trace(G.seed, G.mc, cx, cz, p, &lo, &hi);
         if (!bc) continue;
         int mx = (p[2][0] + p[3][0]) / 2, mz = (p[2][2] + p[3][2]) / 2;
         int q[7][4] = {{mx, lo < -64 ? -64 : lo, mz, (bc << 4) | ((hi > 255 ? 255 : hi < -64 ? -64 : hi) + 64) << 16}};
@@ -1357,6 +1450,7 @@ static void cornerDensFull(int cx, int cz, int cy, const CellP *p, float o[6]) {
 static int caveBuf[64 * 64];
 void carve_tile_into(uint64_t seed, int mc, int x0, int z0, int size, int sliceY, uint8_t *mask);
 extern int g_carveBedrock;
+int bedrock_canyon_trace(uint64_t seed64, int cx, int cz, int out[6][3], int *ymin, int *ymax);
 #define NOSLICE (-99999)
 static uint8_t carve2D[(1024 * 1024) / 8];
 static uint8_t carve3D[(256 * 256 * 384) / 8];

@@ -391,3 +391,42 @@ static void bedrock_carve_tile(uint64_t seed64, int x0, int z0, int size) {
         }
     }
 }
+
+/* 베드락 협곡 경로 (표시용): 출발 청크에서 협곡이 시작하면 경로 위 6점과 판 높이 범위, 단계 수 */
+int bedrock_canyon_trace(uint64_t seed64, int cx, int cz, int out[6][3], int *ymin, int *ymax) {
+    uint32_t seed = (uint32_t)seed64;
+    CMT r; cmtSeed(&r, seed); int32_t a = (int32_t)(cmtNext(&r) >> 1) | 1, b = (int32_t)(cmtNext(&r) >> 1) | 1;
+    CMT q; cmtSeed(&q, seed ^ (uint32_t)(a * cx + b * cz));
+    if (cmtInt(&q, 100) != 0) return 0;
+    float x = (float)(16 * cx + cmtInt(&q, 16)), y = (float)(cmtInt(&q, 58) + 64 + 10);
+    cmtNext(&q); cmtNext(&q);
+    float z = (float)(16 * cz + cmtInt(&q, 16));
+    float yaw = cmtF(&q) * PI32, pitch = (cmtF(&q) + -0.5f) * 0.25f, w1 = cmtF(&q), width = w1 * 3 + cmtF(&q) * 3;
+    (void)(cmtF(&q) < 0.05f); yaw += yaw;
+    uint32_t st = cmtNext(&q) >> 1;
+    CMT t; cmtSeed(&t, st);
+    int l = (int)(120 - cmtNext(&t) % 30);
+    { float f = cmtF(&t); (void)f; cmtF(&t); for (int m = 1; m < 128; m++) if (cmtInt(&t, 3) == 0) { cmtF(&t); cmtF(&t); } }
+    float fl = (float)l, ym = 0, pm = 0, ysc = 4.0f; int k = 0; *ymin = 999; *ymax = -999;
+    for (int step = 1;; step++) {
+        float radius = s32(((float)(step - 1) * PI32) / fl) * width + 1.5f;
+        uint32_t hrD = cmtNext(&t), vrD = cmtNext(&t); (void)hrD;
+        float cp = c32(pitch), sp = s32(pitch);
+        x += c32(yaw) * cp; y += sp; z += s32(yaw) * cp;
+        pitch *= 0.7f;
+        float dYaw = ym * 0.5f, dPitch = pm * 0.8f;
+        float u1 = cmtF(&t), u2 = cmtF(&t), u3 = cmtF(&t), u4 = cmtF(&t), u5 = cmtF(&t), u6 = cmtF(&t);
+        float aYaw = (u6 * (u4 - u5)) * 4, aPitch = (u3 * (u1 - u2)) * 2;
+        if (cmtNext(&t) & 3) {
+            float vr = ((float)((double)vrD * 2.3283064365386963e-10 * 0.25) + 0.75f) * (radius * ysc);
+            int lo = (int)floorf(y - vr) - 64, hi = (int)floorf(y + vr) - 64;
+            if (lo < *ymin) *ymin = lo; if (hi > *ymax) *ymax = hi;
+        }
+        while (k < 6 && step - 1 >= (long)(l - 1) * k / 5) { out[k][0] = (int)floorf(x); out[k][1] = (int)floorf(y) - 64; out[k][2] = (int)floorf(z); k++; }
+        if (step >= l) break;
+        pitch += pm * 0.05f; yaw += ym * 0.05f;
+        ym = aYaw + dYaw; pm = aPitch + dPitch;
+    }
+    while (k < 6) { out[k][0] = (int)floorf(x); out[k][1] = (int)floorf(y) - 64; out[k][2] = (int)floorf(z); k++; }
+    return l;
+}

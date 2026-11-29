@@ -172,7 +172,7 @@ export function summarize(worldDir, opts = {}) {
         const id = be.id, o = { dim: c.dim, id, x: be.x, y: be.y, z: be.z };
         if (be.LootTable !== undefined) { o.loot = be.LootTable; o.lootSeed = String(be.LootTableSeed); }
         if (/Chest|Barrel|ShulkerBox|Dispenser|DecoratedPot|BrushableBlock/i.test(id)) res.chests.push(o);
-        if (/^(Cauldron|FlowerPot|Bell|CreakingHeart|BrewingStand)$/.test(id)) (res.blocks['be_' + id] = res.blocks['be_' + id] || []).push([c.dim, be.x, be.y, be.z]);   // 블록 개체: 청크 블록 정보가 없어도 남아 있음
+        if (/^(Cauldron|FlowerPot|Bell|CreakingHeart|BrewingStand|Skull)$/.test(id)) (res.blocks['be_' + id] = res.blocks['be_' + id] || []).push([c.dim, be.x, be.y, be.z]);   // 블록 개체: 청크 블록 정보가 없어도 남아 있음
         if (/MobSpawner|TrialSpawner/i.test(id)) { o.mob = be.EntityIdentifier || (be.SpawnData && be.SpawnData.TypeId) || ''; res.spawners.push(o); }
       } else if (c.tag === 57) { for (const h of readHardcoded(v)) res.hardcoded.push({ dim: c.dim, ...h }); }
       else if (c.tag === 47 && opts.blocks !== false) {
