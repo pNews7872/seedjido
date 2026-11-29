@@ -172,12 +172,13 @@ export function summarize(worldDir, opts = {}) {
         const id = be.id, o = { dim: c.dim, id, x: be.x, y: be.y, z: be.z };
         if (be.LootTable !== undefined) { o.loot = be.LootTable; o.lootSeed = String(be.LootTableSeed); }
         if (/Chest|Barrel|ShulkerBox|Dispenser|DecoratedPot|BrushableBlock/i.test(id)) res.chests.push(o);
-        if (/^(Cauldron|FlowerPot|Bell|CreakingHeart)$/.test(id)) (res.blocks['be_' + id] = res.blocks['be_' + id] || []).push([c.dim, be.x, be.y, be.z]);   // 블록 개체: 청크 블록 정보가 없어도 남아 있음
+        if (/^(Cauldron|FlowerPot|Bell|CreakingHeart|BrewingStand)$/.test(id)) (res.blocks['be_' + id] = res.blocks['be_' + id] || []).push([c.dim, be.x, be.y, be.z]);   // 블록 개체: 청크 블록 정보가 없어도 남아 있음
         if (/MobSpawner|TrialSpawner/i.test(id)) { o.mob = be.EntityIdentifier || (be.SpawnData && be.SpawnData.TypeId) || ''; res.spawners.push(o); }
       } else if (c.tag === 57) { for (const h of readHardcoded(v)) res.hardcoded.push({ dim: c.dim, ...h }); }
       else if (c.tag === 47 && opts.blocks !== false) {
         const sc = readSubChunk(v); if (!sc) continue; const sy = (sc.yIdx !== null ? sc.yIdx : c.sub) * 16; const L = sc.layers[0]; if (!L) continue;
-        const want = L.pal.map(e => WANT_BLOCKS.has(e.name));
+        if (L.pal.some(e => /^minecraft:purpur_(block|pillar)$/.test(e.name))) (res.blocks.purpur_sub = res.blocks.purpur_sub || []).push([c.dim, c.x, sy, c.z]);   // 엔드 시티: 보라색 블록이 있는 하위 청크
+        const want = L.pal.map(e => WANT_BLOCKS.has(e.name) || (opts.extra && opts.extra.has(e.name)));
         if (!want.some(Boolean)) continue;
         for (let i = 0; i < 4096; i++) if (want[L.idx[i]]) {
           const nm = L.pal[L.idx[i]].name.replace('minecraft:', ''), x = c.x * 16 + (i >> 8), z = c.z * 16 + ((i >> 4) & 15), y = sy + (i & 15);

@@ -1730,9 +1730,11 @@ function isSlime(cx, cz) {
 }
 function structY(hit) {
   const { st, x, z, y } = hit;
+  if (st === 7 || st === 8) return '<br><span class="d">자리 계산은 베드락 월드로 확인했어요. 안 생기는 자리 대부분(약 80%)을 걸러냈지만 일부는 아직 실제로 안 생길 수 있어요.</span>';
   if (st === 200) return { y, note: "입구 지표" };
   if (st === 210) return { y, note: "스포너" };
   if (st === 211 || st === 212) return { y, note: "용암 맨 위" };
+  if (st === 200) return '<br><span class="d">베드락 동굴 입구: 치즈·스파게티 같은 노이즈 동굴은 자바와 같아서 계산돼요. 옛날식으로 판 굴(카버)의 입구는 아직 빠져 있어요.</span>';
   if (st === 201) return { y, note: "스포너 높이" };
   if (st === 202) return { y, note: "" };
   if (st === 203) return { y, note: "" };
@@ -2700,7 +2702,7 @@ function edNote(st) {
   if (st === 19) return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
   if (st === 208) return '<br><span class="d">베드락 관문 순서는 월드로 확인했어요. 이어지는 바깥 관문은 월드 관문 11개 중 10개가 10칸 안으로 맞아요.</span>';
   if (st === 209) return '<br><span class="d">베드락 바깥 관문 위치는 대개 10칸 안으로 맞아요 (월드 관문 11개 중 10개). 가끔 30칸쯤 어긋날 수 있어요.</span>';
-  if (st === 21) return '<br><span class="d">베드락 월드와 대조해서 확인했어요. 섬 가장자리라 실제로는 없는 경우가 가끔 있어요.</span>';
+  if (st === 21) return '<br><span class="d">베드락 엔드 월드 2개와 대조해서 확인했어요 (땅 높이 조건까지 맞춰서 실제 28곳 모두 일치).</span>';
   if (st === 18) return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
   if ([22, 27].includes(st)) return '<br><span class="d">베드락 위치 계산 (아직 실제 월드로 확인 못 함)</span>';
   return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
@@ -2812,8 +2814,11 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.7.0";
+const SITE_VER = "1.8.0";
 const CHANGELOG = [
+  ["1.8.0", "2026-11-29", ["베드락 엔드 시티: 땅 높이 조건 추가 (엔드 월드 2개 대조: 실제 28곳 모두 일치, 가짜 자리 30곳 모두 걸러짐)",
+    "베드락 난파선·바다 신전: 실제로 안 생기는 자리 대부분 걸러냄 (땅속이 동굴 바이옴이면 안 생김, 난파선은 주변이 전부 바다여야 함)",
+    "베드락 동굴 입구 표시"]],
   ["1.7.0", "2026-11-29", ["베드락 던전 표시 (표시한 곳의 약 9할이 실제로 있음, 동굴에 붙은 던전은 아직 일부만)",
     "베드락 엔드 중앙 섬(기둥) 표시"]],
   ["1.6.0", "2026-11-29", ["베드락 옛 버전 추가: 1.21.0 ~ 1.21.4x, 1.20.x, 1.19.x, 1.18.x (공식 베드락 서버로 만든 월드로 확인)",
@@ -2861,7 +2866,7 @@ $("clog").addEventListener("click", e => { if (e.target === $("clog")) $("clog")
 var MIN_VER = { 100: 22, 209: 12, 305: 25, 324: 17, 326: 17, 13: 23, 25: 26, 24: 25, 26: 35, 19: 19, 20: 19, 12: 19, 11: 19, 17: 21, 10: 17, 9: 14, 21: 12, 121: 12, 22: 12, 207: 12, 208: 12, 7: 16, 6: 16, 14: 16, 4: 12, 200: 22, 201: 22, 202: 22, 203: 22, 204: 22, 210: 22, 211: 22, 212: 22 };
 var MCV = 35, MCV_IDX = 0, LATEST = 35, TERRAIN_MIN = 22, ED = 0;
 // 베드락: 바이옴·지형은 자바와 같고 구조물 자리만 베드락 방식. 아직 못 맞춘 것은 숨김
-var BED_HIDE = new Set([210, 211, 212, 27, 101, 100, 102, 200, 202, 203, 204, 206, 22, 121, 17, 20]);
+var BED_HIDE = new Set([210, 211, 212, 27, 101, 100, 102, 202, 203, 204, 206, 22, 121, 17, 20]);
 function verOK(st) { if (typeof ED !== "undefined" && ED && (BED_HIDE.has(st) || (st >= 300 && st < 320))) return false;
   if (st >= 300 && st < 400 && typeof MCV !== "undefined" && MCV < 16) return false; return !MIN_VER || MCV >= (MIN_VER[st] || 0); }
 function terrainOK() { return MCV >= TERRAIN_MIN; }

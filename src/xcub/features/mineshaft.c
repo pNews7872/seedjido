@@ -6,6 +6,8 @@ int g_spiderN, g_spiderX[64], g_spiderY[64], g_spiderZ[64];
 #include <string.h>
 
 #include "piece.h"
+int (*g_msNextIntHook)(int n) = 0;   /* 베드락용: 난수를 바꿔 끼움 */
+static inline int msNextInt(uint64_t *r, int n) { return g_msNextIntHook ? g_msNextIntHook(n) : nextInt(r, n); }
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -43,9 +45,9 @@ static void extendMineshaft(MineshaftPieceEnv *env, int x, int y, int z, int fac
 
     depth += 1;
 
-    int randomSelection = nextInt(env->rng, 100);
+    int randomSelection = msNextInt(env->rng, 100);
     if (randomSelection >= 80) {
-        int y1 = 2 + 4 * (nextInt(env->rng, 4) == 0);
+        int y1 = 2 + 4 * (msNextInt(env->rng, 4) == 0);
         Pos3 bb0, bb1;
         switch (facing) {
         case 0: bb0 = (Pos3) {x + -1, y, z + -4}; bb1 = (Pos3) {x + 3, y + y1, z + 0}; break;
@@ -90,7 +92,7 @@ static void extendMineshaft(MineshaftPieceEnv *env, int x, int y, int z, int fac
             return;
         }
     } else {
-        for (int corridorLength = nextInt(env->rng, 3) + 2; corridorLength > 0; corridorLength--) {
+        for (int corridorLength = msNextInt(env->rng, 3) + 2; corridorLength > 0; corridorLength--) {
             int blockLength = corridorLength * 5;
 
             Pos3 bb0, bb1;
@@ -112,8 +114,8 @@ static void extendMineshaft(MineshaftPieceEnv *env, int x, int y, int z, int fac
                 p->type = MS_CORRIDOR;
                 p->next = NULL;
 
-                int hasRails = nextInt(env->rng, 3) == 0;
-                int spiderCorridor = !hasRails && nextInt(env->rng, 23) == 0;
+                int hasRails = msNextInt(env->rng, 3) == 0;
+                int spiderCorridor = !hasRails && msNextInt(env->rng, 23) == 0;
                 p->additionalData = hasRails | (spiderCorridor << 1);
 
                 extendMineshaftPiece(env, p);
@@ -129,43 +131,43 @@ static void extendMineshaftPiece(MineshaftPieceEnv *env, Piece *piece) {
     }
     switch (piece->type) {
     case MS_CORRIDOR: {
-        int endSelection = nextInt(env->rng, 4);
+        int endSelection = msNextInt(env->rng, 4);
         int rot = piece->rot;
         switch (rot) {
         case 0:
             if (endSelection <= 1) {
-                extendMineshaft(env, piece->bb0.x, piece->bb0.y - 1 + nextInt(env->rng, 3), piece->bb0.z - 1, 0, piece->depth);
+                extendMineshaft(env, piece->bb0.x, piece->bb0.y - 1 + msNextInt(env->rng, 3), piece->bb0.z - 1, 0, piece->depth);
             } else if (endSelection == 2) {
-                extendMineshaft(env, piece->bb0.x - 1, piece->bb0.y - 1 + nextInt(env->rng, 3), piece->bb0.z, 3, piece->depth);
+                extendMineshaft(env, piece->bb0.x - 1, piece->bb0.y - 1 + msNextInt(env->rng, 3), piece->bb0.z, 3, piece->depth);
             } else {
-                extendMineshaft(env, piece->bb1.x + 1, piece->bb0.y - 1 + nextInt(env->rng, 3), piece->bb0.z, 1, piece->depth);
+                extendMineshaft(env, piece->bb1.x + 1, piece->bb0.y - 1 + msNextInt(env->rng, 3), piece->bb0.z, 1, piece->depth);
             }
             break;
         case 1:
             if (endSelection <= 1) {
-                extendMineshaft(env, piece->bb1.x + 1, piece->bb0.y - 1 + nextInt(env->rng, 3), piece->bb0.z, 1, piece->depth);
+                extendMineshaft(env, piece->bb1.x + 1, piece->bb0.y - 1 + msNextInt(env->rng, 3), piece->bb0.z, 1, piece->depth);
             } else if (endSelection == 2) {
-                extendMineshaft(env, piece->bb1.x - 3, piece->bb0.y - 1 + nextInt(env->rng, 3), piece->bb0.z - 1, 0, piece->depth);
+                extendMineshaft(env, piece->bb1.x - 3, piece->bb0.y - 1 + msNextInt(env->rng, 3), piece->bb0.z - 1, 0, piece->depth);
             } else {
-                extendMineshaft(env, piece->bb1.x - 3, piece->bb0.y - 1 + nextInt(env->rng, 3), piece->bb1.z + 1, 2, piece->depth);
+                extendMineshaft(env, piece->bb1.x - 3, piece->bb0.y - 1 + msNextInt(env->rng, 3), piece->bb1.z + 1, 2, piece->depth);
             }
             break;
         case 2:
             if (endSelection <= 1) {
-                extendMineshaft(env, piece->bb0.x, piece->bb0.y - 1 + nextInt(env->rng, 3), piece->bb1.z + 1, 2, piece->depth);
+                extendMineshaft(env, piece->bb0.x, piece->bb0.y - 1 + msNextInt(env->rng, 3), piece->bb1.z + 1, 2, piece->depth);
             } else if (endSelection == 2) {
-                extendMineshaft(env, piece->bb0.x - 1, piece->bb0.y - 1 + nextInt(env->rng, 3), piece->bb1.z - 3, 3, piece->depth);
+                extendMineshaft(env, piece->bb0.x - 1, piece->bb0.y - 1 + msNextInt(env->rng, 3), piece->bb1.z - 3, 3, piece->depth);
             } else {
-                extendMineshaft(env, piece->bb1.x + 1, piece->bb0.y - 1 + nextInt(env->rng, 3), piece->bb1.z - 3, 1, piece->depth);
+                extendMineshaft(env, piece->bb1.x + 1, piece->bb0.y - 1 + msNextInt(env->rng, 3), piece->bb1.z - 3, 1, piece->depth);
             }
             break;
         case 3:
             if (endSelection <= 1) {
-                extendMineshaft(env, piece->bb0.x - 1, piece->bb0.y - 1 + nextInt(env->rng, 3), piece->bb0.z, 3, piece->depth);
+                extendMineshaft(env, piece->bb0.x - 1, piece->bb0.y - 1 + msNextInt(env->rng, 3), piece->bb0.z, 3, piece->depth);
             } else if (endSelection == 2) {
-                extendMineshaft(env, piece->bb0.x, piece->bb0.y - 1 + nextInt(env->rng, 3), piece->bb0.z - 1, 0, piece->depth);
+                extendMineshaft(env, piece->bb0.x, piece->bb0.y - 1 + msNextInt(env->rng, 3), piece->bb0.z - 1, 0, piece->depth);
             } else {
-                extendMineshaft(env, piece->bb0.x, piece->bb0.y - 1 + nextInt(env->rng, 3), piece->bb1.z + 1, 2, piece->depth);
+                extendMineshaft(env, piece->bb0.x, piece->bb0.y - 1 + msNextInt(env->rng, 3), piece->bb1.z + 1, 2, piece->depth);
             }
             break;
         default: UNREACHABLE();
@@ -176,7 +178,7 @@ static void extendMineshaftPiece(MineshaftPieceEnv *env, Piece *piece) {
         }
         if (rot != 0 && rot != 2) {
             for (int x = piece->bb0.x + 3; x + 3 <= piece->bb1.x; x += 5) {
-                int selection = nextInt(env->rng, 5);
+                int selection = msNextInt(env->rng, 5);
                 if (selection == 0) {
                     extendMineshaft(env, x, piece->bb0.y, piece->bb0.z - 1, 0, piece->depth + 1);
                 } else if (selection == 1) {
@@ -185,7 +187,7 @@ static void extendMineshaftPiece(MineshaftPieceEnv *env, Piece *piece) {
             }
         } else {
             for (int z = piece->bb0.z + 3; z + 3 <= piece->bb1.z; z += 5) {
-                int selection = nextInt(env->rng, 5);
+                int selection = msNextInt(env->rng, 5);
                 if (selection == 0) {
                     extendMineshaft(env, piece->bb0.x - 1, piece->bb0.y, z, 3, piece->depth + 1);
                 } else if (selection == 1) {
@@ -224,16 +226,16 @@ static void extendMineshaftPiece(MineshaftPieceEnv *env, Piece *piece) {
         if (!isTwoFloored) {
             break;
         }
-        if (next(env->rng, 1)) {
+        if (g_msNextIntHook ? g_msNextIntHook(2) : next(env->rng, 1)) {
             extendMineshaft(env, piece->bb0.x + 1, piece->bb0.y + 3 + 1, piece->bb0.z - 1, 0, piece->depth);
         }
-        if (next(env->rng, 1)) {
+        if (g_msNextIntHook ? g_msNextIntHook(2) : next(env->rng, 1)) {
             extendMineshaft(env, piece->bb0.x - 1, piece->bb0.y + 3 + 1, piece->bb0.z + 1, 3, piece->depth);
         }
-        if (next(env->rng, 1)) {
+        if (g_msNextIntHook ? g_msNextIntHook(2) : next(env->rng, 1)) {
             extendMineshaft(env, piece->bb1.x + 1, piece->bb0.y + 3 + 1, piece->bb0.z + 1, 1, piece->depth);
         }
-        if (next(env->rng, 1)) {
+        if (g_msNextIntHook ? g_msNextIntHook(2) : next(env->rng, 1)) {
             extendMineshaft(env, piece->bb0.x + 1, piece->bb0.y + 3 + 1, piece->bb1.z + 1, 2, piece->depth);
         }
         break;
@@ -246,36 +248,36 @@ static void extendMineshaftPiece(MineshaftPieceEnv *env, Piece *piece) {
 
         int xSpan = piece->bb1.x - piece->bb0.x + 1;
         for (int pos = 0; pos < xSpan; pos += 4) {
-            pos += nextInt(env->rng, xSpan);
+            pos += msNextInt(env->rng, xSpan);
             if (pos + 3 > xSpan) {
                 break;
             }
-            extendMineshaft(env, piece->bb0.x + pos, piece->bb0.y + nextInt(env->rng, heightSpace) + 1, piece->bb0.z - 1, 0, piece->depth);
+            extendMineshaft(env, piece->bb0.x + pos, piece->bb0.y + msNextInt(env->rng, heightSpace) + 1, piece->bb0.z - 1, 0, piece->depth);
         }
 
         for (int pos = 0; pos < xSpan; pos += 4) {
-            pos += nextInt(env->rng, xSpan);
+            pos += msNextInt(env->rng, xSpan);
             if (pos + 3 > xSpan) {
                 break;
             }
-            extendMineshaft(env, piece->bb0.x + pos, piece->bb0.y + nextInt(env->rng, heightSpace) + 1, piece->bb1.z + 1, 2, piece->depth);
+            extendMineshaft(env, piece->bb0.x + pos, piece->bb0.y + msNextInt(env->rng, heightSpace) + 1, piece->bb1.z + 1, 2, piece->depth);
         }
 
         int zSpan = piece->bb1.z - piece->bb0.z + 1;
         for (int pos = 0; pos < zSpan; pos += 4) {
-            pos += nextInt(env->rng, zSpan);
+            pos += msNextInt(env->rng, zSpan);
             if (pos + 3 > zSpan) {
                 break;
             }
-            extendMineshaft(env, piece->bb0.x - 1, piece->bb0.y + nextInt(env->rng, heightSpace) + 1, piece->bb0.z + pos, 3, piece->depth);
+            extendMineshaft(env, piece->bb0.x - 1, piece->bb0.y + msNextInt(env->rng, heightSpace) + 1, piece->bb0.z + pos, 3, piece->depth);
         }
 
         for (int pos = 0; pos < zSpan; pos += 4) {
-            pos += nextInt(env->rng, zSpan);
+            pos += msNextInt(env->rng, zSpan);
             if (pos + 3 > zSpan) {
                 break;
             }
-            extendMineshaft(env, piece->bb1.x + 1, piece->bb0.y + nextInt(env->rng, heightSpace) + 1, piece->bb0.z + pos, 1, piece->depth);
+            extendMineshaft(env, piece->bb1.x + 1, piece->bb0.y + msNextInt(env->rng, heightSpace) + 1, piece->bb0.z + pos, 1, piece->depth);
         }
         break;
     }
@@ -301,6 +303,7 @@ static void extendMineshaftPiece(MineshaftPieceEnv *env, Piece *piece) {
     }
 }
 
+int getMineshaftPiecesRaw(Piece *list, int n, int mc, int chunkX, int chunkZ);
 int getMineshaftPieces(Piece *list, int n, int mc, uint64_t seed, int chunkX, int chunkZ) {
     if (list == NULL || n <= 0) {
         return 0;
@@ -336,9 +339,9 @@ int getMineshaftPieces(Piece *list, int n, int mc, uint64_t seed, int chunkX, in
     p->name = "MSRoom";
 
     p->bb0 = p->bb1 = p->pos = (Pos3) {x, 50, z};
-    p->bb1.x += 7 + nextInt(&rng, 6);
-    p->bb1.y += 4 + nextInt(&rng, 6);
-    p->bb1.z += 7 + nextInt(&rng, 6);
+    p->bb1.x += 7 + msNextInt(&rng, 6);
+    p->bb1.y += 4 + msNextInt(&rng, 6);
+    p->bb1.z += 7 + msNextInt(&rng, 6);
 
     p->depth = 0;
     p->next = NULL;
@@ -506,5 +509,18 @@ int getMineshaftLoot(Piece *list, int n, StructureSaltConfig ssconf, int mc, uin
         }
     }
 
+    return count;
+}
+
+/* 베드락용: 난수 준비는 호출한 쪽이 g_msNextIntHook 로 함. 시작 방부터 */
+int getMineshaftPiecesRaw(Piece *list, int n, int mc, int chunkX, int chunkZ) {
+    int x = (chunkX << 4) + 2, z = (chunkZ << 4) + 2, count = 1; uint64_t rng = 0;
+    MineshaftPieceEnv env; memset(&env, 0, sizeof(env));
+    env.mc = mc; env.maxDepth = 8; env.list = list; env.n = &count; env.rng = &rng; env.nmax = n;
+    Piece *p = list; p->type = MS_ROOM; p->name = "MSRoom";
+    p->bb0 = p->bb1 = p->pos = (Pos3) {x, 50, z};
+    p->bb1.x += 7 + msNextInt(&rng, 6); p->bb1.y += 4 + msNextInt(&rng, 6); p->bb1.z += 7 + msNextInt(&rng, 6);
+    p->depth = 0; p->next = NULL;
+    extendMineshaftPiece(&env, p);
     return count;
 }

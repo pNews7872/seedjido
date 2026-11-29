@@ -233,6 +233,16 @@ static int viableAt(int st, int x, int z) {
         for (int dz = -32; dz <= 32; dz += 8) for (int dx = -32; dx <= 32; dx += 8) { if (dx * dx + dz * dz > 32 * 32) continue;
             int id = getBiomeAt(&G, 4, (x + dx) >> 2, 64 >> 2, (z + dz) >> 2); if (id != dark_forest && id != pale_garden) return 0; }
         return 1; }
+    if (G_ED && (st == Shipwreck || st == Monument)) {   /* 베드락 난파선·바다 신전: Y0 바이옴이 동굴 바이옴이면 안 생김 (월드 5개 대조) */
+        int id0 = getBiomeAt(&G, 4, x >> 2, 0, z >> 2);
+        if (id0 == dripstone_caves || id0 == lush_caves || id0 == deep_dark) return 0;
+        if (st == Shipwreck) {   /* 난파선: 반경 16칸이 전부 바다여야 함 */
+            for (int dx = -16; dx <= 16; dx += 8) for (int dz = -16; dz <= 16; dz += 8) {
+                int b = getBiomeAt(&G, 4, (x + dx) >> 2, 64 >> 2, (z + dz) >> 2);
+                if (!isOceanic(b)) return 0;
+            }
+        }
+    }
     if (G_ED && st == Village) { int id = getBiomeAt(&G, 4, x >> 2, 320 >> 2, z >> 2); if (id == snowy_taiga) return 1; }   /* 베드락: 눈 덮인 타이가에도 마을 */
     if (G_ED && st == Outpost) { int id = getBiomeAt(&G, 4, x >> 2, 320 >> 2, z >> 2); return id >= 0 && isViableFeatureBiome(G.mc, st, id); }   /* 마을 거리 검사 없음 */
     if (st == Trail_Ruins || st == Abandoned_Camp) {
@@ -404,7 +414,13 @@ static void doEndCity(int wantShip) {
         Pos p; if (!getStructurePos(End_City, G.mc, G.seed, rx, rz, &p)) continue;
         if (p.x < rx0_ || p.x > rx1_ || p.z < rz0_ || p.z > rz1_) continue;
         if (!viableAt(End_City, p.x, p.z)) continue;
-        if (G_ED) { if (!wantShip) emit(p.x, surfaceY(p.x, p.z), p.z, 0); continue; }   /* 베드락: 자바식 높이·조각 검사 없이 자리만 */
+        if (G_ED) {   /* 베드락: 청크 가운데 2x2 칸 중 가장 높은 땅이 Y60 이상이어야 생김 (엔드 월드 2개 대조: 실제 28곳 모두 통과, 가짜 30곳 모두 걸러짐) */
+            int k = (p.x & ~15) + 7, l = (p.z & ~15) + 7, h = surfaceY(k, l), t;
+            t = surfaceY(k + 1, l); if (t > h) h = t; t = surfaceY(k, l + 1); if (t > h) h = t; t = surfaceY(k + 1, l + 1); if (t > h) h = t;
+            if (h < 60) continue;
+            if (!wantShip) emit(p.x, surfaceY(p.x, p.z), p.z, 0);
+            continue;
+        }
         int baseY = 0;
         {   /* game check: lowest of 4 surface samples (rotation dependent) must be >= 60 */
             uint64_t rr = chunkGenerateRnd(G.seed, p.x >> 4, p.z >> 4); int rot = nextInt(&rr, 4);
@@ -790,10 +806,12 @@ static void ensureCarve3D(int x0, int z0) {
     c3x = x0; c3z = z0; c3seed = G.seed;
 }
 static inline int carved3(int x, int y, int z) {
+    if (G_ED) return 0;   /* 베드락 카버는 자바와 달라서 아직 없음 (노이즈 동굴만) */
     long i = ((long)(y + 64) * 256 + (z - c3z)) * 256 + (x - c3x);
     return (carve3D[i >> 3] >> (i & 7)) & 1;
 }
 static inline int carved2(int x, int z, int x0, int z0, int size) {
+    if (G_ED) return 0;
     long i = (long)(z - z0) * size + (x - x0);
     return (carve2D[i >> 3] >> (i & 7)) & 1;
 }
@@ -846,7 +864,7 @@ static int topY(int cx, int cz, const CellP *p, int from, int to, int useTerr) {
 }
 int cave_entrances(int cx0, int cz0, int w, int h, int step) { if (G.mc < MC_1_18) { return 0; }  /* 1.18 전 지형은 이 계산이 없음 */
     ensureTN();
-    int carveOn = step == 1 && w == 64 && h == 64;
+    int carveOn = step == 1 && w == 64 && h == 64 && !G_ED;   /* 베드락: 카버는 자바와 달라서 노이즈 동굴만 */
     if (carveOn) ensureCarve3D(cx0 * 4, cz0 * 4);
     for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
         int cx = cx0 + i * step, cz = cz0 + j * step;
@@ -1836,3 +1854,62 @@ int rp_height(int x, int z) { if (rpNew()) { ensureTN(); return rp18Base(x, z, 0
 int biome_ok(int id) { return isOverworld(G_MCV, id); }
 int dbg_endtop(int x, int z) { return edEndTop(G.seed, x, z); }
 int dbg_endempty(int cx, int cz) { return edChunkEmpty(G.seed, cx, cz); }
+
+/* ===== 베드락 요새 조각 (시험) ===== */
+extern int (*g_fortNextIntHook)(int n);
+static BMT fB;
+static int fHook(int n) { return (int)(bmtNext(&fB) % (uint32_t)n); }
+static int fOut[256];
+int *fort_ptr(void) { return fOut; }
+/* sm: 0 폐광식 a=n>>1 xor, 1 던전식 (a|1) 덧셈 xor, 2 지역 난수 이어서, 3 청크 xor (a|1); pre: 앞에서 버릴 개수. 반환: 스포너 수 (x,z,y) */
+int bedrock_fort_test(int rx, int rz, int sm, int pre) {
+    Pos p; if (!getStructurePos(Fortress, G.mc, G.seed, rx, rz, &p)) return -1;
+    int cx = p.x >> 4, cz = p.z >> 4;
+    BMT m; bmtSeed(&m, (uint32_t)G.seed); uint32_t r0 = bmtNext(&m), r1 = bmtNext(&m);
+    if (sm == 0) bmtSeed(&fB, (uint32_t)(((uint64_t)(r0 >> 1) * (uint64_t)(int64_t)cx) ^ ((uint64_t)(r1 >> 1) * (uint64_t)(int64_t)cz) ^ G.seed));
+    else if (sm == 1) bmtSeed(&fB, (uint32_t)(((uint64_t)((r0 >> 1) | 1) * (uint64_t)(int64_t)cx + (uint64_t)((r1 >> 1) | 1) * (uint64_t)(int64_t)cz) ^ G.seed));
+    else if (sm == 3) bmtSeed(&fB, (uint32_t)(((uint64_t)((r0 >> 1) | 1) * (uint64_t)(int64_t)cx) ^ ((uint64_t)((r1 >> 1) | 1) * (uint64_t)(int64_t)cz) ^ G.seed));
+    else { bmtSeed(&fB, (uint32_t)((uint64_t)rx * 341873128712ULL + (uint64_t)rz * 132897987541ULL + G.seed + 30084232u)); for (int k = 0; k < 4; k++) bmtNext(&fB); }
+    for (int k = 0; k < pre; k++) bmtNext(&fB);
+    g_fortNextIntHook = fHook;
+    int np = getFortressPieces(pieces, 1024, G.mc, G.seed, cx, cz);
+    g_fortNextIntHook = 0;
+    int n = 0;
+    for (int i = 0; i < np && n < 80; i++) if (pieces[i].type == BRIDGE_SPAWNER) {
+        int x = 3, z = 5; rotPos(pieces[i].bb0, pieces[i].bb1, &x, &z, pieces[i].rot);
+        fOut[n * 3] = x; fOut[n * 3 + 1] = z; fOut[n * 3 + 2] = pieces[i].bb0.y + 5; n++;
+    }
+    return n;
+}
+/* ===== 베드락 폐광 조각 (시험) ===== */
+extern int (*g_msNextIntHook)(int n);
+int getMineshaftPiecesRaw(Piece *list, int n, int mc, int chunkX, int chunkZ);
+static BMT msB;
+static int msBoolMode = 0;   /* 시험: 0 나머지, 1 맨 위 비트, 2 소수<0.5 */
+void set_msbool(int m) { msBoolMode = m; }
+static int msHookMT(int n) {
+    uint32_t r = bmtNext(&msB);
+    if (n == 2 && msBoolMode == 1) return (int)(r >> 31);
+    if (n == 2 && msBoolMode == 2) return (r * 2.3283064365386963e-10f) < 0.5f;
+    if (msBoolMode == 3) return (int)((uint64_t)r * (uint32_t)n >> 32);
+    return (int)(r % (uint32_t)n);
+}
+static Piece msPieces[1024];
+static int msMode = 0;
+void set_msmode(int m) { msMode = m; }
+/* 반환: 조각 수, outBuf: 조각마다 (x0,y0,z0,x1,y1,z1,type|spider<<8) */
+static int msOut[1024 * 7];
+int *ms_ptr(void) { return msOut; }
+int bedrock_ms_pieces(int cx, int cz) {
+    BMT m; bmtSeed(&m, (uint32_t)G.seed);
+    uint32_t a = bmtNext(&m) >> 1, b = bmtNext(&m) >> 1;
+    bmtSeed(&msB, (uint32_t)(((uint64_t)a * (uint64_t)(int64_t)cx) ^ ((uint64_t)b * (uint64_t)(int64_t)cz) ^ G.seed));
+    bmtNext(&msB); float f = bmtFloat(&msB); int r80 = bmtInt(&msB, 80); (void)f; (void)r80;
+    for (int k = 0; k < msMode; k++) bmtNext(&msB);
+    g_msNextIntHook = msHookMT;
+    int np = getMineshaftPiecesRaw(msPieces, 1024, G.mc, cx, cz);
+    g_msNextIntHook = 0;
+    for (int i = 0; i < np; i++) { Piece *p = &msPieces[i]; int *o = &msOut[i * 7];
+        o[0] = p->bb0.x; o[1] = p->bb0.y; o[2] = p->bb0.z; o[3] = p->bb1.x; o[4] = p->bb1.y; o[5] = p->bb1.z; o[6] = p->type | ((p->additionalData >> 1 & 1) << 8) | (p->depth << 16) | (i << 24); }
+    return np;
+}

@@ -3,6 +3,8 @@ uint64_t g_fortressRng;
 #include "fortress.h"
 
 #include <string.h>
+int (*g_fortNextIntHook)(int n) = 0;   /* 베드락 시험용 */
+static inline int fNextInt(uint64_t *r, int n) { return g_fortNextIntHook ? g_fortNextIntHook(n) : nextInt(r, n); }
 
 STRUCT(FortressPieceEnv)
 {
@@ -84,7 +86,7 @@ Piece *addFortressPiece(FortressPieceEnv *env, int typ, int x, int y, int z, int
         }
     }
     if (typ == CORRIDOR_TURN_LEFT || typ == CORRIDOR_TURN_RIGHT) {
-        p->chestCount = nextInt(env->rng, 3) == 0;
+        p->chestCount = fNextInt(env->rng, 3) == 0;
     } else if (typ == FORTRESS_END) {
         skipNextN(env->rng, 1);
     }
@@ -156,7 +158,7 @@ void extendFortress(FortressPieceEnv *env, Piece *p, int offh, int offv, int tur
 
     for (i = 0; i < 5; i++)
     {
-        int n = nextInt(env->rng, weight_tot);
+        int n = fNextInt(env->rng, weight_tot);
         for (t = typ0; t < typ1; t++)
         {
             int max = fortress_info[t].max;
@@ -207,8 +209,8 @@ void extendFortressPiece(FortressPieceEnv *env, Piece *p)
         extendFortress(env, p, 1, 0,  0, 1);
     } else if (p->type == CORRIDOR_T_CROSSING) {
         int h = (p->rot == 0 || p->rot == 3) ? 5 : 1;
-        extendFortress(env, p, h, 0, -1, nextInt(env->rng, 8) != 0);
-        extendFortress(env, p, h, 0,  1, nextInt(env->rng, 8) != 0);
+        extendFortress(env, p, h, 0, -1, fNextInt(env->rng, 8) != 0);
+        extendFortress(env, p, h, 0,  1, fNextInt(env->rng, 8) != 0);
     } else if (p->type == CORRIDOR_NETHER_WART) {
         extendFortress(env, p, 5, 3,  0, 1);
         extendFortress(env, p, 5, 11, 0, 1);
@@ -255,7 +257,7 @@ int getFortressPieces(Piece *list, int n, int mc, uint64_t seed, int chunkX, int
         default: UNREACHABLE();
         }
     } else {
-        p->rot = nextInt(&rng, 4);
+        p->rot = fNextInt(&rng, 4);
     }
     p->depth = 0;
     p->type = 0;
@@ -270,7 +272,7 @@ int getFortressPieces(Piece *list, int n, int mc, uint64_t seed, int chunkX, int
             q = q->next;
             len++;
         }
-        int i = nextInt(&rng, len);
+        int i = fNextInt(&rng, len);
         for (p = list, q = list->next; i-->0; p = q, q = q->next);
         p->next = q->next;
         q->next = NULL;
