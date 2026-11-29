@@ -1206,7 +1206,8 @@ function paintPreview(job) {
   const tip = (e) => { if (!PV.r) return; const [x, z] = world(e); mainEx.set_seed(PV.r.lo, PV.r.hi, mainEx.mc_wd()); const b = mainEx.biome_at(Math.round(x), Math.round(z), 256);
     const t = $("pvTip"); t.hidden = false; t.textContent = `${biomeName(b)} · X ${Math.round(x)}, Z ${Math.round(z)}`; };
   const zoom = (f) => { PV.span = Math.max(64, Math.min(40000, PV.span * f)); redraw(); };
-  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = false;
+  let pvMulti = false;
+  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = false; if (pts.size >= 2) pvMulti = true;
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); drag = null; } else drag = [e.clientX, e.clientY]; });
   cv.addEventListener("pointermove", e => {
     if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
@@ -1216,7 +1217,7 @@ function paintPreview(job) {
       if (moved) { PV.cx -= dx / bx.width * PV.span; PV.cz -= dy / bx.height * PV.span; drag = [e.clientX, e.clientY]; redraw(); } return; }
     if (e.pointerType === "mouse") tip(e);
   });
-  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) { if (!moved) tip(e); drag = null; } };
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) { if (!moved && !pvMulti) tip(e); drag = null; pvMulti = false; } };
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
   cv.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") $("pvTip").hidden = true; });
   cv.addEventListener("wheel", e => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.2 : 1 / 1.2); }, { passive: false });
@@ -2115,7 +2116,8 @@ function reanchor() {
   } else gesture = null;
 }
 let popWasOpen = false;
-big.addEventListener("pointerdown", (e) => { popWasOpen = $("pop").style.display === "block"; closePop(); big.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); reanchor(); big.classList.add("drag"); });
+let multiTouch = false;   // 두 손가락이 한 번이라도 닿았으면 그 동작이 끝날 때까지 누르기(점 찍기)로 치지 않음
+big.addEventListener("pointerdown", (e) => { popWasOpen = $("pop").style.display === "block"; closePop(); big.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pointers.size >= 2) multiTouch = true; reanchor(); big.classList.add("drag"); });
 big.addEventListener("pointermove", (e) => {
   const r = big.getBoundingClientRect(); const px = e.clientX - r.left, py = e.clientY - r.top;
   if (pointers.has(e.pointerId)) {
@@ -2454,7 +2456,9 @@ function jigsawLoot(st, D, x, z, rdq) {
 const LOOT_ST = new Set([5, 25, 13, 1, 2, 4, 7, 10, 11, 12, 14, 15, 18, 19, 21, 121, 26, 27]);
 let lastPieces = null;
 const PLAN_ST = new Set([5, 13, 25, 27, 19, 21, 121, 18]);
+const BED_PLAN = new Set([27, 18, 21, 121]);   // 베드락: 베드락 조각 배치로 그리는 평면도
 async function lootChests(st, x, z) {
+  if (typeof ED !== "undefined" && ED) return [];   // 베드락 상자 내용물은 아직 없음
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
   const rdq = q => { const u = new Uint8Array(hoverEx.memory.buffer, q); let n = 0; while (u[n]) n++; return new TextDecoder().decode(u.slice(0, n)); };
   let txt;
@@ -2578,6 +2582,11 @@ function spaceMeet(a, b) {
 const SH_KO = { SHSD: "내려가는 계단", SH5C: "다섯 갈래 교차로", SHS: "곧은 복도", SHRT: "오른쪽 꺾인 복도", SHLT: "왼쪽 꺾인 복도", SHCC: "상자 복도", SHLi: "도서관", SHPR: "엔드 포탈 방", SHSSD: "곧은 계단", SHFC: "막힌 통로", SHPH: "감옥", SHRC: "큰 방" };
 function structPieces(st, x, z) {
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
+  if (ED && (st === 21 || st === 121)) {   // 베드락 엔드 도시: 조각 상자를 세계 좌표로 바로 받음
+    const q = hoverEx.pieces_struct(21, x, z), u = new Uint8Array(hoverEx.memory.buffer, q); let k = 0; while (u[k]) k++;
+    return new TextDecoder().decode(u.slice(0, k)).split("\n").filter(l => l.startsWith("P|")).map((l, i) => { const f = l.split("|").map((v, j) => j > 1 ? +v : v);
+      return { el: { t: "s", l: "end_city/" + f[1] }, bb: [f[2], f[3], f[4], f[5], f[6], f[7]], rot: f[8], kind: f[9], pos: [f[10], f[11], f[12]], depth: i, pr: "r" }; });
+  }
   if (st === 21) {   // 엔드 도시: 조각 높이는 0부터라 도시 높이를 더하고, 가로는 한 칸씩 당김 (월드 대조로 맞춤)
     let y0 = 60; const n = hoverEx.structs_rect(21, x - 8, z - 8, x + 8, z + 8, 4); if (n > 0) y0 = new Int32Array(hoverEx.memory.buffer, hoverEx.rect_ptr(), 4)[1];
     const q = hoverEx.pieces_struct(21, x, z), u = new Uint8Array(hoverEx.memory.buffer, q); let k = 0; while (u[k]) k++;
@@ -2595,7 +2604,7 @@ async function planGroup(st, x, z) {
   const ctr = pcs => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const p of pcs) { a = Math.min(a, p.bb[0]); b = Math.max(b, p.bb[3]); c = Math.min(c, p.bb[2]); d = Math.max(d, p.bb[5]); } return [a, b, c, d]; };
   const mk = (t, x, z, pcs, ch) => { const e = ctr(pcs); return { st: t, x, z, pcs, ch, zones: beardZones(pcs), env: e, cx: (e[0] + e[1]) / 2, cz: (e[2] + e[3]) / 2 }; };
   const members = [mk(st, x, z, p0, ch0)], seen = new Set([st + ":" + x + ":" + z]);
-  for (let qi = 0; qi < members.length && members.length < 8 && mapState.dim === 0; qi++) {   // 겹침 찾기는 오버월드만
+  for (let qi = 0; qi < members.length && members.length < 8 && mapState.dim === 0 && !ED; qi++) {   // 겹침 찾기는 오버월드만
     const m = members[qi];
     for (const t of [13, 25, 5]) {
       const R = t === 5 ? 110 : 150, e = m.env;
@@ -2651,14 +2660,15 @@ async function openPlan(st, x, z) {
     box.querySelector(".pall").onchange = drawPlan; box.querySelector(".pol").onchange = drawPlan; box.querySelector(".pic").checked = localStorage.getItem("planIcon") === "1"; box.querySelector(".pter").checked = localStorage.getItem("planTerr") === "1"; box.querySelector(".pter").onchange = e => { try { localStorage.setItem("planTerr", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pic").onchange = e => { try { localStorage.setItem("planIcon", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); };
     const cv = box.querySelector("canvas"), pts = new Map();
     let drag = null, moved = false, pinch = 0;
-    cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); drag = [e.offsetX, e.offsetY]; moved = false; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+    let planMulti = false;
+    cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); drag = [e.offsetX, e.offsetY]; moved = false; if (pts.size >= 2) planMulti = true; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
     cv.addEventListener("pointermove", e => {
       if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.offsetX, e.offsetY]);
       if (pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) { PLAN.s *= d / pinch; drawPlan(); } pinch = d; moved = true; return; }
       if (drag && pts.size === 1) { const dx = e.offsetX - drag[0], dy = e.offsetY - drag[1]; if (Math.abs(dx) + Math.abs(dy) > 3) moved = true; if (moved) { const cp = box.querySelector(".cpop"); if (!cp.hidden) { cp.hidden = true; PLAN.multi = null; } PLAN.cx -= dx / PLAN.s; PLAN.cz -= dy / PLAN.s; drag = [e.offsetX, e.offsetY]; drawPlan(); } return; }
       planHover(e.offsetX, e.offsetY);
     });
-    const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; if (drag && !moved && pts.size === 0) planClick(e.offsetX, e.offsetY); if (!pts.size) drag = null; };
+    const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; if (drag && !moved && !planMulti && pts.size === 0) planClick(e.offsetX, e.offsetY); if (!pts.size) { drag = null; planMulti = false; } };
     cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
     cv.addEventListener("wheel", e => { e.preventDefault(); PLAN.s *= e.deltaY < 0 ? 1.2 : 1 / 1.2; drawPlan(); }, { passive: false });
     cv.addEventListener("contextmenu", e => e.preventDefault());
@@ -3152,7 +3162,7 @@ function openPop(hit, px, py) {
   pop.innerHTML = `<button type="button" class="x" aria-label="닫기">×</button>
     <div class="hd">${iconTag(st, 16)}${SNAME[st]}</div>
     <div class="co">X ${x}<br>Y ${yTxt}${yy.note ? ` <span class="d">(${yy.note})</span>` : ""}<br>Z ${z}${ED ? edNote(st, hit) : cityTxt(hit) + shipTxt(hit) + entrTxt(hit) + featTxt(hit) + rpTxt(hit)}${linkTxt(x, z)}</div>
-    <div class="row"><button type="button" class="cp">좌표 복사</button><label><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>다녀옴</label></div>${PLAN_ST.has(st) && MCV === LATEST && !ED ? '<button type="button" class="planb">평면도 보기</button>' : ""}${LOOT_ST.has(st) && MCV >= 16 && !ED && !(st === 12 && MCV < 22) && (MCV === LATEST || ![13, 5, 25].includes(st) || (st === 5 && MCV === 19)) ? '<button type="button" class="lootb">상자 내용물 보기</button>' : ""}${bmRowHtml(SNAME[st] || "")}`;
+    <div class="row"><button type="button" class="cp">좌표 복사</button><label><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>다녀옴</label></div>${PLAN_ST.has(st) && ((MCV === LATEST && !ED) || (ED && BED_PLAN.has(st) && MCV >= 0)) ? '<button type="button" class="planb">평면도 보기</button>' : ""}${LOOT_ST.has(st) && MCV >= 16 && !ED && !(st === 12 && MCV < 22) && (MCV === LATEST || ![13, 5, 25].includes(st) || (st === 5 && MCV === 19)) ? '<button type="button" class="lootb">상자 내용물 보기</button>' : ""}${bmRowHtml(SNAME[st] || "")}`;
   pop.querySelector(".x").onclick = closePop;
   const cvb = pop.querySelector(".cv"); if (cvb) cvb.onclick = () => { closePop(); $("caveOn").checked = true; mapState.cave = true; setCaveY(+cvb.dataset.y); dropQueue(); scheduleDraw(); };
   const cp = pop.querySelector(".cp");
@@ -3185,9 +3195,9 @@ function showInfoAt(px, py, withTip) {
   if (hit) { tip.style.display = "block"; tip.style.left = px + "px"; tip.style.top = py + "px"; tip.textContent = hit.label; } else tip.style.display = "none";
 }
 const endPointer = (e) => {
-  const wasTap = gesture && gesture.type === "pan" && gesture.moved < 6 && pointers.size === 1;
+  const wasTap = gesture && gesture.type === "pan" && gesture.moved < 6 && pointers.size === 1 && !multiTouch;
   pointers.delete(e.pointerId); reanchor();
-  if (!pointers.size) big.classList.remove("drag");
+  if (!pointers.size) { big.classList.remove("drag"); multiTouch = false; }
   if (wasTap) {
     const r = big.getBoundingClientRect(); const px = e.clientX - r.left, py = e.clientY - r.top;
     const hit = findHit(px, py);
@@ -3250,8 +3260,10 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.12.0";
+const SITE_VER = "1.13.0";
 const CHANGELOG = [
+  ["1.13.0", "2026-11-29", ["베드락 평면도: 엔드 유적·네더 요새·엔드 도시 (베드락 조각 배치, 엔드 유적 차원문 방·블레이즈 방 위치 실제 월드와 일치)",
+    "모바일: 두 손가락으로 확대·축소한 뒤 손을 뗄 때 지도에 점이 찍히던 문제 고침"]],
   ["1.12.0", "2026-11-29", ["베드락 용암 호수 표시 (지하·지표, 실제 26곳 모두 일치)",
     "베드락 스폰 지점 (월드 5개 모두 정확히 일치)",
     "베드락 던전: 용암 호수·던전 방이 다음 던전 판정에 반영되게"]],

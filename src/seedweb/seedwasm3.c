@@ -1019,56 +1019,62 @@ static void doFortress(int spawners) {
  * 조각은 지역 난수(위치 4번 다음)로 자바와 같은 순서, 겹침 검사 없음. 배는 도시마다 하나 */
 typedef struct { int x, y, z, rot; } ECP;
 static BMT *ecR; static int ecShip, ecSX, ecSY, ecSZ, ecSRot;
+#define EC_MAX 512
+static struct { ECP p; const char *name; } ecPcs[EC_MAX]; static int ecN;
 static void ecRotPos(int x, int z, int r, int *ox, int *oz) { switch (r & 3) { case 1: *ox = -z; *oz = x; break; case 2: *ox = -x; *oz = -z; break; case 3: *ox = z; *oz = -x; break; default: *ox = x; *oz = z; } }
-static ECP ecAdd(ECP par, int dx, int dy, int dz, int rot) { int ox, oz; ecRotPos(dx, dz, par.rot, &ox, &oz); ECP p = { par.x + ox, par.y + dy, par.z + oz, rot }; return p; }
+static ECP ecAdd(ECP par, int dx, int dy, int dz, int rot, const char *name) { int ox, oz; ecRotPos(dx, dz, par.rot, &ox, &oz); ECP p = { par.x + ox, par.y + dy, par.z + oz, rot }; if (ecN < EC_MAX) { ecPcs[ecN].p = p; ecPcs[ecN].name = name; ecN++; } return p; }
 static int ecBool(void) { return (bmtNext(ecR) & (1u << 27)) != 0; }
 static int ecChildren(int g, int depth, ECP par, int ox, int oy, int oz);
 static int ecTower(int depth, ECP par) {
     int rot = par.rot, dx = bmtInt(ecR, 2), dz = bmtInt(ecR, 2);
-    ECP p = ecAdd(par, 3 + dx, -3, 3 + dz, rot); p = ecAdd(p, 0, 7, 0, rot);
+    ECP p = ecAdd(par, 3 + dx, -3, 3 + dz, rot, "tower_base"); p = ecAdd(p, 0, 7, 0, rot, "tower_piece");
     ECP from = p; int bridged = bmtInt(ecR, 3) == 0;
     int n = bmtInt(ecR, 3);
-    for (int i = 0; i <= n; i++) { p = ecAdd(p, 0, 4, 0, rot); if (i < n && ecBool()) { from = p; bridged = 1; } }
-    if (!bridged) { if (depth != 7) return ecChildren(1, depth + 1, p, 0, 0, 0); return 1; }
+    for (int i = 0; i <= n; i++) { p = ecAdd(p, 0, 4, 0, rot, "tower_piece"); if (i < n && ecBool()) { from = p; bridged = 1; } }
+    if (!bridged) { if (depth != 7) return ecChildren(1, depth + 1, p, 0, 0, 0); ecAdd(p, -1, 4, -1, rot, "tower_top"); return 1; }
     static const int B[4][4] = {{0,1,-1,0},{1,6,-1,1},{3,0,-1,5},{2,5,-1,6}};
-    for (int k = 0; k < 4; k++) { if (!ecBool()) continue; ECP e = ecAdd(from, B[k][1], B[k][2], B[k][3], (rot + B[k][0]) % 4); ecChildren(2, depth + 1, e, 0, 0, 0); }
+    for (int k = 0; k < 4; k++) { if (!ecBool()) continue; ECP e = ecAdd(from, B[k][1], B[k][2], B[k][3], (rot + B[k][0]) % 4, "bridge_end"); ecChildren(2, depth + 1, e, 0, 0, 0); }
+    ecAdd(p, -1, 4, -1, rot, "tower_top");
     return 1;
 }
 static int ecFat(int depth, ECP par) {
-    int rot = par.rot; ECP p = ecAdd(par, -3, 4, -3, rot); p = ecAdd(p, 0, 4, 0, rot);
+    int rot = par.rot; ECP p = ecAdd(par, -3, 4, -3, rot, "fat_tower_base"); p = ecAdd(p, 0, 4, 0, rot, "fat_tower_middle");
     static const int B[4][4] = {{0,4,-1,0},{1,12,-1,4},{3,0,-1,8},{2,8,-1,12}};
     for (int i = 0; i < 2 && bmtInt(ecR, 3) != 0; i++) {
-        p = ecAdd(p, 0, 8, 0, rot);
-        for (int k = 0; k < 4; k++) { if (!ecBool()) continue; ECP e = ecAdd(p, B[k][1], B[k][2], B[k][3], (rot + B[k][0]) % 4); ecChildren(2, depth + 1, e, 0, 0, 0); }
+        p = ecAdd(p, 0, 8, 0, rot, "fat_tower_middle");
+        for (int k = 0; k < 4; k++) { if (!ecBool()) continue; ECP e = ecAdd(p, B[k][1], B[k][2], B[k][3], (rot + B[k][0]) % 4, "bridge_end"); ecChildren(2, depth + 1, e, 0, 0, 0); }
     }
+    ecAdd(p, -2, 8, -2, rot, "fat_tower_top");
     return 1;
 }
 static int ecBridge(int depth, ECP par) {
-    int rot = par.rot, n = bmtInt(ecR, 4) + 1; ECP p = ecAdd(par, 0, 0, -4, rot); int y = 0;
+    int rot = par.rot, n = bmtInt(ecR, 4) + 1; ECP p = ecAdd(par, 0, 0, -4, rot, "bridge_piece"); int y = 0;
     for (int i = 0; i < n; i++) {
-        if (ecBool()) { p = ecAdd(p, 0, y, -4, rot); y = 0; continue; }
-        if (ecBool()) p = ecAdd(p, 0, y, -4, rot); else p = ecAdd(p, 0, y, -8, rot);
+        if (ecBool()) { p = ecAdd(p, 0, y, -4, rot, "bridge_piece"); y = 0; continue; }
+        if (ecBool()) p = ecAdd(p, 0, y, -4, rot, "bridge_steep_stairs"); else p = ecAdd(p, 0, y, -8, rot, "bridge_gentle_stairs");
         y = 4;
     }
     if (!ecShip && bmtInt(ecR, 10 - depth) == 0) {
-        int sx = bmtInt(ecR, 8), sz = bmtInt(ecR, 10); ECP sp = ecAdd(p, sx - 8, y, sz - 70, rot);
+        int sx = bmtInt(ecR, 8), sz = bmtInt(ecR, 10); ECP sp = ecAdd(p, sx - 8, y, sz - 70, rot, "ship");
         ecShip = 1; ecSX = sp.x; ecSY = sp.y; ecSZ = sp.z; ecSRot = sp.rot;
     } else if (!ecChildren(3, depth + 1, p, -3, y + 1, -11)) return 0;
+    ecAdd(p, 4, y, 0, (rot + 2) % 4, "bridge_end");
     return 1;
 }
 static int ecHouse(int depth, ECP par, int ox, int oy, int oz) {
-    int rot = par.rot; ECP p = ecAdd(par, ox, oy, oz, rot);
+    int rot = par.rot; ECP p = ecAdd(par, ox, oy, oz, rot, "base_floor");
     switch (bmtInt(ecR, 3)) {
-    case 0: break;
-    case 1: p = ecAdd(p, -1, 0, -1, rot); p = ecAdd(p, -1, 8, -1, rot); ecChildren(0, depth + 1, p, 0, 0, 0); break;
-    default: p = ecAdd(p, -1, 0, -1, rot); p = ecAdd(p, -1, 4, -1, rot); p = ecAdd(p, -1, 8, -1, rot); ecChildren(0, depth + 1, p, 0, 0, 0); break;
+    case 0: ecAdd(p, -1, 4, -1, rot, "base_roof"); break;
+    case 1: p = ecAdd(p, -1, 0, -1, rot, "second_floor_2"); p = ecAdd(p, -1, 8, -1, rot, "second_roof"); ecChildren(0, depth + 1, p, 0, 0, 0); break;
+    default: p = ecAdd(p, -1, 0, -1, rot, "second_floor_2"); p = ecAdd(p, -1, 4, -1, rot, "third_floor_2"); p = ecAdd(p, -1, 8, -1, rot, "third_roof"); ecChildren(0, depth + 1, p, 0, 0, 0); break;
     }
     return 1;
 }
 static int ecChildren(int g, int depth, ECP par, int ox, int oy, int oz) {
     if (depth >= 9) return 0;
+    int n0 = ecN;
     int ok = g == 0 ? ecTower(depth, par) : g == 1 ? ecFat(depth, par) : g == 2 ? ecBridge(depth, par) : ecHouse(depth, par, ox, oy, oz);
-    if (!ok) return 0;
+    if (!ok) { ecN = n0; return 0; }
     bmtNext(ecR); return 1;
 }
 static int edEndTop(uint64_t seed, int x, int z);
@@ -1081,9 +1087,10 @@ static int bedrockEndCity(int rx, int rz, int cx, int cz, int *cy, int *ship, in
     *cy = low;
     BMT m; bmtSeed(&m, (uint32_t)((uint64_t)rx * 341873128712ULL + (uint64_t)rz * 132897987541ULL + G.seed + 10387313u));
     for (int k = 0; k < 4; k++) bmtInt(&m, 9);
-    ecR = &m; ecShip = 0;
+    ecR = &m; ecShip = 0; ecN = 0;
     ECP p = { (cx * 16) | 8, low, (cz * 16) | 8, rot };
-    p = ecAdd(p, -1, 0, -1, rot); p = ecAdd(p, -1, 4, -1, rot); p = ecAdd(p, -1, 8, -1, rot);
+    ecPcs[ecN].p = p; ecPcs[ecN].name = "base_floor"; ecN++;
+    p = ecAdd(p, -1, 0, -1, rot, "second_floor_1"); p = ecAdd(p, -1, 4, -1, rot, "third_floor_1"); p = ecAdd(p, -1, 8, -1, rot, "third_roof");
     ecChildren(0, 1, p, 0, 0, 0);
     *ship = ecShip;
     if (ecShip) { int ex, ez; ecRotPos(12, 28, ecSRot, &ex, &ez); *sx = ecSX + ex / 2; *sy = ecSY; *sz = ecSZ + ez / 2; }
@@ -2475,6 +2482,16 @@ void surf_area(int x0, int z0, int w, int h, short *hy, unsigned char *wt) { if 
 /* 평면도용: 범위 안 폐광들의 조각 상자. 반환 int 배열: [폐광 수, (x, z, 조각 수, (종류, x0,y0,z0,x1,y1,z1)×n)×폐광 수] */
 static int mbBuf[200000];
 int *mine_boxes(int x0, int z0, int x1, int z1) {
+    if (G_ED) {
+        int o = 1, cnt = 0; static const int KT[4] = {2, 0, 1, 3};   /* 베드락 방·통로·교차로·계단 -> 자바 번호 */
+        for (int cx = x0 >> 4; cx <= x1 >> 4; cx++) for (int cz = z0 >> 4; cz <= z1 >> 4; cz++) {
+            int np = bedrockMineshaftLayout(cx, cz); if (!np) continue;
+            if (o + 3 + np * 7 >= 200000) break;
+            mbBuf[o++] = cx * 16; mbBuf[o++] = cz * 16; mbBuf[o++] = np; cnt++;
+            for (int i = 0; i < np; i++) { BMS *p = &bms[i]; mbBuf[o++] = KT[p->kind]; mbBuf[o++] = p->x0; mbBuf[o++] = p->y0; mbBuf[o++] = p->z0; mbBuf[o++] = p->x1; mbBuf[o++] = p->y1; mbBuf[o++] = p->z1; }
+        }
+        mbBuf[0] = cnt; return mbBuf;
+    }
     static Pos ms[256];
     int n = getMineshafts(G.mc, G.seed, x0 >> 4, z0 >> 4, x1 >> 4, z1 >> 4, ms, 256); if (n > 256) n = 256;
     int o = 1, cnt = 0;
@@ -2493,6 +2510,34 @@ int *mine_boxes(int x0, int z0, int x1, int z1) {
 /* 평면도용: 구조물 조각 목록. 줄마다 P|이름|x0|y0|z0|x1|y1|z1|회전|종류|원점x|원점y|원점z */
 char *pieces_struct(int st, int x, int z) {
     lootLen = 0; lootBuf[0] = 0;
+    if (G_ED) {   /* 베드락 평면도: 엔드 유적·네더 요새·엔드 도시 (베드락 조각 배치) */
+        char line[200];
+        if (st == Stronghold) {
+            static const char *NM[] = {"SHS", "SHPH", "SHLT", "SHRT", "SHRC", "SHSSD", "SHSD", "SH5C", "SHCC", "SHLi", "SHPR", "SHFC"};
+            int n = bedrockStrongholdLayout(x >> 4, z >> 4);
+            for (int i = 0; i < n; i++) { BSH *q = &bsh[i]; snprintf(line, sizeof line, "P|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d\n", NM[q->kind], q->x0, q->y0, q->z0, q->x1, q->y1, q->z1, q->o, q->kind, q->x0, q->y0, q->z0); lootPut(line); }
+            return lootBuf;
+        }
+        if (st == Fortress) {
+            static const char *NM[] = {"NeStart", "NeBS", "NeBCr", "NeRC", "NeSR", "NeMT", "NeCE", "NeBEF", "NeSC", "NeSCSC", "NeSCRT", "NeSCLT", "NeCCS", "NeCTB", "NeCSR"};
+            int n = bedrockFortressLayout(floorDiv(x >> 4, 30), floorDiv(z >> 4, 30));
+            for (int i = 0; i < n; i++) { BNB *q = &bnb[i]; snprintf(line, sizeof line, "P|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d\n", NM[q->kind], q->x0, q->y0, q->z0, q->x1, q->y1, q->z1, q->o, q->kind, q->x0, q->y0, q->z0); lootPut(line); }
+            return lootBuf;
+        }
+        if (st == End_City) {
+            static const struct { const char *n; int sx, sy, sz; } SZ[] = {{"base_floor",9,3,9},{"base_roof",11,1,11},{"bridge_end",4,5,1},{"bridge_gentle_stairs",4,6,7},{"bridge_piece",4,5,3},{"bridge_steep_stairs",4,6,3},{"fat_tower_base",12,3,12},{"fat_tower_middle",12,7,12},{"fat_tower_top",16,5,16},{"second_floor_1",11,7,11},{"second_floor_2",11,7,11},{"second_roof",13,1,13},{"ship",12,23,28},{"third_floor_1",13,7,13},{"third_floor_2",13,7,13},{"third_roof",15,1,15},{"tower_base",6,6,6},{"tower_piece",6,3,6},{"tower_top",8,4,8}};
+            int cy, ship, sx, sy, sz, cx = x >> 4, cz = z >> 4;
+            if (!bedrockEndCity(floorDiv(cx, 20), floorDiv(cz, 20), cx, cz, &cy, &ship, &sx, &sy, &sz)) return lootBuf;
+            for (int i = 0; i < ecN; i++) {
+                int ex = 0, ey = 0, ez = 0; for (unsigned k = 0; k < sizeof SZ / sizeof SZ[0]; k++) if (!strcmp(SZ[k].n, ecPcs[i].name)) { ex = SZ[k].sx; ey = SZ[k].sy; ez = SZ[k].sz; }
+                int ax, az; ecRotPos(ex, ez, ecPcs[i].p.rot, &ax, &az); ECP q = ecPcs[i].p;
+                int x0 = q.x + (ax < 0 ? ax : 0), x1 = q.x + (ax > 0 ? ax : 0), z0 = q.z + (az < 0 ? az : 0), z1 = q.z + (az > 0 ? az : 0);
+                snprintf(line, sizeof line, "P|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d\n", ecPcs[i].name, x0, q.y, z0, x1, q.y + ey, z1, q.rot, 0, q.x, q.y, q.z); lootPut(line);
+            }
+            return lootBuf;
+        }
+        return lootBuf;
+    }
     int biome = getBiomeAt(&G, 4, x >> 2, 320 >> 2, z >> 2);
     if (curDim == 0) biome = getBiomeAt(&G, 4, x >> 2, surfaceY(x, z) >> 2, z >> 2);
     StructureSaltConfig ssc; if (!getStructureSaltConfig(st, G.mc, biome, &ssc)) return lootBuf;
