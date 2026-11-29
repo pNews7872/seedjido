@@ -1127,7 +1127,7 @@ function drawMap() {
       if (px < -20 || py < -20 || px > v.W + 20 || py > v.H + 20) return;
       const vis = visited.has(`${st}:${x}:${z}`);
       const im = st === 201 ? ICONS["201_" + ([0, 1, 1, 3][(flag >> 4) & 3])] : st === 210 ? ICONS[MOB_ICON[flag] || 210]
-        : st === 19 ? ICONS["19_" + (flag & 3)] : st === 200 ? ICONS[`200_${caveTier(flag)}_${(flag >> 20) & 7}`] : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
+        : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 200 ? ICONS[`200_${caveTier(flag)}_${(flag >> 20) & 7}`] : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
       { const S = size * 18 / 16; bctx.globalAlpha = vis ? 0.35 : 1; bctx.drawImage(im, Math.round(px - S / 2), Math.round(py - S / 2), S, S); bctx.globalAlpha = 1; }
       mapState.hits.push({ px, py, r: size / 2 + 2, label: `${name} (${x}, ${z})${vis ? " · 다녀옴" : ""}`, st, x, y, z, flag, img: im });
     };
@@ -1815,13 +1815,19 @@ function subTxt(hit) {
     return `<br><span class="d">${SHIP_KO(n)}${hit.flag & 32 ? " · 해변에 걸친 배" : ""}${chests ? " · " + chests : ""}</span>`; }
   return "";
 }
+// 자바·베드락 공용 정보 글: 판마다 다른 건 (1) 그 정보가 그 판에서 계산되는지(flagOK) (2) 정확도 설명(자바는 J(...), 베드락은 edNote)뿐
+const J = s => ED ? "" : s;
+const JAVA_ONLY_FLAG = new Set([4, 5, 7, 11, 12, 19, 20]);   // 마을 종류·이글루 지하실·난파선 종류·폐허 차원문 모양·보루 종류·마른 가스트: 자바 계산만 있음
+function flagOK(st) { return !ED || !JAVA_ONLY_FLAG.has(st); }
+function infoTxt(hit) { return cityTxt(hit) + shipTxt(hit) + entrTxt(hit) + featTxt(hit) + rpTxt(hit) + (ED ? edNote(hit.st, hit) : ""); }
 function featTxt(hit) {
+  if (!flagOK(hit.st)) return "";
   const st0 = subTxt(hit); if (st0) return st0;
   if (hit.st === 207) {
     const k = hit.flag >> 12;
     if (k === 2) return `<br><span class="d">드래곤을 잡으면 열리는 출구 포털이에요. 기반암 그릇 모양으로 생기고, 가운데 기둥 위에 드래곤 알이 놓여요.</span><br><span class="d">높이는 중앙 지표 기준 근사값이에요.</span>`;
     if (k === 3) return `<br><span class="d">엔드에 처음 들어오면 서는 5×5 흑요석 발판이에요 (Y 48, 모든 시드에서 같은 자리). 들어올 때마다 발판 위 공간이 비워져요.</span>`;
-    return `<br><span class="d">흑요석 기둥 · 꼭대기 Y ${hit.y} · 반지름 ${hit.flag >> 4}${hit.flag & 1 ? " · 꼭대기 수정이 철창에 갇혀 있음 (활로 못 맞힘)" : ""}</span><br><span class="conf sure">거의 확실</span><br><span class="d">실제 엔드 월드와 비교해 10개 모두 높이와 철창까지 맞았어요. 꼭대기에 엔드 수정이 있어요.</span>`;
+    return `<br><span class="d">흑요석 기둥 · 꼭대기 Y ${hit.y} · 반지름 ${hit.flag >> 4}${hit.flag & 1 ? " · 꼭대기 수정이 철창에 갇혀 있음 (활로 못 맞힘)" : ""}</span><br><span class="d">꼭대기에 엔드 수정이 있어요.</span>${J(`<br><span class="conf sure">거의 확실</span><br><span class="d">실제 엔드 월드와 비교해 10개 모두 높이와 철창까지 맞았어요.</span>`)}`;
   }
   if (hit.st === 208 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `<br><span class="d">드래곤을 ${hit.flag + 1}번째로 잡을 때 생기는 관문이에요. 높이는 언제나 Y 75예요.</span><br><span class="d">들어가면 바깥 섬 ${g[2]}, ${g[4] > -9999 ? g[4] : '?'}, ${g[3]} 근처로 이어져요 (그곳에 돌아오는 관문이 생겨요).</span>`; }
   if (hit.st === 209 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `<br><span class="d">중앙 섬 ${hit.flag + 1}번 관문(${g[0]}, 75, ${g[1]})으로 들어오면 나오는 곳이에요.</span><br><span class="d">${g[4] > -9999 ? '돌아오는 관문은 이 근처에서 가장 높은 땅보다 10칸 위에 생겨요.' : '이 근처 16칸 안에 땅이 없어서, 들어가면 게임이 작은 섬을 새로 만들고 그 위에 관문을 놓아요 (높이 계산 안 됨).'}</span>`; }
@@ -1839,7 +1845,7 @@ function featTxt(hit) {
   if (hit.st === 204) {
     const len = (hit.flag >> 4) & 4095, hi = ((hit.flag >> 16) & 0xffff) - 64, p = hit.path || [];
     const ends = p.length ? `<br><span class="d">한쪽 끝 ${p[0][0]}, ${p[0][2]} · 다른 끝 ${p[5][0]}, ${p[5][2]}</span>` : "";
-    return `<br><span class="d">길이 약 ${len}칸 · 높이 Y ${hit.y} ~ ${hi}</span>${ends}<br><span class="conf likely">높은 확률</span><br><span class="d">실제 월드 파일과 비교했을 때 예측한 경로 377곳 중 375곳이 실제로 파여 있었어요. 바다 밑이나 지하수층에서는 물·용암으로 차 있을 수 있어요.</span>`;
+    return `<br><span class="d">길이 약 ${len}칸 · 높이 Y ${hit.y} ~ ${hi}</span>${ends}${J(`<br><span class="conf likely">높은 확률</span><br><span class="d">실제 월드 파일과 비교했을 때 예측한 경로 377곳 중 375곳이 실제로 파여 있었어요.</span>`)}<br><span class="d">바다 밑이나 지하수층에서는 물·용암으로 차 있을 수 있어요.</span>`;
   }
   if (hit.st === 19) return `<br><span class="d">종류: ${["주거 구역", "호글린 우리", "보물 방 (가운데 용암·상자)", "다리"][hit.flag & 3]}</span>`;
   if (hit.st === 210) {
@@ -1849,10 +1855,10 @@ function featTxt(hit) {
   if (hit.st === 211 || hit.st === 212) return `<br><span class="d">용암 원천 ${hit.flag}칸${hit.st === 211 ? " · 하늘이 보이는 곳" : " · 땅속"}</span><br><span class="conf sure">확인됨 (월드 파일)</span>`;
   if (hit.st === 201) {
     const mob = (hit.flag >> 4) & 3, open = hit.flag >> 8;
-    return `<br><span class="d">${MOB_NAME[mob]} 스포너로 추정 · 벽 구멍 ${open}개</span><br><span class="conf likely">높은 확률</span><br><span class="d">실제 월드 파일과 비교했을 때 예측한 던전의 약 96%가 실제로 있었고, 실제 던전의 약 90%를 찾았어요. 몹 종류는 약 91% 일치.</span>`;
+    return `<br><span class="d">${MOB_NAME[mob]} 스포너로 추정 · 벽 구멍 ${open}개</span>${J(`<br><span class="conf likely">높은 확률</span><br><span class="d">실제 월드 파일과 비교했을 때 예측한 던전의 약 96%가 실제로 있었고, 실제 던전의 약 90%를 찾았어요. 몹 종류는 약 91% 일치.</span>`)}`;
   }
-  if (hit.st === 202) return `<br><span class="d">땅속에 묻힌 용암 호수 · 실제 월드 파일과 비교해 약 93%가 맞았어요</span><br><span class="conf likely">아마 있음</span><br><span class="d">곧장 아래로 파 내려가지 마세요.</span>`;
-  if (hit.st === 203) return `<br><span class="d">땅 위에 드러난 용암 웅덩이</span><br><span class="conf likely">아마 있음</span><br><span class="d">실제 월드 파일과 비교했을 때 13곳 중 12곳이 맞았어요.</span>`;
+  if (hit.st === 202) return `<br><span class="d">땅속에 묻힌 용암 호수</span>${J(`<br><span class="conf likely">아마 있음</span><br><span class="d">실제 월드 파일과 비교해 약 93%가 맞았어요</span>`)}<br><span class="d">곧장 아래로 파 내려가지 마세요.</span>`;
+  if (hit.st === 203) return `<br><span class="d">땅 위에 드러난 용암 웅덩이</span>${J(`<br><span class="conf likely">아마 있음</span><br><span class="d">실제 월드 파일과 비교했을 때 13곳 중 12곳이 맞았어요.</span>`)}`;
   return "";
 }
 function drawEndCenter(v, b, iconPx) {
@@ -2045,7 +2051,10 @@ function jigsawLoot(st, D, x, z, rdq) {
 const LOOT_ST = new Set([5, 25, 13, 1, 2, 4, 7, 10, 11, 12, 14, 15, 18, 19, 21, 121, 26, 27]);
 let lastPieces = null;
 const PLAN_ST = new Set([5, 13, 25, 27, 19, 21, 121, 18]);
-const BED_PLAN = new Set([27, 18, 21, 121]);   // 베드락: 베드락 조각 배치로 그리는 평면도
+const BED_PLAN = new Set([27, 18, 21, 121]);
+// 평면도·상자 버튼을 보여 줄지: 자바·베드락 공용 판단 (판마다 되는 구조물만 다름)
+function planOK(st) { return PLAN_ST.has(st) && (ED ? BED_PLAN.has(st) && MCV >= 0 : MCV === LATEST); }
+function lootOK(st) { return LOOT_ST.has(st) && MCV >= 16 && !ED && !(st === 12 && MCV < 22) && (MCV === LATEST || ![13, 5, 25].includes(st) || (st === 5 && MCV === 19)); }   // 베드락: 베드락 조각 배치로 그리는 평면도
 async function lootChests(st, x, z) {
   if (typeof ED !== "undefined" && ED) return [];   // 베드락 상자 내용물은 아직 없음
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
@@ -2735,7 +2744,7 @@ function rpInfo(ex, x, z) {
   return { need: r, y: o[100], vp: o[101], t: o[102], cry: o[104], ok: o[105], risk: o[113] };
 }
 function rpTxt(hit) {
-  if (hit.st !== 11 || !mainEx || !mainEx.rp_frame || mapState.dim !== 0) return "";
+  if (hit.st !== 11 || !flagOK(11) || !mainEx || !mainEx.rp_frame || mapState.dim !== 0) return "";
   mainEx.set_seed(mapState.lo, mapState.hi, MCV); const r = rpInfo(mainEx, hit.x, hit.z); if (!r) return "";
   const t = r.need >= 99 ? "쓰러진 틀이라 새로 쌓아야 해요" : r.need === 0 ? "바로 켤 수 있어요" : `흑요석 ${r.need}개 더 있으면 켤 수 있어요${r.cry ? ` (우는 흑요석 ${r.cry}개 자리 포함)` : ""}`;
   const rk = r.risk && r.need < 99 ? `<br><span class="d">네더랙이 흘러내리면서 흑요석이 최대 ${r.risk}개 더 없어질 수 있어요</span>` : "";
@@ -2745,6 +2754,12 @@ function edNote(st, hit) {
   if (st === 19) return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
   if (st === 208) return '<br><span class="d">베드락 관문 순서는 월드로 확인했어요. 이어지는 바깥 관문은 월드 관문 11개 중 10개가 10칸 안으로 맞아요.</span>';
   if (st === 209) return '<br><span class="d">베드락 바깥 관문 위치는 대개 10칸 안으로 맞아요 (월드 관문 11개 중 10개). 가끔 30칸쯤 어긋날 수 있어요.</span>';
+  if (st === 201) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 실제 월드와 비교했을 때 예측한 던전의 93~94%가 실제로 있었고, 실제 던전의 82~87%를 찾았어요.</span>';
+  if (st === 202 || st === 203) return '<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 실제 월드의 용암 호수 26곳 모두 일치</span>';
+  if (st === 204) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 동굴·협곡 깎기 계산이 실제 월드 땅속 빈칸과 96~98% 일치</span>';
+  if (st === 207) return '<br><span class="d">베드락 엔드 월드와 대조해서 기둥 순서·위치를 확인했어요.</span>';
+  if (st === 200) return '<br><span class="d">베드락에서는 아직 실제 월드로 따로 확인 못 했어요.</span>';
+  if (st === 121) return '<br><span class="d">베드락 엔드 배: 실제 월드 18곳 모두 일치</span>';
   if (st === 21) return '<br><span class="d">베드락 엔드 월드 2개와 대조해서 확인했어요 (땅 높이 조건까지 맞춰서 실제 28곳 모두 일치).</span>';
   if (st === 18) return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
   if (st === 27) return '<br><span class="d">베드락 엔드 유적: 마을 밑 3개 + 3200블록 칸마다 일부. 청크베이스 목록 106곳 중 105곳 일치, 실제 월드 1곳 일치.</span>';
@@ -2762,8 +2777,8 @@ function openPop(hit, px, py) {
   const pop = $("pop");
   pop.innerHTML = `<button type="button" class="x" aria-label="닫기">×</button>
     <div class="hd">${iconTag(st, 16)}${SNAME[st]}</div>
-    <div class="co">X ${x}<br>Y ${yTxt}${yy.note ? ` <span class="d">(${yy.note})</span>` : ""}<br>Z ${z}${ED ? edNote(st, hit) : cityTxt(hit) + shipTxt(hit) + entrTxt(hit) + featTxt(hit) + rpTxt(hit)}${linkTxt(x, z)}</div>
-    <div class="row"><button type="button" class="cp">좌표 복사</button><label><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>다녀옴</label></div>${PLAN_ST.has(st) && ((MCV === LATEST && !ED) || (ED && BED_PLAN.has(st) && MCV >= 0)) ? '<button type="button" class="planb">평면도 보기</button>' : ""}${LOOT_ST.has(st) && MCV >= 16 && !ED && !(st === 12 && MCV < 22) && (MCV === LATEST || ![13, 5, 25].includes(st) || (st === 5 && MCV === 19)) ? '<button type="button" class="lootb">상자 내용물 보기</button>' : ""}${bmRowHtml(SNAME[st] || "")}`;
+    <div class="co">X ${x}<br>Y ${yTxt}${yy.note ? ` <span class="d">(${yy.note})</span>` : ""}<br>Z ${z}${infoTxt(hit)}${linkTxt(x, z)}</div>
+    <div class="row"><button type="button" class="cp">좌표 복사</button><label><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>다녀옴</label></div>${planOK(st) ? '<button type="button" class="planb">평면도 보기</button>' : ""}${lootOK(st) ? '<button type="button" class="lootb">상자 내용물 보기</button>' : ""}${bmRowHtml(SNAME[st] || "")}`;
   pop.querySelector(".x").onclick = closePop;
   const cvb = pop.querySelector(".cv"); if (cvb) cvb.onclick = () => { closePop(); $("caveOn").checked = true; mapState.cave = true; setCaveY(+cvb.dataset.y); dropQueue(); scheduleDraw(); };
   const cp = pop.querySelector(".cp");
@@ -2861,8 +2876,11 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.14.0";
+const SITE_VER = "1.14.1";
 const CHANGELOG = [
+  ["1.14.1", "2026-11-29", ["베드락 정보 창: 자바와 같은 설명(엔드 도시 크기·엔드 배 위치, 드래곤 관문 연결, 던전 몹·벽 구멍, 협곡 길이, 동굴 입구, 엔드 기둥)을 함께 보여 주고 정확도만 베드락 기준으로",
+    "베드락 엔드 배 표시를 자바처럼 도시 자리에 두고 배 위치는 정보 창에 (배 있는 도시 평면도가 엉뚱하게 그려지던 문제 고침)",
+    "베드락에서 자바 계산으로만 나오던 마을 종류·이글루 지하실·난파선 종류·폐허 차원문 모양·보루 종류는 숨김 (틀릴 수 있어서)"]],
   ["1.14.0", "2026-11-29", ["평면도: '방 이름' 켜기·끄기 추가",
     "평면도 방 이름을 자바·베드락이 같은 표에서 함께 씀 (엔드 도시의 '엔드 배'도 표시)"]],
   ["1.13.3", "2026-11-29", ["평면도: 방 이름 글자 크기가 방 칸 크기에 맞춰 커지고 작아짐 (칸보다 커지지 않고, 너무 작으면 숨김)"]],
