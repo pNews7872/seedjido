@@ -1817,7 +1817,7 @@ function subTxt(hit) {
 }
 // 자바·베드락 공용 정보 글: 판마다 다른 건 (1) 그 정보가 그 판에서 계산되는지(flagOK) (2) 정확도 설명(자바는 J(...), 베드락은 edNote)뿐
 const J = s => ED ? "" : s;
-const JAVA_ONLY_FLAG = new Set([4, 5, 7, 11, 12, 19, 20]);   // 마을 종류·이글루 지하실·난파선 종류·폐허 차원문 모양·보루 종류·마른 가스트: 자바 계산만 있음
+const JAVA_ONLY_FLAG = new Set([7, 11, 12, 20]);   // 난파선 종류·폐허 차원문 모양·마른 가스트: 자바 계산만 있음 (마을 종류·이글루 지하실·보루 종류는 베드락도 계산)
 function flagOK(st) { return !ED || !JAVA_ONLY_FLAG.has(st); }
 function infoTxt(hit) { return cityTxt(hit) + shipTxt(hit) + entrTxt(hit) + featTxt(hit) + rpTxt(hit) + (ED ? edNote(hit.st, hit) : ""); }
 function featTxt(hit) {
@@ -2754,6 +2754,9 @@ function edNote(st, hit) {
   if (st === 19) return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
   if (st === 208) return '<br><span class="d">베드락 관문 순서는 월드로 확인했어요. 이어지는 바깥 관문은 월드 관문 11개 중 10개가 10칸 안으로 맞아요.</span>';
   if (st === 209) return '<br><span class="d">베드락 바깥 관문 위치는 대개 10칸 안으로 맞아요 (월드 관문 11개 중 10개). 가끔 30칸쯤 어긋날 수 있어요.</span>';
+  if (st === 5) return '<br><span class="d">베드락 마을 자리·종류: 실제 월드 마을 28곳의 집 상자 종류와 모두 일치 (버려진 마을인지는 아직 모름)</span>';
+  if (st === 4) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 이글루 지하실: 실제 월드 이글루 11곳 모두 일치</span>';
+  if (st === 19) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 보루 종류: 실제 월드 보루 27곳 중 26곳 상자 종류 일치 (1곳은 확인할 상자가 없었어요)</span>';
   if (st === 201) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 실제 월드와 비교했을 때 예측한 던전의 93~94%가 실제로 있었고, 실제 던전의 82~87%를 찾았어요.</span>';
   if (st === 202 || st === 203) return '<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 실제 월드의 용암 호수 26곳 모두 일치</span>';
   if (st === 204) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 동굴·협곡 깎기 계산이 실제 월드 땅속 빈칸과 96~98% 일치</span>';
@@ -2876,8 +2879,10 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.14.1";
+const SITE_VER = "1.15.0";
 const CHANGELOG = [
+  ["1.15.0", "2026-11-29", ["베드락 마을 종류 (눈 덮인 타이가는 타이가 마을, 실제 28곳 모두 일치)·이글루 지하실 (실제 11곳 모두 일치)·보루 종류 (실제 27곳 중 26곳 일치) 계산 추가: 정보 창·아이콘·시드 찾기 조건에 자바와 똑같이 쓰임",
+    "베드락 시드 찾기에서 마을 종류 조건이 자바 계산으로 걸러지던 문제 고침, '버려진 마을' 조건은 베드락에서 숨김"]],
   ["1.14.1", "2026-11-29", ["베드락 정보 창: 자바와 같은 설명(엔드 도시 크기·엔드 배 위치, 드래곤 관문 연결, 던전 몹·벽 구멍, 협곡 길이, 동굴 입구, 엔드 기둥)을 함께 보여 주고 정확도만 베드락 기준으로",
     "베드락 엔드 배 표시를 자바처럼 도시 자리에 두고 배 위치는 정보 창에 (배 있는 도시 평면도가 엉뚱하게 그려지던 문제 고침)",
     "베드락에서 자바 계산으로만 나오던 마을 종류·이글루 지하실·난파선 종류·폐허 차원문 모양·보루 종류는 숨김 (틀릴 수 있어서)"]],
@@ -2959,7 +2964,7 @@ $("clog").addEventListener("click", e => { if (e.target === $("clog")) $("clog")
 var MIN_VER = { 100: 22, 209: 12, 305: 25, 324: 17, 326: 17, 13: 23, 25: 26, 24: 25, 26: 35, 19: 19, 20: 19, 12: 19, 11: 19, 17: 21, 10: 17, 9: 14, 21: 12, 121: 12, 22: 12, 207: 12, 208: 12, 7: 16, 6: 16, 14: 16, 4: 12, 200: 22, 201: 22, 202: 22, 203: 22, 204: 22, 210: 22, 211: 22, 212: 22 };
 var MCV = 35, MCV_IDX = 0, LATEST = 35, TERRAIN_MIN = 22, ED = 0;
 // 베드락: 바이옴·지형은 자바와 같고 구조물 자리만 베드락 방식. 아직 못 맞춘 것은 숨김
-var BED_HIDE = new Set([210, 211, 212, 22, 17, 20]);
+var BED_HIDE = new Set([210, 211, 212, 22, 17, 20, 326]);   // 326 버려진 마을: 베드락 확률 규칙 모름
 function verOK(st) { if (typeof ED !== "undefined" && ED && (BED_HIDE.has(st) || (st >= 300 && st < 320))) return false;
   if (st >= 300 && st < 400 && typeof MCV !== "undefined" && MCV < 16) return false; return !MIN_VER || MCV >= (MIN_VER[st] || 0); }
 function terrainOK() { return MCV >= TERRAIN_MIN; }
