@@ -2109,6 +2109,9 @@ async function lootHtml(st, x, z) {
 }
 // 평면도: 조립한 조각을 위에서 내려다본 배치도로 그리고, 상자를 누르면 내용물
 const PLAN = { on: false };
+// 평면도 방 이름 (자바·베드락 공용: 두 판 모두 같은 조각 이름을 씀)
+const PLAN_LABEL = { NeMT: "블레이즈", SHPR: "엔드 포탈" };
+function planLabel(p) { const n = p.el && p.el.l || ""; if (PLAN_LABEL[n]) return PLAN_LABEL[n]; if (p._st === 21 && /ship/.test(n)) return "엔드 배"; return ""; }
 function planColor(st, p) {
   if (st === 18) { const n = p.el.l; return n === "NeCSR" ? "#3f7a4a" : n === "NeMT" ? "#d0772c" : /NeSC[LR]T/.test(n) ? "#c9a227" : /^NeSC|NeCCS|NeCTB|NeCE/.test(n) ? "#5a4646" : "#7a2e2e"; }
   if (st === 19) { const n = p.el.l || ""; return /treasure/.test(n) ? "#d4a13a" : /hoglin_stable/.test(n) ? "#9a5a3a" : /bridge/.test(n) ? "#6b6f78" : /units/.test(n) ? "#7a4a8a" : "#5d636b"; }
@@ -2230,7 +2233,7 @@ async function openPlan(st, x, z) {
     box.innerHTML = `<div class="ph"><b class="pt"></b><span class="d pc"></span><span class="sp"></span><button type="button" class="px" aria-label="닫기">✕</button></div>
       <div class="ptool">
         <div class="tg"><span class="tl">층</span><input type="range" class="py"><span class="pyv"></span></div>
-        <div class="tg"><span class="tl">보기</span><label class="pchip" title="위에서 내려다본 항공샷. 보루 잔해는 종류마다 상자·용암이 잘 보이는 높이에서 잘라 보여 줘요"><input type="checkbox" class="pall" checked>전체 보기</label><label class="pchip"><input type="checkbox" class="pter">주변 지형</label><label class="pchip"><input type="checkbox" class="pol">조각 테두리</label><label class="pchip"><input type="checkbox" class="pic">상자 아이콘</label><label class="pchip pgrpc"><input type="checkbox" class="pgrp">주변 구조물</label></div>
+        <div class="tg"><span class="tl">보기</span><label class="pchip" title="위에서 내려다본 항공샷. 보루 잔해는 종류마다 상자·용암이 잘 보이는 높이에서 잘라 보여 줘요"><input type="checkbox" class="pall" checked>전체 보기</label><label class="pchip"><input type="checkbox" class="pter">주변 지형</label><label class="pchip"><input type="checkbox" class="pol">조각 테두리</label><label class="pchip"><input type="checkbox" class="pic">상자 아이콘</label><label class="pchip"><input type="checkbox" class="plb">방 이름</label><label class="pchip pgrpc"><input type="checkbox" class="pgrp">주변 구조물</label></div>
       </div>
       <div class="pb"><div class="cv"><canvas></canvas><div class="tip"></div><div class="cpop" hidden></div><div class="zbox"><button type="button" class="pz" data-z="1.4" aria-label="확대">＋</button><button type="button" class="pz" data-z="0.7" aria-label="축소">－</button><button type="button" class="pfit" aria-label="전체 보기">⤢</button></div></div>
         <div class="pi">
@@ -2246,18 +2249,23 @@ async function openPlan(st, x, z) {
     box.querySelector(".pdx").onclick = () => planDetail(null);
     box.querySelector(".pgrp").onchange = e => { const all = PLAN.allMembers || []; PLAN.showSet = new Set(e.target.checked ? all.map((m, i) => i) : [0]); try { localStorage.setItem("planGrp", e.target.checked ? "1" : "0"); } catch (x) {} planDetail(null); planSetup(); };
     box.querySelector(".py").oninput = () => { box.querySelector(".pall").checked = false; drawPlan(); };
-    box.querySelector(".pall").onchange = drawPlan; box.querySelector(".pol").onchange = drawPlan; box.querySelector(".pic").checked = localStorage.getItem("planIcon") === "1"; box.querySelector(".pter").checked = localStorage.getItem("planTerr") === "1"; box.querySelector(".pter").onchange = e => { try { localStorage.setItem("planTerr", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pic").onchange = e => { try { localStorage.setItem("planIcon", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); };
+    box.querySelector(".pall").onchange = drawPlan; box.querySelector(".pol").onchange = drawPlan; box.querySelector(".pic").checked = localStorage.getItem("planIcon") === "1"; box.querySelector(".plb").checked = localStorage.getItem("planLbl") !== "0"; box.querySelector(".plb").onchange = e => { try { localStorage.setItem("planLbl", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pter").checked = localStorage.getItem("planTerr") === "1"; box.querySelector(".pter").onchange = e => { try { localStorage.setItem("planTerr", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pic").onchange = e => { try { localStorage.setItem("planIcon", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); };
     const cv = box.querySelector("canvas"), pts = new Map();
     let drag = null, moved = false, pinch = 0;
-    let planMulti = false;
+    let planMulti = false, pmid = null;
     cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); drag = [e.offsetX, e.offsetY]; moved = false; if (pts.size >= 2) planMulti = true; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
     cv.addEventListener("pointermove", e => {
       if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.offsetX, e.offsetY]);
-      if (pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) { PLAN.s *= d / pinch; drawPlan(); } pinch = d; moved = true; return; }
+      if (pts.size >= 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        if (pinch && pmid) { const { w, h } = planView(), s0 = PLAN.s, s1 = s0 * d / pinch;   // 두 손가락 가운데를 기준으로 확대·축소하고, 가운데가 움직인 만큼 이동
+          const wx = PLAN.cx + (pmid[0] - w / 2) / s0, wz = PLAN.cz + (pmid[1] - h / 2) / s0;
+          PLAN.s = s1; PLAN.cx = wx - (m[0] - w / 2) / s1; PLAN.cz = wz - (m[1] - h / 2) / s1; drawPlan(); }
+        pinch = d; pmid = m; moved = true; return; }
+      if (planMulti) return;   // 두 손가락으로 조작한 뒤 남은 한 손가락은 이동하지 않음 (손을 다 뗄 때까지)
       if (drag && pts.size === 1) { const dx = e.offsetX - drag[0], dy = e.offsetY - drag[1]; if (Math.abs(dx) + Math.abs(dy) > 3) moved = true; if (moved) { const cp = box.querySelector(".cpop"); if (!cp.hidden) { cp.hidden = true; PLAN.multi = null; } PLAN.cx -= dx / PLAN.s; PLAN.cz -= dy / PLAN.s; drag = [e.offsetX, e.offsetY]; drawPlan(); } return; }
       planHover(e.offsetX, e.offsetY);
     });
-    const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; if (drag && !moved && !planMulti && pts.size === 0) planClick(e.offsetX, e.offsetY); if (!pts.size) { drag = null; planMulti = false; } };
+    const up = e => { pts.delete(e.pointerId); if (pts.size < 2) { pinch = 0; pmid = null; } if (drag && !moved && !planMulti && pts.size === 0) planClick(e.offsetX, e.offsetY); if (!pts.size) { drag = null; planMulti = false; } };
     cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
     cv.addEventListener("wheel", e => { e.preventDefault(); PLAN.s *= e.deltaY < 0 ? 1.2 : 1 / 1.2; drawPlan(); }, { passive: false });
     cv.addEventListener("contextmenu", e => e.preventDefault());
@@ -2558,8 +2566,6 @@ function drawPlan() {
       g.globalAlpha = 1; g.fillStyle = "#c0263a";
       for (const lx of LX) for (const lz of LZ) g.fillRect(sx(p.bb[0] + lx), sz(p.bb[2] + lz), Math.max(2, PLAN.s - 0.5), Math.max(2, PLAN.s - 0.5));
     }
-    if (p.el.l === "NeMT" && on(p)) { g.globalAlpha = 1; g.fillStyle = "#fff"; g.font = "bold 11px sans-serif"; g.textAlign = "center"; g.fillText("블레이즈", a + ww / 2, b2 + hh / 2 + 4); }
-    if (p.el.l === "SHPR" && on(p)) { g.globalAlpha = 1; g.fillStyle = "#fff"; g.font = "bold 12px sans-serif"; g.textAlign = "center"; g.fillText("엔드 포탈", a + ww / 2, b2 + hh / 2 + 4); }
   }
   g.globalAlpha = 1;
   if (ras) { g.imageSmoothingEnabled = false; g.drawImage(ras, sx(PLAN.box[0]), sz(PLAN.box[1]), PLAN.ext[0] * PLAN.s, PLAN.ext[1] * PLAN.s); }
@@ -2573,6 +2579,12 @@ function drawPlan() {
     g.globalAlpha = on(p) ? 0.9 : 0.15; g.strokeStyle = "#0b0f12"; g.lineWidth = 1; g.strokeRect(a + .5, b + .5, ww - 1, hh - 1);
   }
   g.globalAlpha = 1;
+  if ($("planBox").querySelector(".plb").checked) for (const p of PLAN.pcs) {   // 방 이름: 자바·베드락 같은 표(PLAN_LABEL)에서 꺼내 씀. 모든 칸을 다 그린 뒤 맨 위에
+    const s = planLabel(p); if (!s || !on(p)) continue;
+    const ww = (p.bb[3] - p.bb[0] + 1) * PLAN.s, hh = (p.bb[5] - p.bb[2] + 1) * PLAN.s, x = sx(p.bb[0]) + ww / 2, y = sz(p.bb[2]) + hh / 2;
+    // 글자 크기는 방 칸에 맞춤: 가로의 85%, 세로의 40%를 넘지 않고, 너무 작아지면 안 씀
+    g.font = "bold 100px sans-serif"; const k = Math.min(ww * 0.85 / g.measureText(s).width * 100, hh * 0.4, 28); if (k < 7) continue;
+    g.font = `bold ${k}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,.85)"; g.lineWidth = Math.max(2, k / 4); g.strokeText(s, x, y); g.fillStyle = "#fff"; g.fillText(s, x, y); g.textBaseline = "alphabetic"; }
   if (PLAN.selPiece && outline) { const p = PLAN.selPiece; g.globalAlpha = 1; g.lineWidth = 3; g.strokeStyle = "#fff"; g.strokeRect(sx(p.bb[0]) + 1, sz(p.bb[2]) + 1, (p.bb[3] - p.bb[0] + 1) * PLAN.s - 2, (p.bb[5] - p.bb[2] + 1) * PLAN.s - 2); }
   const r = Math.max(3, Math.min(7, PLAN.s * 0.6)), icon = $("planBox").querySelector(".pic").checked;
   const draw = (c, i) => {
@@ -2849,8 +2861,13 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.13.1";
+const SITE_VER = "1.14.0";
 const CHANGELOG = [
+  ["1.14.0", "2026-11-29", ["평면도: '방 이름' 켜기·끄기 추가",
+    "평면도 방 이름을 자바·베드락이 같은 표에서 함께 씀 (엔드 도시의 '엔드 배'도 표시)"]],
+  ["1.13.3", "2026-11-29", ["평면도: 방 이름 글자 크기가 방 칸 크기에 맞춰 커지고 작아짐 (칸보다 커지지 않고, 너무 작으면 숨김)"]],
+  ["1.13.2", "2026-11-29", ["평면도: 두 손가락으로 확대·축소할 때 손가락 가운데를 기준으로 움직이고, 한 손가락을 먼저 떼도 화면이 튀지 않게 고침",
+    "평면도: '블레이즈'·'엔드 포탈' 글자가 다른 방 칸에 가려지지 않게 맨 위에 테두리와 함께 표시"]],
   ["1.13.1", "2026-11-29", ["처음 시드를 열 때 사이트가 몇 초 멈추던 문제 고침 (엔드 중앙 섬 계산을 뒤에서 따로 함)",
     "지도 채우기: 거친 밑그림을 먼저 깔아 화면 전체가 금방 보이고, 자세한 타일은 화면 가운데부터 채움",
     "지형 음영 계산을 4배 줄이고 색 변환을 미리 해 두어 지도 불러오기가 빨라짐"]],
