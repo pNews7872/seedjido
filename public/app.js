@@ -253,12 +253,21 @@ onmessage = async (ev) => {
     }
     postMessage({ type: "v3d", req: d.req, ids, hs, n: N, s, x0: d.x0, z0: d.z0 }, [ids.buffer, hs.buffer]);
   }
+  else if (d.type === "endc") {
+    ex.set_seed_dim(d.lo, d.hi, MC, 1); const q = ex.end_center() >> 2, a = new Int32Array(ex.memory.buffer).slice(q, q + 151);
+    postMessage({ type: "endc", req: d.req, a }, [a.buffer]);
+  }
   else if (d.type === "tile") {
     ex.set_seed_dim(d.lo, d.hi, MC, d.dim);
     const p = ex.gen_area(d.s, d.tx * 64, d.tz * 64, 64, 64, d.dim === -1 ? 16 : 64);
     const ids = p ? new Int32Array(ex.memory.buffer, p, 64 * 64).slice() : new Int32Array(64 * 64).fill(-1);
     let hs = null;
-    if (d.shade && d.dim === 0) { const st = d.s / 4, q = ex.heights_area(d.tx * 64 * st, d.tz * 64 * st, 65, 65, st); if (q) hs = new Float32Array(ex.memory.buffer, q, 65 * 65).slice(); }
+    if (d.shade && d.dim === 0) {   // 음영용 높이: 반 해상도(33×33)로 구해서 사이를 채움 (4배 빠름)
+      const st = d.s / 4, q = ex.heights_area(d.tx * 64 * st, d.tz * 64 * st, 33, 33, st * 2);
+      if (q) { const h2 = new Float32Array(ex.memory.buffer, q, 33 * 33); hs = new Float32Array(65 * 65);
+        for (let z = 0; z < 65; z++) for (let x = 0; x < 65; x++) { const x0 = x >> 1, z0 = z >> 1, x1 = Math.min(32, x0 + (x & 1)), z1 = Math.min(32, z0 + (z & 1));
+          hs[z * 65 + x] = (h2[z0 * 33 + x0] + h2[z0 * 33 + x1] + h2[z1 * 33 + x0] + h2[z1 * 33 + x1]) / 4; } }
+    }
     postMessage({ type: "tile", key: d.key, ids, hs }, hs ? [ids.buffer, hs.buffer] : [ids.buffer]);
   } else if (d.type === "structs") {
     ex.set_seed_dim(d.lo, d.hi, MC, d.dim);
@@ -889,6 +898,7 @@ function ensureMapWorkers() {
 }
 function onMapMsg(w, d, res) {
   if (d.type === "ready") { res(); return; }
+  if (d.type === "endc") { w.busy = Math.max(0, w.busy - 4); pump(); if (d.req === mapState.endcReq) { const a = d.a; mapState.endc = { spikes: [...Array(10)].map((_, i) => a.slice(i * 5, i * 5 + 5)), portalY: a[50], gates: [...Array(20)].map((_, i) => [...a.slice(51 + i * 4, 55 + i * 4), a[131 + i]]) }; scheduleDraw(); } return; }
   if (d.type === "pv") { pvGot(d); return; }
   if (d.type === "v3d") { if (d.req === v3.req) build3D(d); else if (d.req === -v3.creq) buildSurf(d); return; }
   if (d.type === "v3c") { if (d.req === v3.creq) gotCave(d); return; }
@@ -899,7 +909,7 @@ function onMapMsg(w, d, res) {
     const c2 = cv.getContext("2d"); const img = c2.createImageData(64, 64);
     const hs = d.hs, sc = t.s || 4;
     for (let i = 0; i < 4096; i++) {
-      const hex = tileColor(d.ids[i]); let r = parseInt(hex.slice(0,2),16), g = parseInt(hex.slice(2,4),16), b = parseInt(hex.slice(4,6),16);
+      const rgb = tileRGB(d.ids[i]); let r = rgb[0], g = rgb[1], b = rgb[2];
       if (hs) {
         // 지형 음영: 북서쪽에서 빛이 온다고 보고 경사에 따라 밝기 조절 (물 밑은 약하게)
         const x = i & 63, z = i >> 6, h0 = hs[z * 65 + x];
@@ -952,6 +962,8 @@ const GAME_COLORS = {
   8: "6f2b2b", 170: "54412f", 171: "8a1e1e", 172: "167e86", 173: "4a4a50",
   9: "dcdca0", 40: "dcdca0", 41: "dcdca0", 42: "dcdca0", 43: "dcdca0"
 };
+const RGB_CACHE = new Map();   // 바이옴 번호 -> [r,g,b] (색 문자열을 칸마다 해석하지 않게)
+function tileRGB(id) { const k = mapState.palette + ":" + MCV + ":" + ED + ":" + id; let c = RGB_CACHE.get(k); if (!c) { const hex = tileColor(id); c = [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)]; RGB_CACHE.set(k, c); } return c; }
 function tileColor(id) {
   if (id >= 5000) return CAVE_COL[id - 5000] || "ece6d6"; // 일반 동굴은 밝은 베이지
   if (id <= -10) return CAVE_COL[id];
@@ -1044,7 +1056,17 @@ function drawMap() {
     if (t.state === 2) bctx.drawImage(t.canvas, sx, sy, sw + 0.5, sw + 0.5);
     else drawFallback(tx * tb, tz * tb, tb, v, b, s);
   }
-  if (want.length) { want.sort((a, c) => a.d - c.d); const keys = new Set(want.map(w => w.key)); mapState.queue = want.concat(mapState.queue.filter(j => !keys.has(j.key))); }
+  // 빠른 밑그림: 한 단계 거친 타일(4배 넓음)을 먼저 받아서 화면 전체를 금방 채우고, 그 위에 자세한 타일을 가운데부터 채움
+  if (s < 256 && !(caveOn() && s <= 16)) { const cs = s * 4, ctb = 64 * cs;
+    for (let tz = Math.floor(v.z0 / ctb); tz <= Math.floor(v.z1 / ctb); tz++) for (let tx = Math.floor(v.x0 / ctb); tx <= Math.floor(v.x1 / ctb); tx++) {
+      const key = tileKey(cs, tx, tz); if (mapState.tiles.has(key)) continue; mapState.tiles.set(key, { state: 0, s: cs });
+      want.push({ key, s: cs, tx, tz, coarse: true, d: Math.hypot((tx + .5) * ctb - mapState.cx, (tz + .5) * ctb - mapState.cz) }); } }
+  if (want.length || mapState.queue.length) {
+    const all = want.concat(mapState.queue), seen = new Set(), cx = mapState.cx, cz = mapState.cz;
+    mapState.queue = all.filter(j => { if (seen.has(j.key)) return false; seen.add(j.key); const t = mapState.tiles.get(j.key); return t && t.state === 0; });
+    for (const j of mapState.queue) { const tb2 = 64 * j.s; j.d = (j.coarse ? -1e12 : j.s === s ? 0 : 1e12) + Math.hypot((j.tx + .5) * tb2 - cx, (j.tz + .5) * tb2 - cz); }
+    mapState.queue.sort((a, c) => a.d - c.d);
+  }
   wantStructs(v); pump();
   // 타일 저장 한도: 화면에 보이는 타일은 절대 지우지 않고, 화면에서 먼 것부터 지움 (넓은 화면에서 움직일 때마다 다시 불러오던 문제)
   { const vis = (tx1 - tx0 + 1) * (tz1 - tz0 + 1), cap = Math.max(3000, vis * 3);
@@ -1247,10 +1269,9 @@ async function openMapSeed(text) {
   const o = hoverEx.out_ptr() >> 2; const m = new Int32Array(hoverEx.memory.buffer);
   mapState.spawn = [m[o + 80], m[o + 81]];
   // 엔드 중앙 섬: 기둥 10개, 출구 포털, 드래곤 관문 20개와 연결된 바깥 관문
-  hoverEx.set_seed_dim(lo, hi, hoverEx.mc_wd(), 1);
-  { const q = hoverEx.end_center() >> 2, a = new Int32Array(hoverEx.memory.buffer).slice(q, q + 151);
-    mapState.endc = { spikes: [...Array(10)].map((_, i) => a.slice(i * 5, i * 5 + 5)), portalY: a[50], gates: [...Array(20)].map((_, i) => [...a.slice(51 + i * 4, 55 + i * 4), a[131 + i]]) }; }
-  hoverEx.set_seed(lo, hi, hoverEx.mc_wd());
+  // 엔드 중앙 섬 계산은 오래 걸려서(베드락은 몇 초) 일꾼에게 맡기고, 끝나면 그림 (그동안 화면이 멈추지 않게)
+  mapState.endc = null; mapState.endcReq = (mapState.endcReq || 0) + 1;
+  { const w = mapWorkers[mapWorkers.length - 1]; w.busy = (w.busy || 0) + 4; w.postMessage({ type: "endc", req: mapState.endcReq, lo, hi }); }   // 바쁜 일꾼으로 표시해서 타일은 다른 일꾼이 먼저 받음
   if (mapState.dim !== 0) hoverEx.set_seed_dim(lo, hi, hoverEx.mc_wd(), mapState.dim);
   const home = homeOf(mapState.dim); mapState.cx = home[0]; mapState.cz = home[1]; mapState.bpp = mapState.dim === 1 ? 8 : 4; mapState.loaded = true;
   const isNum = /^-?\d+$/.test(String(text).trim());
@@ -1802,8 +1823,8 @@ function featTxt(hit) {
     if (k === 3) return `<br><span class="d">엔드에 처음 들어오면 서는 5×5 흑요석 발판이에요 (Y 48, 모든 시드에서 같은 자리). 들어올 때마다 발판 위 공간이 비워져요.</span>`;
     return `<br><span class="d">흑요석 기둥 · 꼭대기 Y ${hit.y} · 반지름 ${hit.flag >> 4}${hit.flag & 1 ? " · 꼭대기 수정이 철창에 갇혀 있음 (활로 못 맞힘)" : ""}</span><br><span class="conf sure">거의 확실</span><br><span class="d">실제 엔드 월드와 비교해 10개 모두 높이와 철창까지 맞았어요. 꼭대기에 엔드 수정이 있어요.</span>`;
   }
-  if (hit.st === 208) { const g = mapState.endc.gates[hit.flag]; return `<br><span class="d">드래곤을 ${hit.flag + 1}번째로 잡을 때 생기는 관문이에요. 높이는 언제나 Y 75예요.</span><br><span class="d">들어가면 바깥 섬 ${g[2]}, ${g[4] > -9999 ? g[4] : '?'}, ${g[3]} 근처로 이어져요 (그곳에 돌아오는 관문이 생겨요).</span>`; }
-  if (hit.st === 209) { const g = mapState.endc.gates[hit.flag]; return `<br><span class="d">중앙 섬 ${hit.flag + 1}번 관문(${g[0]}, 75, ${g[1]})으로 들어오면 나오는 곳이에요.</span><br><span class="d">${g[4] > -9999 ? '돌아오는 관문은 이 근처에서 가장 높은 땅보다 10칸 위에 생겨요.' : '이 근처 16칸 안에 땅이 없어서, 들어가면 게임이 작은 섬을 새로 만들고 그 위에 관문을 놓아요 (높이 계산 안 됨).'}</span>`; }
+  if (hit.st === 208 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `<br><span class="d">드래곤을 ${hit.flag + 1}번째로 잡을 때 생기는 관문이에요. 높이는 언제나 Y 75예요.</span><br><span class="d">들어가면 바깥 섬 ${g[2]}, ${g[4] > -9999 ? g[4] : '?'}, ${g[3]} 근처로 이어져요 (그곳에 돌아오는 관문이 생겨요).</span>`; }
+  if (hit.st === 209 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `<br><span class="d">중앙 섬 ${hit.flag + 1}번 관문(${g[0]}, 75, ${g[1]})으로 들어오면 나오는 곳이에요.</span><br><span class="d">${g[4] > -9999 ? '돌아오는 관문은 이 근처에서 가장 높은 땅보다 10칸 위에 생겨요.' : '이 근처 16칸 안에 땅이 없어서, 들어가면 게임이 작은 섬을 새로 만들고 그 위에 관문을 놓아요 (높이 계산 안 됨).'}</span>`; }
   if (hit.st === 11 || hit.st === 12) {
     const f = hit.flag, env = ["보통", "사막", "정글", "늪", "산", "바다", "네더"][f & 15];
     const kind = (f & 32) ? `거대 차원문 (${f >> 8}번 모양)` : `보통 크기 (${f >> 8}번 모양)`;
@@ -2828,8 +2849,11 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.13.0";
+const SITE_VER = "1.13.1";
 const CHANGELOG = [
+  ["1.13.1", "2026-11-29", ["처음 시드를 열 때 사이트가 몇 초 멈추던 문제 고침 (엔드 중앙 섬 계산을 뒤에서 따로 함)",
+    "지도 채우기: 거친 밑그림을 먼저 깔아 화면 전체가 금방 보이고, 자세한 타일은 화면 가운데부터 채움",
+    "지형 음영 계산을 4배 줄이고 색 변환을 미리 해 두어 지도 불러오기가 빨라짐"]],
   ["1.13.0", "2026-11-29", ["베드락 평면도: 엔드 유적·네더 요새·엔드 도시 (베드락 조각 배치, 엔드 유적 차원문 방·블레이즈 방 위치 실제 월드와 일치)",
     "모바일: 두 손가락으로 확대·축소한 뒤 손을 뗄 때 지도에 점이 찍히던 문제 고침"]],
   ["1.12.0", "2026-11-29", ["베드락 용암 호수 표시 (지하·지표, 실제 26곳 모두 일치)",
