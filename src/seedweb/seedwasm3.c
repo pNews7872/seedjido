@@ -1281,7 +1281,37 @@ int *gen_area(int scale, int x, int z, int sx, int sz, int y) {
     if (genBiomes(&G, areaCache, r)) return 0;
     return areaCache;
 }
-int spawn_xz(void) { Pos p = getSpawn(&G); outBuf[80] = p.x; outBuf[81] = p.z; return 1; }
+/* 베드락 스폰 (베드락 전용 서버 방식): 원점에서 가깝고 기후가 내륙·강 밖인 기둥. 512칸 고리(2048까지) 다음 가장 좋은 점 둘레 32칸 고리(512까지) */
+static int64_t bspScore(int x, int z) {
+    int64_t np[6]; sampleBiomeNoise(&G.bn, np, x >> 2, 0, z >> 2, NULL, SAMPLE_NO_DEPTH | SAMPLE_NO_BIOME);
+    int64_t q[6] = { np[0], np[1], np[2], np[3], 0, np[5] }, p[6];
+    for (int i = 0; i < 6; i++) p[i] = (int64_t)((double)(float)((double)q[i] / 10000.0) * 10000.0);
+    static const int64_t T[2][6][2] = {
+        {{-10000,10000},{-10000,10000},{-1099,10000},{-10000,10000},{0,0},{-10000,-1599}},
+        {{-10000,10000},{-10000,10000},{-1099,10000},{-10000,10000},{0,0},{1599,10000}} };
+    int64_t best = INT64_MAX;
+    for (int t = 0; t < 2; t++) { int64_t miss = 0; for (int i = 0; i < 6; i++) { int64_t v = p[i], d = v > T[t][i][1] ? v - T[t][i][1] : v < T[t][i][0] ? T[t][i][0] - v : 0; miss += d * d; } if (miss < best) best = miss; }
+    uint32_t dist = (uint32_t)x * (uint32_t)x + (uint32_t)z * (uint32_t)z;
+    return (int64_t)dist + (best << 22);
+}
+static void bspRings(int cx, int cz, int step, int last, int *bx, int *bz, int64_t *best) {
+    float angle = 0;
+    for (int r = step; r <= last;) {
+        int x = cx + (int)((float)sin((double)angle) * (float)r), z = cz + (int)((float)cos((double)angle) * (float)r);
+        int64_t sc = bspScore(x, z); if (sc < *best) { *bx = x; *bz = z; *best = sc; }
+        float next = (float)((double)step / (double)(float)r) + angle;
+        if (next > (float)(2 * 3.14159265358979323846)) { angle = 0; r += step; } else angle = next;
+    }
+}
+int spawn_xz(void) {
+    if (G_ED && G.mc >= MC_1_18) {
+        int x = 0, z = 0; int64_t best = bspScore(0, 0);
+        bspRings(0, 0, 512, 2048, &x, &z, &best);
+        bspRings(x, z, 32, 512, &x, &z, &best);
+        outBuf[80] = x; outBuf[81] = z; return 1;
+    }
+    Pos p = getSpawn(&G); outBuf[80] = p.x; outBuf[81] = p.z; return 1;
+}
 
 int test_seed(uint32_t lo, uint32_t hi, int mc, int n, int R, int step, int cx, int cz, int useSpawn, int fast, int ns) {
     set_seed(lo, hi, mc);
@@ -1894,8 +1924,10 @@ static int tryDungeon(Xoroshiro *xr, int x, int y, int z, int *openOut) {
 /* 베드락 던전: 자바 tryDungeon과 같은 검사, 난수만 MT (다음값 % n) */
 
 /* 베드락 용암 호수 (던전 앞에서 1/8 확률로 시도): 난수 소비를 똑같이 맞추려고 모양·검사·테두리까지 따라 함 */
-static void bLavaLake(BMT *r, int x, int y, int z) {
-    if (y <= -64 + 4) return;
+static int lakeX, lakeY, lakeZ;
+static inline void c3set(int x0, int z0, int x, int y, int z);
+static int bLavaLake(BMT *r, int x, int y, int z) {
+    if (y <= -64 + 4) return 0;
     x -= 8; z -= 8;
     for (;;) { int b = blockAt(x, y, z); if (b != B_AIR || y <= 0) break; y--; if (y <= -64) break; }
     y -= 4;
@@ -1914,12 +1946,14 @@ static void bLavaLake(BMT *r, int x, int y, int z) {
     for (int i = 0; i < 16; i++) for (int k = 0; k < 16; k++) for (int j = 0; j < 8; j++) {
         if (!LEDGE(i, j, k)) continue;
         int b = blockAt(x + i, y + j, z + k);
-        if (j >= 4 && (b == B_WATER || b == B_LAVA)) return;
-        if (j < 4 && b != B_SOLID && b != B_LAVA) return;
+        if (j >= 4 && (b == B_WATER || b == B_LAVA)) return 0;
+        if (j < 4 && b != B_SOLID && b != B_LAVA) return 0;
     }
     for (int i = 0; i < 16; i++) for (int k = 0; k < 16; k++) for (int j = 4; j < 8; j++) if (LEDGE(i, j, k)) bmtNext(r);   /* 테두리: 위쪽은 반반 */
     #undef LC
     #undef LEDGE
+    for (int i = 0; i < 16; i++) for (int k = 0; k < 16; k++) for (int j = 0; j < 8; j++) if (cell[(i * 16 + k) * 8 + j]) c3set(c3x, c3z, x + i, y + j, z + k);   /* 판 자리 (위는 공기, 아래는 용암이라 단단하지 않음) */
+    lakeX = x + 8; lakeY = y + 3; lakeZ = z + 8; return 1;
 }
 static int tryDungeonB(BMT *m, int x, int y, int z, int *openOut) {
     int j = (int)(bmtNext(m) % 2) + 2, i1 = (int)(bmtNext(m) % 2) + 2;
@@ -1945,6 +1979,7 @@ static int tryDungeonB(BMT *m, int x, int y, int z, int *openOut) {
         if (n == 1) { bmtNext(m); break; }
     }
     *openOut = open;
+    for (int dx = -j; dx <= j; dx++) for (int dz = -i1; dz <= i1; dz++) for (int dy = 0; dy <= 3; dy++) c3set(c3x, c3z, x + dx, y + dy, z + dz);   /* 방 안은 공기가 됨 (다음 던전 판정에 영향) */
     return (int)(bmtNext(m) % 4);
 }
 static int lakeShapeOK(Xoroshiro *xr, int ox, int oy, int oz, int lava) {
@@ -1988,7 +2023,8 @@ int features_tile(int tx, int tz) { if (G.mc < MC_1_18) { return 0; }  /* 1.18 �
             BMT m; bmtSeed(&m, (a * (uint32_t)cx + b * (uint32_t)cz) ^ (uint32_t)G.seed);
             if (G.mc >= MC_26_3 && bmtInt(&m, 8) == 0) {   /* 최신(26.x): 던전 앞에 용암 호수 시도 (1.21.4x 이하는 없음) */
                 int lx = bmtInt(&m, 9), ly = bmtInt(&m, bmtInt(&m, 120) + 8), lz = bmtInt(&m, 9);
-                if (ly >= 63 - 3 && (ly <= 63 || bmtInt(&m, 10) == 0)) bLavaLake(&m, cx * 16 + lx + 3, ly, cz * 16 + lz + 3);
+                if (ly >= 63 - 3 && (ly <= 63 || bmtInt(&m, 10) == 0) && bLavaLake(&m, cx * 16 + lx + 3, ly, cz * 16 + lz + 3))
+                    femit(lakeX, lakeY, lakeZ, lakeY + 2 >= surfaceY(lakeX, lakeZ) ? 3 : 2);   /* 용암 호수: 땅 위로 드러나면 지표, 아니면 지하 */
             }
             for (int deep = 1; deep >= 0; deep--) for (int t = 0; t < (deep ? 4 : 10); t++) {
                 int x = cx * 16 + 8 + (int)(bmtNext(&m) % 16);
