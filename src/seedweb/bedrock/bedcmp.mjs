@@ -15,7 +15,7 @@ const fdw = (fd, iov, n, nw) => { const v = new DataView(mem.buffer); let t = 0;
 const st = new Proxy({ fd_write: fdw }, { get: (o, k) => o[k] || (() => 0) });
 const { instance } = await WebAssembly.instantiate(buf, { wasi_snapshot_preview1: st, env: st }); const ex = instance.exports; mem = ex.memory;
 const seed = BigInt.asUintN(64, BigInt(R.seed)); const lo = Number(seed & 0xffffffffn), hi = Number(seed >> 32n);
-ex.set_mcv(35); ex.set_ed(1);
+const MCV = +(process.env.MCV || 35); ex.set_mcv(MCV); ex.set_ed(1); if (ex.set_bedexact) ex.set_bedexact(process.env.EXACT === undefined ? 1 : +process.env.EXACT);
 // 근거 → 구조물 종류 (상자 표 이름, 고정 스포너 구역, 종)
 const LOOT2ST = [[/village\//, 5], [/ruined_portal/, 11], [/shipwreck/, 7], [/desert_pyramid/, 1], [/jungle_temple/, 2], [/igloo/, 4], [/pillager_outpost/, 10],
   [/buried_?treasure/, 14], [/abandoned_camp/, 26], [/trail_ruins/, 24], [/ocean_ruins/, 6], [/underwater_ruin/, 6], [/woodland_mansion/, 9], [/stronghold/, 27], [/nether_bridge/, 18], [/bastion/, 19], [/end_city/, 21], [/ancient_city/, 13], [/trial_chambers/, 25], [/abandoned_mineshaft/, 15]];
@@ -35,7 +35,7 @@ const DIMN = { 0: 0, 1: -1, 2: 1 };
 const sts = [...new Set(ev.map(e => e.st + ':' + e.dim))];
 const ALL = { 0: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 24, 25, 26], 1: [18, 19, 12], 2: [21] };
 for (const d of Object.keys(ext).map(Number)) {
-  const e = ext[d]; ex.set_seed_dim(lo, hi, 35, DIMN[d]);
+  const e = ext[d]; ex.set_seed_dim(lo, hi, MCV, DIMN[d]);
   console.log(`\n== 차원 ${d === 0 ? '오버월드' : d === 1 ? '네더' : '엔드'} · 탐험 청크 ${e.set.size} (청크 ${e.x0}..${e.x1}, ${e.z0}..${e.z1})`);
   for (const sid of ALL[d] || []) {
     const n = ex.structs_rect(sid, e.x0 * 16 - 256, e.z0 * 16 - 256, e.x1 * 16 + 256, e.z1 * 16 + 256, 2048);

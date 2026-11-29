@@ -2177,7 +2177,7 @@ function structY(hit) {
   if (st === 17) return { y: null, note: "-58 ~ 30 사이" };
   if (st === 19) return { y: null, note: "대략 33 부근" };
   if (st === 20) return { y, note: "화석 바닥" };
-  if (st === 201) return '<br><span class="d">베드락 던전: 표시된 곳의 약 8할이 실제로 있고, 실제 던전의 약 7할을 찾아요 (월드 던전 318개 대조).</span>';
+  if (st === 201) return '<br><span class="d">베드락 던전: 표시된 곳의 94%가 실제로 있고, 실제 던전의 82%를 찾아요 (월드 던전 318개 대조).</span>';
   if (st === 207) return '<br><span class="d">흑요석 기둥 위치·높이는 베드락 월드로 확인했어요.</span>';
   if (st === 208) return { y: 75, note: "고정" };
   if (st === 209) return { y, note: "근사" };
@@ -3130,7 +3130,7 @@ function rpTxt(hit) {
   const rk = r.risk && r.need < 99 ? `<br><span class="d">네더랙이 흘러내리면서 흑요석이 최대 ${r.risk}개 더 없어질 수 있어요</span>` : "";
   return `<br><span class="d">차원문 Y ${r.y} · ${RP_VP[r.vp]}</span><br><b>틀: ${t}</b>${rk}`;
 }
-function edNote(st) {
+function edNote(st, hit) {
   if (st === 19) return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
   if (st === 208) return '<br><span class="d">베드락 관문 순서는 월드로 확인했어요. 이어지는 바깥 관문은 월드 관문 11개 중 10개가 10칸 안으로 맞아요.</span>';
   if (st === 209) return '<br><span class="d">베드락 바깥 관문 위치는 대개 10칸 안으로 맞아요 (월드 관문 11개 중 10개). 가끔 30칸쯤 어긋날 수 있어요.</span>';
@@ -3139,7 +3139,7 @@ function edNote(st) {
   if (st === 27) return '<br><span class="d">베드락 엔드 유적: 마을 밑 3개 + 3200블록 칸마다 일부. 청크베이스 목록 106곳 중 105곳 일치, 실제 월드 1곳 일치.</span>';
   if (st === 101) return '<br><span class="d">베드락 차원문 방 좀벌레 스포너 (실제 월드 1곳 좌표·높이 일치)</span>';
   if (st === 102) return '<br><span class="d">베드락 블레이즈 스포너 (실제 월드 40개 모두 좌표·높이 일치)</span>';
-  if (st === 100) return '<br><span class="d">베드락 동굴 거미 스포너: 실제 스포너의 95%가 표시한 곳 2칸 안. 다만 표시한 곳의 절반쯤은 물·용암 때문에 실제로는 안 생겨요.</span>';
+  if (st === 100) return (hit && hit.flag > 1 ? `<br><b>같은 통로의 후보 ${hit.flag}곳 중 한 곳</b><span class="d"> (보통 통로마다 스포너 하나, 청크가 만들어지는 순서에 따라 정해짐)</span>` : '') + '<br><span class="d">베드락 동굴 거미 스포너: 실제 스포너의 95%가 표시한 곳 2칸 안 (높이 정확).</span>';
   if ([22].includes(st)) return '<br><span class="d">베드락 위치 계산 (아직 실제 월드로 확인 못 함)</span>';
   return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
 }
@@ -3151,7 +3151,7 @@ function openPop(hit, px, py) {
   const pop = $("pop");
   pop.innerHTML = `<button type="button" class="x" aria-label="닫기">×</button>
     <div class="hd">${iconTag(st, 16)}${SNAME[st]}</div>
-    <div class="co">X ${x}<br>Y ${yTxt}${yy.note ? ` <span class="d">(${yy.note})</span>` : ""}<br>Z ${z}${ED ? edNote(st) : cityTxt(hit) + shipTxt(hit) + entrTxt(hit) + featTxt(hit) + rpTxt(hit)}${linkTxt(x, z)}</div>
+    <div class="co">X ${x}<br>Y ${yTxt}${yy.note ? ` <span class="d">(${yy.note})</span>` : ""}<br>Z ${z}${ED ? edNote(st, hit) : cityTxt(hit) + shipTxt(hit) + entrTxt(hit) + featTxt(hit) + rpTxt(hit)}${linkTxt(x, z)}</div>
     <div class="row"><button type="button" class="cp">좌표 복사</button><label><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>다녀옴</label></div>${PLAN_ST.has(st) && MCV === LATEST && !ED ? '<button type="button" class="planb">평면도 보기</button>' : ""}${LOOT_ST.has(st) && MCV >= 16 && !ED && !(st === 12 && MCV < 22) && (MCV === LATEST || ![13, 5, 25].includes(st) || (st === 5 && MCV === 19)) ? '<button type="button" class="lootb">상자 내용물 보기</button>' : ""}${bmRowHtml(SNAME[st] || "")}`;
   pop.querySelector(".x").onclick = closePop;
   const cvb = pop.querySelector(".cv"); if (cvb) cvb.onclick = () => { closePop(); $("caveOn").checked = true; mapState.cave = true; setCaveY(+cvb.dataset.y); dropQueue(); scheduleDraw(); };
@@ -3250,8 +3250,12 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.9.0";
+const SITE_VER = "1.10.0";
 const CHANGELOG = [
+  ["1.10.0", "2026-11-29", ["베드락 사원·저택·전초기지·바다 유적·폐허 포털도 베드락 방식 바이옴 검사로 바꿈 (가짜 자리 줄어듦)",
+    "베드락 던전: 앞에서 뽑는 용암 호수와 폐광 통로까지 계산해서 실제 던전 중 70% → 82% 찾음 (표시한 것의 94%가 진짜)",
+    "베드락 동굴 거미 스포너: 같은 통로의 후보 수 표시, 물·용암 판정을 청크마다",
+    "옛 베드락 버전(1.19~1.21.4x)에서도 스포너·던전·구조물 확인 (1.18은 동굴 거미 스포너 높이만 모름)"]],
   ["1.9.0", "2026-11-29", ["베드락 동굴(카버)·협곡 계산 추가: 땅속 빈 공간이 실제 월드와 98% 일치 (전에는 83%)",
     "베드락 던전을 더 많이 찾음: 실제 던전 중 31% → 70%",
     "베드락 동굴 입구에 카버 굴·협곡 입구도 표시",

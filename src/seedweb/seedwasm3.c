@@ -263,8 +263,43 @@ static int bedrockOceanOK(int st, int cx, int cz) {
     }
     return 1;
 }
+
+static int bedExact = 1; void set_bedexact(int v) { bedExact = v; }
+/* 베드락 땅 위 구조물 검사 (베드락 전용 서버 방식): 예비 땅 높이의 바이옴 */
+static int okMansion(int b, int a) { (void)a; return b == pale_garden || b == dark_forest || b == dark_forest_hills || b == dripstone_caves || b == lush_caves || b == sulfur_caves; }
+static int okRuin(int b) { return b == ocean || b == deep_ocean || b == cold_ocean || b == deep_cold_ocean || b == frozen_ocean || b == deep_frozen_ocean || b == warm_ocean || b == deep_warm_ocean || b == lukewarm_ocean || b == deep_lukewarm_ocean; }
+static int scatterKind(int b) {
+    if (b == desert || b == desert_hills) return Desert_Pyramid;
+    if (b == jungle || b == jungle_hills) return Jungle_Temple;
+    if (b == swamp || b == swamp_hills) return Swamp_Hut;
+    if (b == snowy_tundra || b == snowy_taiga || b == snowy_slopes) return Igloo;
+    return -1;
+}
+static int okOutpost(int b) { return b == plains || b == sunflower_plains || b == savanna || b == snowy_tundra || b == taiga || b == taiga_hills || b == snowy_taiga || b == snowy_taiga_hills || b == desert || b == meadow || b == frozen_peaks || b == jagged_peaks || b == stony_peaks || b == snowy_slopes || b == cherry_grove || b == grove; }
+static int bedrockLandOK(int st, int cx, int cz) {
+    int x = cx * 16 + 8, z = cz * 16 + 8;
+    if (st == Mansion) return bedBiomesOnly(x, bedStructY(cx, cz), z, 32, okMansion, 0);
+    if (st == Outpost) { int y = bedStructY(cx, cz); return okOutpost(getBiomeAt(&G, 4, x >> 2, y >> 2, z >> 2)); }
+    if (st == Ocean_Ruin) {
+        int y = bedStructY(cx, cz); if (!okRuin(getBiomeAt(&G, 4, x >> 2, y >> 2, z >> 2))) return 0;
+        BConf c; bedrockConf(Monument, G.mc, &c);
+        for (int rx = floorDiv(cx - 5, c.region); rx <= floorDiv(cx + 4, c.region); rx++) for (int rz = floorDiv(cz - 5, c.region); rz <= floorDiv(cz + 4, c.region); rz++) {
+            Pos p; if (!bedrockStructPos(Monument, G.mc, G.seed, rx, rz, &p)) continue;
+            int mx = p.x >> 4, mz = p.z >> 4;
+            if (mx >= cx - 5 && mx <= cx + 4 && mz >= cz - 5 && mz <= cz + 4 && bedMonumentChunk(mx, mz)) return 0;
+        }
+        int y0 = prelimSurfaceQ(cx * 4, cz * 4); if (y0 == 0x7FFF) y0 = 0;
+        return okRuin(getBiomeAt(&G, 4, x >> 2, y0 >> 2, z >> 2));
+    }
+    /* 사원 4종: 테스트 높이(땅 없으면 0)와 시작 높이(땅 없으면 1)의 바이옴 종류 */
+    int y = prelimSurfaceQ(cx * 4, cz * 4), ty = y == 0x7FFF ? 0 : y, sy = y == 0x7FFF ? 1 : y;
+    if (scatterKind(getBiomeAt(&G, 4, x >> 2, ty >> 2, z >> 2)) < 0) return 0;
+    return scatterKind(getBiomeAt(&G, 4, x >> 2, sy >> 2, z >> 2)) == st;
+}
 static int viableAt(int st, int x, int z) {
     if (G_ED && (st == Treasure || st == Shipwreck || st == Monument)) return bedrockOceanOK(st, x >> 4, z >> 4);   /* 베드락: 예비 땅 높이에서 둘레 바이옴 검사 */
+    if (G_ED && bedExact && (st == Desert_Pyramid || st == Jungle_Temple || st == Swamp_Hut || st == Igloo || st == Mansion || st == Outpost || st == Ocean_Ruin)) return bedrockLandOK(st, x >> 4, z >> 4);
+    if (G_ED && bedExact && (st == Ruined_Portal)) return 1;   /* 베드락: 폐허 포털은 지역마다 하나씩 */
     if (G_ED && (st == Desert_Pyramid || st == Jungle_Temple || st == Swamp_Hut || st == Igloo)) { int id = getBiomeAt(&G, 4, x >> 2, 64 >> 2, z >> 2); if (id >= 0 && isViableFeatureBiome(G.mc, st, id)) return 1; }   /* 베드락 사원: Y64 바이옴도 인정 (아니면 자바 검사) */
     if (G_ED && st == Mansion) {   /* 베드락 저택: 반경 32칸 안이 전부 어두운 숲이어야 함 (월드 대조) */
         for (int dz = -32; dz <= 32; dz += 8) for (int dx = -32; dx <= 32; dx += 8) { if (dx * dx + dz * dz > 32 * 32) continue;
@@ -449,11 +484,13 @@ static int mineshaftYOffset(int n, int mesa) {
 }
 
 static int bmsBlock(int x, int y, int z);
+static int bmsBlockC(int x, int y, int z);
 /* ===== 베드락 폐광 조각 (베드락 전용 서버 순서를 참고해 새로 씀) =====
  * 자리 검사(MT(시드 ^ cx·a ^ cz·b), 1번 버림, 소수 < 0.004, 정수80)에 이어서 같은 난수로: 방 크기 z,y,x 순,
  * 방은 소수 하나를 먼저 뽑고(악지는 0.5 넘으면 가지 없음), 조각은 만들자마자 바로 가지를 뻗음 */
 typedef struct { int kind, x0, y0, z0, x1, y1, z1, orient, dir, depth, rails, spider, two; } BMS;
 #define BMS_MAX 1024
+static int bmsSpan, bmsTop; static int msSpiderOne = 0; void set_msone(int v) { msSpiderOne = v; } static int bmsOld = 0; void set_bmsold(int v) { bmsOld = v; }
 static BMS bms[BMS_MAX]; static int bmsN; static BMT *bmsR; static int bmsMesa;
 static int bmsCollide(int x0, int y0, int z0, int x1, int y1, int z1) {
     for (int i = 0; i < bmsN; i++) { BMS *p = &bms[i]; if (p->x1 >= x0 && p->x0 <= x1 && p->y1 >= y0 && p->y0 <= y1 && p->z1 >= z0 && p->z0 <= z1) return 1; }
@@ -464,7 +501,7 @@ static void bmsChildren(int idx) {
     BMS b = bms[idx]; BMT *r = bmsR;
     if (b.kind == 0) {   /* 방 */
         float chance = bmsMesa ? 0.5f : 1.0f;
-        if (bmtFloat(r) > chance) return;
+        if (!(bmsOld & 1) && bmtFloat(r) > chance) return;
         int ysp = b.y1 - b.y0 + 1, ys = (ysp > 6 ? ysp : 6) - 4; if (ysp < 6) ys = 1;
         int xs = b.x1 - b.x0 + 1, zs = b.z1 - b.z0 + 1;
         for (int side = 0; side < 4; side++) {
@@ -552,7 +589,8 @@ static int bedrockMineshaftLayout(int cx, int cz) {
     int ax = cx < 0 ? -cx : cx, az = cz < 0 ? -cz : cz;
     if (!(f < 0.004f && n80 < (ax > az ? ax : az))) return 0;
     bmsMesa = bmsIsMesa(getBiomeAt(&G, 4, (cx * 16) >> 2, 0, (cz * 16) >> 2));
-    int dz = bmtInt(&m, 6), dy = bmtInt(&m, 6), dx = bmtInt(&m, 6);
+    int dz, dy, dx; if (bmsOld & 2) { dx = bmtInt(&m, 6); dy = bmtInt(&m, 6); dz = bmtInt(&m, 6); } else { dz = bmtInt(&m, 6); dy = bmtInt(&m, 6); dx = bmtInt(&m, 6); }
+    for (int k = 0; k < ((bmsOld >> 2) & 3); k++) bmtNext(&m);
     bmsN = 0; bmsR = &m;
     BMS room; memset(&room, 0, sizeof room);
     room.kind = 0; room.orient = -1; room.x0 = cx * 16 + 2; room.y0 = 50; room.z0 = cz * 16 + 2; room.x1 = cx * 16 + 9 + dx; room.y1 = 54 + dy; room.z1 = cz * 16 + 9 + dz;
@@ -566,9 +604,11 @@ static int bedrockMineshaftLayout(int cx, int cz) {
         if (h != 0x7FFF && y < h) y += bmtInt(&m, h - y + 1);
         dyAll = y - (Y0 + (Y1 - Y0 + 1) / 2);
     } else {
-        int top = Y1 - Y0 + -64 + 2, lim = 63 - 10;
-        if (lim > top) top += bmtInt(&m, lim - top);
-        dyAll = top - Y1;
+        int top = Y1 - Y0 + ((bmsOld & 16) ? 0 : -64) + 2, lim = 63 - 10;
+        bmsSpan = Y1 - Y0; for (int k = 0; k < ((bmsOld >> 5) & 7); k++) bmtNext(&m);
+        if (bmsOld & 256) { BMT q; bmtSeed(&q, (uint32_t)G.seed ^ ((uint32_t)cx * a) ^ ((uint32_t)cz * b)); for (int k = 0; k < ((bmsOld >> 9) & 15); k++) bmtNext(&q); if (lim > top) top += bmtInt(&q, lim - top); }
+        else if (lim > top) top += bmtInt(&m, lim - top);
+        bmsTop = top; dyAll = top - Y1;
     }
     for (int i = 0; i < bmsN; i++) { bms[i].y0 += dyAll; bms[i].y1 += dyAll; }
     return bmsN;
@@ -587,23 +627,31 @@ static void doMineshafts(int spiders) {
             if (!spiders) { BMS *r0 = &bms[0]; emit(r0->x0 + (r0->x1 - r0->x0) / 2, r0->y0, r0->z0 + (r0->z1 - r0->z0) / 2, bmsMesa); continue; }
             for (int i = 0; i < np; i++) if (bms[i].kind == 1 && bms[i].spider) {
                 BMS *q = &bms[i];
-                {   /* 짓지 않는 조각: 가운데가 깊은 어둠, 또는 상자 겉면(1칸 넓혀서)에 물·용암 */
+                {   /* 짓지 않는 조각: 가운데가 깊은 어둠 */
                     int mx = (q->x0 + q->x1) / 2, my = (q->y0 + q->y1) / 2, mz = (q->z0 + q->z1) / 2;
                     if (getBiomeAt(&G, 4, mx >> 2, my >> 2, mz >> 2) == deep_dark) continue;
-                    int wet = 0;
-                    for (int x = q->x0 - 1; x <= q->x1 + 1 && !wet; x++) for (int z = q->z0 - 1; z <= q->z1 + 1 && !wet; z++) for (int y = q->y0 - 1; y <= q->y1 + 1; y++) {
-                        int face = x == q->x0 - 1 || x == q->x1 + 1 || z == q->z0 - 1 || z == q->z1 + 1 || y == q->y0 - 1 || y == q->y1 + 1;
-                        if (!face) continue; int b = bmsBlock(x, y, z); if (b == 2 || b == 3) { wet = 1; break; }   /* 물·용암 */
-                    }
-                    if (wet) continue;
                 }
                 /* 청크마다 따로 지어서, 통로가 지나는 청크마다 그 청크 안 첫 칸에 하나씩 */
                 int len = (bms[i].orient & ~2) ? bms[i].x1 - bms[i].x0 + 1 : bms[i].z1 - bms[i].z0 + 1, secs = len / 5, lastCh = 1 << 30;
+                int cxs[8], czs[8], nc = 0;
                 for (int sct = 0; sct < secs; sct++) {
                     int wx, wz; bmsWorld(&bms[i], 1, 5 * sct + 2, &wx, &wz);
                     int ch = ((wx >> 4) * 4099) ^ (wz >> 4); if (ch == lastCh) continue; lastCh = ch;
-                    if (wx >= rx0_ && wx <= rx1_ && wz >= rz0_ && wz <= rz1_) emit(wx, bms[i].y0, wz, 0);
+                    if (msSpiderOne && sct > 0) continue;
+                    {   /* 그 청크 안에서 상자 겉면(1칸 넓혀서)에 물·용암이 있으면 그 청크에는 안 지음 */
+                        int ccx = wx >> 4, ccz = wz >> 4, wet = 0;
+                        int X0 = q->x0 - 1 > ccx * 16 ? q->x0 - 1 : ccx * 16, X1 = q->x1 + 1 < ccx * 16 + 15 ? q->x1 + 1 : ccx * 16 + 15;
+                        int Z0 = q->z0 - 1 > ccz * 16 ? q->z0 - 1 : ccz * 16, Z1 = q->z1 + 1 < ccz * 16 + 15 ? q->z1 + 1 : ccz * 16 + 15;
+                        for (int x = X0; x <= X1 && !wet; x++) for (int z = Z0; z <= Z1 && !wet; z++) for (int y = q->y0 - 1; y <= q->y1 + 1; y++) {
+                            int face = x == X0 || x == X1 || z == Z0 || z == Z1 || y == q->y0 - 1 || y == q->y1 + 1;
+                            if (!face) continue; int bb = bmsBlock(x, y, z); if (bb == 2 || bb == 3) { wet = 1; break; }
+                        }
+                        if (wet) continue;
+                    }
+                    if (nc < 8) { cxs[nc] = wx; czs[nc] = wz; nc++; }
                 }
+                /* 스포너는 통로마다 보통 하나: 어느 청크가 먼저 만들어지느냐에 따라 후보 중 한 곳 (flag = 후보 수) */
+                for (int k = 0; k < nc; k++) if (cxs[k] >= rx0_ && cxs[k] <= rx1_ && czs[k] >= rz0_ && czs[k] <= rz1_) emit(cxs[k], G.mc < MC_1_19 ? NOY : bms[i].y0, czs[k], nc);   /* 1.18은 폐광 높이 뽑기가 달라서 높이 모름 */
             }
         }
         return;
@@ -1318,6 +1366,32 @@ static inline void c3set(int x0, int z0, int x, int y, int z) {
     long i = ((long)(y + 64) * 256 + (z - z0)) * 256 + (x - x0); carve3D[i >> 3] |= (uint8_t)(1 << (i & 7));
 }
 /* 폐광 통로·방도 빈 공간으로 (던전보다 먼저 생기는 구조물). 월드 파일 비교에서 던전을 놓친 원인 1위였음 */
+
+/* 베드락 폐광 빈 공간을 지형에 새김 (던전·동굴 입구 판정용) */
+static void stampMineshaftsBedrock(int x0, int z0) {
+    for (int cx = (x0 >> 4) - 7; cx <= ((x0 + 255) >> 4) + 7; cx++) for (int cz = (z0 >> 4) - 7; cz <= ((z0 + 255) >> 4) + 7; cz++) {
+        int np = bedrockMineshaftLayout(cx, cz); if (!np) continue;
+        for (int i = 0; i < np; i++) {
+            BMS *p = &bms[i];
+            if (p->x1 < x0 || p->x0 >= x0 + 256 || p->z1 < z0 || p->z0 >= z0 + 256) continue;
+            if (p->kind == 1) {
+                int len = (p->orient & ~2) ? p->x1 - p->x0 : p->z1 - p->z0;
+                for (int lz = 0; lz <= len; lz++) for (int lx = 0; lx <= 2; lx++) {
+                    int sup = (lz % 5) == 2, wx, wz; bmsWorld(p, lx, lz, &wx, &wz);
+                    for (int ly = 0; ly <= 2; ly++) {
+                        if (sup && !(lx == 1 && ly < 2)) continue;
+                        if (p->rails && lx == 1 && ly == 0) continue;
+                        c3set(x0, z0, wx, p->y0 + ly, wz);
+                    }
+                }
+                continue;
+            }
+            int ya = p->y0, yb = p->y1;
+            if (p->kind == 0) { ya += 1; if (yb > ya + 2) yb = ya + 2; }
+            for (int x = p->x0; x <= p->x1; x++) for (int z = p->z0; z <= p->z1; z++) for (int y = ya; y <= yb; y++) c3set(x0, z0, x, y, z);
+        }
+    }
+}
 static void stampMineshafts(int x0, int z0) {
     static Pos ms[512];
     int n = getMineshafts(G.mc, G.seed, (x0 >> 4) - 7, (z0 >> 4) - 7, ((x0 + 255) >> 4) + 7, ((z0 + 255) >> 4) + 7, ms, 512); if (n > 512) n = 512;
@@ -1355,7 +1429,7 @@ static void ensureCarve3D(int x0, int z0) {
     if (c3x == x0 && c3z == z0 && c3seed == G.seed && c3ed == G_ED) return;
     c3ed = G_ED;
     g_carveBedrock = G_ED; carve_tile_into(G.seed, G.mc, x0, z0, 256, NOSLICE, carve3D);
-    if (!G_ED) stampMineshafts(x0, z0);   /* 베드락 폐광 조각은 아직 모름 */
+    if (G_ED) stampMineshaftsBedrock(x0, z0); else stampMineshafts(x0, z0);
     c3x = x0; c3z = z0; c3seed = G.seed;
 }
 static inline int carved3(int x, int y, int z) {
@@ -1724,6 +1798,35 @@ static int tryDungeon(Xoroshiro *xr, int x, int y, int z, int *openOut) {
     return xNextIntJ(xr, 4);
 }
 /* 베드락 던전: 자바 tryDungeon과 같은 검사, 난수만 MT (다음값 % n) */
+
+/* 베드락 용암 호수 (던전 앞에서 1/8 확률로 시도): 난수 소비를 똑같이 맞추려고 모양·검사·테두리까지 따라 함 */
+static void bLavaLake(BMT *r, int x, int y, int z) {
+    if (y <= -64 + 4) return;
+    x -= 8; z -= 8;
+    for (;;) { int b = blockAt(x, y, z); if (b != B_AIR || y <= 0) break; y--; if (y <= -64) break; }
+    y -= 4;
+    static unsigned char cell[16 * 16 * 8]; memset(cell, 0, sizeof cell);
+    for (int n = bmtInt(r, 4) + 4; n > 0; n--) {
+        float sx = bmtFloat(r) * 6 + 3, sy = bmtFloat(r) * 4 + 2, sz = bmtFloat(r) * 6 + 3;
+        float cx = (16 - sx - 2) * bmtFloat(r) + 1, hx = sx * 0.5f; cx += hx;
+        float cy = (8 - sy - 4) * bmtFloat(r) + 2, hy = sy * 0.5f; cy += hy;
+        float cz = (16 - sz - 2) * bmtFloat(r) + 1, hz = sz * 0.5f; cz += hz;
+        for (int i = 1; i < 15; i++) { float dx = ((float)i - cx) / hx;
+            for (int k = 1; k < 15; k++) { float dz = ((float)k - cz) / hz;
+                for (int j = 1; j < 7; j++) { float dy = ((float)j - cy) / hy; if (dz * dz + (dx * dx + dy * dy) < 1) cell[(i * 16 + k) * 8 + j] = 1; } } }
+    }
+    #define LC(i, j, k) cell[((i) * 16 + (k)) * 8 + (j)]
+    #define LEDGE(i, j, k) (!LC(i, j, k) && (((i) < 15 && LC((i) + 1, j, k)) || ((i) > 0 && LC((i) - 1, j, k)) || ((k) < 15 && LC(i, j, (k) + 1)) || ((k) > 0 && LC(i, j, (k) - 1)) || ((j) < 7 && LC(i, (j) + 1, k)) || ((j) > 0 && LC(i, (j) - 1, k))))
+    for (int i = 0; i < 16; i++) for (int k = 0; k < 16; k++) for (int j = 0; j < 8; j++) {
+        if (!LEDGE(i, j, k)) continue;
+        int b = blockAt(x + i, y + j, z + k);
+        if (j >= 4 && (b == B_WATER || b == B_LAVA)) return;
+        if (j < 4 && b != B_SOLID && b != B_LAVA) return;
+    }
+    for (int i = 0; i < 16; i++) for (int k = 0; k < 16; k++) for (int j = 4; j < 8; j++) if (LEDGE(i, j, k)) bmtNext(r);   /* 테두리: 위쪽은 반반 */
+    #undef LC
+    #undef LEDGE
+}
 static int tryDungeonB(BMT *m, int x, int y, int z, int *openOut) {
     int j = (int)(bmtNext(m) % 2) + 2, i1 = (int)(bmtNext(m) % 2) + 2;
     int k = -j - 1, l = j + 1, j1 = -i1 - 1, k1 = i1 + 1, open = 0;
@@ -1737,7 +1840,8 @@ static int tryDungeonB(BMT *m, int x, int y, int z, int *openOut) {
     for (int dx = k; dx <= l; dx++) for (int dz = j1; dz <= k1; dz++)
         if (blockAt(x + dx, y - 2, z + dz) == B_SOLID) bmtNext(m);
     for (int c = 0; c < 2; c++) for (int t = 0; t < 3; t++) {
-        int px = x + (int)(bmtNext(m) % (uint32_t)(j * 2 + 1)) - j, pz = z + (int)(bmtNext(m) % (uint32_t)(i1 * 2 + 1)) - i1, n = 0;
+        int pz = z + (int)(bmtNext(m) % (uint32_t)(i1 * 2 + 1)) - i1, px = x + (int)(bmtNext(m) % (uint32_t)(j * 2 + 1)) - j, n = 0;   /* 베드락: z 먼저 */
+        if (blockAt(px, y, pz) != B_AIR) continue;
         int ddx[4] = {1, -1, 0, 0}, ddz[4] = {0, 0, 1, -1};
         for (int d = 0; d < 4; d++) {
             int nx = px + ddx[d], nz = pz + ddz[d];
@@ -1787,7 +1891,11 @@ int features_tile(int tx, int tz) { if (G.mc < MC_1_18) { return 0; }  /* 1.18 �
     {   /* 베드락 던전: 청크 씨앗 MT((a·cx + b·cz) ^ 시드), 1번 버림, 깊은 곳 4번(y -58~-1) 다음 보통 10번(y 0~319), +8칸 (월드 던전 893개로 찾음) */
         BMT m0; bmtSeed(&m0, (uint32_t)G.seed); uint32_t a = (bmtNext(&m0) >> 1) | 1, b = (bmtNext(&m0) >> 1) | 1;
         for (int cz = z0 >> 4; cz < (z0 >> 4) + 16; cz++) for (int cx = x0 >> 4; cx < (x0 >> 4) + 16; cx++) {
-            BMT m; bmtSeed(&m, (a * (uint32_t)cx + b * (uint32_t)cz) ^ (uint32_t)G.seed); if (G.mc >= MC_26_3) bmtNext(&m);   /* 최신(26.x)은 앞에 하나 더 뽑음, 1.21.4x 이하는 없음 */
+            BMT m; bmtSeed(&m, (a * (uint32_t)cx + b * (uint32_t)cz) ^ (uint32_t)G.seed);
+            if (G.mc >= MC_26_3 && bmtInt(&m, 8) == 0) {   /* 최신(26.x): 던전 앞에 용암 호수 시도 (1.21.4x 이하는 없음) */
+                int lx = bmtInt(&m, 9), ly = bmtInt(&m, bmtInt(&m, 120) + 8), lz = bmtInt(&m, 9);
+                if (ly >= 63 - 3 && (ly <= 63 || bmtInt(&m, 10) == 0)) bLavaLake(&m, cx * 16 + lx + 3, ly, cz * 16 + lz + 3);
+            }
             for (int deep = 1; deep >= 0; deep--) for (int t = 0; t < (deep ? 4 : 10); t++) {
                 int x = cx * 16 + 8 + (int)(bmtNext(&m) % 16);
                 int y = deep ? (int)(bmtNext(&m) % 58) - 58 : (int)(bmtNext(&m) % 320);
@@ -1860,6 +1968,24 @@ int features_tile(int tx, int tz) { if (G.mc < MC_1_18) { return 0; }  /* 1.18 �
     return featN;
 }
 /* 디버그: 특정 위치 던전 판정 정보 */
+
+/* 시험: 청크 하나의 던전 시도 목록 (x,y,z,결과) — 결과 -1 실패, 0~3 몹 */
+int dbg_dungeon_chunk(int cx, int cz) {
+    int tx = fdiv(cx * 16, 256) * 256, tz = fdiv(cz * 16, 256) * 256;
+    ensureTN(); ensureCarve3D(tx, tz); cornerReset(tx / 4, tz / 4); noCarve = NOCARVE_ED;
+    BMT m0; bmtSeed(&m0, (uint32_t)G.seed); uint32_t a = (bmtNext(&m0) >> 1) | 1, b = (bmtNext(&m0) >> 1) | 1;
+    BMT m; bmtSeed(&m, (a * (uint32_t)cx + b * (uint32_t)cz) ^ (uint32_t)G.seed);
+    if (G.mc >= MC_26_3 && bmtInt(&m, 8) == 0) { int lx = bmtInt(&m, 9), ly = bmtInt(&m, bmtInt(&m, 120) + 8), lz = bmtInt(&m, 9); if (ly >= 60 && (ly <= 63 || bmtInt(&m, 10) == 0)) bLavaLake(&m, cx * 16 + lx + 3, ly, cz * 16 + lz + 3); }
+    int n = 0;
+    for (int deep = 1; deep >= 0; deep--) for (int t = 0; t < (deep ? 4 : 10); t++) {
+        int x = cx * 16 + 8 + (int)(bmtNext(&m) % 16);
+        int y = deep ? (int)(bmtNext(&m) % 58) - 58 : (int)(bmtNext(&m) % 320);
+        int z = cz * 16 + 8 + (int)(bmtNext(&m) % 16);
+        int open = 0, mob = tryDungeonB(&m, x, y, z, &open);
+        if (n < 30) { outBuf[n * 4] = x; outBuf[n * 4 + 1] = y; outBuf[n * 4 + 2] = z; outBuf[n * 4 + 3] = mob; n++; }
+    }
+    noCarve = 0; return n;
+}
 int dbg_dungeon(int x, int y, int z, int j, int i1) {
     ensureTN(); ensureCarve3D(fdiv(x, 256) * 256, fdiv(z, 256) * 256); cornerReset(fdiv(x, 256) * 64, fdiv(z, 256) * 64);
     int k = -j - 1, l = j + 1, j1 = -i1 - 1, k1 = i1 + 1, open = 0, floorBad = 0, ceilBad = 0;
@@ -1895,6 +2021,14 @@ static int bmsBlock(int x, int y, int z) {
     ensureTN(); int tx = fdiv(x, 64) * 64, tz = fdiv(z, 64) * 64;
     if (ccx0 != tx / 4 - 1 || ccz0 != tz / 4 - 1) cornerReset(tx / 4, tz / 4);
     int nc = noCarve; noCarve = 1; int b = blockAt(x, y, z); noCarve = nc; return b;
+}
+
+/* 카버까지 넣은 블록 (폐광 건너뛰기 검사용) */
+static int bmsBlockC(int x, int y, int z) {
+    ensureTN(); int tx = fdiv(x, 256) * 256, tz = fdiv(z, 256) * 256;
+    if (c3x != tx || c3z != tz) { ensureCarve3D(tx, tz); cornerReset(tx / 4, tz / 4); }
+    else if (ccx0 != tx / 4 - 1 || ccz0 != tz / 4 - 1) cornerReset(tx / 4, tz / 4);
+    return blockAt(x, y, z);
 }
 int dbg_block(int x, int y, int z) {
     ensureTN(); int tx = fdiv(x, 256) * 256, tz = fdiv(z, 256) * 256;
