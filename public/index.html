@@ -74,6 +74,7 @@
           <input type="hidden" id="threads" value="4">
         </div>
         <label class="check" for="fast"><input id="fast" type="checkbox"> <span><b>빠른 검색</b> <span class="tag">베타</span><br><span class="hint">기후 값으로 바이옴이 절대 안 생기는 시드를 먼저 걸러내요. 조건에 따라 1.2~4배 빨라져요. 시험에서는 놓친 시드가 없었지만, 아주 드물게 놓칠 수 있어요.</span></span></label>
+        <label class="check" for="useGpu" id="gpuRow" hidden><input id="useGpu" type="checkbox" checked> <span><b>그래픽카드로 검색</b> <span class="tag">베타</span><br><span class="hint">그래픽카드가 바이옴을 먼저 훑고, 통과한 시드만 CPU가 정확히 다시 확인해요. 결과는 똑같이 정확하고 훨씬 빨라요 (바이옴 조건이 있을 때, 1.18 이상).</span></span></label>
         <div class="actions">
           <button class="primary" id="go" type="button">검색 시작</button>
           <button class="ghost" id="stop" type="button" disabled>멈추기</button>
