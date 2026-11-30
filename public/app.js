@@ -172,8 +172,8 @@ function wasiImports() {   // 오류 출력(fd_write)을 "다 썼다"고 답해 
   const st = new Proxy({ fd_write: fdw }, { get: (o, k) => o[k] || (() => 0) });
   return { imp: { wasi_snapshot_preview1: st, env: st }, bind: ex => { mem = ex.memory; return ex; } }; }
 let wasmModule, mainEx;
-// 계산 엔진은 seed.wasm 파일에서 불러옴
-const ready = fetch("seed.wasm").then(r => { if (!r.ok) throw new Error("seed.wasm " + r.status); return r.arrayBuffer(); }).then(b => WebAssembly.compile(b)).then(async m => {
+// 계산 엔진은 seed.wasm 파일에서 불러옴: 받으면서 바로 번역(compileStreaming), 안 되는 환경이면 다 받은 뒤 번역
+const ready = (WebAssembly.compileStreaming ? WebAssembly.compileStreaming(fetch("seed.wasm")).catch(() => null) : Promise.resolve(null)).then(m => m || fetch("seed.wasm").then(r => { if (!r.ok) throw new Error("seed.wasm " + r.status); return r.arrayBuffer(); }).then(b => WebAssembly.compile(b))).then(async m => {
   wasmModule = m; { const w = wasiImports(); mainEx = w.bind((await WebAssembly.instantiate(m, w.imp)).exports); }
 });
 
@@ -625,7 +625,7 @@ function srSync() {
   document.querySelectorAll("#srItems, #srBox .srrow.items, #srItHint").forEach(e => e.hidden = !lOK);
   if ($("srItRow")) $("srItRow").hidden = !lOK;
   const rOK = (typeof MCV === "undefined" || MCV === 19 || MCV >= 22) && !(typeof ED !== "undefined" && ED);
-  if ($("srSh")) $("srSh").closest(".srrow").hidden = typeof ED !== "undefined" && !!ED; $("srRpRow").hidden = $("srRpHint").hidden = $("srRpWRow").hidden = !rOK;
+  $("srRpRow").hidden = $("srRpHint").hidden = $("srRpWRow").hidden = !rOK;
   document.querySelectorAll("#srBox .srrow").forEach(r => { const c = r.querySelector("input[type=checkbox]"); if (c) r.classList.toggle("off", !c.checked); });
   try { const o = {}; for (const k of SR_KEYS) { const el = $(k); o[k] = el.type === "checkbox" ? el.checked : el.value; } localStorage.setItem("srSet", JSON.stringify(o)); } catch (e) {}
 }
@@ -635,7 +635,7 @@ srSync();
 function srConfig() {
   if (!$("srOn").checked) return null;
   const num = (id, lo, hi, d) => Math.max(lo, Math.min(hi, Math.round(+$(id).value || d)));
-  const sr = { sh: $("srSh").checked && !ED ? num("srShR", 1300, 3000, 1700) : 0, fo: $("srFo").checked ? num("srFoR", 16, 1000, 150) : 0,
+  const sr = { sh: $("srSh").checked ? num("srShR", 1300, 3000, 1700) : 0, fo: $("srFo").checked ? num("srFoR", 16, 1000, 150) : 0,
     ba: verOK(19) && $("srBa").checked ? num("srBaR", 16, 1000, 150) : 0, itR: num("srItR", 50, 1000, 300),
     rp: (MCV === 19 || MCV >= 22) && !ED && $("srRp").checked ? 1 : 0, rpN: num("srRpN", 0, 20, 0), rpW: $("srRpW").checked ? 1 : 0,
     items: MCV < 16 || ED ? [] : SR_ITEMS.map((it, i) => ({ k: it.k, n: num("srN" + i, 1, 999, it.n), on: $("srI" + i).checked })).filter(it => it.on) };
@@ -1293,7 +1293,7 @@ function setDim(d) {
   else { const h = homeOf(d); mapState.cx = h[0]; mapState.cz = h[1]; mapState.bpp = d === 1 ? 8 : 4; }
   mapState.dim = d;
   document.querySelectorAll("#dimSeg button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.dim === d ? "true" : "false"));
-  $("caveBox").hidden = d !== 0; $("scanBox").hidden = d !== 0; $("dragonBox").hidden = d !== 1;
+  $("caveBox").hidden = d !== 0; $("scanBox").hidden = true;   /* 월드 파일 읽기: 쓸 일이 적어서 숨김 (코드는 남겨 둠) */ $("dragonBox").hidden = d !== 1;
   scanSummary();
   renderMapChips();
   if (!mapState.loaded) return;
@@ -1316,7 +1316,6 @@ const CHIP_LAYOUT = [
     [null, 18], [null, 19], [null, 12], [null, 20], [null, 21], [null, 121], [null, 22], [null, 207], [null, 208]]],
   ["지하", [[null, 13], [null, 25], [null, 27], [null, 200], ["던전·스포너", 201, 100, 101], [null, 102], ["용암 호수", 202, 203], [null, 15], [null, 17]]],
   ["지형", [[null, 204], [null, 205]]],
-  ["월드 파일에서 읽은 것", [["스포너·용암 (월드 파일)", 210, 211, 212]]],
 ];
 function renderMapChips() {
   const el = $("mchips"); el.innerHTML = "";
@@ -1765,7 +1764,7 @@ function structY(hit) {
   if (st === 13) return { y: -51, note: "" };
   if (st === 25) return { y: -30, note: "약 -40 ~ -20" };
   if (st === 27 || st === 101) return { y: null, note: "지하, 높이 계산 안 됨" };
-  if (st === 17) return { y: null, note: "-58 ~ 30 사이" };
+  if (st === 17) return ED ? { y, note: "가운데쯤 (±4칸)" } : { y: null, note: "-58 ~ 30 사이" };
   if (st === 19) return { y: null, note: "대략 33 부근" };
   if (st === 20) return { y, note: "화석 바닥" };
   if (st === 201) return '<br><span class="d">베드락 던전: 표시된 곳의 94%가 실제로 있고, 실제 던전의 82%를 찾아요 (월드 던전 318개 대조).</span>';
@@ -2757,6 +2756,7 @@ function edNote(st, hit) {
   if (st === 5) return '<br><span class="d">베드락 마을 자리·종류: 실제 월드 마을 28곳의 집 상자 종류와 모두 일치 (버려진 마을인지는 아직 모름)</span>';
   if (st === 4) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 이글루 지하실: 실제 월드 이글루 11곳 모두 일치</span>';
   if (st === 19) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 보루 종류: 실제 월드 보루 27곳 중 26곳 상자 종류 일치 (1곳은 확인할 상자가 없었어요)</span>';
+  if (st === 17) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 정동: 실제 월드 정동 1431개를 모두 찾았고, 표시한 곳의 약 84%에 실제로 있어요 (동굴·물에 걸린 곳은 안 생김).</span>';
   if (st === 201) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 실제 월드와 비교했을 때 예측한 던전의 93~94%가 실제로 있었고, 실제 던전의 82~87%를 찾았어요.</span>';
   if (st === 202 || st === 203) return '<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 실제 월드의 용암 호수 26곳 모두 일치</span>';
   if (st === 204) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 동굴·협곡 깎기 계산이 실제 월드 땅속 빈칸과 96~98% 일치</span>';
@@ -2769,7 +2769,7 @@ function edNote(st, hit) {
   if (st === 101) return '<br><span class="d">베드락 차원문 방 좀벌레 스포너 (실제 월드 1곳 좌표·높이 일치)</span>';
   if (st === 102) return '<br><span class="d">베드락 블레이즈 스포너 (실제 월드 40개 모두 좌표·높이 일치)</span>';
   if (st === 100) return (hit && hit.flag > 1 ? `<br><b>같은 통로의 후보 ${hit.flag}곳 중 한 곳</b><span class="d"> (보통 통로마다 스포너 하나, 청크가 만들어지는 순서에 따라 정해짐)</span>` : '') + '<br><span class="d">베드락 동굴 거미 스포너: 실제 스포너의 95%가 표시한 곳 2칸 안 (높이 정확).</span>';
-  if ([22].includes(st)) return '<br><span class="d">베드락 위치 계산 (아직 실제 월드로 확인 못 함)</span>';
+  if (st === 22) return '<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 바깥 작은 관문: 코러스 나무가 자라는 것까지 계산해서, 실제 엔드 월드 관문 16곳이 위치·높이까지 정확히 맞았어요 (계산한 19곳 중 16곳이 실제).</span>';
   return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
 }
 let popHit = null;
@@ -2879,8 +2879,17 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.15.0";
+const SITE_VER = "1.17.0";
 const CHANGELOG = [
+  ["1.17.0", "2026-11-30", ["속도 개선: 자바 엔드 유적 128개를 지도 타일마다 다시 구하던 것을 한 번만 구함 (오버월드 구조물 표시가 크게 빨라짐)",
+    "던전 자리 검사 순서를 바꿔 던전·용암 호수 계산이 자바 1.5배, 베드락 3배 빨라짐 (결과는 똑같음)",
+    "베드락 엔드 중앙 섬·관문 연결 계산 7배 빨라짐",
+    "계산 엔진 파일 18% 작아지고, 받으면서 바로 준비해서 첫 로딩이 빨라짐"]],
+  ["1.16.0", "2026-11-29", ["베드락 자수정 정동 표시 (실제 월드 정동 1431개 모두 찾음, 표시한 곳의 약 84%가 실제) · 높이까지 계산",
+    "베드락 엔드 바깥 작은 관문 표시 (코러스 나무 자라는 것까지 계산, 실제 관문 16곳 위치·높이 정확)",
+    "시드 찾기에서도 베드락 정동·엔드 관문 조건 사용 가능"]],
+  ["1.15.1", "2026-11-29", ["'월드 파일로 확인' 메뉴 숨김 (자바·베드락 모두)",
+    "베드락 시드 찾기: '엔드 유적이 스폰에서 몇 칸 안' 조건 사용 가능"]],
   ["1.15.0", "2026-11-29", ["베드락 마을 종류 (눈 덮인 타이가는 타이가 마을, 실제 28곳 모두 일치)·이글루 지하실 (실제 11곳 모두 일치)·보루 종류 (실제 27곳 중 26곳 일치) 계산 추가: 정보 창·아이콘·시드 찾기 조건에 자바와 똑같이 쓰임",
     "베드락 시드 찾기에서 마을 종류 조건이 자바 계산으로 걸러지던 문제 고침, '버려진 마을' 조건은 베드락에서 숨김"]],
   ["1.14.1", "2026-11-29", ["베드락 정보 창: 자바와 같은 설명(엔드 도시 크기·엔드 배 위치, 드래곤 관문 연결, 던전 몹·벽 구멍, 협곡 길이, 동굴 입구, 엔드 기둥)을 함께 보여 주고 정확도만 베드락 기준으로",
@@ -2964,7 +2973,7 @@ $("clog").addEventListener("click", e => { if (e.target === $("clog")) $("clog")
 var MIN_VER = { 100: 22, 209: 12, 305: 25, 324: 17, 326: 17, 13: 23, 25: 26, 24: 25, 26: 35, 19: 19, 20: 19, 12: 19, 11: 19, 17: 21, 10: 17, 9: 14, 21: 12, 121: 12, 22: 12, 207: 12, 208: 12, 7: 16, 6: 16, 14: 16, 4: 12, 200: 22, 201: 22, 202: 22, 203: 22, 204: 22, 210: 22, 211: 22, 212: 22 };
 var MCV = 35, MCV_IDX = 0, LATEST = 35, TERRAIN_MIN = 22, ED = 0;
 // 베드락: 바이옴·지형은 자바와 같고 구조물 자리만 베드락 방식. 아직 못 맞춘 것은 숨김
-var BED_HIDE = new Set([210, 211, 212, 22, 17, 20, 326]);   // 326 버려진 마을: 베드락 확률 규칙 모름
+var BED_HIDE = new Set([210, 211, 212, 20, 326]);   // 326 버려진 마을: 베드락 확률 규칙 모름
 function verOK(st) { if (typeof ED !== "undefined" && ED && (BED_HIDE.has(st) || (st >= 300 && st < 320))) return false;
   if (st >= 300 && st < 400 && typeof MCV !== "undefined" && MCV < 16) return false; return !MIN_VER || MCV >= (MIN_VER[st] || 0); }
 function terrainOK() { return MCV >= TERRAIN_MIN; }

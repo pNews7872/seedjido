@@ -161,7 +161,7 @@
         </div>
         <label class="hint" for="iconPx" style="display:block;margin-top:10px">아이콘 크기 <b id="iconPxN">24</b>픽셀</label>
         <div class="caverow"><input id="iconPx" type="range" min="12" max="48" step="2" value="24" aria-label="아이콘 크기"></div>
-        <div id="scanBox">
+        <div id="scanBox" hidden>
         <h2 class="hq">월드 파일로 확인<span class="qm" tabindex="0" aria-label="도움말">?<span class="tipbox">같은 시드로 미리 만든 월드의 <b>region</b> 폴더(.mca 파일)를 고르면, 실제로 생긴 스포너(몹 종류까지)와 용암을 읽어서 지도에 표시해요. 계산(예측)이 아니라 실제 월드에 있는 것이라 정확해요. 파일은 이 브라우저 안에서만 읽고 어디에도 보내지 않아요.<br><br>지금 보고 있는 차원(<span id="scanDimName">오버월드</span>) 폴더를 고르세요. 26.1부터 위치가 바뀌어서 오버월드는 <code>월드/dimensions/minecraft/overworld/region</code>, 네더는 <code>…/the_nether/region</code>, 엔드는 <code>…/the_end/region</code>이에요.</span></span></h2>
         <div class="selbar"><label class="mini" for="scanFiles">.mca 파일 고르기</label><label class="mini" for="scanDir">region 폴더 고르기</label><button type="button" class="mini" id="scanCmp">계산과 비교</button><button type="button" class="mini" id="scanClear">지우기</button></div>
         <input id="scanFiles" type="file" accept=".mca" multiple hidden>
