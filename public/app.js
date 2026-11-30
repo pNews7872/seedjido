@@ -263,9 +263,9 @@ onmessage = async (ev) => {
   }
   else if (d.type === "tile") {
     ex.set_seed_dim(d.lo, d.hi, MC, d.dim);
-    if (d.dim === 1) {   // 엔드: 지형 = 바이옴 색 + 섬 높이 음영, 지도 = 섬을 한 가지 색으로
+    if (d.dim === 1) {   // 엔드: 지도 = 바이옴 색 섬, 지형 = 바이옴 색 + 섬 높이 음영
       const p = ex.gen_area(d.s, d.tx * 64, d.tz * 64, 65, 65, 64), ids = new Int32Array(64 * 64); let hs = null;
-      if (p) { const a = new Int32Array(ex.memory.buffer, p, 65 * 65); for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) { const v = a[j * 65 + i]; ids[j * 64 + i] = d.shade || v === -2 ? v : 9; } }
+      if (p) { const a = new Int32Array(ex.memory.buffer, p, 65 * 65); for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) { const v = a[j * 65 + i]; ids[j * 64 + i] = v; } }
       else ids.fill(-1);
       if (d.shade && p) {   // 섬 높이를 섬 안쪽끼리만 두 번 고르게 펴서, 8칸 셀마다 꺾여 보이는 것을 없앰
         let h = new Float32Array(ex.memory.buffer, ex.end_hptr(), 65 * 65).slice();
@@ -876,6 +876,7 @@ async function start() {
   running = true; $("go").disabled = true; $("stop").disabled = false;
   setState(true, "검색 중…");
   workers = [];
+  window.__lastCfg = cfg; gpuRunId++;
   const useG = gpuUsable(cfg) && await gpuInit() && GPUS.ok; cfg.gpu = !!useG; t0All = performance.now();
   if (useG) setState(true, "검색 중… (그래픽카드 사용" + (GPUS.name ? ": " + GPUS.name : "") + ")");
   let readyN = 0;
@@ -919,7 +920,8 @@ async function gpuInit0() {
 }
 function gpuUsable(cfg) { return $("useGpu").checked && cfg.ids.length >= 1 && cfg.ids.length <= 8 && mainEx && mainEx.gpu_mode(MCV, ED) > 0; }
 let t0All = 0;
-async function gpuRun(cfg, nW) {
+/* 그래픽카드 준비: 조건(바이옴·범위·빠른 검색)을 버퍼에 올리고 계산 묶음을 만듦 */
+function gpuPrep(cfg) {
   const ex = mainEx, dev = GPUS.dev;
   ex.set_mcv(MCV); ex.set_ed(ED);
   const n = cfg.ids.length; { const m = new Int32Array(ex.memory.buffer), ip = ex.ids_ptr() >> 2; cfg.ids.forEach((v, i) => m[ip + i] = v); }
@@ -946,23 +948,40 @@ async function gpuRun(cfg, nW) {
   const rdBuf = dev.createBuffer({ size: (1 + CAP * 2) * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
   const all = [cBuf, mk(rng), mk(tree.slice(12)), mk(spl), mk(masks), outBuf, null, null, null, mk(box)];
   const bg = dev.createBindGroup({ layout: GPUS.pipe.getBindGroupLayout(0), entries: [0, 1, 2, 3, 4, 5, 9].map(i => ({ binding: i, resource: { buffer: all[i] } })) });
+  return { ex, dev, C, CAP, MCAP, cBuf, outBuf, rdBuf, bg };
+}
+/* 시드 묶음 하나를 그래픽카드로 거름 → [통과 개수, lo0, hi0, lo1, hi1, …] */
+async function gpuScan(P, lo, hi, B) {
+  const { dev, C, CAP, cBuf, outBuf, rdBuf, bg } = P;
+  C[0] = lo; C[1] = hi; C[2] = B; dev.queue.writeBuffer(cBuf, 0, C, 0, 4); dev.queue.writeBuffer(outBuf, 0, new Uint32Array(1));
+  const e = dev.createCommandEncoder(); const pa = e.beginComputePass();
+  pa.setPipeline(GPUS.pipe); pa.setBindGroup(0, bg); pa.dispatchWorkgroups(Math.min(B, 65535), Math.ceil(B / 65535)); pa.end();   // 시드 하나 = 작업 묶음 하나
+  e.copyBufferToBuffer(outBuf, 0, rdBuf, 0, (1 + CAP * 2) * 4); dev.queue.submit([e.finish()]);
+  await rdBuf.mapAsync(GPUMapMode.READ); const r = new Uint32Array(rdBuf.getMappedRange().slice(0)); rdBuf.unmap();
+  return r;
+}
+let gpuRunId = 0;
+async function gpuRun(cfg, nW) {
+  window.__gpuRuns = (window.__gpuRuns || 0) + 1;
+  const myRun = ++gpuRunId;   // 멈췄다 바로 다시 찾을 때, 예전 그래픽카드 반복이 새 검색에 끼어들지 않게
+  const P = gpuPrep(cfg), { dev, CAP, MCAP } = P;
   t0All = performance.now(); checkedTotal = 0;   // 준비가 끝난 뒤부터 속도를 잼
   let B = GPUS.lastB || 512, cursor = BigInt(cfg.start); const pend = new Array(workers.length).fill(0), zero = new Uint32Array(1), rnd = new Uint32Array(2);
   workers.forEach((w, i) => w.addEventListener("message", ev => { if (ev.data.type === "listdone") pend[i]--; }));
-  while (running && GPUS.ok) {
+  while (running && GPUS.ok && myRun === gpuRunId) {
     let lo, hi;
     if (cfg.mode === "random") { crypto.getRandomValues(rnd); lo = rnd[0]; hi = rnd[1]; }
     else { const s = BigInt.asUintN(64, cursor); lo = Number(s & 0xffffffffn); hi = Number(s >> 32n); cursor += BigInt(B); }
-    C[0] = lo; C[1] = hi; C[2] = B; dev.queue.writeBuffer(cBuf, 0, C, 0, 4); dev.queue.writeBuffer(outBuf, 0, zero);
-    const t0 = performance.now(), tK1 = 0;
-    const e = dev.createCommandEncoder(); const pa = e.beginComputePass();
-    pa.setPipeline(GPUS.pipe); pa.setBindGroup(0, bg); pa.dispatchWorkgroups(Math.min(B, 65535), Math.ceil(B / 65535)); pa.end();   // 시드 하나 = 작업 묶음 하나
-    e.copyBufferToBuffer(outBuf, 0, rdBuf, 0, (1 + CAP * 2) * 4); dev.queue.submit([e.finish()]);
-    await rdBuf.mapAsync(GPUMapMode.READ); const r = new Uint32Array(rdBuf.getMappedRange().slice(0)); rdBuf.unmap();
+    const t0 = performance.now();
+    const r = await gpuScan(P, lo, hi, B);
     const ms = performance.now() - t0, cnt = Math.min(r[0], CAP);
     if (window.__gpuStat) window.__gpuStat.push([B, r[0], Math.round(ms)]);
     GPUS.last = `묶음 ${fmt(B)}개, ${Math.round(ms)}ms`; GPUS.lastB = B;
-    if (!running) break;
+    if (!running || myRun !== gpuRunId) break;
+    if (r[0] > CAP) {   // 통과한 시드가 담을 칸보다 많으면 넘친 시드를 잃음 → 같은 자리를 더 작은 묶음으로 다시
+      if (cfg.mode !== "random") cursor -= BigInt(B);
+      B = Math.max(64, Math.floor(B * CAP * 0.5 / r[0] / 64) * 64); continue;
+    }
     // 통과한 시드를 CPU 일꾼에게 나눠 줌 (일꾼이 밀리면 잠깐 기다림)
     for (let k = 0; k < cnt; k += 16) {
       while (running && Math.min(...pend) > 8) await new Promise(res => setTimeout(res, 5));
@@ -973,6 +992,7 @@ async function gpuRun(cfg, nW) {
     $("rate").textContent = fmt(Math.round(checkedTotal / Math.max((performance.now() - t0All) / 1000, .001)));
     setState(true, "검색 중… (그래픽카드: " + GPUS.last + ")");
     B = Math.max(window.__gpuMinB || 64, Math.min(window.__gpuMaxB || MCAP, Math.round(B * Math.min(2, Math.max(.5, 50 / Math.max(ms, 1))) / 64) * 64));
+    if (r[0] > CAP * 0.5) B = Math.max(64, Math.min(B, Math.floor(B * CAP * 0.5 / r[0] / 64) * 64));   // 통과가 많으면 다음 묶음을 줄여서 넘치지 않게
     await new Promise(res => setTimeout(res, 4));   // 묶음 사이에 그래픽카드를 잠깐 쉬게 해서 화면·입력이 버벅이지 않게
   }
 }
@@ -988,6 +1008,73 @@ function stop(msg) {
 }
 $("center").addEventListener("change", () => { const on = $("center").value === "coord"; $("cx").disabled = !on; $("cz").disabled = !on; });
 $("go").addEventListener("click", start);
+/* 그래픽카드 검증: 같은 조건을 일반(CPU) / 그래픽카드 / 그래픽카드+빠른 / 빠른 으로 각각 찾아서 시드가 같은지 비교 */
+const GC_CASES = [
+  { n: "벚나무 숲", b: ["벚나무 숲"], r: 300, k: 40 },
+  { n: "맹그로브 늪 + 숲", b: ["맹그로브 늪", "숲"], r: 500, k: 12 },
+  { n: "창백한 정원 + 맹그로브 늪", b: ["창백한 정원", "맹그로브 늪"], r: 300, k: 5 },
+  { n: "버섯 들판", b: ["버섯 들판"], r: 500, k: 5 },
+  { n: "무성한 동굴 + 사막", b: ["무성한 동굴", "사막"], r: 400, k: 8 },
+  { n: "얼어붙은 봉우리 + 정글 + 바다", b: ["얼어붙은 봉우리", "정글", "바다"], r: 600, k: 5 },
+];
+async function gcRunOne(c, gpu, fast) {
+  $("bNone").click();
+  for (const ch of document.querySelectorAll("#chips .chip")) if (c.b.includes(ch.textContent.trim())) ch.click();
+  $("useGpu").checked = gpu; $("fast").checked = fast; $("radius").value = c.r; $("target").value = c.k; $("mode").value = "small"; $("start").value = 0; $("center").value = "spawn";
+  const g0 = window.__gpuRuns || 0, t0 = performance.now();
+  $("go").click();
+  /* 검색 시작 준비(데이터 받기·그래픽카드 준비)가 끝나 실제로 돌기 시작할 때까지 기다린 뒤, 끝날 때까지 기다림 */
+  for (let i = 0; i < 600 && !running; i++) await new Promise(r => setTimeout(r, 50));
+  while (running) await new Promise(r => setTimeout(r, 200));
+  return { seeds: results.map(r => BigInt(r.seed)).sort((a, b) => (a < b ? -1 : 1)), ms: performance.now() - t0, used: (window.__gpuRuns || 0) > g0 };
+}
+/* 그래픽카드가 거른 시드 목록 (0 ~ maxSeed 전부) */
+async function gpuPassSet(cfg, maxSeed) {
+  const P = gpuPrep(cfg), out = new Set(); let cur = 0n, B = Math.min(4096, Math.ceil((Number(maxSeed) + 1) / 64) * 64);
+  while (cur <= maxSeed) {
+    const r = await gpuScan(P, Number(cur & 0xffffffffn), Number(cur >> 32n), B);
+    if (r[0] > P.CAP) { B = Math.max(64, B >> 1); continue; }   // 통과가 너무 많으면 묶음을 줄여서 다시
+    for (let k = 0; k < r[0]; k++) out.add(((BigInt(r[2 + k * 2]) << 32n) | BigInt(r[1 + k * 2])).toString());
+    cur += BigInt(B);
+  }
+  return out;
+}
+/* CPU 빠른 검색 판정 (일꾼과 같은 함수) */
+function cpuFastPass(cfg, s) {
+  const ex = mainEx; ex.set_mcv(MCV); ex.set_ed(ED); const MCw = ex.mc_wd();
+  const m = new Int32Array(ex.memory.buffer), ip = ex.ids_ptr() >> 2, yp = ex.ys_ptr() >> 2, sp = ex.sids_ptr() >> 2;
+  cfg.ids.forEach((v, i) => { m[ip + i] = v; m[yp + i] = cfg.ys[i]; }); cfg.sids.forEach((v, i) => { m[sp + i] = v; });
+  return !!ex.test_seed(Number(s & 0xffffffffn), Number(s >> 32n), MCw, cfg.ids.length, cfg.R, cfg.step, cfg.cx, cfg.cz, cfg.spawn, 1500, cfg.sids.length);
+}
+$("gpuCheck").addEventListener("click", async () => {
+  if (running) return;
+  const box = document.createElement("div"); box.className = "gcbox";
+  box.innerHTML = '<div class="gcin"><h3>그래픽카드 검증</h3><p class="hint">조건마다 일반 검색으로 정답 시드를 찾은 뒤, 그 시드들을 그래픽카드·빠른 검색이 하나도 빠뜨리지 않고 통과시키는지 확인해요. 검증 중에는 다른 걸 누르지 말아 주세요.</p><table class="gct"><thead><tr><th>조건</th><th>정답 (일반 검색)</th><th>그래픽카드</th><th>그래픽+빠른</th><th>빠른</th></tr></thead><tbody></tbody></table><p class="gcsum"></p><button type="button" class="mini gccp">결과 복사</button> <button type="button" class="mini gcx">닫기</button></div>';
+  document.body.appendChild(box); box.querySelector(".gcx").onclick = () => { if (!running) box.remove(); };
+  box.querySelector(".gccp").onclick = () => { const txt = [...box.querySelectorAll("tr")].map(r => [...r.children].map(c => c.innerText.replace(/\n/g, " ")).join(" | ")).join("\n") + "\n" + box.querySelector(".gcsum").innerText; navigator.clipboard && navigator.clipboard.writeText(txt).then(() => { box.querySelector(".gccp").textContent = "복사됨"; }); };
+  const tb = box.querySelector("tbody"); let all = true, gpuOk = false;
+  const sec = ms => (ms / 1000).toFixed(1) + "초";
+  const verdict = (S, miss, extra) => miss.length ? `❌ 놓침 ${miss.length}개<br><span class="hint">${miss.slice(0, 12).join(", ")}${miss.length > 12 ? " …" : ""}</span>` : `✅ 놓친 것 없음${extra ? `<br><span class="hint">${extra}</span>` : ""}`;
+  for (const c of GC_CASES) {
+    const tr = document.createElement("tr"); tr.innerHTML = `<td>${c.n}<br><span class="hint">반경 ${c.r}</span></td><td>…</td><td></td><td></td><td></td>`; tb.appendChild(tr);
+    const base = await gcRunOne(c, false, false), cfg = window.__lastCfg;
+    const S = base.seeds; if (!S.length || !cfg) { tr.children[1].textContent = "정답을 못 찾음"; continue; }
+    const maxS = S[S.length - 1];
+    tr.children[1].innerHTML = `${S.length}개<br><span class="hint">0 ~ ${maxS} · ${sec(base.ms)}</span>`;
+    for (const [i, fast] of [[2, 0], [3, 1500]]) {
+      tr.children[i].textContent = "…";
+      const cg = Object.assign({}, cfg, { fast });
+      if (!(await gpuInit()) || !GPUS.ok || !(mainEx.gpu_mode(MCV, ED) > 0) || cg.ids.length < 1 || cg.ids.length > 8) { tr.children[i].textContent = "그래픽카드 못 씀"; continue; }
+      const t1 = performance.now(), pass = await gpuPassSet(cg, maxS); gpuOk = true;
+      const miss = S.filter(s => !pass.has(s.toString())).map(String); if (miss.length) all = false;
+      tr.children[i].innerHTML = verdict(S, miss, `통과 ${pass.size}개 / ${fmt(Number(maxS) + 1)}개 · ${sec(performance.now() - t1)}`);
+    }
+    const missF = S.filter(s => !cpuFastPass(cfg, s)).map(String); if (missF.length) all = false;
+    tr.children[4].innerHTML = verdict(S, missF, "");
+    await new Promise(r => setTimeout(r, 0));
+  }
+  box.querySelector(".gcsum").innerHTML = (all ? "✅ 정답 시드를 하나도 놓치지 않았어요." : "❌ 놓친 시드가 있어요. 결과 복사로 알려 주세요.") + (gpuOk ? "" : "<br>⚠️ 이 컴퓨터·브라우저에서는 그래픽카드를 못 써서 그래픽카드 칸은 확인하지 못했어요.");
+});
 // 도움말 ?: 컴퓨터는 마우스를 올리면, 휴대폰은 눌러야 보임. 접기 상태는 기억
 const qtip = document.createElement("div"); qtip.id = "qtip"; qtip.setAttribute("role", "tooltip"); document.body.appendChild(qtip);
 let qOn = null;
@@ -1155,7 +1242,9 @@ function pump() {
   const searching = running && workers.length, mapShown = $("bigmap").offsetParent !== null;
   if (searching && !mapShown) return;
   const cap = searching ? 1 : mapWorkers.length * 2;
-  while (mapState.queue.length && mapState.inflight + mapState.sinflight < cap) {
+  // 구조물 아이콘이 지도 칸이 다 그려질 때까지 기다리지 않게: 구조물 일이 있으면 자리를 하나(또는 1/4) 먼저 내줌
+  const sres = searching ? 0 : Math.max(1, cap >> 2);
+  while (mapState.queue.length && mapState.inflight + mapState.sinflight < cap - (mapState.squeue.length && mapState.sinflight < sres ? sres - mapState.sinflight : 0)) {
     const job = mapState.queue.shift(); const t = mapState.tiles.get(job.key);
     if (!t || t.state !== 0) continue;
     const w = mapWorkers.reduce((a, b) => (a.busy <= b.busy ? a : b));
@@ -1395,10 +1484,7 @@ function drawMap() {
   }
   if (mapState.pin && mapState.pin.d === mapState.dim) {   // 누른 지점 / 이동한 지점 표시
     const px = (mapState.pin.x + 0.5 - v.x0) / b, py = (mapState.pin.z + 0.5 - v.z0) / b;
-    bctx.save();   // 작은 점 하나 (검은 테두리 + 빨간 속)
-    bctx.beginPath(); bctx.arc(px, py, 3.5, 0, Math.PI * 2); bctx.fillStyle = "#ff3b3b"; bctx.fill();
-    bctx.lineWidth = 1.5; bctx.strokeStyle = "#111"; bctx.stroke();
-    bctx.restore();
+    drawTack(bctx, px, py, mapState.pin.t);
   }
   const nice = [16, 32, 64, 128, 256, 512, 1000, 2000, 5000, 10000, 20000, 50000]; let len = nice[0];
   for (const n of nice) if (n / b <= 140) len = n;
@@ -1634,24 +1720,40 @@ const setDragonN = (v) => { mapState.dragonN = v; $("dragonN").value = v; $("dra
 setDragonN(mapState.dragonN);
 $("dragonN").addEventListener("input", (e) => setDragonN(+e.target.value));
 // 보기 방식: 지도(평면) / 지형(음영) / 3D — 브라우저에 기억
-mapState.shade = true; var viewMode = "shade"; try { const vm = localStorage.getItem("viewMode"); if (vm === "flat" || vm === "shade") viewMode = vm; } catch (e) {}
-// 차원마다 보기: 오버월드 = 지도·지형·3D, 네더 = 지도만(지형 계산이 없어서 줄 자체를 숨김), 엔드 = 지도(섬 한 색)·지형(기본)
-var endView = "shade"; try { if (localStorage.getItem("endView") === "flat") endView = "flat"; } catch (e) {}
+mapState.shade = false; var viewMode = "flat"; try { const vm = localStorage.getItem("viewMode2"); if (vm === "flat" || vm === "shade") viewMode = vm; } catch (e) {}   // 기본: 지도 (예전 저장값 "viewMode"는 안 씀 → 모두 한 번 새 기본값)
+// 차원마다 보기: 오버월드 = 지도(기본)·지형·3D, 네더 = 지도만(지형 계산이 없어서 줄 자체를 숨김), 엔드 = 지도(기본, 바이옴 색 섬)·지형(섬 높이 음영)
+var endView = "flat"; try { if (localStorage.getItem("endView2") === "shade") endView = "shade"; } catch (e) {}
 function applyDimView() {
   const d = mapState.dim, tok = typeof terrainOK === "function" ? terrainOK() : true;
   $("viewRow").hidden = d === -1;
+  $("caveBox").hidden = d !== 0;   // 동굴 단면은 오버월드만
   const b3 = $("viewSeg").querySelector('[data-v="3d"]'), bs = $("viewSeg").querySelector('[data-v="shade"]');
   b3.hidden = d !== 0 || !tok; bs.hidden = d === 0 ? !tok : false;
   const vm = d === 1 ? endView : d === -1 ? "flat" : (tok ? viewMode : "flat");
   for (const b of $("viewSeg").children) b.setAttribute("aria-pressed", String(b.dataset.v === vm));
   const sh = vm === "shade"; if (sh !== mapState.shade) { mapState.shade = sh; dropQueue(); }
+  palIcons(); document.querySelector(".mtool").dataset.dim = d; document.body.dataset.dim = d;   // 차원 색 (테이프·구조물 칩·드래그 바)
+  if (typeof fitToolbar === "function") fitToolbar();
+}
+// 색 버튼 아이콘: 지금 차원의 대표 바이옴 4개를 지도 색 / 게임 속 실제 색으로 (2×2 칸)
+const PAL_ICON_BIOMES = { 0: [1, 4, 0, 2], "-1": [8, 171, 172, 170], 1: [9, 42, 40, 43] };
+function palIcons() {
+  const ids = PAL_ICON_BIOMES[mapState.dim] || PAL_ICON_BIOMES[0];
+  for (const b of $("palSeg").children) {
+    if (!b.dataset.pal) continue;
+    const col = id => "#" + ((b.dataset.pal === "game" && GAME_COLORS[id]) || COLORS[id] || "888888");
+    const sq = ids.map((id, i) => `<rect x="${i % 2 ? 8.5 : 1.5}" y="${i < 2 ? 1.5 : 8.5}" width="6" height="6" rx="1.2" fill="${col(id)}" stroke="rgba(0,0,0,.45)" stroke-width=".7"/>`).join("");
+    const old = b.querySelector("svg"); const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("aria-hidden", "true"); s.innerHTML = sq;
+    if (old) old.replaceWith(s); else b.prepend(s);
+  }
 }
 function setViewMode(vm) {
   if (vm === "3d" && mapState.dim !== 0) return;
-  if (mapState.dim === 1) { endView = vm; try { localStorage.setItem("endView", vm); } catch (e) {} applyDimView(); scheduleDraw(); return; }
+  if (mapState.dim === 1) { endView = vm; try { localStorage.setItem("endView2", vm); } catch (e) {} applyDimView(); scheduleDraw(); return; }
   for (const b of $("viewSeg").children) b.setAttribute("aria-pressed", String(b.dataset.v === vm));
   if (vm === "3d") { set3D(true); return; }
-  viewMode = vm; try { localStorage.setItem("viewMode", vm); } catch (e) {}
+  viewMode = vm; try { localStorage.setItem("viewMode2", vm); } catch (e) {}
   const sh = vm === "shade"; if (sh !== mapState.shade) { mapState.shade = sh; dropQueue(); }
   if (v3.on) set3D(false); else scheduleDraw();
 }
@@ -2121,7 +2223,7 @@ function wireBm(pop, x, z) {
 }
 function drawBm(v, b) {
   const a = bmLoad(); if (!a.length) return;
-  bctx.save(); bctx.font = "600 12px system-ui, sans-serif"; bctx.textBaseline = "middle"; bctx.textAlign = "left";
+  bctx.save();
   for (const m of a) {
     let x = m.x, z = m.z, ghost = false;
     if (m.d !== mapState.dim) {
@@ -2130,17 +2232,14 @@ function drawBm(v, b) {
       else continue;
     }
     const px = (x - v.x0) / b, py = (z - v.z0) / b; if (px < -40 || py < -20 || px > v.W + 200 || py > v.H + 20) continue;
-    bctx.globalAlpha = ghost ? 0.7 : 1;
-    bctx.fillStyle = "#ffd23f"; bctx.strokeStyle = "#111"; bctx.lineWidth = 3;
-    bctx.beginPath(); for (let k = 0; k < 10; k++) { const rr = k % 2 ? 3.6 : 8.5, an = -Math.PI / 2 + k * Math.PI / 5; bctx.lineTo(px + rr * Math.cos(an), py + rr * Math.sin(an)); } bctx.closePath();
-    bctx.lineWidth = 2; bctx.stroke(); bctx.fill(); bctx.lineWidth = 3;
-    const t = m.n + (ghost ? ` (${DIMN[m.d]})` : ""); bctx.strokeText(t, px + 8, py); bctx.fillStyle = "#fff"; bctx.fillText(t, px + 8, py);
+    bctx.globalAlpha = ghost ? 0.65 : 1;
+    drawMemo(bctx, px, py, m.n + (ghost ? ` (${DIMN[m.d]})` : ""));
   }
   bctx.restore();
 }
 function openPointPop(wx, wz, px, py, name) {
   const pop = $("pop"); popHit = { st: -1 };
-  mapState.pin = { x: wx, z: wz, d: mapState.dim }; scheduleDraw();
+  mapState.pin = { x: wx, z: wz, d: mapState.dim, t: performance.now() }; scheduleDraw();
   const nm = name ? String(name).replace(/[<&]/g, c => c === "<" ? "&lt;" : "&amp;") : "";
   pop.innerHTML = `<button type="button" class="x" aria-label="닫기">×</button>
     <div class="hd">${nm ? "★ " + nm : DIMN[mapState.dim] + " 지점"}</div>
@@ -2971,6 +3070,53 @@ function edNote(st, hit) {
 }
 let popHit = null;
 function closePop() { $("pop").style.display = "none"; popHit = null; }   // 설명만 닫음: 빨간 점은 새 자리를 누르거나 시드·차원을 바꿀 때까지 남김
+// 압정: 바늘 끝이 정확히 누른 칸을 찌르고, 머리는 오른쪽 위로 비스듬히. 꽂힐 때 위에서 톡 떨어지는 모션
+function drawTack(g, px, py, t0, s = 1) {
+  let k = 1; if (t0) { k = Math.min(1, (performance.now() - t0) / 260); if (k < 1) requestAnimationFrame(() => scheduleDraw()); }
+  const e = 1 - Math.pow(1 - k, 3), lift = (1 - e) * 14, bounce = k < 1 ? Math.sin(e * Math.PI) * 0.06 : 0;
+  g.save(); g.translate(px, py); g.scale(s, s);
+  // 그림자 (바늘 끝에서 오른쪽 아래로)
+  g.save(); g.globalAlpha = 0.28 * (0.4 + 0.6 * e); g.fillStyle = "#000"; g.filter = "blur(1.5px)";
+  g.beginPath(); g.ellipse(7 + lift * 0.3, 2, 6.5, 2.6, -0.35, 0, Math.PI * 2); g.fill(); g.restore();
+  g.rotate(0.45); g.translate(0, -lift); g.scale(1 + bounce, 1 - bounce);
+  // 바늘
+  g.lineCap = "round"; g.strokeStyle = "#c9ced3"; g.lineWidth = 1.6; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -8.5); g.stroke();
+  g.strokeStyle = "rgba(0,0,0,.35)"; g.lineWidth = 0.6; g.beginPath(); g.moveTo(0.6, -1); g.lineTo(0.6, -8.5); g.stroke();
+  // 아래 받침
+  g.fillStyle = "#c4473d"; g.beginPath(); g.ellipse(0, -9.2, 6.2, 2.2, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#e35d50"; g.beginPath(); g.ellipse(0, -9.9, 6.2, 2.2, 0, 0, Math.PI * 2); g.fill();
+  // 몸통
+  const gr = g.createLinearGradient(-3.4, 0, 3.4, 0); gr.addColorStop(0, "#f28a7d"); gr.addColorStop(0.45, "#e9655a"); gr.addColorStop(1, "#b8433a");
+  g.fillStyle = gr; g.fillRect(-3.3, -16.5, 6.6, 6.8);
+  // 윗머리
+  g.fillStyle = "#c9493f"; g.beginPath(); g.ellipse(0, -16.6, 5.4, 2.1, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#f47f72"; g.beginPath(); g.ellipse(0, -17.4, 5.4, 2.1, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "rgba(255,255,255,.55)"; g.beginPath(); g.ellipse(-1.8, -17.8, 1.9, 0.75, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(-2.4, -15.8, 1.1, 5.2);
+  g.restore();
+}
+// 저장한 곳: 압정으로 꽂은 메모지. 압정 바늘이 저장한 칸에 꽂히고 메모지는 그 아래로 살짝 기울어 매달림
+const MEMO_COL = ["#fff1a8", "#ffd9e2", "#d7f0c8", "#d9e6ff", "#ffe2c4"];
+function drawMemo(g, px, py, text) {
+  let h = 0; for (const c of text) h = (h * 31 + c.charCodeAt(0)) | 0;
+  const rot = ((h & 255) / 255 - 0.5) * 0.14, col = MEMO_COL[(h >>> 8) % MEMO_COL.length];
+  g.save(); g.font = "600 12px " + getComputedStyle(document.body).fontFamily;
+  const tw = Math.min(g.measureText(text).width, 160), W = Math.round(tw + 18), H = 24;
+  g.translate(px, py); g.rotate(rot);
+  const x0 = -W / 2, y0 = -4;
+  // 그림자
+  g.save(); g.fillStyle = "rgba(0,0,0,.28)"; g.filter = "blur(2px)"; g.fillRect(x0 + 2, y0 + 3, W, H); g.restore();
+  // 종이 (오른쪽 아래 모서리 접힘)
+  const f = 6; g.fillStyle = col;
+  g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + W, y0); g.lineTo(x0 + W, y0 + H - f); g.lineTo(x0 + W - f, y0 + H); g.lineTo(x0, y0 + H); g.closePath(); g.fill();
+  g.fillStyle = "rgba(0,0,0,.13)"; g.beginPath(); g.moveTo(x0 + W, y0 + H - f); g.lineTo(x0 + W - f, y0 + H - f); g.lineTo(x0 + W - f, y0 + H); g.closePath(); g.fill();
+  g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(x0, y0, W, 2.5);
+  // 글자
+  g.fillStyle = "#3b3526"; g.textBaseline = "middle"; g.textAlign = "center";
+  g.save(); g.beginPath(); g.rect(x0 + 4, y0, W - 8, H); g.clip(); g.fillText(text, 0, y0 + H / 2 + 1.5); g.restore();
+  g.restore();
+  drawTack(g, px, py, 0, 0.72);   // 메모지 위 압정 (바늘 끝 = 저장한 칸)
+}
 function clearPin() { if (mapState.pin) { mapState.pin = null; scheduleDraw(); } }
 function openPop(hit, px, py) {
   popHit = hit; const { st, x, z } = hit; const key = `${st}:${x}:${z}`;
@@ -3077,8 +3223,11 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.20.8";
+const SITE_VER = "1.21.2";
 const CHANGELOG = [
+  ["1.21.2", "2026-11-30", ["차원 버튼: 색 동그라미 대신 파스텔 마스킹 테이프를 붙인 바탕, 바꿀 때 새로 붙는 모션", "지도에서 누른 곳의 빨간 점을 압정으로 (꽂힐 때 톡 떨어지는 모션)", "저장한 곳은 압정으로 꽂은 메모지로 (이름마다 색·기울기 다름)", "차원 색 체계: 색·보기 테이프는 아이콘을 해치지 않는 정체성 색(하늘·금·진보라), 구조물 칩·드래그 바는 보조색(하늘·청록·초록), 입력칸 강조는 메인색", "도구줄이 좁아지면 글자·아이콘을 먼저 줄여서 한 줄 유지, 넓으면 차원 버튼을 크게", "색 버튼 아이콘이 차원마다 그 차원 바이옴의 지도 색 / 실제 색으로 바뀜"]],
+  ["1.21.1", "2026-11-30", ["차원·색·보기 버튼을 미끄러지는 알약 모양으로 (차원은 고른 차원 색으로 물듦, 아이콘 추가)", "좁은 화면에서도 세 줄로 쌓이지 않고 두 줄까지만"]],
+  ["1.21.0", "2026-11-30", ["버전·거리 기준·시드 고르는 방식을 사이트 전용 드롭다운으로 (자바/베드락 묶음, 키보드 이동)", "무작위 버튼을 시드 칸 안 주사위 아이콘으로", "시드가 칸보다 길면 글자 크기를 줄여서 다 보이게"]],
   ["1.20.8", "2026-11-30", ["흑요석 기둥 아이콘의 엔드 수정을 게임처럼 분홍 핵 + 연분홍 유리 색으로"]],
   ["1.20.7", "2026-11-30", ["흑요석 기둥 아이콘: 기둥과 철창 폭을 1픽셀 줄여 엔드 수정과 가운데를 맞추고, 철창과 수정 사이를 한 칸 띄움"]],
   ["1.20.5", "2026-11-30", ["지형 음영: 크게 확대했을 때 칸마다 그라데이션이 꺾여 보이던 것을 부드러운 곡선으로 이어서 자연스럽게 (오버월드·엔드)"]],
@@ -3202,7 +3351,7 @@ var BED_HIDE = new Set([210, 211, 212, 20, 326]);   // 326 버려진 마을: 베
 function verOK(st) { if (typeof ED !== "undefined" && ED && (BED_HIDE.has(st) || (st >= 300 && st < 320))) return false;
   if (st >= 300 && st < 400 && typeof MCV !== "undefined" && MCV < 16) return false; return !MIN_VER || MCV >= (MIN_VER[st] || 0); }
 function terrainOK() { return MCV >= TERRAIN_MIN; }
-const BED_JAVA = { 8: 0, 9: 2, 10: 3, 11: 9, 12: 4 }, BED_NAME = { 8: "(최신)", 9: "1.21.0 ~ 1.21.4x", 10: "1.20.x", 11: "1.19.x", 12: "1.18.x" };   // 베드락 목록 번호 → 지형을 빌려 올 자바 번호
+const BED_JAVA = { 8: 0, 9: 2, 10: 3, 11: 9, 12: 4 }, BED_NAME = { 8: "26.60 (최신)", 9: "1.21.0 ~ 1.21.4x", 10: "1.20.x", 11: "1.19.x", 12: "1.18.x" };   // 베드락 목록 번호 → 지형을 빌려 올 자바 번호
 async function setVersion(idx, reopen) {
   await ready; MCV_IDX = idx; ED = idx >= 8 ? 1 : 0; MCV = mainEx.mc_const(ED ? BED_JAVA[idx] : idx); if (MCV < 0) { MCV = LATEST; MCV_IDX = 0; ED = 0; }   // 베드락 옛 버전 지형 = 같은 시기 자바 (월드 대조)
   try { localStorage.setItem("mcVer", MCV_IDX); } catch (e) {}
@@ -3225,6 +3374,108 @@ async function setVersion(idx, reopen) {
   if (reopen && mapState.loaded) openMapSeed($("mapSeed").value);
 }
 $("mcVer").addEventListener("change", e => setVersion(+e.target.value, true));
+/* ---------------- 사이트 드롭다운: select를 숨기고 같은 값을 보여주는 버튼 + 목록 ---------------- */
+// 원래 select는 그대로 남겨서 .value / change 이벤트를 쓰는 코드가 바뀌지 않음
+function fancySelect(sel) {
+  const vd = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+  const wrap = document.createElement("div"); wrap.className = "dd";
+  const btn = document.createElement("button"); btn.type = "button"; btn.className = "dd-btn";
+  btn.setAttribute("aria-haspopup", "listbox"); btn.setAttribute("aria-expanded", "false");
+  const lab = sel.getAttribute("aria-label") || (sel.id && document.querySelector(`label[for="${sel.id}"]`)?.textContent) || "";
+  if (lab) btn.setAttribute("aria-label", lab);
+  btn.innerHTML = '<span class="dd-val"></span><svg class="dd-chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const list = document.createElement("div"); list.className = "dd-list"; list.setAttribute("role", "listbox"); list.hidden = true;
+  if (lab) list.setAttribute("aria-label", lab);
+  const opts = [];
+  const addOpt = (o, grp) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "dd-opt"; b.setAttribute("role", "option"); b.tabIndex = -1; b.dataset.v = o.value;
+    let txt = o.textContent; if (grp && txt.startsWith(grp + " ")) txt = txt.slice(grp.length + 1);   // 묶음 이름(자바/베드락)은 목록에서 빼고 표시
+    const m = /^(.*?)\s*\((.+)\)$/.exec(txt);   // "1.16.1 (스피드런)" → 오른쪽에 흐리게
+    b.innerHTML = '<svg class="dd-ck" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M3 7.5 6 10.5 11.5 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const s1 = document.createElement("span"); s1.textContent = m ? m[1] : txt; b.appendChild(s1);
+    if (m) { const s2 = document.createElement("span"); s2.className = "dd-sub"; s2.textContent = m[2]; b.appendChild(s2); }
+    b.addEventListener("click", () => pick(o.value)); list.appendChild(b); opts.push(b);
+  };
+  for (const ch of sel.children) {
+    if (ch.tagName === "OPTGROUP") { const h = document.createElement("div"); h.className = "dd-grp"; h.textContent = ch.label; list.appendChild(h); for (const o of ch.children) addOpt(o, ch.label); }
+    else addOpt(ch, "");
+  }
+  sel.parentNode.insertBefore(wrap, sel); wrap.append(btn, list, sel); sel.classList.add("dd-native");
+  function sync() {
+    const v = vd.get.call(sel); const o = sel.selectedOptions[0];
+    wrap.querySelector(".dd-val").textContent = o ? o.textContent : "";
+    for (const b of opts) b.setAttribute("aria-selected", b.dataset.v === v ? "true" : "false");
+  }
+  // 코드에서 sel.value = … 로 바꿔도 버튼 글자가 따라오게
+  Object.defineProperty(sel, "value", { configurable: true, get() { return vd.get.call(this); }, set(v) { vd.set.call(this, v); sync(); } });
+  function pick(v) { close(true); if (vd.get.call(sel) === v) return; vd.set.call(sel, v); sync(); sel.dispatchEvent(new Event("change", { bubbles: true })); }
+  function open() {
+    if (!list.hidden) return; document.querySelectorAll(".dd.open").forEach(d => d !== wrap && d._close && d._close());
+    list.hidden = false; wrap.classList.add("open"); btn.setAttribute("aria-expanded", "true");
+    const r = btn.getBoundingClientRect(), below = innerHeight - r.bottom, need = Math.min(360, list.scrollHeight + 8);
+    list.classList.toggle("up", below < need && r.top > below);
+    const cur = opts.find(b => b.getAttribute("aria-selected") === "true") || opts[0];
+    cur.focus({ preventScroll: true }); cur.scrollIntoView({ block: "nearest" });
+  }
+  function close(focus) { if (list.hidden) return; list.hidden = true; wrap.classList.remove("open"); btn.setAttribute("aria-expanded", "false"); if (focus) btn.focus({ preventScroll: true }); }
+  wrap._close = () => close(false);
+  btn.addEventListener("click", () => list.hidden ? open() : close(true));
+  btn.addEventListener("keydown", e => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); open(); } });
+  list.addEventListener("keydown", e => {
+    const i = opts.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const j = Math.max(0, Math.min(opts.length - 1, i + (e.key === "ArrowDown" ? 1 : -1))); opts[j].focus(); }
+    else if (e.key === "Home" || e.key === "End") { e.preventDefault(); opts[e.key === "Home" ? 0 : opts.length - 1].focus(); }
+    else if (e.key === "Escape") { e.preventDefault(); close(true); }
+    else if (e.key === "Tab") close(false);
+  });
+  document.addEventListener("pointerdown", e => { if (!wrap.contains(e.target)) close(false); });
+  sync(); return wrap;
+}
+["mcVer", "center", "mode"].forEach(id => fancySelect($(id)));
+/* 알약 버튼: 눌린 칸 뒤로 바탕이 미끄러져 감 (aria-pressed·숨김이 바뀌면 자동으로 따라감) */
+function pillSeg(seg) {
+  const th = document.createElement("span"); th.className = "thumb"; seg.prepend(th);
+  const place = () => {
+    const b = [...seg.querySelectorAll("button")].find(x => x.getAttribute("aria-pressed") === "true" && !x.hidden);
+    if (!b || !b.offsetWidth) { th.style.opacity = "0"; return; }
+    th.style.opacity = ""; th.style.width = b.offsetWidth + "px"; th.style.transform = `translateX(${b.offsetLeft}px)`;
+    if (b.dataset.dim !== undefined && seg.dataset.sel !== b.dataset.dim) {   // 차원: 미끄러지지 않고 그 자리에 크레파스로 새로 칠함
+      const first = seg.dataset.sel === undefined; seg.dataset.sel = b.dataset.dim;
+      if (!first) { seg.classList.add("noanim"); th.classList.remove("draw"); void th.offsetWidth; th.classList.add("draw"); requestAnimationFrame(() => seg.classList.remove("noanim")); }
+    }
+  };
+  seg.classList.add("noanim"); place(); requestAnimationFrame(() => requestAnimationFrame(() => seg.classList.remove("noanim")));
+  new MutationObserver(place).observe(seg, { subtree: true, attributes: true, attributeFilter: ["aria-pressed", "hidden"] });
+  let rw = -1; new ResizeObserver(es => { const w = Math.round(es[0].contentRect.width); if (w === rw) return; rw = w; seg.classList.add("noanim"); place(); requestAnimationFrame(() => seg.classList.remove("noanim")); }).observe(seg);
+  document.fonts && document.fonts.ready.then(place);
+}
+document.querySelectorAll(".seg.pill").forEach(pillSeg);
+/* 도구줄 단계 고르기: 넓은 단계부터 넣어 보고 넘치지 않는 첫 단계. 도구줄 폭이 바뀔 때(또는 차원 바뀔 때)만 다시 봄 */
+function fitToolbar() {
+  const m = document.querySelector(".mtool"), row = m && m.querySelector(".mtrow"); if (!row || !row.clientWidth) return;
+  m.classList.add("measuring");   /* 재는 동안은 차원 버튼을 늘리지 않음 (늘어나면 항상 꽉 차 보임) — 여유 4px */
+  const dim = row.querySelector(".seg.pill.dim"), sub = row.querySelector(".mtsub");
+  for (let lv = 0; lv <= 4; lv++) {   /* 필요한 폭 = 차원 버튼 + 사이 간격 + 색·보기 묶음 (테이프가 살짝 삐져나오는 건 빼고 잼) */
+    m.dataset.fit = lv; if (lv === 4) break;
+    const need = dim.offsetWidth + parseFloat(getComputedStyle(row).columnGap || 0) + sub.offsetWidth;
+    if (need <= row.clientWidth - 4) break;
+  }
+  m.classList.remove("measuring");
+}
+{ let fw = -1; new ResizeObserver(es => { const w = Math.round(es[0].contentRect.width); if (w === fw) return; fw = w; fitToolbar(); }).observe(document.querySelector(".mtool")); document.fonts && document.fonts.ready.then(fitToolbar); }
+document.getElementById("mcVerLab").addEventListener("click", () => document.querySelector(".hver .dd-btn").focus());
+/* 시드가 칸보다 길면 글자를 줄여서 다 보이게 (최소 9px) */
+function fitSeed() {
+  const el = $("mapSeed"); el.style.fontSize = ""; if (!el.clientWidth) return;
+  let fs = parseFloat(getComputedStyle(el).fontSize);
+  for (let k = 0; k < 5 && el.scrollWidth > el.clientWidth + 1 && fs > 9; k++) {   // 실제로 넘친 만큼 비율로 줄이기 (글꼴 대체까지 반영)
+    const pad = parseFloat(getComputedStyle(el).paddingLeft) + parseFloat(getComputedStyle(el).paddingRight);
+    fs = Math.max(9, Math.floor(fs * (el.clientWidth - pad) / (el.scrollWidth - pad) * 10) / 10 - (k ? 0.3 : 0)); el.style.fontSize = fs + "px";
+  }
+}
+{ const el = $("mapSeed"), vd = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  Object.defineProperty(el, "value", { configurable: true, get() { return vd.get.call(this); }, set(v) { vd.set.call(this, v); fitSeed(); } });
+  el.addEventListener("input", fitSeed); let lastW = -1; new ResizeObserver(es => { const w = Math.round(es[0].contentRect.width); if (w === lastW) return; lastW = w; fitSeed(); }).observe(el);   /* 폭이 바뀔 때만 (글자 크기를 바꿔도 높이가 바뀌지 않게 칸 높이도 고정) */ document.fonts && document.fonts.ready.then(fitSeed); }
 // 마지막으로 보던 시드·차원·위치를 기억해서 다시 열어도 그대로 (링크로 들어오면 링크가 우선)
 function saveLastView() { try { if (!mapState.loaded) return; localStorage.setItem("lastView", JSON.stringify({ s: $("mapSeed").value, d: mapState.dim, x: Math.round(mapState.cx), z: Math.round(mapState.cz), b: mapState.bpp })); } catch (e) {} }
 addEventListener("pagehide", saveLastView);
