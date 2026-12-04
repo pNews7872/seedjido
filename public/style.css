@@ -282,6 +282,20 @@ body.mapfull .mapstage { position: fixed; inset: 0; z-index: 60; height: auto; m
 .mblabel { font-size: 13px; font-weight: 600; color: var(--muted); }
 .mbottom .gorow { display: flex; gap: 6px; max-width: none; margin: 0; }
 .mbottom .gorow input { width: 92px; }
+/* 좌표 이동: X·Z 칸과 이동 버튼을 한 덩어리로 (차원 색으로 강조) */
+.mbottom .gofield { display: inline-flex; align-items: stretch; gap: 0; height: 38px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; transition: border-color .15s, box-shadow .15s; }
+.mbottom .gofield:focus-within { border-color: var(--dmaind, var(--accent)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dmaind, var(--accent)) 22%, transparent); }
+.gofield .goax { display: flex; align-items: center; gap: 2px; padding-left: 8px; cursor: text; }
+.gofield .goax span { font: 600 12px var(--font-mono); line-height: 1; color: var(--muted); }
+.mbottom .gofield input { width: 78px; height: 100%; min-height: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; padding: 0 6px; font-family: var(--font-mono); font-size: 14px; color: var(--ink); -moz-appearance: textfield; appearance: textfield; }
+.gofield input::-webkit-outer-spin-button, .gofield input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.gofield input::placeholder { color: var(--muted); opacity: .55; }
+.mbottom .gofield input:focus, .mbottom .gofield input:focus-visible { outline: none !important; box-shadow: none !important; border-color: transparent !important; }   /* 강조는 바깥 칸 테두리로만 */
+.gofield .gosep { width: 1px; background: var(--line); margin: 8px 0; }
+.gofield .gobtn { display: flex; align-items: center; gap: 4px; min-height: 0; margin: 0; padding: 0 12px 0 14px; border: 0; border-radius: 0; background: var(--dmaind, var(--accent)); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: filter .15s; }
+.gofield .gobtn:hover { filter: brightness(1.08); } .gofield .gobtn:active svg { transform: translateX(2px); } .gofield .gobtn svg { transition: transform .15s; }
+.gofield .gobtn:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
+@media (max-width: 640px) { .mbottom .gofield { height: 42px; } .mbottom .gofield input { font-size: 16px; width: 64px; } }
 .mbottom .bmh { display: flex; flex-wrap: wrap; gap: 6px; }
 .mbottom .bmh:empty { display: none; }
 .mbottom .bmh > * { flex: 0 1 auto; }
@@ -317,6 +331,8 @@ body.mapfull .mapstage { position: fixed; inset: 0; z-index: 60; height: auto; m
 #qtip code { font-size: 11.5px; word-break: break-all; }
 .qm.open { border-color: var(--accent); color: var(--accent); }
 /* 머리말: 제목·설명과 지도/찾기 버튼을 한 틀로, 그 아래 시드(왼쪽)·버전(오른쪽) */
+header.hd { position: relative; } .langlink { position: absolute; right: 0; top: 2px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--muted); text-decoration: none; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.langlink:hover { color: var(--ink); border-color: var(--dmaind, var(--accent)); }
 header.hd { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 100%; }
 .hcard { display: grid; gap: 4px; padding: 2px 2px 0; }
 .htitle { display: flex; align-items: baseline; gap: 18px; margin: 0; font-size: 28px; line-height: 1.2; letter-spacing: -0.01em; flex-wrap: wrap; }
@@ -354,7 +370,7 @@ header.hd { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; wid
 .optrow[hidden], .seg button[hidden] { display: none !important; }
 details.fold[hidden] { display: none !important; }
 .reshead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; } .reshead h2 { margin-right: auto; }
-.reshead select { font: inherit; font-size: 12px; padding: 2px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+.reshead select { font: inherit; font-size: 12px; padding: 2px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
 #results td.act { white-space: nowrap; }
 .lootchk { display: flex; align-items: center; gap: 6px; margin: 2px 0 8px; font-weight: 600; cursor: pointer; } .lootchk small { font-weight: 400; color: var(--muted); }
 .lcnt { margin-left: 8px; font-size: 12px; font-weight: 600; color: #2f9e44; }

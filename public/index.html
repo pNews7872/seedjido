@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>시드 지도 — 마인크래프트 자바 시드 지도·시드 찾기</title>
 <meta name="description" content="마인크래프트 자바 에디션 시드 지도와 시드 찾기. 바이옴, 구조물, 상자 내용물, 엔드 도시와 배, 네더 화석까지 한국어로 보여줘요.">
+<link rel="alternate" hreflang="ko" href="https://seedjido.com/">
+<link rel="alternate" hreflang="en" href="https://seedjido.com/en/">
+<link rel="alternate" hreflang="x-default" href="https://seedjido.com/en/">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -16,6 +19,7 @@
 <body>
 <div class="wrap">
   <header class="hd">
+    <a class="langlink" href="en/" hreflang="en" lang="en"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1.8 8h12.4M8 1.7c-2.3 2.6-2.3 10 0 12.6M8 1.7c2.3 2.6 2.3 10 0 12.6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>English</a>
     <div class="hcard">
       <h1 class="htitle" role="tablist" aria-label="화면 고르기"><button role="tab" id="tabMap" aria-selected="true" aria-controls="viewMap" type="button">시드 지도</button><button role="tab" id="tabSearch" aria-selected="false" aria-controls="viewSearch" type="button">시드 찾기</button></h1>
       <div class="hdescs"><p class="hdesc" data-for="map"><span id="verText">자바 에디션 26.3</span> 시드의 바이옴·구조물·지형을 브라우저에서 직접 계산해서 지도로 보여줘요.</p><p class="hdesc" data-for="search" hidden>원하는 바이옴과 구조물이 스폰 가까이에 모여 있는 시드를 컴퓨터와 그래픽카드로 빠르게 찾아줘요.</p></div>
@@ -188,7 +192,7 @@
         <div class="panel mbottom" aria-label="즐겨찾기와 이동">
           <div class="mbrow">
             <span class="mblabel">이동</span>
-            <div class="gorow"><input id="goX" type="number" placeholder="X" aria-label="X 좌표"><input id="goZ" type="number" placeholder="Z" aria-label="Z 좌표"><button type="button" class="mini" id="goBtn">이동</button></div>
+            <div class="gorow gofield"><label class="goax"><span>X</span><input id="goX" type="number" placeholder="0" aria-label="X 좌표" autocomplete="off"></label><span class="gosep" aria-hidden="true"></span><label class="goax"><span>Z</span><input id="goZ" type="number" placeholder="0" aria-label="Z 좌표" autocomplete="off"></label><button type="button" class="gobtn" id="goBtn">이동<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8h9M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
             <button type="button" class="mini" id="shareBtn">화면 링크 복사</button><span class="hint" id="shareMsg"></span><span class="qm" tabindex="0" aria-label="도움말">?<span class="tipbox">좌표를 넣고 이동을 누르면 지도가 그곳으로 가요. 지도에서 마우스 오른쪽 클릭(휴대폰은 빈 곳 누르기)으로 압정을 꽂고, 나오는 창에서 ★로 저장하면 메모지로 남아요. 메모지를 누르면 이름 바꾸기·지우기를 할 수 있어요. 저장한 곳은 시드마다 따로 기억하고, 오버월드에 저장한 곳은 네더 지도에도 ÷8 위치에 흐리게 보여요(반대도 마찬가지). 네더 차원문을 어디에 지으면 되는지 볼 때 쓰세요.</span></span><div class="gorecent" id="goRecent"></div>
           </div>
           <div class="list bmh" id="bmList"></div>
@@ -205,7 +209,7 @@
 <button type="button" class="vercorner" data-clog title="업데이트 내역 보기"></button>
 <div class="adslot" id="adslot" aria-label="광고"></div>
 <footer class="sitefoot">
-  <nav class="footnav"><a href="about.html">소개</a> · <a href="guide-map.html">지도 사용법</a> · <a href="guide-search.html">시드 찾기 사용법</a> · <a href="guide-loot.html">상자 내용물 보는 법</a> · <a href="privacy.html">개인정보처리방침</a> · <a href="#" class="verlink" data-clog>버전 정보·업데이트 내역</a></nav>
+  <nav class="footnav"><a href="about.html">소개</a> · <a href="guide-map.html">지도 사용법</a> · <a href="guide-search.html">시드 찾기 사용법</a> · <a href="guide-loot.html">상자 내용물 보는 법</a> · <a href="privacy.html">개인정보처리방침</a> · <a href="#" class="verlink" data-clog>버전 정보·업데이트 내역</a> · <a href="en/" hreflang="en" lang="en">English</a></nav>
   시드 지도는 Mojang Studios·Microsoft와 관계없는 비공식 팬 도구예요. Minecraft는 Mojang Synergies AB의 상표예요.<br>
   지형·구조물 계산: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (MIT 라이선스, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (MIT 라이선스)
 </footer>
