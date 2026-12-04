@@ -39,7 +39,7 @@
           <div class="chips" id="chips"></div>
           </div>
         </details>
-        <details class="fold panel" id="fStructS" open>
+        <details class="fold panel" id="fStructS">
           <summary><h2>꼭 있어야 할 구조물 <span class="count" id="sCount"></span></h2><span class="qm" tabindex="0" role="button" aria-label="도움말">?<span class="tipbox">구조물은 생성 위치와 바이옴 조건까지 확인해요. 지형 높이 때문에 실제로는 안 생기는 경우가 드물게 있어요. 네더는 기준점 좌표를 8로 나눈 곳, 엔드는 드래곤을 처음 잡았을 때 생기는 관문의 출구를 기준으로 같은 반경 안을 찾아요. 엔드 유적과 좀벌레 스포너는 스폰에서 1280칸 이상 떨어져서만 생겨서 1500칸까지 찾아요. 슬라임 청크 2×2는 슬라임 청크 4개가 네모로 붙어 있는 곳이에요(슬라임 농장용). <b>느림</b> 표시는 계산이 무거워서 혼자 고르면 오래 걸려요. 상자 아이템은 반경 안 오버월드 구조물(폐광 제외)의 상자 내용물을 실제로 계산해서, 그 아이템이 든 가장 가까운 구조물을 찾아요. 최신 버전(26.3)에서는 마을, 고대 도시, 시련의 방 상자도, 1.16.1에서는 마을 상자도 포함해요.</span></span></summary>
           <div class="fbody">
           <div class="selbar"><button type="button" class="mini" id="sNone">모두 해제</button></div>
@@ -69,18 +69,26 @@
       <div class="right">
         <section class="panel stool" aria-label="범위와 방식">
           <div class="sthead"><h2>범위와 방식</h2><span class="qm" tabindex="0" role="button" aria-label="도움말">?<span class="tipbox" id="rangeHint">기준점에서 반경 500블록 안을 32칸 간격으로 확인해서, 조건에 맞는 시드를 10개 찾을 때까지 컴퓨터 코어를 최대한 써서 계산해요.</span></span></div>
-        <div class="fields">
-          <div class="field"><label for="radius">찾는 반경 (칸)</label><input id="radius" type="number" min="50" max="5000" step="50" value="500"></div>
-          <div class="field"><label for="target">찾을 개수</label><input id="target" type="number" min="1" max="200" value="10"></div>
-          <input type="hidden" id="step" value="32">
-          <div class="field full"><label for="center">거리 기준</label>
-            <select id="center"><option value="spawn" selected>실제 스폰 지점 (계산)</option><option value="coord">직접 입력한 좌표</option></select></div>
-          <div class="field"><label for="cx">중심 X</label><input id="cx" type="number" value="0" disabled></div>
-          <div class="field"><label for="cz">중심 Z</label><input id="cz" type="number" value="0" disabled></div>
-          <div class="field"><label for="mode">시드 고르는 방식</label>
-            <select id="mode"><option value="small">작은 숫자부터</option><option value="random">무작위</option></select></div>
-          <div class="field"><label for="start">시작 숫자</label><input id="start" type="number" min="0" value="0"></div>
-          <input type="hidden" id="threads" value="4">
+        <div class="sgroups">
+          <div class="sg"><div class="sgh">범위</div>
+            <div class="sgb two">
+              <div class="field"><label for="radius">찾는 반경</label><div class="unitin"><input id="radius" type="number" min="50" max="5000" step="50" value="500"><span>칸</span></div></div>
+              <div class="field"><label for="target">찾을 개수</label><div class="unitin"><input id="target" type="number" min="1" max="200" value="10"><span>개</span></div></div>
+            </div></div>
+          <div class="sg"><div class="sgh">거리 기준</div>
+            <div class="sgb">
+              <div class="field"><label for="center">기준점</label><select id="center"><option value="spawn" selected>스폰 지점 (계산)</option><option value="coord">직접 입력한 좌표</option></select></div>
+              <div class="two" id="centerXZ" hidden>
+                <div class="field"><label for="cx">중심 X</label><input id="cx" type="number" value="0" disabled></div>
+                <div class="field"><label for="cz">중심 Z</label><input id="cz" type="number" value="0" disabled></div>
+              </div>
+            </div></div>
+          <div class="sg"><div class="sgh">시드 고르기</div>
+            <div class="sgb">
+              <div class="field"><label for="mode">순서</label><select id="mode"><option value="random" selected>무작위</option><option value="small">작은 숫자부터 올라가기</option><option value="down">작은 숫자부터 내려가기 (음수)</option><option value="big">큰 숫자부터 내려가기</option></select></div>
+              <div class="field" id="startF"><label for="start">시작 숫자</label><input id="start" type="text" inputmode="numeric" value="0" spellcheck="false" autocomplete="off"></div>
+            </div></div>
+          <input type="hidden" id="step" value="32"><input type="hidden" id="threads" value="4">
         </div>
           <div class="togrow"><span class="togi"><label class="check" for="fast"><input id="fast" type="checkbox"> <span><b>빠른 검색</b></span></label><span class="qm" tabindex="0" role="button" aria-label="도움말">?<span class="tipbox">기후 값으로 바이옴이 절대 안 생기는 시드를 먼저 걸러내요. 조건에 따라 1.2~4배 빨라져요. 시험에서는 놓친 시드가 없었지만, 아주 드물게 놓칠 수 있어요.</span></span></span><span class="togi" id="gpuRow" hidden><label class="check" for="useGpu"><input id="useGpu" type="checkbox" checked> <span><b>그래픽카드로 검색</b></span></label><span class="qm" tabindex="0" role="button" aria-label="도움말">?<span class="tipbox">그래픽카드가 바이옴을 먼저 훑고, 통과한 시드만 CPU가 정확히 다시 확인해요. 결과는 똑같이 정확하고 훨씬 빨라요 (바이옴 조건이 있을 때, 1.18 이상).</span></span><button type="button" class="mini" id="gpuCheck" hidden title="그래픽카드 검색이 일반 검색과 같은 시드를 찾는지 몇 가지 조건으로 비교해요">검증</button></span></div>
         <div class="actions">
@@ -95,11 +103,13 @@
         </div>
         </section>
         <section class="panel" aria-label="결과">
-          <h2>결과 · 행을 누르면 미리보기가 바뀌어요</h2>
+          <div class="reshead"><h2>결과 · 행을 누르면 미리보기가 바뀌어요</h2>
+            <label class="hint">정렬 <select id="resSort"><option value="seed">시드 작은 순</option><option value="dist">가까운 순</option></select></label>
+            <label class="hint">지도로 열 때 <select id="resView"><option value="flat">지도</option><option value="shade">지형</option></select></label></div>
           <div class="tablewrap"><table id="results"></table></div>
         </section>
         <section class="panel" aria-label="미리보기">
-          <div class="maphead"><h2 id="pvTitle">미리보기</h2><span class="qm" tabindex="0" role="button" aria-label="도움말" style="margin-right:auto;margin-left:6px">?<span class="tipbox" style="left:0;right:auto">가운데 십자가 기준점, 점선 원이 검색 반경, 색 점이 각 조건까지 가장 가까운 지점이에요.<br><br>스폰 지점은 게임과 같은 방식으로 계산한 월드 스폰이에요. 처음 나타나는 위치는 그 주변 약 10칸 안에서 무작위로 정해져요.<br><br>26.3까지 반영된 Cubiomes 포크(xpple/cubiomes, MIT 라이선스)로 계산해요. 게임과 완전히 같다는 보장은 없으니 중요한 시드는 게임 안에서 확인하세요.</span></span><span><button class="mini primarymini" type="button" id="pvOpen">이 자리 큰 지도로 열기</button> <a id="cbLink" href="https://www.chunkbase.com/apps/seed-map" target="_blank" rel="noopener">Chunkbase에서 열기</a></span></div>
+          <div class="maphead"><h2 id="pvTitle">미리보기</h2><span class="qm" tabindex="0" role="button" aria-label="도움말" style="margin-right:auto;margin-left:6px">?<span class="tipbox" style="left:0;right:auto">가운데 십자가 기준점, 점선 원이 검색 반경, 색 점이 각 조건까지 가장 가까운 지점이에요.<br><br>스폰 지점은 게임과 같은 방식으로 계산한 월드 스폰이에요. 처음 나타나는 위치는 그 주변 약 10칸 안에서 무작위로 정해져요.<br><br>26.3까지 반영된 Cubiomes 포크(xpple/cubiomes, MIT 라이선스)로 계산해요. 게임과 완전히 같다는 보장은 없으니 중요한 시드는 게임 안에서 확인하세요.</span></span><span><button class="mini primarymini" type="button" id="pvOpen">이 자리 큰 지도로 열기</button> </span></div>
           <div class="mapbox">
             <div class="pvwrap"><canvas id="preview" width="320" height="320" aria-label="선택한 시드의 바이옴 미리보기. 끌어서 옮기고, 휠이나 두 손가락으로 확대"></canvas>
               <div class="pvtip" id="pvTip" hidden></div>
@@ -131,7 +141,7 @@
           <label class="hint" for="dragonN" style="display:block;margin-top:10px">드래곤 처치 횟수 <b id="dragonNN">1</b>번 — 관문 1~<span id="dragonNN2">1</span>번 표시</label>
           <div class="caverow"><input id="dragonN" type="range" min="1" max="20" step="1" value="1" aria-label="드래곤 처치 횟수"></div>
         </div>
-          <div class="optline"><label class="hint" for="iconPx">아이콘 크기 <b id="iconPxN">24</b>px</label><input id="iconPx" type="range" min="12" max="48" step="2" value="24" aria-label="아이콘 크기"></div>
+          <div class="optline"><label class="hint" for="iconPx" style="white-space:nowrap">아이콘 크기 <b id="iconPxN">24</b>px <span id="iconPxD"></span></label><div class="rngdef"><input id="iconPx" type="range" min="12" max="48" step="2" value="24" aria-label="아이콘 크기"><span class="rdmark" style="--p:.3333" title="기본 24px"></span></div></div>
           </div>
         </details>
         <details class="fold panel" id="caveBox">
@@ -142,7 +152,7 @@
           <p class="hint" id="caveHint"></p>
           </div>
         </details>
-        <details class="fold panel" id="fNear" open>
+        <details class="fold panel" id="fNear">
           <summary><h2 id="nearTitle">스폰에서 가까운 구조물</h2></summary>
           <div class="fbody"><div class="list" id="nearList"><span class="hint">불러오는 중…</span></div></div>
         </details>
@@ -166,7 +176,7 @@
           <p class="hint" id="mapMsg"></p>
         </div>
       <div class="mapstage" id="stage">
-        <canvas id="bigmap" tabindex="0" aria-label="시드 지도. 끌어서 이동, 휠로 확대 축소"></canvas>
+        <canvas id="bigmap" tabindex="0" aria-label="시드 지도. 끌어서 이동, 휠로 확대 축소, 오른쪽 클릭으로 압정 꽂기"></canvas>
         <canvas id="gl3d" hidden aria-label="3D 지형. 끌어서 돌리기, 휠로 가까이·멀리"></canvas>
         <canvas id="ov3d" hidden></canvas>
         <div class="v3dnote" id="v3dNote" hidden></div>
@@ -179,10 +189,9 @@
           <div class="mbrow">
             <span class="mblabel">이동</span>
             <div class="gorow"><input id="goX" type="number" placeholder="X" aria-label="X 좌표"><input id="goZ" type="number" placeholder="Z" aria-label="Z 좌표"><button type="button" class="mini" id="goBtn">이동</button></div>
-            <button type="button" class="mini" id="shareBtn">화면 링크 복사</button><span class="hint" id="shareMsg"></span><span class="qm" tabindex="0" aria-label="도움말">?<span class="tipbox">좌표를 넣고 이동을 누르면 지도가 그곳으로 가요. 지도의 빈 곳이나 구조물을 누르면 나오는 창에서 ★로 저장할 수 있어요. 저장한 곳은 시드마다 따로 기억하고, 오버월드에 저장한 곳은 네더 지도에도 ÷8 위치에 흐리게 보여요(반대도 마찬가지). 네더 차원문을 어디에 지으면 되는지 볼 때 쓰세요.</span></span>
+            <button type="button" class="mini" id="shareBtn">화면 링크 복사</button><span class="hint" id="shareMsg"></span><span class="qm" tabindex="0" aria-label="도움말">?<span class="tipbox">좌표를 넣고 이동을 누르면 지도가 그곳으로 가요. 지도에서 마우스 오른쪽 클릭(휴대폰은 빈 곳 누르기)으로 압정을 꽂고, 나오는 창에서 ★로 저장하면 메모지로 남아요. 메모지를 누르면 이름 바꾸기·지우기를 할 수 있어요. 저장한 곳은 시드마다 따로 기억하고, 오버월드에 저장한 곳은 네더 지도에도 ÷8 위치에 흐리게 보여요(반대도 마찬가지). 네더 차원문을 어디에 지으면 되는지 볼 때 쓰세요.</span></span><div class="gorecent" id="goRecent"></div>
           </div>
           <div class="list bmh" id="bmList"></div>
-          <dl class="kv kvh" id="mapInfo"></dl>
         </div>
       </div>
     </div>
