@@ -2302,10 +2302,10 @@ function shipTxt(hit) {
 const DIMN = { 0: "Верхний мир", "-1": "Нижний мир", 1: "Энд" };
 function bmLoad() { try { const a = JSON.parse(localStorage.getItem("bm:" + mapState.seed) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function bmSave(a) { try { localStorage.setItem("bm:" + mapState.seed, JSON.stringify(a)); } catch (e) {} renderBm(); scheduleDraw(); }
-function goTo(x, z, d, name) {
+function goTo(x, z, d, name, bmi) {   // bmi: 저장한 곳 번호 → 이름 고치는 작은 창
   if (d !== undefined && d !== mapState.dim) setDim(d);
   mapState.cx = x; mapState.cz = z; mapState.bpp = Math.min(mapState.bpp, 2); closePop(); scheduleDraw();
-  if (!v3.on) { const v = viewRect(); openPointPop(x, z, v.W / 2, v.H / 2, name); }   // 이동한 곳(지도 가운데)의 좌표 창
+  if (!v3.on) { const v = viewRect(); if (bmi !== undefined) openMemoPop(bmi, v.W / 2, v.H / 2); else openPointPop(x, z, v.W / 2, v.H / 2, name); }   // 이동한 곳(지도 가운데)의 좌표 창
 }
 function linkTxt(x, z) {   // 오버월드 ↔ 네더 같은 자리 (차원문 연결 기준)
   if (mapState.dim === 0) return `<br><span class="d">В Нижнем мире: X ${Math.floor(x / 8)}, Z ${Math.floor(z / 8)}</span>`;
@@ -2315,12 +2315,13 @@ function linkTxt(x, z) {   // 오버월드 ↔ 네더 같은 자리 (차원문 �
 function renderBm() {
   const el = $("bmList"); if (!el) return; const a = bmLoad();
   if (!a.length) { el.innerHTML = '<span class="hint">Сохранённых мест пока нет.</span>'; return; }
-  el.innerHTML = a.map((b, i) => `<div class="bmi"><span class="n">★ ${b.n.replace(/[<&]/g, c => c === "<" ? "&lt;" : "&amp;")}</span><span class="c">${DIMN[b.d]} ${b.x}, ${b.z}</span><button type="button" class="mini" data-go="${i}">Перейти</button><button type="button" class="mini" data-del="${i}" aria-label="Удалить">×</button></div>`).join("");
+  el.innerHTML = a.map((b, i) => `<div class="bmi" data-i="${i}" title="Нажмите, чтобы перейти · переименовать"><span class="n">★ ${b.n.replace(/[<&]/g, c => c === "<" ? "&lt;" : "&amp;")}</span><span class="c">${DIMN[b.d]} ${b.x}, ${b.z}</span><button type="button" class="mini" data-go="${i}">Перейти</button><button type="button" class="mini" data-del="${i}" aria-label="Удалить">×</button></div>`).join("");
 }
 $("bmList").addEventListener("click", (e) => {
   const g = e.target.closest("[data-go]"), dl = e.target.closest("[data-del]"), a = bmLoad();
-  if (g) { const b = a[+g.dataset.go]; goTo(b.x, b.z, b.d, b.n); }
-  if (dl) { a.splice(+dl.dataset.del, 1); bmSave(a); }
+  if (dl) { a.splice(+dl.dataset.del, 1); bmSave(a); return; }
+  const row = g || e.target.closest(".bmi");   // 줄 아무 데나 왼쪽 클릭 = 그곳으로 가서 이름 고치는 작은 창
+  if (row) { const i = +(row.dataset.go ?? row.dataset.i), b = a[i]; if (b) goTo(b.x, b.z, b.d, b.n, i); }
 });
 $("goBtn").addEventListener("click", () => { const x = Math.round(+$("goX").value), z = Math.round(+$("goZ").value); if (!Number.isFinite(x) || !Number.isFinite(z) || $("goX").value === "" || $("goZ").value === "") return; goRecentAdd(x, z); goTo(x, z); });
 /* 이동: 최근 좌표 기억 (최근 6개, 마지막 좌표는 칸에 미리 채움) */
@@ -2371,7 +2372,8 @@ function drawBm(v, b) {
     }
     const px = (x - v.x0) / b, py = (z - v.z0) / b; if (px < -40 || py < -20 || px > v.W + 200 || py > v.H + 20) continue;
     bctx.globalAlpha = ghost ? 0.65 : 1;
-    const mw = drawMemo(bctx, px, py, m.n + (ghost ? ` (${DIMN[m.d]})` : ""));
+    const ring = ghost ? null : popHit && popHit.st === -2 && popHit.mi === mi ? SEL_COL : mapState.memoHov === mi ? "#ffffff" : null;
+    const mw = drawMemo(bctx, px, py, m.n + (ghost ? ` (${DIMN[m.d]})` : ""), ring);
     if (!ghost) mapState.memoHits.push({ x0: px - mw / 2 - 4, x1: px + mw / 2 + 4, y0: py - 16, y1: py + 24, i: mi, px, py });
   }
   bctx.restore();
@@ -2379,12 +2381,12 @@ function drawBm(v, b) {
 /* 저장한 곳 메모지를 누르면: 이름 고치기 · 좌표 복사 · 지우기 */
 function openMemoPop(i, px, py) {
   const a = bmLoad(), m = a[i]; if (!m) return;
-  const pop = $("pop"); popHit = { st: -2 };
+  const pop = $("pop"); popHit = { st: -2, mi: i }; scheduleDraw();
+  pop.classList.add("small");
   pop.innerHTML = `<button type="button" class="x" aria-label="Закрыть">×</button>
-    <div class="hd">📝 Сохранённое место</div>
-    <div class="co">${coordBtn([`X ${m.x}`, `Z ${m.z}`], `${m.x} ${m.z}`)}${m.d !== 0 ? `<br><span class="d">${DIMN[m.d]}</span>` : ""}${m.d === mapState.dim ? linkTxt(m.x, m.z) : ""}</div>
-    <div class="bmrow"><input class="bmn inp" type="text" maxlength="30" value="${String(m.n).replace(/"/g, "&quot;")}" aria-label="Название"><button type="button" class="bmsave">Переименовать</button></div>
-    <div class="row"><button type="button" class="bmdel">Очистить</button></div>`;
+    <div class="hd">★ Сохранённое место${m.d !== 0 ? ` · ${DIMN[m.d]}` : ""}</div>
+    <div class="co">${coordBtn([`X ${m.x}`, `Z ${m.z}`], `${m.x} ${m.z}`)}</div>
+    <div class="bmrow"><input class="bmn inp" type="text" maxlength="30" value="${String(m.n).replace(/"/g, "&quot;")}" aria-label="Название"><button type="button" class="bmsave">Переименовать</button><button type="button" class="bmdel" aria-label="Очистить" title="Очистить"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.2a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8.2M7 7v4.5M9 7v4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
   pop.querySelector(".x").onclick = closePop;
   const inp = pop.querySelector(".bmn"), save = () => { const b = bmLoad(); if (!b[i]) return; const v = inp.value.trim(); if (!v) return; b[i].n = v; bmSave(b); closePop(); };
   pop.querySelector(".bmsave").onclick = save; inp.addEventListener("keydown", e => { if (e.key === "Enter") save(); });
@@ -2393,7 +2395,7 @@ function openMemoPop(i, px, py) {
   placePop(pop, px, py);
 }
 function openPointPop(wx, wz, px, py, name) {
-  const pop = $("pop"); popHit = { st: -1 };
+  const pop = $("pop"); popHit = { st: -1 }; pop.classList.remove("small");
   mapState.pin = { x: wx, z: wz, d: mapState.dim, t: performance.now() }; scheduleDraw();
   const nm = name ? String(name).replace(/[<&]/g, c => c === "<" ? "&lt;" : "&amp;") : "";
   pop.innerHTML = `<button type="button" class="x" aria-label="Закрыть">×</button>
@@ -3315,7 +3317,7 @@ function edNote(st, hit) {
   return '<br><span class="d">Подтверждено по реальному миру Bedrock.</span>';
 }
 let popHit = null;
-function closePop() { const had = popHit && popHit.st >= 0; $("pop").style.display = "none"; popHit = null; if (had) scheduleDraw(); }   // 설명만 닫음: 빨간 점은 새 자리를 누르거나 시드·차원을 바꿀 때까지 남김
+function closePop() { const had = popHit && (popHit.st >= 0 || popHit.st === -2); $("pop").style.display = "none"; $("pop").classList.remove("small"); popHit = null; if (had) scheduleDraw(); }   // 설명만 닫음: 빨간 점은 새 자리를 누르거나 시드·차원을 바꿀 때까지 남김
 // 압정: 바늘 끝이 정확히 누른 칸을 찌르고, 머리는 오른쪽 위로 비스듬히. 꽂힐 때 위에서 톡 떨어지는 모션
 function drawTack(g, px, py, t0, s = 1) {
   let k = 1; if (t0) { k = Math.min(1, (performance.now() - t0) / 260); if (k < 1) requestAnimationFrame(() => scheduleDraw()); }
@@ -3343,7 +3345,7 @@ function drawTack(g, px, py, t0, s = 1) {
 }
 // 저장한 곳: 압정으로 꽂은 메모지. 압정 바늘이 저장한 칸에 꽂히고 메모지는 그 아래로 살짝 기울어 매달림
 const MEMO_COL = ["#fff1a8", "#ffd9e2", "#d7f0c8", "#d9e6ff", "#ffe2c4"];
-function drawMemo(g, px, py, text) {
+function drawMemo(g, px, py, text, ring) {   // ring: 테두리 강조 색 (마우스 올림 흰색, 연 메모지 노랑)
   let h = 0; for (const c of text) h = (h * 31 + c.charCodeAt(0)) | 0;
   const rot = ((h & 255) / 255 - 0.5) * 0.14, col = MEMO_COL[(h >>> 8) % MEMO_COL.length];
   g.save(); g.font = "600 12px " + getComputedStyle(document.body).fontFamily;
@@ -3355,6 +3357,7 @@ function drawMemo(g, px, py, text) {
   // 종이 (오른쪽 아래 모서리 접힘)
   const f = 6; g.fillStyle = col;
   g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + W, y0); g.lineTo(x0 + W, y0 + H - f); g.lineTo(x0 + W - f, y0 + H); g.lineTo(x0, y0 + H); g.closePath(); g.fill();
+  if (ring) { g.save(); g.lineWidth = 2.5; g.lineJoin = "round"; g.strokeStyle = ring; g.stroke(); g.restore(); }
   g.fillStyle = "rgba(0,0,0,.13)"; g.beginPath(); g.moveTo(x0 + W, y0 + H - f); g.lineTo(x0 + W - f, y0 + H - f); g.lineTo(x0 + W - f, y0 + H); g.closePath(); g.fill();
   g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(x0, y0, W, 2.5);
   // 글자
@@ -3366,6 +3369,7 @@ function drawMemo(g, px, py, text) {
 }
 function clearPin() { if (mapState.pin) { mapState.pin = null; scheduleDraw(); } }
 function openPop(hit, px, py) {
+  $("pop").classList.remove("small");
   popHit = hit; scheduleDraw(); const { st, x, z } = hit; const key = `${st}:${x}:${z}`;
   const yy = structY(hit); const yTxt = yy.y == null ? "~" : String(yy.y);
   const pop = $("pop");
@@ -3400,7 +3404,9 @@ function showInfoAt(px, py, withTip) {
     let nh = null, bd = 1e9; if (withTip) for (const h of mapState.hits || []) { const d = Math.hypot(h.px - px, h.py - py); if (d <= h.r + 6 && d < bd) { bd = d; nh = h; } }
     const k = nh ? nh.st + ":" + nh.x + ":" + nh.z : null;
     if (k !== mapState.hovKey) { mapState.hovKey = k; scheduleDraw(); }
-    big.style.cursor = nh ? "pointer" : ""; }
+    const mh = withTip && !nh ? (mapState.memoHits || []).find(h => px >= h.x0 && px <= h.x1 && py >= h.y0 && py <= h.y1) : null, mk = mh ? mh.i : null;
+    if (mk !== (mapState.memoHov ?? null)) { mapState.memoHov = mk; scheduleDraw(); }   // 메모지에 마우스를 올리면 흰 테두리
+    big.style.cursor = nh || mh ? "pointer" : ""; }   // 누를 수 있는 아이콘·메모지 위에서는 손가락 모양
   if (hit) { tip.style.display = "block"; tip.style.left = px + "px"; tip.style.top = py + "px"; tip.textContent = hit.label; } else tip.style.display = "none";
 }
 const endPointer = (e) => {
@@ -3426,7 +3432,7 @@ const endPointer = (e) => {
 $("stage").addEventListener("contextmenu", (e) => e.preventDefault());   // 지도 위 우클릭 메뉴 막기
 function verLabel() { return $("verText") ? $("verText").textContent : "Java Edition"; }
 big.addEventListener("pointerleave", e => { if (e.pointerType !== "mouse") return; const c = $("cursorInfo"); c.dataset.last = c.dataset.last || c.textContent; c.textContent = `${verLabel()} · сид ${mapState.seed}`; });   // 지도 밖: 버전과 시드만
-big.addEventListener("pointerleave", () => { if (mapState.hovKey) { mapState.hovKey = null; scheduleDraw(); } });
+big.addEventListener("pointerleave", () => { if (mapState.hovKey || mapState.memoHov != null) { mapState.hovKey = null; mapState.memoHov = null; scheduleDraw(); } });
 big.addEventListener("pointerup", endPointer); big.addEventListener("pointercancel", endPointer);
 big.addEventListener("keydown", (e) => {
   const step = 60 * mapState.bpp; let used = true;
@@ -3474,9 +3480,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.21.9";
+const SITE_VER = "1.21.10";
 const CHANGELOG = [
-  ["1.21.9", "2026-12-05", ["Русская версия Карты сидов. Подробная история обновлений ведётся на корейском на корейском сайте."]],
+  ["1.21.10", "2026-12-05", ["Русская версия Карты сидов. Подробная история обновлений ведётся на корейском на корейском сайте."]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
