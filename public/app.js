@@ -2380,6 +2380,15 @@ function drawBm(v, b) {
   bctx.restore();
 }
 /* 저장한 곳 메모지를 누르면: 이름 고치기 · 좌표 복사 · 지우기 */
+function openPickPop(list, px, py) {   // 붙어 있는 아이콘 중 하나 고르기 (모바일)
+  const pop = $("pop"); popHit = null; pop.classList.add("small");
+  pop.innerHTML = `<button type="button" class="x" aria-label="닫기">×</button>
+    <div class="hd">구조물 고르기</div>
+    <div class="picklist">${list.slice(0, 12).map((h, i) => `<button type="button" class="pickb" data-i="${i}">${iconTag(h.st, 16)}<span class="pn">${SNAME[h.st] || ""}</span><span class="d pc">${h.x}, ${h.z}</span></button>`).join("")}</div>`;
+  pop.querySelector(".x").onclick = closePop;
+  pop.querySelectorAll(".pickb").forEach(b => b.onclick = () => openPop(list[+b.dataset.i], px, py));
+  pop.style.display = "block"; placePop(pop, px, py);
+}
 function openMemoPop(i, px, py) {
   const a = bmLoad(), m = a[i]; if (!m) return;
   const pop = $("pop"); popHit = { st: -2, mi: i }; scheduleDraw();
@@ -3422,6 +3431,10 @@ const endPointer = (e) => {
       if (mapState.loaded && !v3.on) { const v = viewRect(); openPointPop(Math.floor(v.x0 + px * mapState.bpp), Math.floor(v.z0 + py * mapState.bpp), px, py); } return; }
     if (memo && !(hit && hit.st !== undefined)) { popWasOpen = false; $("tip").style.display = "none"; openMemoPop(memo.i, px, py); return; }   // 메모지: 정보·이름 고치기
     if (popWasOpen) { popWasOpen = false; if (!(hit && hit.st !== undefined)) { closePop(); return; } }   // 설명 창이 떠 있었으면 빈 곳은 닫기만, 다른 구조물은 그 설명으로 바꿈
+    if (!mouse && hit && hit.st !== undefined) {   // 손가락: 아이콘이 붙어 있으면 근처 아이콘 목록에서 고르기
+      const seen = new Set(), near = [];
+      for (const h of mapState.hits || []) { if (h.st === undefined || Math.hypot(h.px - px, h.py - py) > h.r + 8) continue; const k = h.st + ":" + h.x + ":" + h.z; if (seen.has(k)) continue; seen.add(k); near.push(h); }
+      if (near.length > 1) { near.sort((a, b) => Math.hypot(a.px - px, a.py - py) - Math.hypot(b.px - px, b.py - py)); $("tip").style.display = "none"; openPickPop(near, px, py); return; } }
     if (hit && hit.st !== undefined) { $("tip").style.display = "none"; openPop(hit, px, py); }
     else if (mouse) { closePop(); }   // 마우스 왼쪽 빈 곳: 지도 옮기기만 (압정은 오른쪽 클릭)
     else {
@@ -3481,8 +3494,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.21.11";
+const SITE_VER = "1.21.12";
 const CHANGELOG = [
+  ["1.21.12", "2026-12-05", ["모바일: 아이콘이 붙어 있는 곳을 누르면 근처 구조물 목록이 떠서 골라 볼 수 있음"]],
   ["1.21.11", "2026-12-05", ["베드락 자수정 정동: 큰 동굴 한가운데에 걸려 실제로 안 생기는 자리를 지도에서 뺌 (실제 월드 2개: 진짜 정동 1270곳 중 3곳만 잃고, 가짜 266곳 중 98곳 거름 · 표시한 곳 중 실제 비율 83% → 88%)", "베드락 버려진 마을 구분 (실제 월드 마을 58곳 중 버려진 마을 19곳 포함 모두 일치) · 지도 아이콘·시드 찾기 조건에도 반영", "베드락 지하 요새: 차원문 방 좌표(높이 포함)와 몬스터 생성기 (좀벌레) 창의 엔드 차원문 가운데 좌표 (실제 월드 지하 요새 2곳과 블록 단위로 일치)"]],
   ["1.21.10", "2026-12-05", ["즐겨찾기(★ 저장한 곳): 목록의 줄을 왼쪽 클릭하면 그곳으로 가서 이름을 바꿀 수 있는 작은 창이 뜸 (지도 위 메모지를 눌러도 같은 창)", "지도 위 메모지에 마우스를 올리면 손가락 모양 + 흰 테두리, 연 메모지는 노란 테두리, 바꾸기·지우기 버튼 모양 정리"]],
   ["1.21.9", "2026-12-05", ["지도 칩에 '던전·몬스터 생성기' 묶음을 따로 만듦: 좀비·스켈레톤·거미 던전과 동굴 거미·좀벌레·몬스터 생성기 (블레이즈)를 하나씩 켜고 끔", "게임 공식 한국어 이름으로 통일: 포탈 → 차원문, 시련의 방 → 시련의 회당, 바다 신전 → 바다 유적, 바다 유적 → 바다 폐허, 묻힌 보물 → 땅에 묻힌 보물, 정글 사원 → 정글 피라미드, 마녀 오두막 → 늪 오두막, 버려진 캠프 → 버려진 야영지, 엔드 유적 → 지하 요새 (자바 1.19~1.21 공식 이름), 스포너 → 몬스터 생성기 (공식 블록 이름, 몹 종류는 괄호로), 엔드 배 → 엔드 함선", "최신 자바(26.3) 공식 한국어 이름과 다시 대조: 철창 → 철 창살, 장식 항아리 → 장식된 도자기, 엔드 고지대·중지대 → 엔드 고지·중지, 디 엔드 → 엔드, 바이옴·아이템·마법 부여·효과 이름표도 최신 이름으로"]],

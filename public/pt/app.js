@@ -2380,6 +2380,15 @@ function drawBm(v, b) {
   bctx.restore();
 }
 /* 저장한 곳 메모지를 누르면: 이름 고치기 · 좌표 복사 · 지우기 */
+function openPickPop(list, px, py) {   // 붙어 있는 아이콘 중 하나 고르기 (모바일)
+  const pop = $("pop"); popHit = null; pop.classList.add("small");
+  pop.innerHTML = `<button type="button" class="x" aria-label="Fechar">×</button>
+    <div class="hd">Escolha uma estrutura</div>
+    <div class="picklist">${list.slice(0, 12).map((h, i) => `<button type="button" class="pickb" data-i="${i}">${iconTag(h.st, 16)}<span class="pn">${SNAME[h.st] || ""}</span><span class="d pc">${h.x}, ${h.z}</span></button>`).join("")}</div>`;
+  pop.querySelector(".x").onclick = closePop;
+  pop.querySelectorAll(".pickb").forEach(b => b.onclick = () => openPop(list[+b.dataset.i], px, py));
+  pop.style.display = "block"; placePop(pop, px, py);
+}
 function openMemoPop(i, px, py) {
   const a = bmLoad(), m = a[i]; if (!m) return;
   const pop = $("pop"); popHit = { st: -2, mi: i }; scheduleDraw();
@@ -3422,6 +3431,10 @@ const endPointer = (e) => {
       if (mapState.loaded && !v3.on) { const v = viewRect(); openPointPop(Math.floor(v.x0 + px * mapState.bpp), Math.floor(v.z0 + py * mapState.bpp), px, py); } return; }
     if (memo && !(hit && hit.st !== undefined)) { popWasOpen = false; $("tip").style.display = "none"; openMemoPop(memo.i, px, py); return; }   // 메모지: 정보·이름 고치기
     if (popWasOpen) { popWasOpen = false; if (!(hit && hit.st !== undefined)) { closePop(); return; } }   // 설명 창이 떠 있었으면 빈 곳은 닫기만, 다른 구조물은 그 설명으로 바꿈
+    if (!mouse && hit && hit.st !== undefined) {   // 손가락: 아이콘이 붙어 있으면 근처 아이콘 목록에서 고르기
+      const seen = new Set(), near = [];
+      for (const h of mapState.hits || []) { if (h.st === undefined || Math.hypot(h.px - px, h.py - py) > h.r + 8) continue; const k = h.st + ":" + h.x + ":" + h.z; if (seen.has(k)) continue; seen.add(k); near.push(h); }
+      if (near.length > 1) { near.sort((a, b) => Math.hypot(a.px - px, a.py - py) - Math.hypot(b.px - px, b.py - py)); $("tip").style.display = "none"; openPickPop(near, px, py); return; } }
     if (hit && hit.st !== undefined) { $("tip").style.display = "none"; openPop(hit, px, py); }
     else if (mouse) { closePop(); }   // 마우스 왼쪽 빈 곳: 지도 옮기기만 (압정은 오른쪽 클릭)
     else {
@@ -3481,9 +3494,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.21.11";
+const SITE_VER = "1.21.12";
 const CHANGELOG = [
-  ["1.21.11", "2026-12-05", ["Versão em português do Mapa de Seeds. O histórico detalhado de atualizações fica em coreano no site coreano."]],
+  ["1.21.12", "2026-12-05", ["Versão em português do Mapa de Seeds. O histórico detalhado de atualizações fica em coreano no site coreano."]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
