@@ -114,8 +114,8 @@
         </section>
         <section class="panel" aria-label="結果">
           <div class="reshead"><h2>結果 · 行をクリックするとプレビューが変わります</h2>
-            <label class="hint">並び順 <select id="resSort"><option value="seed">シードの小さい順</option><option value="dist">近い順</option></select></label>
-            <label class="hint">地図の開き方 <select id="resView"><option value="flat">地図</option><option value="shade">地形</option></select></label></div>
+            <label class="hint ddlab">並び順 <select id="resSort" aria-label="並び順"><option value="seed">シードの小さい順</option><option value="dist">近い順</option></select></label>
+            <label class="hint ddlab">地図の開き方 <select id="resView" aria-label="地図の開き方"><option value="flat">地図</option><option value="shade">地形</option></select></label></div>
           <div class="tablewrap"><table id="results"></table></div>
         </section>
         <section class="panel" aria-label="プレビュー">
@@ -151,7 +151,7 @@
           <label class="hint" for="dragonN" style="display:block;margin-top:10px">ドラゴンを倒した回数 <b id="dragonNN">1</b>— ゲートウェイ1〜<span id="dragonNN2">1</span>表示</label>
           <div class="caverow"><input id="dragonN" type="range" min="1" max="20" step="1" value="1" aria-label="ドラゴンを倒した回数"></div>
         </div>
-          <div class="optline"><label class="hint" for="iconPx" style="white-space:nowrap">アイコンの大きさ <b id="iconPxN">24</b>px <span id="iconPxD"></span></label><div class="rngdef"><input id="iconPx" type="range" min="12" max="48" step="2" value="24" aria-label="アイコンの大きさ"><span class="rdmark" style="--p:.3333" title="標準24px"></span></div></div>
+          <div class="optline stack"><label class="hint" for="iconPx" style="white-space:nowrap">アイコンの大きさ <b id="iconPxN">24</b>px <span id="iconPxD"></span></label><input id="iconPx" type="range" min="12" max="48" step="2" value="24" aria-label="アイコンの大きさ"></div>
           </div>
         </details>
         <details class="fold panel" id="caveBox">

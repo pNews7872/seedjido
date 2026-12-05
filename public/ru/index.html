@@ -114,8 +114,8 @@
         </section>
         <section class="panel" aria-label="Результаты">
           <div class="reshead"><h2>Результаты · нажмите на строку, чтобы сменить предпросмотр</h2>
-            <label class="hint">Сортировка <select id="resSort"><option value="seed">Сначала меньший сид</option><option value="dist">Сначала ближайшие</option></select></label>
-            <label class="hint">Открыть карту как <select id="resView"><option value="flat">Карта</option><option value="shade">Рельеф</option></select></label></div>
+            <label class="hint ddlab">Сортировка <select id="resSort" aria-label="Сортировка"><option value="seed">Сначала меньший сид</option><option value="dist">Сначала ближайшие</option></select></label>
+            <label class="hint ddlab">Открыть карту как <select id="resView" aria-label="Открыть карту как"><option value="flat">Карта</option><option value="shade">Рельеф</option></select></label></div>
           <div class="tablewrap"><table id="results"></table></div>
         </section>
         <section class="panel" aria-label="Предпросмотр">
@@ -151,7 +151,7 @@
           <label class="hint" for="dragonN" style="display:block;margin-top:10px">Побед над драконом <b id="dragonNN">1</b>— порталы с 1 по<span id="dragonNN2">1</span>показаны</label>
           <div class="caverow"><input id="dragonN" type="range" min="1" max="20" step="1" value="1" aria-label="Побед над драконом"></div>
         </div>
-          <div class="optline"><label class="hint" for="iconPx" style="white-space:nowrap">Размер значков <b id="iconPxN">24</b>px <span id="iconPxD"></span></label><div class="rngdef"><input id="iconPx" type="range" min="12" max="48" step="2" value="24" aria-label="Размер значков"><span class="rdmark" style="--p:.3333" title="По умолчанию 24px"></span></div></div>
+          <div class="optline stack"><label class="hint" for="iconPx" style="white-space:nowrap">Размер значков <b id="iconPxN">24</b>px <span id="iconPxD"></span></label><input id="iconPx" type="range" min="12" max="48" step="2" value="24" aria-label="Размер значков"></div>
           </div>
         </details>
         <details class="fold panel" id="caveBox">

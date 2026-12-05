@@ -114,8 +114,8 @@
         </section>
         <section class="panel" aria-label="Results">
           <div class="reshead"><h2>Results · click a row to change the preview</h2>
-            <label class="hint">Sort <select id="resSort"><option value="seed">Smallest seed first</option><option value="dist">Nearest first</option></select></label>
-            <label class="hint">Open map as <select id="resView"><option value="flat">Map</option><option value="shade">Terrain</option></select></label></div>
+            <label class="hint ddlab">Sort <select id="resSort" aria-label="Sort"><option value="seed">Smallest seed first</option><option value="dist">Nearest first</option></select></label>
+            <label class="hint ddlab">Open map as <select id="resView" aria-label="Open map as"><option value="flat">Map</option><option value="shade">Terrain</option></select></label></div>
           <div class="tablewrap"><table id="results"></table></div>
         </section>
         <section class="panel" aria-label="Preview">
@@ -151,7 +151,7 @@
           <label class="hint" for="dragonN" style="display:block;margin-top:10px">Dragon kills <b id="dragonNN">1</b>— gateways 1 to<span id="dragonNN2">1</span>shown</label>
           <div class="caverow"><input id="dragonN" type="range" min="1" max="20" step="1" value="1" aria-label="Dragon kills"></div>
         </div>
-          <div class="optline"><label class="hint" for="iconPx" style="white-space:nowrap">Icon size <b id="iconPxN">24</b>px <span id="iconPxD"></span></label><div class="rngdef"><input id="iconPx" type="range" min="12" max="48" step="2" value="24" aria-label="Icon size"><span class="rdmark" style="--p:.3333" title="Default 24px"></span></div></div>
+          <div class="optline stack"><label class="hint" for="iconPx" style="white-space:nowrap">Icon size <b id="iconPxN">24</b>px <span id="iconPxD"></span></label><input id="iconPx" type="range" min="12" max="48" step="2" value="24" aria-label="Icon size"></div>
           </div>
         </details>
         <details class="fold panel" id="caveBox">

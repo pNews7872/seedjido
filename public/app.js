@@ -162,7 +162,7 @@ for (const s of [...STRUCTS, { id: "spawn" }, { id: "201_0" }, { id: "201_1" }, 
     let n = false; for (let dy = -1; dy <= 1 && !n; dy++) for (let dx = -1; dx <= 1; dx++) if (on(x + dx, y + dy)) { n = true; break; }
     if (n) m.fillRect(x + 1, y + 1, 1, 1);
   }
-  m.drawImage(cv, 1, 1);
+  m.drawImage(cv, 1, 1); mv._core = cv;   // 테두리 없는 원본 (선택 강조용)
   ICONS[s.id] = mv;
 }
 for (const s of SEARCH_STRUCTS) if (s.loot) { const src = s.iconOf || 14; ICONS[s.id] = ICONS[src]; ICON_URL[s.id] = ICON_URL[src]; }
@@ -179,7 +179,7 @@ function iconVariant(key, baseId, pal, extra) {
   const A = c.getImageData(0, 0, 16, 16).data, on = (x, y) => y >= 0 && y < 16 && x >= 0 && x < 16 && A[(y * 16 + x) * 4 + 3] > 0;   // 덧그린 것(거미줄 등)까지 테두리
   m.fillStyle = "rgba(255,255,255,0.72)";
   for (let y = -1; y <= 16; y++) for (let x = -1; x <= 16; x++) { if (on(x, y)) continue; let n = false; for (let dy = -1; dy <= 1 && !n; dy++) for (let dx = -1; dx <= 1; dx++) if (on(x + dx, y + dy)) { n = true; break; } if (n) m.fillRect(x + 1, y + 1, 1, 1); }
-  m.drawImage(cv, 1, 1); ICONS[key] = mv; return mv;
+  m.drawImage(cv, 1, 1); mv._core = cv; ICONS[key] = mv; return mv;
 }
 /* 마을 종: 평원 노랑 · 사막 사암 · 사바나 아카시아 주황 · 타이가 가문비 갈색 · 눈 덮인 하양. 버려진 마을은 좀비 초록 이끼와 금 간 자국 */
 const VILLAGE_PAL = [null, { y: "#e3c27d", Y: "#a8803a" }, { y: "#e07a3c", Y: "#9c4520" }, { y: "#9a6a40", Y: "#5e3c20" }, { y: "#e9f1f8", Y: "#9fb4c8" }];
@@ -1191,7 +1191,7 @@ function visitedSet() {
   let arr = []; try { arr = JSON.parse(localStorage.getItem("visited:" + k) || "[]"); } catch (e) {}
   return (VISITED[k] = new Set(arr));
 }
-/* 평면도 상자 "털었음": 시드·판(자바/베드락)별로 상자 좌표 저장 */
+/* 평면도 상자 "열어 봄": 시드·판(자바/베드락)별로 상자 좌표 저장 */
 const LOOTED = {};
 function lootedSet() {
   const k = (ED ? "b:" : "j:") + mapState.seed; if (LOOTED[k]) return LOOTED[k];
@@ -1546,6 +1546,7 @@ function drawMap() {
   }
   if (mapState.dim === 1 && mapState.endc) drawEndCenter(v, b, iconPx);
   drawBm(v, b);
+  drawSelRing();
   { // 좌표 눈금 (구조물 아이콘보다 위에 그려서 가려지지 않게): 512의 배수 (멀리서는 1024, 2048 … 로 성기게). 위쪽에 X, 왼쪽에 Z
     let st = 512; while (st / b < 70) st *= 2;
     bctx.save(); bctx.font = "11px ui-monospace, Menlo, monospace"; bctx.textBaseline = "middle";
@@ -1560,15 +1561,9 @@ function drawMap() {
     }
     bctx.restore();
   }
-  if (mapState.hovKey) {   // 마우스가 가까이 간 아이콘: 조금 키우고 흰 테두리
+  if (mapState.hovKey) {   // 마우스가 가까이 간 아이콘: 조금 키우고 흰 테두리 (정보 창을 연 아이콘은 노란 테두리 그대로)
     const h = (mapState.hits || []).find(h => h.st + ":" + h.x + ":" + h.z === mapState.hovKey);
-    if (h && h.img) {   // 아이콘만 키우고, 아이콘 모양을 따라 흰(#ffffff) 테두리
-      const S = Math.round(Math.max(h.r * 2, 14) * 1.35), x = Math.round(h.px - S / 2), y = Math.round(h.py - S / 2);
-      const W = h.img._wh || (h.img._wh = {}); let sil = W[S];
-      if (!sil) { sil = document.createElement("canvas"); sil.width = sil.height = S; const g = sil.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(h.img, 0, 0, S, S); g.globalCompositeOperation = "source-in"; g.fillStyle = "#ffffff"; g.fillRect(0, 0, S, S); W[S] = sil; }
-      bctx.save(); bctx.imageSmoothingEnabled = false;
-      for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [-2, -2], [2, -2], [-2, 2], [2, 2]]) bctx.drawImage(sil, x + dx, y + dy);
-      bctx.drawImage(h.img, x, y, S, S); bctx.restore(); }
+    if (h && !(popHit && h.st === popHit.st && h.x === popHit.x && h.z === popHit.z)) drawBigIcon(h, "#ffffff");
   }
   if (mapState.pin && mapState.pin.d === mapState.dim) {   // 누른 지점 / 이동한 지점 표시
     const px = (mapState.pin.x + 0.5 - v.x0) / b, py = (mapState.pin.z + 0.5 - v.z0) / b;
@@ -1852,14 +1847,13 @@ $("iconPx").addEventListener("input", (e) => { mapState.iconPx = +e.target.value
 $("caveYn").addEventListener("change", (e) => setCaveY(e.target.value, true));
 $("mapSeed").addEventListener("keydown", (e) => { if (e.key === "Enter") autoOpenSeed(true); });
 const clampB = x => Math.max(0.25, Math.min(512, x));
-function zoomAt(f, px, py) {
-  closePop();
+function zoomAt(f, px, py) {   // 정보 창은 확대·축소해도 그대로 둠
   const v = viewRect(); const wx = v.x0 + px * mapState.bpp, wz = v.z0 + py * mapState.bpp;
   const nb = clampB(mapState.bpp * f);
   mapState.cx = wx - (px - v.W / 2) * nb; mapState.cz = wz - (py - v.H / 2) * nb; mapState.bpp = nb;
   scheduleDraw();
 }
-big.addEventListener("wheel", (e) => { e.preventDefault(); closePop(); const r = big.getBoundingClientRect(); zoomAt(e.deltaY > 0 ? 1.25 : 0.8, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+big.addEventListener("wheel", (e) => { e.preventDefault(); const r = big.getBoundingClientRect(); zoomAt(e.deltaY > 0 ? 1.25 : 0.8, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
 // ---------- 바이옴 색 선택
 mapState.palette = "chunk"; try { if (localStorage.getItem("palette") === "game") mapState.palette = "game"; } catch (e) {}
 function setPalette(pl) {
@@ -2094,7 +2088,7 @@ function reanchor() {
 }
 let popWasOpen = false;
 let multiTouch = false;   // 두 손가락이 한 번이라도 닿았으면 그 동작이 끝날 때까지 누르기(점 찍기)로 치지 않음
-big.addEventListener("pointerdown", (e) => { popWasOpen = $("pop").style.display === "block"; closePop(); big.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pointers.size >= 2) multiTouch = true; reanchor(); big.classList.add("drag"); });
+big.addEventListener("pointerdown", (e) => { popWasOpen = $("pop").style.display === "block"; big.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pointers.size >= 2) multiTouch = true; reanchor(); big.classList.add("drag"); });
 big.addEventListener("pointermove", (e) => {
   const r = big.getBoundingClientRect(); const px = e.clientX - r.left, py = e.clientY - r.top;
   if (pointers.has(e.pointerId)) {
@@ -2208,7 +2202,20 @@ function subTxt(hit) {
 const J = s => ED ? "" : s;
 const JAVA_ONLY_FLAG = new Set([12, 20]);   // 난파선 종류·폐허 차원문 모양·마른 가스트: 자바 계산만 있음 (마을 종류·이글루 지하실·보루 종류는 베드락도 계산)
 function flagOK(st) { return !ED || !JAVA_ONLY_FLAG.has(st); }
-function infoTxt(hit) { return cityTxt(hit) + shipTxt(hit) + entrTxt(hit) + featTxt(hit) + rpTxt(hit) + (ED ? edNote(hit.st, hit) : hit.st === 17 && !ED && MCV >= 22 ? '<br><span class="conf likely">높은 확률</span><br><span class="d">동굴·물·용암에 걸려서 게임이 만들지 않는 정동은 빼고 보여 줘요. 실제 자바 월드 정동 158곳 중 157곳 일치</span>' : ""); }
+/* 자바 요새: 좀벌레 스포너에서 엔드 포탈 가운데까지 (차원문 방 구조로 계산, 실제 월드 2곳 일치) */
+function portalTxt(hit) {
+  if (hit.st !== 101 || ED || !(hit.flag & 1024)) return "";
+  const px = hit.x + (hit.flag & 31) - 16, pz = hit.z + ((hit.flag >> 5) & 31) - 16;
+  return `<br>엔드 포탈 가운데: <b>X ${px}, Z ${pz}</b><br><span class="d">포탈 틀은 스포너와 같은 높이예요. 스포너·포탈 좌표가 실제 월드와 정확히 일치했어요 (요새 3곳).</span>`;
+}
+/* 자바 엔드 유적: 포탈방 좌표 = 포탈 가운데 → 좀벌레 스포너 → 계단을 잇는 줄에서 맨 아래 계단 2칸 뒤 (방 바닥, 밑에 용암 없음).
+   차원문 방 안 좌표로 스포너 (5,6), 포탈 가운데 (5,10), 계단 z 4~6 → 이 점은 (5,2) = 스포너를 기준으로 포탈 가운데를 뒤집은 자리 */
+function shRoomTxt(hit) {   // 지도 계산 때 깃발에 넣어 둔 포탈방 좌표를 꺼내기만 함 (누를 때 다시 계산하지 않아서 바로 뜸)
+  if (hit.st !== 27 || ED || !(hit.flag & (1 << 18))) return "";
+  const rx = hit.x + (hit.flag & 511) - 256, rz = hit.z + ((hit.flag >> 9) & 511) - 256;
+  return `<span class="shroom"><span class="rlab">포탈방 좌표</span>${coordBtn([`X ${rx}`, `Z ${rz}`], `${rx} ~ ${rz}`)}</span><span class="d">포탈 · 좀벌레 스포너 · 계단을 잇는 줄에서 맨 아래 계단 2칸 뒤예요 (밑에 용암 없는 방 바닥). 높이는 아직 계산하지 않아요.</span>`;
+}
+function infoTxt(hit) { return cityTxt(hit) + shipTxt(hit) + entrTxt(hit) + featTxt(hit) + rpTxt(hit) + portalTxt(hit) + shRoomTxt(hit) + (ED ? edNote(hit.st, hit) : hit.st === 17 && !ED && MCV >= 22 ? '<br><span class="conf likely">높은 확률</span><br><span class="d">동굴·물·용암에 걸려서 게임이 만들지 않는 정동은 빼고 보여 줘요. 실제 자바 월드 정동 158곳 중 157곳 일치</span>' : ""); }
 function featTxt(hit) {
   if (!flagOK(hit.st)) return "";
   const st0 = subTxt(hit); if (st0) return st0;
@@ -2322,10 +2329,27 @@ for (const id of ["goX", "goZ"]) { const el = $(id);
   el.addEventListener("wheel", e => { if (document.activeElement === el) e.preventDefault(); }, { passive: false });
   el.addEventListener("keydown", e => { if (e.key === "ArrowUp" || e.key === "ArrowDown") e.preventDefault(); }); }
 for (const id of ["goX", "goZ"]) $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") $("goBtn").click(); });
-function bmRowHtml(name) { return `<div class="bmrow"><input class="bmn" type="text" maxlength="30" placeholder="이름" value="${name.replace(/"/g, "")}"><button type="button" class="bma">★ 저장</button></div>`; }
+function bmRowHtml(name) { return `<div class="bmrow"><input class="bmn inp" type="text" maxlength="30" placeholder="이름" value="${name.replace(/"/g, "")}"><button type="button" class="bma">★ 저장</button></div>`; }
 function wireBm(pop, x, z) {
   const btn = pop.querySelector(".bma"); if (!btn) return;
   btn.onclick = () => { const n = pop.querySelector(".bmn").value.trim() || `${x}, ${z}`; const a = bmLoad(); a.push({ n, d: mapState.dim, x, z }); bmSave(a); btn.textContent = "저장됨"; btn.disabled = true; };
+}
+/* 정보 창을 연 아이콘: 아이콘 모양을 따라 도는 흰 테두리를 차원 메인 색 테두리로 바꿔 그림 (조금 키워서) */
+const SEL_COL = "#ffd23f";   // 정보 창을 연 아이콘 테두리 (노랑)
+function drawBigIcon(h, col) {   // 아이콘을 조금 키우고 모양을 따라 col 색 테두리
+  if (!h || !h.img) return;
+  const S = Math.round(Math.max(h.r * 2, 14) * 1.35), x = Math.round(h.px - S / 2), y = Math.round(h.py - S / 2);
+  const W = h.img._wh || (h.img._wh = {}), key = col + S; let sil = W[key];
+  if (!sil) { sil = document.createElement("canvas"); sil.width = sil.height = S; const g = sil.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(h.img, 0, 0, S, S); g.globalCompositeOperation = "source-in"; g.fillStyle = col; g.fillRect(0, 0, S, S); W[key] = sil; }
+  bctx.save(); bctx.imageSmoothingEnabled = false;
+  for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [-2, -2], [2, -2], [-2, 2], [2, 2]]) bctx.drawImage(sil, x + dx, y + dy);
+  bctx.drawImage(sil, x, y);   // 원래 반투명 흰 테두리 자리도 같은 색으로
+  if (h.img._core) { const u = S / 18; bctx.drawImage(h.img._core, x + u, y + u, S - 2 * u, S - 2 * u); } else bctx.drawImage(h.img, x, y, S, S);
+  bctx.restore();
+}
+function drawSelRing() {   // 정보 창을 연 아이콘: 마우스를 올렸을 때처럼 키운 채로, 테두리만 노랑
+  const h = popHit; if (!h || h.st < 0 || !mapState.hits) return;
+  drawBigIcon(mapState.hits.find(o => o.st === h.st && o.x === h.x && o.z === h.z), SEL_COL);
 }
 function drawBm(v, b) {
   const a = bmLoad(); mapState.memoHits = []; if (!a.length) return;
@@ -2350,13 +2374,13 @@ function openMemoPop(i, px, py) {
   const pop = $("pop"); popHit = { st: -2 };
   pop.innerHTML = `<button type="button" class="x" aria-label="닫기">×</button>
     <div class="hd">📝 저장한 곳</div>
-    <div class="co">X ${m.x}<br>Z ${m.z}${m.d !== 0 ? `<br><span class="d">${DIMN[m.d]}</span>` : ""}${m.d === mapState.dim ? linkTxt(m.x, m.z) : ""}</div>
-    <div class="bmrow"><input class="bmn" type="text" maxlength="30" value="${String(m.n).replace(/"/g, "&quot;")}" aria-label="이름"><button type="button" class="bmsave">이름 바꾸기</button></div>
-    <div class="row"><button type="button" class="cp">좌표 복사</button><button type="button" class="bmdel">지우기</button></div>`;
+    <div class="co">${coordBtn([`X ${m.x}`, `Z ${m.z}`], `${m.x} ${m.z}`)}${m.d !== 0 ? `<br><span class="d">${DIMN[m.d]}</span>` : ""}${m.d === mapState.dim ? linkTxt(m.x, m.z) : ""}</div>
+    <div class="bmrow"><input class="bmn inp" type="text" maxlength="30" value="${String(m.n).replace(/"/g, "&quot;")}" aria-label="이름"><button type="button" class="bmsave">이름 바꾸기</button></div>
+    <div class="row"><button type="button" class="bmdel">지우기</button></div>`;
   pop.querySelector(".x").onclick = closePop;
   const inp = pop.querySelector(".bmn"), save = () => { const b = bmLoad(); if (!b[i]) return; const v = inp.value.trim(); if (!v) return; b[i].n = v; bmSave(b); closePop(); };
   pop.querySelector(".bmsave").onclick = save; inp.addEventListener("keydown", e => { if (e.key === "Enter") save(); });
-  pop.querySelector(".cp").onclick = () => { navigator.clipboard && navigator.clipboard.writeText(`${m.x} ${m.z}`); pop.querySelector(".cp").textContent = "복사됨"; };
+  wireCoord(pop);
   pop.querySelector(".bmdel").onclick = () => { const b = bmLoad(); b.splice(i, 1); bmSave(b); closePop(); };
   placePop(pop, px, py);
 }
@@ -2366,18 +2390,75 @@ function openPointPop(wx, wz, px, py, name) {
   const nm = name ? String(name).replace(/[<&]/g, c => c === "<" ? "&lt;" : "&amp;") : "";
   pop.innerHTML = `<button type="button" class="x" aria-label="닫기">×</button>
     <div class="hd">${nm ? "★ " + nm : DIMN[mapState.dim] + " 지점"}</div>
-    <div class="co">X ${wx}<br>Z ${wz}${linkTxt(wx, wz)}</div>${name ? "" : bmRowHtml("")}`;
-  pop.querySelector(".x").onclick = closePop; wireBm(pop, wx, wz);
+    <div class="co">${coordBtn([`X ${wx}`, `Z ${wz}`], `${wx} ${wz}`)}${linkTxt(wx, wz)}</div>${name ? "" : bmRowHtml("")}`;
+  pop.querySelector(".x").onclick = closePop; wireBm(pop, wx, wz); wireCoord(pop);
   placePop(pop, px, py);
 }
+/* 정확도 배지와 "실제 월드와 일치했어요" 같은 설명은 제목줄 ? 뒤로: 누르거나(PC는 마우스를 올리면) 창 크기는 그대로 두고 내용만 설명으로 바꿔 보여 줌 */
+function foldNotes(pop) {
+  const co = pop.querySelector(".co"); if (!co) return;
+  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.closest(".coord") && (el.classList.contains("conf") || el.textContent.trim().length > 24));
+  if (!els.length) return;
+  const box = document.createElement("div"); box.className = "pnotes"; box.hidden = true;
+  for (const el of els) {
+    let p = el.previousSibling; while (p && p.nodeType === 3 && !p.textContent.trim()) p = p.previousSibling;
+    if (p && p.nodeName === "BR") p.remove();
+    const blk = document.createElement("div"); blk.className = el.classList.contains("conf") ? "nconf" : "nline"; blk.appendChild(el); box.appendChild(blk);
+  }
+  const hd = pop.querySelector(".hd"), body = document.createElement("div"); body.className = "pbody";
+  while (hd.nextSibling) body.appendChild(hd.nextSibling);
+  pop.append(body, box);
+  const q = document.createElement("button");
+  q.type = "button"; q.className = "qbtn"; q.textContent = "?"; q.title = "정확도·설명 보기"; q.setAttribute("aria-expanded", "false");
+  let pinned = false;
+  const show = on => { if (on) { box.style.top = body.offsetTop + "px"; box.style.height = body.offsetHeight + "px"; } box.hidden = !on; body.style.visibility = on ? "hidden" : ""; q.classList.toggle("on", on); q.setAttribute("aria-expanded", String(on)); };
+  q.addEventListener("pointerenter", e => { if (e.pointerType === "mouse" && !pinned) show(true); });
+  q.addEventListener("pointerleave", e => { if (e.pointerType === "mouse" && !pinned) show(false); });
+  q.onclick = e => { e.stopPropagation(); pinned = !pinned; show(pinned); };
+  hd.appendChild(q);
+}
+/* 좌표 한 줄: 누르면 복사 */
+function coordBtn(parts, copyTxt) { return `<button type="button" class="coord" data-copy="${copyTxt}" title="눌러서 복사">${parts.join('<span class="sep">·</span>')}<span class="cpi" aria-hidden="true">⧉</span></button>`; }
+async function copyText(txt) {
+  try { await navigator.clipboard.writeText(txt); return true; } catch (e) {
+    try { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok; } catch (e2) { return false; } }
+}
+function wireCoord(pop) {
+  for (const b of pop.querySelectorAll(".coord")) b.onclick = async () => { const ok = await copyText(b.dataset.copy); b.classList.add(ok ? "ok" : "fail"); const old = b.dataset.lbl || (b.dataset.lbl = b.innerHTML); b.innerHTML = ok ? "복사됨 ✓" : b.dataset.copy; setTimeout(() => { b.classList.remove("ok", "fail"); b.innerHTML = old; }, 1200); };
+}
+/* 정보 창 위치: 위쪽(제목줄)을 끌어 옮기면 그 자리를 기억 (지도 크기 비율로). 제목줄을 두 번 누르면 기본 위치로 */
+let POPPOS = null; try { POPPOS = JSON.parse(localStorage.getItem("popPos") || "null"); } catch (e) {}
 function placePop(pop, px, py) {
   pop.style.display = "block";
-  const W = big.clientWidth, H = big.clientHeight, pw = pop.offsetWidth, ph = pop.offsetHeight;
-  let lx = px + 14, ly = py - ph / 2;
-  if (lx + pw > W - 6) lx = px - pw - 14;
-  lx = Math.max(6, lx); ly = Math.max(6, Math.min(H - ph - 6, ly));
+  const W = big.clientWidth, H = big.clientHeight, pw = pop.offsetWidth, ph = pop.offsetHeight, G = 20;
+  let lx, ly;
+  if (POPPOS) { lx = POPPOS.x * W; ly = POPPOS.y * H; }
+  else { lx = 12; ly = 12; }   // 기본: 지도 왼쪽 위에 조금 띄워서 (확대·이동해도 그 자리)
+  lx = Math.max(6, Math.min(W - pw - 6, lx)); ly = Math.max(6, Math.min(H - ph - 6, ly));
   pop.style.left = lx + "px"; pop.style.top = ly + "px";
 }
+(() => {
+  const pop = $("pop"); let d = null;
+  pop.addEventListener("pointerdown", e => {
+    const hd = e.target.closest(".hd"); if (!hd || e.target.closest("button,input,a,label")) return;
+    d = { id: e.pointerId, sx: e.clientX, sy: e.clientY, lx: pop.offsetLeft, ly: pop.offsetTop, moved: false };
+    hd.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation();
+  });
+  pop.addEventListener("pointermove", e => {
+    if (!d || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.sx, dy = e.clientY - d.sy; if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true;
+    const W = big.clientWidth, H = big.clientHeight;
+    pop.style.left = Math.max(6, Math.min(W - pop.offsetWidth - 6, d.lx + dx)) + "px"; pop.style.top = Math.max(6, Math.min(H - pop.offsetHeight - 6, d.ly + dy)) + "px";
+    pop.classList.add("moving");
+  });
+  const end = e => {
+    if (!d || e.pointerId !== d.id) return; pop.classList.remove("moving");
+    if (d.moved) { POPPOS = { x: pop.offsetLeft / big.clientWidth, y: pop.offsetTop / big.clientHeight }; try { localStorage.setItem("popPos", JSON.stringify(POPPOS)); } catch (er) {} }
+    d = null;
+  };
+  pop.addEventListener("pointerup", end); pop.addEventListener("pointercancel", end);
+  pop.addEventListener("dblclick", e => { if (!e.target.closest(".hd")) return; POPPOS = null; try { localStorage.removeItem("popPos"); } catch (er) {} if (popHit && popHit.st >= 0) { const m = (mapState.hits || []).find(o => o.st === popHit.st && o.x === popHit.x && o.z === popHit.z); if (m) placePop(pop, m.px, m.py); } });
+})();
 const LOOT_KO = {
 abandoned_camp_map:"버려진 캠프 지도",activator_rail:"활성화 레일",ancient_debris:"고대 잔해",apple:"사과",arrow:"화살",bamboo:"대나무",beetroot_seeds:"비트 씨앗",bell:"종",bone:"뼈",bone_block:"뼈 블록",book:"책",bow:"활",bowl:"그릇",bread:"빵",bucket:"양동이",bundle:"꾸러미",buried_ancient_city_map:"고대 도시 지도",buried_mineshaft_map:"폐광 지도",buried_trial_chambers_map:"시련의 방 지도",carrot:"당근",chain:"사슬",chest:"상자",clock:"시계",coal:"석탄",coast_armor_trim_smithing_template:"해안 갑옷 장식 형판",cobweb:"거미줄",compass:"나침반",cooked_cod:"익힌 대구",cooked_porkchop:"익힌 돼지고기",cooked_salmon:"익힌 연어",copper_axe:"구리 도끼",copper_boots:"구리 부츠",copper_chestplate:"구리 흉갑",copper_horse_armor:"구리 말 갑옷",copper_ingot:"구리 주괴",copper_leggings:"구리 레깅스",copper_nautilus_armor:"구리 앵무조개 갑옷",copper_spear:"구리 창",copper_sword:"구리 검",crossbow:"쇠뇌",crying_obsidian:"우는 흑요석",dark_oak_log:"짙은 참나무 원목",desert_pyramid_map:"사막 피라미드 지도",detector_rail:"감지 레일",diamond:"다이아몬드",diamond_boots:"다이아몬드 부츠",diamond_chestplate:"다이아몬드 흉갑",diamond_helmet:"다이아몬드 투구",diamond_horse_armor:"다이아몬드 말 갑옷",diamond_leggings:"다이아몬드 레깅스",diamond_nautilus_armor:"다이아몬드 앵무조개 갑옷",diamond_pickaxe:"다이아몬드 곡괭이",diamond_shovel:"다이아몬드 삽",diamond_spear:"다이아몬드 창",diamond_sword:"다이아몬드 검",dune_armor_trim_smithing_template:"모래 언덕 갑옷 장식 형판",emerald:"에메랄드",enchanted_golden_apple:"마법이 부여된 황금 사과",ender_pearl:"엔더 진주",experience_bottle:"경험치 병",eye_armor_trim_smithing_template:"눈 갑옷 장식 형판",feather:"깃털",fire_charge:"화염구",fishing_rod:"낚싯대",flint:"부싯돌",flint_and_steel:"부싯돌과 부시",gilded_blackstone:"금 박힌 흑암",glass_bottle:"유리병",glistering_melon_slice:"반짝이는 수박 조각",glow_berries:"발광 열매",goat_horn:"염소 뿔",gold_block:"금 블록",gold_ingot:"금 주괴",gold_nugget:"금 조각",golden_apple:"황금 사과",golden_axe:"황금 도끼",golden_boots:"황금 부츠",golden_carrot:"황금 당근",golden_chestplate:"황금 흉갑",golden_helmet:"황금 투구",golden_hoe:"황금 괭이",golden_horse_armor:"황금 말 갑옷",golden_leggings:"황금 레깅스",golden_nautilus_armor:"황금 앵무조개 갑옷",golden_pickaxe:"황금 곡괭이",golden_shovel:"황금 삽",golden_sword:"황금 검",gunpowder:"화약",heart_of_the_sea:"바다의 심장",iron_axe:"철 도끼",iron_block:"철 블록",iron_boots:"철 부츠",iron_chain:"철 사슬",iron_chestplate:"철 흉갑",iron_helmet:"철 투구",iron_horse_armor:"철 말 갑옷",iron_ingot:"철 주괴",iron_leggings:"철 레깅스",iron_nautilus_armor:"철 앵무조개 갑옷",iron_nugget:"철 조각",iron_pickaxe:"철 곡괭이",iron_shovel:"철 삽",iron_spear:"철 창",iron_sword:"철 검",jungle_pyramid_map:"정글 사원 지도",lapis_lazuli:"청금석",lead:"끈",leather:"가죽",leather_boots:"가죽 부츠",leather_chestplate:"가죽 튜닉",leather_helmet:"가죽 모자",leather_leggings:"가죽 바지",light_weighted_pressure_plate:"가벼운 압력판",lodestone:"자석석",magma_cream:"마그마 크림",map:"지도",melon_seeds:"수박 씨앗",moss_block:"이끼 블록",music_disc_bounce:"음반 (Bounce)",music_disc_otherside:"음반 (otherside)",music_disc_pigstep:"음반 (Pigstep)",name_tag:"이름표",nether_wart:"네더 사마귀",netherite_scrap:"네더라이트 파편",netherite_upgrade_smithing_template:"네더라이트 강화 형판",obsidian:"흑요석",paper:"종이",piglin_banner_pattern:"현수막 무늬 (주둥이)",poisonous_potato:"독이 있는 감자",potato:"감자",potion:"물약",powered_rail:"전동 레일",prismarine_crystals:"프리즈머린 수정",pumpkin:"호박",pumpkin_seeds:"호박 씨앗",rabbit_hide:"토끼 가죽",rail:"레일",redstone:"레드스톤 가루",rib_armor_trim_smithing_template:"갈비뼈 갑옷 장식 형판",rotten_flesh:"썩은 살점",saddle:"안장",sand:"모래",sentry_armor_trim_smithing_template:"파수꾼 갑옷 장식 형판",shears:"가위",snout_armor_trim_smithing_template:"주둥이 갑옷 장식 형판",spectral_arrow:"분광 화살",spider_eye:"거미 눈",spire_armor_trim_smithing_template:"첨탑 갑옷 장식 형판",spyglass:"망원경",stone_axe:"돌 도끼",straw_bed:"짚 침대",string:"실",suspicious_stew:"수상한 스튜",tnt:"TNT",torch:"횃불",tripwire_hook:"철사 덫 갈고리",warm_ocean_ruins_map:"바다 유적 지도",wheat:"밀",white_candle:"흰색 양초",white_cushion:"흰색 방석",wild_armor_trim_smithing_template:"야생 갑옷 장식 형판",wooden_axe:"나무 도끼",woodland_mansion_map:"삼림 대저택 지도",enchanted_book:"마법이 부여된 책",crimson_fungus:"진홍빛 균",crimson_nylium:"진홍빛 나일리움",crimson_roots:"진홍빛 뿌리",glowstone:"발광석",netherite_ingot:"네더라이트 주괴",quartz:"네더 석영",soul_sand:"영혼 모래",acacia_planks:"아카시아나무 판자",acacia_sapling:"아카시아나무 묘목",bamboo_hanging_sign:"대나무 매다는 표지판",bamboo_planks:"대나무 판자",barrel:"통",beef:"익히지 않은 소고기",beetroot_soup:"비트 수프",black_wool:"검은색 양털",blue_ice:"푸른 얼음",bolt_armor_trim_smithing_template:"나사 갑옷 장식 형판",bone_meal:"뼛가루",brown_wool:"갈색 양털",cactus:"선인장",cake:"케이크",clay_ball:"점토 덩이",cod:"익히지 않은 대구",dandelion:"민들레",dead_bush:"죽은 덤불",diamond_axe:"다이아몬드 도끼",diamond_block:"다이아몬드 블록",egg:"달걀",emerald_block:"에메랄드 블록",fern:"고사리",flow_armor_trim_smithing_template:"흐름 갑옷 장식 형판",flow_banner_pattern:"현수막 무늬 (흐름)",flower_pot:"화분",furnace:"화로",gray_wool:"회색 양털",green_dye:"초록색 염료",guster_banner_pattern:"현수막 무늬 (돌풍)",heavy_core:"무거운 코어",honey_bottle:"꿀이 든 병",honeycomb:"벌집 조각",large_fern:"큰 고사리",light_gray_wool:"회백색 양털",lingering_potion:"잔류형 물약",milk_bucket:"우유 양동이",music_disc_creator:"음반 (Creator)",music_disc_creator_music_box:"음반 (Creator 오르골)",music_disc_precipice:"음반 (Precipice)",mutton:"익히지 않은 양고기",oak_sapling:"참나무 묘목",ominous_bottle:"불길한 병",poppy:"양귀비",porkchop:"익히지 않은 돼지고기",pumpkin_pie:"호박 파이",salmon:"익히지 않은 연어",scaffolding:"비계",shield:"방패",short_grass:"잔디",smooth_stone:"매끄러운 돌",snow_block:"눈 블록",splash_potion:"투척용 물약",spruce_log:"가문비나무 원목",spruce_sapling:"가문비나무 묘목",spruce_sign:"가문비나무 표지판",stick:"막대기",stone:"돌",stone_bricks:"석재 벽돌",stone_pickaxe:"돌 곡괭이",sweet_berries:"달콤한 열매",tall_grass:"큰 잔디",tipped_arrow:"효과 화살",trial_key:"시련의 열쇠",trident:"삼지창",tuff:"응회암",water_bucket:"물 양동이",wheat_seeds:"밀 씨앗",white_wool:"흰색 양털",wind_charge:"돌풍구",yellow_dye:"노란색 염료",amethyst_shard:"자수정 조각",baked_potato:"구운 감자",candle:"양초",diamond_hoe:"다이아몬드 괭이",disc_fragment_5:"음반 조각 (5)",echo_shard:"메아리 조각",music_disc_13:"음반 (13)",music_disc_cat:"음반 (cat)",packed_ice:"꽁꽁 언 얼음",sculk:"스컬크",sculk_catalyst:"스컬크 촉매",sculk_sensor:"스컬크 감지체",silence_armor_trim_smithing_template:"고요 갑옷 장식 형판",snowball:"눈덩이",soul_torch:"영혼 횃불",ward_armor_trim_smithing_template:"수호 갑옷 장식 형판",golden_spear:"황금 창",netherite_spear:"네더라이트 창"};
 // 게임 한국어판 공식 이름 (KO는 빌드할 때 언어 파일에서 넣음). 없으면 예전 이름표
@@ -2531,7 +2612,7 @@ const RARITY = (() => { const m = {};
 function itemRarity(id, enchanted) { const r = RARITY[id] || 0; if (!enchanted || id === "book" || id === "enchanted_book") return id === "book" && enchanted ? 1 : r; return r >= 2 ? 3 : 2; }
 function chestHtml(c) {
   let r = `<div class="lc"><b>${c.big ? "큰 " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b> <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2}와 붙은 두 칸` : ""}${c.u ? " · 틀릴 수 있음" : ""}</span><ul>`;
-  for (const [k, v] of c.items) { const rr = c.rar && c.rar.get(k) || 0; r += `<li${rr ? ` class="rar${rr}"` : ""}>${k.includes('<span class="d">→') ? k : escH(k)}${v > 1 ? ` <span class="d">×${v}</span>` : ""}</li>`; }
+  for (const [k, v] of c.items) { const rr = c.rar && c.rar.get(k) || 0; const kn = k.includes('<span class="d">→') ? k : escH(k); r += `<li${rr ? ` class="rar${rr}"` : ""}>${rr ? `<span class="nm">${kn}</span>` : kn}${v > 1 ? ` <span class="d">×${v}</span>` : ""}</li>`; }
   return r + (c.items.size ? "" : `<li class="d">비어 있음</li>`) + `</ul></div>`;
 }
 async function lootHtml(st, x, z) {
@@ -3049,7 +3130,7 @@ function drawPlan() {
         g.beginPath(); g.lineWidth = rr * 2; g.strokeStyle = chestColor(c.t); g.moveTo(px - hx, pz - hz); g.lineTo(px + hx, pz + hz); g.stroke(); g.lineCap = "butt"; }
       else { g.arc(px, pz, rr, 0, 7); g.fillStyle = chestColor(c.t); g.fill(); g.lineWidth = hot || sel ? 2.5 : 1.2; g.strokeStyle = hot || sel ? "#fff" : "#000"; g.stroke(); }
     }
-    if (done) {   // 털었음: 초록 체크
+    if (done) {   // 열어 봄: 초록 체크
       g.globalAlpha = vis ? 1 : 0.3; const q = Math.max(5, r * 0.9); g.beginPath(); g.moveTo(px - q, pz); g.lineTo(px - q * 0.3, pz + q * 0.7); g.lineTo(px + q, pz - q * 0.8);
       g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = 4.5; g.strokeStyle = "#fff"; g.stroke(); g.lineWidth = 2.5; g.strokeStyle = "#2f9e44"; g.stroke(); g.lineCap = "butt"; g.lineJoin = "miter";
     }
@@ -3134,15 +3215,15 @@ function planDetail(title, html) {
 function planOpenChest(i) {
   PLAN.sel = i; PLAN.selPiece = null; drawPlan();
   const c = PLAN.chests[i], grp = PLAN.members && PLAN.members.length > 1;
-  planDetail(grp && PLAN.showSet.size > 1 ? `${PLAN_NAME[PLAN.members[c._m].st]}의 상자` : "상자", `<label class="lootchk"><input type="checkbox" class="lchk"${lootedSet().has(chestKey(c)) ? " checked" : ""}> 털었음 <small>(지도에 체크로 표시, 이 브라우저에 기억)</small></label><div class="loot">${chestHtml(c)}</div>`);
+  planDetail(grp && PLAN.showSet.size > 1 ? `${PLAN_NAME[PLAN.members[c._m].st]}의 상자` : "상자", `<label class="lootchk"><input type="checkbox" class="lchk"${lootedSet().has(chestKey(c)) ? " checked" : ""}> 열어 봄 <small>(지도에 체크로 표시, 이 브라우저에 기억)</small></label><div class="loot">${chestHtml(c)}</div>`);
   const cb = $("planBox").querySelector(".pdb .lchk"); if (cb) cb.onchange = () => { setLooted(c, cb.checked); drawPlan(); planLootCount(); };
 }
-/* 평면도 제목 옆: 털은 상자 수 */
+/* 평면도 제목 옆: 열어 본 상자 수 */
 function planLootCount() {
   const b = $("planBox"); if (!b || !PLAN.chests) return; let el = b.querySelector(".lcnt");
   const L = lootedSet(), n = PLAN.chests.filter(c => /^chests\//.test(c.t) && L.has(chestKey(c))).length, tot = PLAN.chests.filter(c => /^chests\//.test(c.t)).length;
   if (!el) { el = document.createElement("span"); el.className = "lcnt"; const pt = b.querySelector(".pt"); if (!pt) return; pt.after(el); }
-  el.textContent = n ? `털었음 ${n}/${tot}` : ""; el.hidden = !n;
+  el.textContent = n ? `열어 봄 ${n}/${tot}` : ""; el.hidden = !n;
 }
 function planClick(px, py) {
   const hs = planHits(px, py);
@@ -3226,7 +3307,7 @@ function edNote(st, hit) {
   return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
 }
 let popHit = null;
-function closePop() { $("pop").style.display = "none"; popHit = null; }   // 설명만 닫음: 빨간 점은 새 자리를 누르거나 시드·차원을 바꿀 때까지 남김
+function closePop() { const had = popHit && popHit.st >= 0; $("pop").style.display = "none"; popHit = null; if (had) scheduleDraw(); }   // 설명만 닫음: 빨간 점은 새 자리를 누르거나 시드·차원을 바꿀 때까지 남김
 // 압정: 바늘 끝이 정확히 누른 칸을 찌르고, 머리는 오른쪽 위로 비스듬히. 꽂힐 때 위에서 톡 떨어지는 모션
 function drawTack(g, px, py, t0, s = 1) {
   let k = 1; if (t0) { k = Math.min(1, (performance.now() - t0) / 260); if (k < 1) requestAnimationFrame(() => scheduleDraw()); }
@@ -3277,29 +3358,28 @@ function drawMemo(g, px, py, text) {
 }
 function clearPin() { if (mapState.pin) { mapState.pin = null; scheduleDraw(); } }
 function openPop(hit, px, py) {
-  popHit = hit; const { st, x, z } = hit; const key = `${st}:${x}:${z}`;
-  const yy = structY(hit); const yTxt = yy.y === null ? "~" : String(yy.y);
+  popHit = hit; scheduleDraw(); const { st, x, z } = hit; const key = `${st}:${x}:${z}`;
+  const yy = structY(hit); const yTxt = yy.y == null ? "~" : String(yy.y);
   const pop = $("pop");
   pop.innerHTML = `<button type="button" class="x" aria-label="닫기">×</button>
     <div class="hd">${iconTag(st, 16)}${SNAME[st]}</div>
-    <div class="co">X ${x}<br>Y ${yTxt}${yy.note ? ` <span class="d">(${yy.note})</span>` : ""}<br>Z ${z}${infoTxt(hit)}${linkTxt(x, z)}</div>
-    <div class="row"><button type="button" class="cp">좌표 복사</button><label><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>다녀옴</label></div>${planOK(st) ? '<button type="button" class="planb">평면도 보기</button>' : ""}${lootOK(st) ? '<button type="button" class="lootb">상자 내용물 보기</button>' : ""}${bmRowHtml(SNAME[st] || "")}`;
+    <div class="co">${hit.st === 27 && !ED ? '<span class="clab">유적 좌표</span>' : ""}${coordBtn([`X ${x}`, `Y ${yTxt}`, `Z ${z}`], `${x} ${yTxt} ${z}`)}${yy.note ? `<span class="d ynote">Y ${yy.note}</span>` : ""}${infoTxt(hit)}${linkTxt(x, z)}</div>
+    <div class="row actrow"><label class="visb"><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>다녀옴</label>${planOK(st) ? '<button type="button" class="planb" title="평면도 보기">평면도</button>' : ""}${lootOK(st) ? '<button type="button" class="lootb" title="상자 내용물 보기">상자</button>' : ""}</div><div class="lootout"></div>${bmRowHtml(SNAME[st] || "")}`;
   pop.querySelector(".x").onclick = closePop;
+  foldNotes(pop);
   const cvb = pop.querySelector(".cv"); if (cvb) cvb.onclick = () => { closePop(); $("caveOn").checked = true; mapState.cave = true; setCaveY(+cvb.dataset.y); dropQueue(); scheduleDraw(); };
-  const cp = pop.querySelector(".cp");
-  cp.onclick = async () => {
-    const txt = `${x} ${yTxt} ${z}`; let ok = false;
-    try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {
-      try { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); ta.remove(); } catch (e2) {}
-    }
-    cp.textContent = ok ? "복사됨" : txt; setTimeout(() => { cp.textContent = "좌표 복사"; }, 1400);
-  };
+  wireCoord(pop);
   pop.querySelector(".vis").onchange = (e) => { setVisited(key, e.target.checked); scheduleDraw(); renderNear(); };
   wireBm(pop, x, z);
   const pb = pop.querySelector(".planb");
   if (pb) pb.onclick = () => openPlan(st, x, z);
   const lb = pop.querySelector(".lootb");
-  if (lb) lb.onclick = async () => { let h; lb.disabled = true; lb.textContent = "계산 중…"; try { h = await lootHtml(st, x, z); } catch (e) { h = '<div class="loot"><span class="d">계산하다가 문제가 생겼어요.</span></div>'; } lb.outerHTML = h; placePop(pop, px, py); };
+  if (lb) lb.onclick = async () => {   // 상자 내용물은 버튼 줄 아래에 펼침, 다시 누르면 접기
+    const out = pop.querySelector(".lootout");
+    if (out.innerHTML) { out.innerHTML = ""; lb.classList.remove("on"); placePop(pop, px, py); return; }
+    let h; lb.disabled = true; const t0 = lb.textContent; lb.textContent = "…";
+    try { h = await lootHtml(st, x, z); } catch (e) { h = '<div class="loot"><span class="d">계산하다가 문제가 생겼어요.</span></div>'; }
+    lb.disabled = false; lb.textContent = t0; lb.classList.add("on"); out.innerHTML = h; placePop(pop, px, py); };
   placePop(pop, px, py);
 }
 function showInfoAt(px, py, withTip) {
@@ -3326,7 +3406,7 @@ const endPointer = (e) => {
     if (right) { popWasOpen = false; closePop(); showInfoAt(px, py, false);   // 마우스 오른쪽: 압정 꽂기
       if (mapState.loaded && !v3.on) { const v = viewRect(); openPointPop(Math.floor(v.x0 + px * mapState.bpp), Math.floor(v.z0 + py * mapState.bpp), px, py); } return; }
     if (memo && !(hit && hit.st !== undefined)) { popWasOpen = false; $("tip").style.display = "none"; openMemoPop(memo.i, px, py); return; }   // 메모지: 정보·이름 고치기
-    if (popWasOpen) { popWasOpen = false; if (!(hit && hit.st !== undefined)) return; }   // 설명 창이 떠 있었으면 빈 곳은 닫기만, 다른 구조물은 그 설명으로 바꿈
+    if (popWasOpen) { popWasOpen = false; if (!(hit && hit.st !== undefined)) { closePop(); return; } }   // 설명 창이 떠 있었으면 빈 곳은 닫기만, 다른 구조물은 그 설명으로 바꿈
     if (hit && hit.st !== undefined) { $("tip").style.display = "none"; openPop(hit, px, py); }
     else if (mouse) { closePop(); }   // 마우스 왼쪽 빈 곳: 지도 옮기기만 (압정은 오른쪽 클릭)
     else {
@@ -3386,8 +3466,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.21.7";
+const SITE_VER = "1.21.8";
 const CHANGELOG = [
+  ["1.21.8", "2026-12-05", ["자바 좀벌레 스포너 창에 엔드 포탈 가운데 좌표 표시 (실제 월드 요새 3곳으로 스포너 좌표가 정확한 것 확인)", "평면도 상자 표시 이름: '털었음' → '열어 봄'", "정보 창을 연 아이콘은 마우스를 올렸을 때처럼 커진 채로 있고 테두리는 노란색", "정보 창: 위쪽 제목줄을 끌어 원하는 곳으로 옮기면 그 위치를 기억 (제목줄 두 번 누르면 기본 위치) · 기본은 아이콘 좌우 중 넓은 쪽에 조금 띄워서", "정보 창 좌표를 한 줄로 (X · Y · Z), 누르면 복사", "정보 창: 다녀옴·평면도·상자 버튼을 한 줄 3등분 (다녀옴도 버튼), 상자 내용물은 접었다 폈다", "정보 창: 정확도 배지와 검증 설명은 제목줄 ? 뒤로 (PC는 마우스를 올리면, 휴대폰은 누르면 창 크기 그대로 설명으로 바뀜)", "정보 창이 밝은 모드에서는 흰색, 어두운 모드에서는 검은색", "정보 창: 다녀옴·평면도·상자를 한 상자 안 3칸으로 · Y 설명 바로 밑에 네더 좌표", "입력칸·드롭다운 모양을 사이트 전체에서 한 가지로 (저장 이름 칸 포함)", "상자 내용물: 노랑·하늘·분홍 희귀 아이템 이름을 게임 색으로 (밝은 모드에서는 노랑·하늘을 조금 진하게) ", "정보 창 기본 위치를 지도 왼쪽 위로, 확대·축소나 지도를 끌어 옮겨도 창이 닫히지 않음 (빈 곳을 누르면 닫힘)", "자바 엔드 유적 창: 유적 좌표 / 포탈방 좌표 (포탈·좀벌레 스포너·계단을 잇는 줄에서 맨 아래 계단 2칸 뒤, 용암 없는 바닥) · 누르면 복사", "아이콘 크기 슬라이더를 글자 아래 줄로 옮김 (기본/기본으로 글자 길이에 따라 슬라이더가 흔들리지 않게), 기본 위치 세로선 없앰", "사이트 전체 스크롤바를 가늘고 둥근 사이트 전용 모양으로 (밝은/어두운 모드에 맞춰 색이 바뀜)"]],
   ["1.21.7", "2026-12-05", ["프랑스어·일본어판 추가 (/fr/ /ja/), 각 언어 안내 페이지 포함"]],
   ["1.21.6", "2026-12-05", ["좌표 이동 칸: X·Z 칸과 이동 버튼을 한 덩어리로, 차원 색으로 강조 (숫자 오르내림 화살표 없앰)", "정보 창에서 난파선 높이가 'Y undefined'로 나오던 문제 고침 (베드락 설명 두 줄이 엉뚱한 자리에 들어가 있었음)", "영어판 추가: seedjido.com/en/ (화면 문구 약 1,180개 번역, 바이옴·아이템·마법부여 이름은 게임 공식 영어 이름) · 오른쪽 위에 언어 바꾸기 버튼 · 영어 사용법·개인정보처리방침 페이지", "포르투갈어(브라질)·스페인어·러시아어·독일어판 추가 (/pt/ /es/ /ru/ /de/) · 오른쪽 위 언어 메뉴로 바꾸기 · 바이옴·아이템 이름은 각 언어의 게임 공식 이름"]],
   ["1.21.5", "2026-12-05", ["상자 내용물: 아이템 희귀도별 글자색 (고급 노랑 · 희귀 하늘 · 영웅 분홍, 인챈트되면 한 단계 위)", "기본 세팅: 오버월드 스폰 · 엔드 중앙 섬만 표시, 가까운 구조물 접기 / 시드 찾기 구조물 조건 접기, 반경 500 · 10개 · 스폰 · 무작위", "시드 찾기 순서: 작은 숫자부터 올라가기 · 내려가기(음수) · 큰 숫자부터 내려가기", "지도: 마우스 오른쪽 클릭 = 압정, 왼쪽 클릭 = 지도 옮기기 · 구조물/메모지 정보 (메모지에서 이름 바꾸기·지우기)", "마을 아이콘을 종류별 색으로 (평원·사막·사바나·타이가·눈), 버려진 마을은 이끼·금 간 종 / 버려진 캠프는 바이옴 색 통나무", "아이콘 크기: 기본값(24px) 눈금과 '기본' 표시, 바꾸면 '기본으로' 버튼", "3D 땅속 동굴: 4칸 단위 → 2칸 단위, 블록 단위 계산(광산·대수층 포함)으로 더 정확하게", "3D와 지도·지형의 가운데를 서로 맞춤 (3D에서 옮기면 지도도, 이동·가까운 구조물로 옮기면 3D도 따라감)", "평면도: 큰 상자를 실제로 붙은 방향의 알약 모양으로 (옆으로 늘어진 타원 고침)", "평면도: 상자마다 '털었음' 체크 (지도에 초록 체크, 제목 옆에 털은 수)", "자바 자수정 정동: 동굴·물·용암에 걸려 실제로 안 생기는 정동을 지도에서 뺌 (전에는 약 11%가 없는 정동이었음, 실제 월드 158곳 중 157곳 일치) · 높이도 표시", "시드 찾기 결과: 복사·지도·저장 버튼을 맨 왼쪽으로, 시드 작은 순 정렬(가까운 순도 고를 수 있음), 검색이 끝나면 맨 위 시드를 골라 표를 맨 위로", "결과의 지도 버튼은 항상 오버월드로 열고, 지도/지형 중 고를 수 있음", "Chunkbase에서 열기 링크 없앰", "사용법 페이지(상자 내용물 보는 법·지도·시드 찾기·소개)를 지금 기능에 맞게 고침: 마을·고대 도시·시련의 방 상자 지원, 평면도·털었음, 압정·메모, 베드락 등", "버려진 마을 아이콘: 오른쪽 아래에 거미줄 (금 간 자국 대신)"]],
@@ -3602,7 +3683,7 @@ function fancySelect(sel) {
   document.addEventListener("pointerdown", e => { if (!wrap.contains(e.target)) close(false); });
   sync(); return wrap;
 }
-["mcVer", "center", "mode"].forEach(id => fancySelect($(id)));
+["mcVer", "center", "mode", "resSort", "resView"].forEach(id => fancySelect($(id)));
 /* 알약 버튼: 눌린 칸 뒤로 바탕이 미끄러져 감 (aria-pressed·숨김이 바뀌면 자동으로 따라감) */
 function pillSeg(seg) {
   const th = document.createElement("span"); th.className = "thumb"; seg.prepend(th);

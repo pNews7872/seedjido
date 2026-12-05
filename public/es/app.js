@@ -162,7 +162,7 @@ for (const s of [...STRUCTS, { id: "spawn" }, { id: "201_0" }, { id: "201_1" }, 
     let n = false; for (let dy = -1; dy <= 1 && !n; dy++) for (let dx = -1; dx <= 1; dx++) if (on(x + dx, y + dy)) { n = true; break; }
     if (n) m.fillRect(x + 1, y + 1, 1, 1);
   }
-  m.drawImage(cv, 1, 1);
+  m.drawImage(cv, 1, 1); mv._core = cv;   // 테두리 없는 원본 (선택 강조용)
   ICONS[s.id] = mv;
 }
 for (const s of SEARCH_STRUCTS) if (s.loot) { const src = s.iconOf || 14; ICONS[s.id] = ICONS[src]; ICON_URL[s.id] = ICON_URL[src]; }
@@ -179,7 +179,7 @@ function iconVariant(key, baseId, pal, extra) {
   const A = c.getImageData(0, 0, 16, 16).data, on = (x, y) => y >= 0 && y < 16 && x >= 0 && x < 16 && A[(y * 16 + x) * 4 + 3] > 0;   // 덧그린 것(거미줄 등)까지 테두리
   m.fillStyle = "rgba(255,255,255,0.72)";
   for (let y = -1; y <= 16; y++) for (let x = -1; x <= 16; x++) { if (on(x, y)) continue; let n = false; for (let dy = -1; dy <= 1 && !n; dy++) for (let dx = -1; dx <= 1; dx++) if (on(x + dx, y + dy)) { n = true; break; } if (n) m.fillRect(x + 1, y + 1, 1, 1); }
-  m.drawImage(cv, 1, 1); ICONS[key] = mv; return mv;
+  m.drawImage(cv, 1, 1); mv._core = cv; ICONS[key] = mv; return mv;
 }
 /* 마을 종: 평원 노랑 · 사막 사암 · 사바나 아카시아 주황 · 타이가 가문비 갈색 · 눈 덮인 하양. 버려진 마을은 좀비 초록 이끼와 금 간 자국 */
 const VILLAGE_PAL = [null, { y: "#e3c27d", Y: "#a8803a" }, { y: "#e07a3c", Y: "#9c4520" }, { y: "#9a6a40", Y: "#5e3c20" }, { y: "#e9f1f8", Y: "#9fb4c8" }];
@@ -1191,7 +1191,7 @@ function visitedSet() {
   let arr = []; try { arr = JSON.parse(localStorage.getItem("visited:" + k) || "[]"); } catch (e) {}
   return (VISITED[k] = new Set(arr));
 }
-/* 평면도 상자 "털었음": 시드·판(자바/베드락)별로 상자 좌표 저장 */
+/* 평면도 상자 "열어 봄": 시드·판(자바/베드락)별로 상자 좌표 저장 */
 const LOOTED = {};
 function lootedSet() {
   const k = (ED ? "b:" : "j:") + mapState.seed; if (LOOTED[k]) return LOOTED[k];
@@ -1546,6 +1546,7 @@ function drawMap() {
   }
   if (mapState.dim === 1 && mapState.endc) drawEndCenter(v, b, iconPx);
   drawBm(v, b);
+  drawSelRing();
   { // 좌표 눈금 (구조물 아이콘보다 위에 그려서 가려지지 않게): 512의 배수 (멀리서는 1024, 2048 … 로 성기게). 위쪽에 X, 왼쪽에 Z
     let st = 512; while (st / b < 70) st *= 2;
     bctx.save(); bctx.font = "11px ui-monospace, Menlo, monospace"; bctx.textBaseline = "middle";
@@ -1560,15 +1561,9 @@ function drawMap() {
     }
     bctx.restore();
   }
-  if (mapState.hovKey) {   // 마우스가 가까이 간 아이콘: 조금 키우고 흰 테두리
+  if (mapState.hovKey) {   // 마우스가 가까이 간 아이콘: 조금 키우고 흰 테두리 (정보 창을 연 아이콘은 노란 테두리 그대로)
     const h = (mapState.hits || []).find(h => h.st + ":" + h.x + ":" + h.z === mapState.hovKey);
-    if (h && h.img) {   // 아이콘만 키우고, 아이콘 모양을 따라 흰(#ffffff) 테두리
-      const S = Math.round(Math.max(h.r * 2, 14) * 1.35), x = Math.round(h.px - S / 2), y = Math.round(h.py - S / 2);
-      const W = h.img._wh || (h.img._wh = {}); let sil = W[S];
-      if (!sil) { sil = document.createElement("canvas"); sil.width = sil.height = S; const g = sil.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(h.img, 0, 0, S, S); g.globalCompositeOperation = "source-in"; g.fillStyle = "#ffffff"; g.fillRect(0, 0, S, S); W[S] = sil; }
-      bctx.save(); bctx.imageSmoothingEnabled = false;
-      for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [-2, -2], [2, -2], [-2, 2], [2, 2]]) bctx.drawImage(sil, x + dx, y + dy);
-      bctx.drawImage(h.img, x, y, S, S); bctx.restore(); }
+    if (h && !(popHit && h.st === popHit.st && h.x === popHit.x && h.z === popHit.z)) drawBigIcon(h, "#ffffff");
   }
   if (mapState.pin && mapState.pin.d === mapState.dim) {   // 누른 지점 / 이동한 지점 표시
     const px = (mapState.pin.x + 0.5 - v.x0) / b, py = (mapState.pin.z + 0.5 - v.z0) / b;
@@ -1852,14 +1847,13 @@ $("iconPx").addEventListener("input", (e) => { mapState.iconPx = +e.target.value
 $("caveYn").addEventListener("change", (e) => setCaveY(e.target.value, true));
 $("mapSeed").addEventListener("keydown", (e) => { if (e.key === "Enter") autoOpenSeed(true); });
 const clampB = x => Math.max(0.25, Math.min(512, x));
-function zoomAt(f, px, py) {
-  closePop();
+function zoomAt(f, px, py) {   // 정보 창은 확대·축소해도 그대로 둠
   const v = viewRect(); const wx = v.x0 + px * mapState.bpp, wz = v.z0 + py * mapState.bpp;
   const nb = clampB(mapState.bpp * f);
   mapState.cx = wx - (px - v.W / 2) * nb; mapState.cz = wz - (py - v.H / 2) * nb; mapState.bpp = nb;
   scheduleDraw();
 }
-big.addEventListener("wheel", (e) => { e.preventDefault(); closePop(); const r = big.getBoundingClientRect(); zoomAt(e.deltaY > 0 ? 1.25 : 0.8, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+big.addEventListener("wheel", (e) => { e.preventDefault(); const r = big.getBoundingClientRect(); zoomAt(e.deltaY > 0 ? 1.25 : 0.8, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
 // ---------- 바이옴 색 선택
 mapState.palette = "chunk"; try { if (localStorage.getItem("palette") === "game") mapState.palette = "game"; } catch (e) {}
 function setPalette(pl) {
@@ -2094,7 +2088,7 @@ function reanchor() {
 }
 let popWasOpen = false;
 let multiTouch = false;   // 두 손가락이 한 번이라도 닿았으면 그 동작이 끝날 때까지 누르기(점 찍기)로 치지 않음
-big.addEventListener("pointerdown", (e) => { popWasOpen = $("pop").style.display === "block"; closePop(); big.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pointers.size >= 2) multiTouch = true; reanchor(); big.classList.add("drag"); });
+big.addEventListener("pointerdown", (e) => { popWasOpen = $("pop").style.display === "block"; big.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pointers.size >= 2) multiTouch = true; reanchor(); big.classList.add("drag"); });
 big.addEventListener("pointermove", (e) => {
   const r = big.getBoundingClientRect(); const px = e.clientX - r.left, py = e.clientY - r.top;
   if (pointers.has(e.pointerId)) {
@@ -2208,7 +2202,20 @@ function subTxt(hit) {
 const J = s => ED ? "" : s;
 const JAVA_ONLY_FLAG = new Set([12, 20]);   // 난파선 종류·폐허 차원문 모양·마른 가스트: 자바 계산만 있음 (마을 종류·이글루 지하실·보루 종류는 베드락도 계산)
 function flagOK(st) { return !ED || !JAVA_ONLY_FLAG.has(st); }
-function infoTxt(hit) { return cityTxt(hit) + shipTxt(hit) + entrTxt(hit) + featTxt(hit) + rpTxt(hit) + (ED ? edNote(hit.st, hit) : hit.st === 17 && !ED && MCV >= 22 ? '<br><span class="conf likely">Probable</span><br><span class="d">Se ocultan las geodas que el juego no genera porque chocan con cuevas, agua o lava. Coincidieron 157 de 158 geodas en un mundo Java real.</span>' : ""); }
+/* 자바 요새: 좀벌레 스포너에서 엔드 포탈 가운데까지 (차원문 방 구조로 계산, 실제 월드 2곳 일치) */
+function portalTxt(hit) {
+  if (hit.st !== 101 || ED || !(hit.flag & 1024)) return "";
+  const px = hit.x + (hit.flag & 31) - 16, pz = hit.z + ((hit.flag >> 5) & 31) - 16;
+  return `<br>Centro del portal del End: <b>X ${px}, Z ${pz}</b><br><span class="d">El marco del portal está a la misma altura que el generador. Las coordenadas del generador y del portal coincidieron exactamente con un mundo real (3 fortalezas).</span>`;
+}
+/* 자바 엔드 유적: 포탈방 좌표 = 포탈 가운데 → 좀벌레 스포너 → 계단을 잇는 줄에서 맨 아래 계단 2칸 뒤 (방 바닥, 밑에 용암 없음).
+   차원문 방 안 좌표로 스포너 (5,6), 포탈 가운데 (5,10), 계단 z 4~6 → 이 점은 (5,2) = 스포너를 기준으로 포탈 가운데를 뒤집은 자리 */
+function shRoomTxt(hit) {   // 지도 계산 때 깃발에 넣어 둔 포탈방 좌표를 꺼내기만 함 (누를 때 다시 계산하지 않아서 바로 뜸)
+  if (hit.st !== 27 || ED || !(hit.flag & (1 << 18))) return "";
+  const rx = hit.x + (hit.flag & 511) - 256, rz = hit.z + ((hit.flag >> 9) & 511) - 256;
+  return `<span class="shroom"><span class="rlab">Sala del portal</span>${coordBtn([`X ${rx}`, `Z ${rz}`], `${rx} ~ ${rz}`)}</span><span class="d">En la línea que pasa por el portal, el generador de lepismas y la escalera, 2 bloques detrás del último escalón (suelo de la sala, sin lava debajo). La altura aún no se calcula.</span>`;
+}
+function infoTxt(hit) { return cityTxt(hit) + shipTxt(hit) + entrTxt(hit) + featTxt(hit) + rpTxt(hit) + portalTxt(hit) + shRoomTxt(hit) + (ED ? edNote(hit.st, hit) : hit.st === 17 && !ED && MCV >= 22 ? '<br><span class="conf likely">Probable</span><br><span class="d">Se ocultan las geodas que el juego no genera porque chocan con cuevas, agua o lava. Coincidieron 157 de 158 geodas en un mundo Java real.</span>' : ""); }
 function featTxt(hit) {
   if (!flagOK(hit.st)) return "";
   const st0 = subTxt(hit); if (st0) return st0;
@@ -2322,10 +2329,27 @@ for (const id of ["goX", "goZ"]) { const el = $(id);
   el.addEventListener("wheel", e => { if (document.activeElement === el) e.preventDefault(); }, { passive: false });
   el.addEventListener("keydown", e => { if (e.key === "ArrowUp" || e.key === "ArrowDown") e.preventDefault(); }); }
 for (const id of ["goX", "goZ"]) $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") $("goBtn").click(); });
-function bmRowHtml(name) { return `<div class="bmrow"><input class="bmn" type="text" maxlength="30" placeholder="Nombre" value="${name.replace(/"/g, "")}"><button type="button" class="bma">★ Guardar</button></div>`; }
+function bmRowHtml(name) { return `<div class="bmrow"><input class="bmn inp" type="text" maxlength="30" placeholder="Nombre" value="${name.replace(/"/g, "")}"><button type="button" class="bma">★ Guardar</button></div>`; }
 function wireBm(pop, x, z) {
   const btn = pop.querySelector(".bma"); if (!btn) return;
   btn.onclick = () => { const n = pop.querySelector(".bmn").value.trim() || `${x}, ${z}`; const a = bmLoad(); a.push({ n, d: mapState.dim, x, z }); bmSave(a); btn.textContent = "Guardada"; btn.disabled = true; };
+}
+/* 정보 창을 연 아이콘: 아이콘 모양을 따라 도는 흰 테두리를 차원 메인 색 테두리로 바꿔 그림 (조금 키워서) */
+const SEL_COL = "#ffd23f";   // 정보 창을 연 아이콘 테두리 (노랑)
+function drawBigIcon(h, col) {   // 아이콘을 조금 키우고 모양을 따라 col 색 테두리
+  if (!h || !h.img) return;
+  const S = Math.round(Math.max(h.r * 2, 14) * 1.35), x = Math.round(h.px - S / 2), y = Math.round(h.py - S / 2);
+  const W = h.img._wh || (h.img._wh = {}), key = col + S; let sil = W[key];
+  if (!sil) { sil = document.createElement("canvas"); sil.width = sil.height = S; const g = sil.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(h.img, 0, 0, S, S); g.globalCompositeOperation = "source-in"; g.fillStyle = col; g.fillRect(0, 0, S, S); W[key] = sil; }
+  bctx.save(); bctx.imageSmoothingEnabled = false;
+  for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [-2, -2], [2, -2], [-2, 2], [2, 2]]) bctx.drawImage(sil, x + dx, y + dy);
+  bctx.drawImage(sil, x, y);   // 원래 반투명 흰 테두리 자리도 같은 색으로
+  if (h.img._core) { const u = S / 18; bctx.drawImage(h.img._core, x + u, y + u, S - 2 * u, S - 2 * u); } else bctx.drawImage(h.img, x, y, S, S);
+  bctx.restore();
+}
+function drawSelRing() {   // 정보 창을 연 아이콘: 마우스를 올렸을 때처럼 키운 채로, 테두리만 노랑
+  const h = popHit; if (!h || h.st < 0 || !mapState.hits) return;
+  drawBigIcon(mapState.hits.find(o => o.st === h.st && o.x === h.x && o.z === h.z), SEL_COL);
 }
 function drawBm(v, b) {
   const a = bmLoad(); mapState.memoHits = []; if (!a.length) return;
@@ -2350,13 +2374,13 @@ function openMemoPop(i, px, py) {
   const pop = $("pop"); popHit = { st: -2 };
   pop.innerHTML = `<button type="button" class="x" aria-label="Cerrar">×</button>
     <div class="hd">📝 Lugar guardado</div>
-    <div class="co">X ${m.x}<br>Z ${m.z}${m.d !== 0 ? `<br><span class="d">${DIMN[m.d]}</span>` : ""}${m.d === mapState.dim ? linkTxt(m.x, m.z) : ""}</div>
-    <div class="bmrow"><input class="bmn" type="text" maxlength="30" value="${String(m.n).replace(/"/g, "&quot;")}" aria-label="Nombre"><button type="button" class="bmsave">Renombrar</button></div>
-    <div class="row"><button type="button" class="cp">Copiar coordenadas</button><button type="button" class="bmdel">Borrar</button></div>`;
+    <div class="co">${coordBtn([`X ${m.x}`, `Z ${m.z}`], `${m.x} ${m.z}`)}${m.d !== 0 ? `<br><span class="d">${DIMN[m.d]}</span>` : ""}${m.d === mapState.dim ? linkTxt(m.x, m.z) : ""}</div>
+    <div class="bmrow"><input class="bmn inp" type="text" maxlength="30" value="${String(m.n).replace(/"/g, "&quot;")}" aria-label="Nombre"><button type="button" class="bmsave">Renombrar</button></div>
+    <div class="row"><button type="button" class="bmdel">Borrar</button></div>`;
   pop.querySelector(".x").onclick = closePop;
   const inp = pop.querySelector(".bmn"), save = () => { const b = bmLoad(); if (!b[i]) return; const v = inp.value.trim(); if (!v) return; b[i].n = v; bmSave(b); closePop(); };
   pop.querySelector(".bmsave").onclick = save; inp.addEventListener("keydown", e => { if (e.key === "Enter") save(); });
-  pop.querySelector(".cp").onclick = () => { navigator.clipboard && navigator.clipboard.writeText(`${m.x} ${m.z}`); pop.querySelector(".cp").textContent = "Copiado"; };
+  wireCoord(pop);
   pop.querySelector(".bmdel").onclick = () => { const b = bmLoad(); b.splice(i, 1); bmSave(b); closePop(); };
   placePop(pop, px, py);
 }
@@ -2366,18 +2390,75 @@ function openPointPop(wx, wz, px, py, name) {
   const nm = name ? String(name).replace(/[<&]/g, c => c === "<" ? "&lt;" : "&amp;") : "";
   pop.innerHTML = `<button type="button" class="x" aria-label="Cerrar">×</button>
     <div class="hd">${nm ? "★ " + nm : DIMN[mapState.dim] + " punto"}</div>
-    <div class="co">X ${wx}<br>Z ${wz}${linkTxt(wx, wz)}</div>${name ? "" : bmRowHtml("")}`;
-  pop.querySelector(".x").onclick = closePop; wireBm(pop, wx, wz);
+    <div class="co">${coordBtn([`X ${wx}`, `Z ${wz}`], `${wx} ${wz}`)}${linkTxt(wx, wz)}</div>${name ? "" : bmRowHtml("")}`;
+  pop.querySelector(".x").onclick = closePop; wireBm(pop, wx, wz); wireCoord(pop);
   placePop(pop, px, py);
 }
+/* 정확도 배지와 "실제 월드와 일치했어요" 같은 설명은 제목줄 ? 뒤로: 누르거나(PC는 마우스를 올리면) 창 크기는 그대로 두고 내용만 설명으로 바꿔 보여 줌 */
+function foldNotes(pop) {
+  const co = pop.querySelector(".co"); if (!co) return;
+  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.closest(".coord") && (el.classList.contains("conf") || el.textContent.trim().length > 24));
+  if (!els.length) return;
+  const box = document.createElement("div"); box.className = "pnotes"; box.hidden = true;
+  for (const el of els) {
+    let p = el.previousSibling; while (p && p.nodeType === 3 && !p.textContent.trim()) p = p.previousSibling;
+    if (p && p.nodeName === "BR") p.remove();
+    const blk = document.createElement("div"); blk.className = el.classList.contains("conf") ? "nconf" : "nline"; blk.appendChild(el); box.appendChild(blk);
+  }
+  const hd = pop.querySelector(".hd"), body = document.createElement("div"); body.className = "pbody";
+  while (hd.nextSibling) body.appendChild(hd.nextSibling);
+  pop.append(body, box);
+  const q = document.createElement("button");
+  q.type = "button"; q.className = "qbtn"; q.textContent = "?"; q.title = "Ver precisión y notas"; q.setAttribute("aria-expanded", "false");
+  let pinned = false;
+  const show = on => { if (on) { box.style.top = body.offsetTop + "px"; box.style.height = body.offsetHeight + "px"; } box.hidden = !on; body.style.visibility = on ? "hidden" : ""; q.classList.toggle("on", on); q.setAttribute("aria-expanded", String(on)); };
+  q.addEventListener("pointerenter", e => { if (e.pointerType === "mouse" && !pinned) show(true); });
+  q.addEventListener("pointerleave", e => { if (e.pointerType === "mouse" && !pinned) show(false); });
+  q.onclick = e => { e.stopPropagation(); pinned = !pinned; show(pinned); };
+  hd.appendChild(q);
+}
+/* 좌표 한 줄: 누르면 복사 */
+function coordBtn(parts, copyTxt) { return `<button type="button" class="coord" data-copy="${copyTxt}" title="Haz clic para copiar">${parts.join('<span class="sep">·</span>')}<span class="cpi" aria-hidden="true">⧉</span></button>`; }
+async function copyText(txt) {
+  try { await navigator.clipboard.writeText(txt); return true; } catch (e) {
+    try { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok; } catch (e2) { return false; } }
+}
+function wireCoord(pop) {
+  for (const b of pop.querySelectorAll(".coord")) b.onclick = async () => { const ok = await copyText(b.dataset.copy); b.classList.add(ok ? "ok" : "fail"); const old = b.dataset.lbl || (b.dataset.lbl = b.innerHTML); b.innerHTML = ok ? "Copiado ✓" : b.dataset.copy; setTimeout(() => { b.classList.remove("ok", "fail"); b.innerHTML = old; }, 1200); };
+}
+/* 정보 창 위치: 위쪽(제목줄)을 끌어 옮기면 그 자리를 기억 (지도 크기 비율로). 제목줄을 두 번 누르면 기본 위치로 */
+let POPPOS = null; try { POPPOS = JSON.parse(localStorage.getItem("popPos") || "null"); } catch (e) {}
 function placePop(pop, px, py) {
   pop.style.display = "block";
-  const W = big.clientWidth, H = big.clientHeight, pw = pop.offsetWidth, ph = pop.offsetHeight;
-  let lx = px + 14, ly = py - ph / 2;
-  if (lx + pw > W - 6) lx = px - pw - 14;
-  lx = Math.max(6, lx); ly = Math.max(6, Math.min(H - ph - 6, ly));
+  const W = big.clientWidth, H = big.clientHeight, pw = pop.offsetWidth, ph = pop.offsetHeight, G = 20;
+  let lx, ly;
+  if (POPPOS) { lx = POPPOS.x * W; ly = POPPOS.y * H; }
+  else { lx = 12; ly = 12; }   // 기본: 지도 왼쪽 위에 조금 띄워서 (확대·이동해도 그 자리)
+  lx = Math.max(6, Math.min(W - pw - 6, lx)); ly = Math.max(6, Math.min(H - ph - 6, ly));
   pop.style.left = lx + "px"; pop.style.top = ly + "px";
 }
+(() => {
+  const pop = $("pop"); let d = null;
+  pop.addEventListener("pointerdown", e => {
+    const hd = e.target.closest(".hd"); if (!hd || e.target.closest("button,input,a,label")) return;
+    d = { id: e.pointerId, sx: e.clientX, sy: e.clientY, lx: pop.offsetLeft, ly: pop.offsetTop, moved: false };
+    hd.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation();
+  });
+  pop.addEventListener("pointermove", e => {
+    if (!d || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.sx, dy = e.clientY - d.sy; if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true;
+    const W = big.clientWidth, H = big.clientHeight;
+    pop.style.left = Math.max(6, Math.min(W - pop.offsetWidth - 6, d.lx + dx)) + "px"; pop.style.top = Math.max(6, Math.min(H - pop.offsetHeight - 6, d.ly + dy)) + "px";
+    pop.classList.add("moving");
+  });
+  const end = e => {
+    if (!d || e.pointerId !== d.id) return; pop.classList.remove("moving");
+    if (d.moved) { POPPOS = { x: pop.offsetLeft / big.clientWidth, y: pop.offsetTop / big.clientHeight }; try { localStorage.setItem("popPos", JSON.stringify(POPPOS)); } catch (er) {} }
+    d = null;
+  };
+  pop.addEventListener("pointerup", end); pop.addEventListener("pointercancel", end);
+  pop.addEventListener("dblclick", e => { if (!e.target.closest(".hd")) return; POPPOS = null; try { localStorage.removeItem("popPos"); } catch (er) {} if (popHit && popHit.st >= 0) { const m = (mapState.hits || []).find(o => o.st === popHit.st && o.x === popHit.x && o.z === popHit.z); if (m) placePop(pop, m.px, m.py); } });
+})();
 const LOOT_KO = {
 abandoned_camp_map:"Mapa de campamento abandonado",activator_rail:"Vía activadora",ancient_debris:"Escombros ancestrales",apple:"Manzana",arrow:"Flecha",bamboo:"Bambú",beetroot_seeds:"Semillas de betabel",bell:"Campana",bone:"Hueso",bone_block:"Bloque de huesos",book:"Libro",bow:"Arco",bowl:"Bol",bread:"Pan",bucket:"Cubeta",bundle:"Saco",buried_ancient_city_map:"Mapa de ciudad antigua",buried_mineshaft_map:"Mapa de mina abandonada",buried_trial_chambers_map:"Mapa de cámara de desafío enterrada",carrot:"Zanahoria",chain:"Cadena",chest:"Cofre",clock:"Reloj",coal:"Carbón",coast_armor_trim_smithing_template:"Ornamento de costa",cobweb:"Telaraña",compass:"Brújula",cooked_cod:"Bacalao asado",cooked_porkchop:"Chuleta asada",cooked_salmon:"Salmón asado",copper_axe:"Hacha de cobre",copper_boots:"Botas de cobre",copper_chestplate:"Pechera de cobre",copper_horse_armor:"Armadura de cobre para caballo",copper_ingot:"Lingote de cobre",copper_leggings:"Grebas de cobre",copper_nautilus_armor:"Armadura de cobre para nautilo",copper_spear:"Lanza de cobre",copper_sword:"Espada de cobre",crossbow:"Ballesta",crying_obsidian:"Obsidiana llorosa",dark_oak_log:"Tronco de roble oscuro",desert_pyramid_map:"Mapa de pirámide de desierto",detector_rail:"Vía detectora",diamond:"Diamante",diamond_boots:"Botas de diamante",diamond_chestplate:"Pechera de diamante",diamond_helmet:"Yelmo de diamante",diamond_horse_armor:"Armadura de diamante para caballo",diamond_leggings:"Grebas de diamante",diamond_nautilus_armor:"Armadura de diamante para nautilo",diamond_pickaxe:"Pico de diamante",diamond_shovel:"Pala de diamante",diamond_spear:"Lanza de diamante",diamond_sword:"Espada de diamante",dune_armor_trim_smithing_template:"Ornamento de dunas",emerald:"Esmeralda",enchanted_golden_apple:"Manzana de oro encantada",ender_pearl:"Perla de ender",experience_bottle:"Botella con experiencia",eye_armor_trim_smithing_template:"Ornamento de ojo",feather:"Pluma",fire_charge:"Carga de fuego",fishing_rod:"Caña de pescar",flint:"Pedernal",flint_and_steel:"Encendedor",gilded_blackstone:"Piedra negra áurea",glass_bottle:"Botella",glistering_melon_slice:"Rebanada de sandía brillante",glow_berries:"Bayas brillantes",goat_horn:"Cuerno de cabra",gold_block:"Bloque de oro",gold_ingot:"Lingote de oro",gold_nugget:"Pepita de oro",golden_apple:"Manzana de oro",golden_axe:"Hacha de oro",golden_boots:"Botas de oro",golden_carrot:"Zanahoria de oro",golden_chestplate:"Pechera de oro",golden_helmet:"Yelmo de oro",golden_hoe:"Azada de oro",golden_horse_armor:"Armadura de oro para caballo",golden_leggings:"Grebas de oro",golden_nautilus_armor:"Armadura de oro para nautilo",golden_pickaxe:"Pico de oro",golden_shovel:"Pala de oro",golden_sword:"Espada de oro",gunpowder:"Pólvora",heart_of_the_sea:"Corazón del mar",iron_axe:"Hacha de hierro",iron_block:"Bloque de hierro",iron_boots:"Botas de hierro",iron_chain:"Cadena de hierro",iron_chestplate:"Pechera de hierro",iron_helmet:"Yelmo de hierro",iron_horse_armor:"Armadura de hierro para caballo",iron_ingot:"Lingote de hierro",iron_leggings:"Grebas de hierro",iron_nautilus_armor:"Armadura de hierro para nautilo",iron_nugget:"Pepita de hierro",iron_pickaxe:"Pico de hierro",iron_shovel:"Pala de hierro",iron_spear:"Lanza de hierro",iron_sword:"Espada de hierro",jungle_pyramid_map:"Mapa de templo de jungla",lapis_lazuli:"Lapislázuli",lead:"Correa",leather:"Cuero",leather_boots:"Botas de cuero",leather_chestplate:"Túnica de cuero",leather_helmet:"Gorra de cuero",leather_leggings:"Pantalones de cuero",light_weighted_pressure_plate:"Placa de presión para peso liviano",lodestone:"Magnetita",magma_cream:"Crema de magma",map:"Mapa",melon_seeds:"Semillas de sandía",moss_block:"Bloque de musgo",music_disc_bounce:"Disco (Bounce)",music_disc_otherside:"Disco (otherside)",music_disc_pigstep:"Disco (Pigstep)",name_tag:"Etiqueta",nether_wart:"Verruga del Nether",netherite_scrap:"Fragmento de netherita",netherite_upgrade_smithing_template:"Mejora de netherita",obsidian:"Obsidiana",paper:"Papel",piglin_banner_pattern:"Diseño de estandarte (Hocico)",poisonous_potato:"Papa venenosa",potato:"Papa",potion:"Poción",powered_rail:"Vía propulsora",prismarine_crystals:"Cristales de prismarina",pumpkin:"Calabaza",pumpkin_seeds:"Semillas de calabaza",rabbit_hide:"Piel de conejo",rail:"Vía",redstone:"Polvo de redstone",rib_armor_trim_smithing_template:"Ornamento de costillas",rotten_flesh:"Carne podrida",saddle:"Silla de montar",sand:"Arena",sentry_armor_trim_smithing_template:"Ornamento de centinela",shears:"Tijeras",snout_armor_trim_smithing_template:"Ornamento de hocico",spectral_arrow:"Flecha espectral",spider_eye:"Ojo de araña",spire_armor_trim_smithing_template:"Ornamento de agujas",spyglass:"Catalejo",stone_axe:"Hacha de piedra",straw_bed:"Cama de paja",string:"Hilo",suspicious_stew:"Sopa sospechosa",tnt:"TNT",torch:"Antorcha",tripwire_hook:"Gancho de hilo",warm_ocean_ruins_map:"Mapa de monumento oceánico",wheat:"Trigo",white_candle:"Vela blanca",white_cushion:"Cojín blanco",wild_armor_trim_smithing_template:"Ornamento salvaje",wooden_axe:"Hacha de madera",woodland_mansion_map:"Mapa de mansión del bosque",enchanted_book:"Libro encantado",crimson_fungus:"Hongo carmesí",crimson_nylium:"Nilio carmesí",crimson_roots:"Raíces carmesí",glowstone:"Piedra luminosa",netherite_ingot:"Lingote de netherita",quartz:"Cuarzo del Nether",soul_sand:"Arena de almas",acacia_planks:"Tablones de acacia",acacia_sapling:"Retoño de acacia",bamboo_hanging_sign:"Letrero colgante de bambú",bamboo_planks:"Tablones de bambú",barrel:"Barril",beef:"Bistec crudo",beetroot_soup:"Sopa de betabel",black_wool:"Lana negra",blue_ice:"Hielo azul",bolt_armor_trim_smithing_template:"Ornamento de remaches",bone_meal:"Hueso molido",brown_wool:"Lana café",cactus:"Cactus",cake:"Pastel",clay_ball:"Bola de arcilla",cod:"Bacalao crudo",dandelion:"Diente de león",dead_bush:"Arbusto muerto",diamond_axe:"Hacha de diamante",diamond_block:"Bloque de diamante",egg:"Huevo",emerald_block:"Bloque de esmeralda",fern:"Helecho",flow_armor_trim_smithing_template:"Ornamento de espiral",flow_banner_pattern:"Diseño de estandarte (Espiral)",flower_pot:"Maceta",furnace:"Horno",gray_wool:"Lana gris",green_dye:"Tinte verde",guster_banner_pattern:"Diseño de estandarte (Torbellino)",heavy_core:"Núcleo pesado",honey_bottle:"Botella de miel",honeycomb:"Panal de abejas",large_fern:"Helecho alto",light_gray_wool:"Lana gris claro",lingering_potion:"Poción persistente",milk_bucket:"Cubeta de leche",music_disc_creator:"Disco (Creator)",music_disc_creator_music_box:"Disco (Creator (Music box))",music_disc_precipice:"Disco (Precipice)",mutton:"Cordero crudo",oak_sapling:"Retoño de roble",ominous_bottle:"Botella siniestra",poppy:"Amapola",porkchop:"Chuleta cruda",pumpkin_pie:"Pastel de calabaza",salmon:"Salmón crudo",scaffolding:"Andamio",shield:"Escudo",short_grass:"Pasto",smooth_stone:"Piedra lisa",snow_block:"Bloque de nieve",splash_potion:"Poción arrojadiza",spruce_log:"Tronco de abeto",spruce_sapling:"Retoño de abeto",spruce_sign:"Letrero de abeto",stick:"Palo",stone:"Piedra",stone_bricks:"Ladrillos de piedra",stone_pickaxe:"Pico de piedra",sweet_berries:"Bayas dulces",tall_grass:"Pasto alto",tipped_arrow:"Flecha con efecto",trial_key:"Llave de desafío",trident:"Tridente",tuff:"Toba",water_bucket:"Cubeta de agua",wheat_seeds:"Semillas de trigo",white_wool:"Lana blanca",wind_charge:"Carga de viento",yellow_dye:"Tinte amarillo",amethyst_shard:"Fragmento de amatista",baked_potato:"Papa horneada",candle:"Vela",diamond_hoe:"Azada de diamante",disc_fragment_5:"Fragmento de disco (5)",echo_shard:"Fragmento resonante",music_disc_13:"Disco (13)",music_disc_cat:"Disco (cat)",packed_ice:"Hielo comprimido",sculk:"Sculk",sculk_catalyst:"Catalizador de sculk",sculk_sensor:"Sensor de sculk",silence_armor_trim_smithing_template:"Ornamento de silencio",snowball:"Bola de nieve",soul_torch:"Antorcha de almas",ward_armor_trim_smithing_template:"Ornamento de guardián",golden_spear:"Lanza de oro",netherite_spear:"Lanza de netherita"};
 // 게임 한국어판 공식 이름 (KO는 빌드할 때 언어 파일에서 넣음). 없으면 예전 이름표
@@ -2531,7 +2612,7 @@ const RARITY = (() => { const m = {};
 function itemRarity(id, enchanted) { const r = RARITY[id] || 0; if (!enchanted || id === "book" || id === "enchanted_book") return id === "book" && enchanted ? 1 : r; return r >= 2 ? 3 : 2; }
 function chestHtml(c) {
   let r = `<div class="lc"><b>${c.big ? "Grande " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b> <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2} (cofre doble)` : ""}${c.u ? " · puede estar mal" : ""}</span><ul>`;
-  for (const [k, v] of c.items) { const rr = c.rar && c.rar.get(k) || 0; r += `<li${rr ? ` class="rar${rr}"` : ""}>${k.includes('<span class="d">→') ? k : escH(k)}${v > 1 ? ` <span class="d">×${v}</span>` : ""}</li>`; }
+  for (const [k, v] of c.items) { const rr = c.rar && c.rar.get(k) || 0; const kn = k.includes('<span class="d">→') ? k : escH(k); r += `<li${rr ? ` class="rar${rr}"` : ""}>${rr ? `<span class="nm">${kn}</span>` : kn}${v > 1 ? ` <span class="d">×${v}</span>` : ""}</li>`; }
   return r + (c.items.size ? "" : `<li class="d">Vacío</li>`) + `</ul></div>`;
 }
 async function lootHtml(st, x, z) {
@@ -3049,7 +3130,7 @@ function drawPlan() {
         g.beginPath(); g.lineWidth = rr * 2; g.strokeStyle = chestColor(c.t); g.moveTo(px - hx, pz - hz); g.lineTo(px + hx, pz + hz); g.stroke(); g.lineCap = "butt"; }
       else { g.arc(px, pz, rr, 0, 7); g.fillStyle = chestColor(c.t); g.fill(); g.lineWidth = hot || sel ? 2.5 : 1.2; g.strokeStyle = hot || sel ? "#fff" : "#000"; g.stroke(); }
     }
-    if (done) {   // 털었음: 초록 체크
+    if (done) {   // 열어 봄: 초록 체크
       g.globalAlpha = vis ? 1 : 0.3; const q = Math.max(5, r * 0.9); g.beginPath(); g.moveTo(px - q, pz); g.lineTo(px - q * 0.3, pz + q * 0.7); g.lineTo(px + q, pz - q * 0.8);
       g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = 4.5; g.strokeStyle = "#fff"; g.stroke(); g.lineWidth = 2.5; g.strokeStyle = "#2f9e44"; g.stroke(); g.lineCap = "butt"; g.lineJoin = "miter";
     }
@@ -3134,15 +3215,15 @@ function planDetail(title, html) {
 function planOpenChest(i) {
   PLAN.sel = i; PLAN.selPiece = null; drawPlan();
   const c = PLAN.chests[i], grp = PLAN.members && PLAN.members.length > 1;
-  planDetail(grp && PLAN.showSet.size > 1 ? `${PLAN_NAME[PLAN.members[c._m].st]} — cofre` : "Cofre", `<label class="lootchk"><input type="checkbox" class="lchk"${lootedSet().has(chestKey(c)) ? " checked" : ""}> Saqueado <small>(se muestra como una marca en el plano y se recuerda en este navegador)</small></label><div class="loot">${chestHtml(c)}</div>`);
+  planDetail(grp && PLAN.showSet.size > 1 ? `${PLAN_NAME[PLAN.members[c._m].st]} — cofre` : "Cofre", `<label class="lootchk"><input type="checkbox" class="lchk"${lootedSet().has(chestKey(c)) ? " checked" : ""}> Abierto <small>(se muestra como una marca en el plano y se recuerda en este navegador)</small></label><div class="loot">${chestHtml(c)}</div>`);
   const cb = $("planBox").querySelector(".pdb .lchk"); if (cb) cb.onchange = () => { setLooted(c, cb.checked); drawPlan(); planLootCount(); };
 }
-/* 평면도 제목 옆: 털은 상자 수 */
+/* 평면도 제목 옆: 열어 본 상자 수 */
 function planLootCount() {
   const b = $("planBox"); if (!b || !PLAN.chests) return; let el = b.querySelector(".lcnt");
   const L = lootedSet(), n = PLAN.chests.filter(c => /^chests\//.test(c.t) && L.has(chestKey(c))).length, tot = PLAN.chests.filter(c => /^chests\//.test(c.t)).length;
   if (!el) { el = document.createElement("span"); el.className = "lcnt"; const pt = b.querySelector(".pt"); if (!pt) return; pt.after(el); }
-  el.textContent = n ? `Saqueados ${n}/${tot}` : ""; el.hidden = !n;
+  el.textContent = n ? `Abiertos ${n}/${tot}` : ""; el.hidden = !n;
 }
 function planClick(px, py) {
   const hs = planHits(px, py);
@@ -3226,7 +3307,7 @@ function edNote(st, hit) {
   return '<br><span class="d">Confirmado con un mundo Bedrock real.</span>';
 }
 let popHit = null;
-function closePop() { $("pop").style.display = "none"; popHit = null; }   // 설명만 닫음: 빨간 점은 새 자리를 누르거나 시드·차원을 바꿀 때까지 남김
+function closePop() { const had = popHit && popHit.st >= 0; $("pop").style.display = "none"; popHit = null; if (had) scheduleDraw(); }   // 설명만 닫음: 빨간 점은 새 자리를 누르거나 시드·차원을 바꿀 때까지 남김
 // 압정: 바늘 끝이 정확히 누른 칸을 찌르고, 머리는 오른쪽 위로 비스듬히. 꽂힐 때 위에서 톡 떨어지는 모션
 function drawTack(g, px, py, t0, s = 1) {
   let k = 1; if (t0) { k = Math.min(1, (performance.now() - t0) / 260); if (k < 1) requestAnimationFrame(() => scheduleDraw()); }
@@ -3277,29 +3358,28 @@ function drawMemo(g, px, py, text) {
 }
 function clearPin() { if (mapState.pin) { mapState.pin = null; scheduleDraw(); } }
 function openPop(hit, px, py) {
-  popHit = hit; const { st, x, z } = hit; const key = `${st}:${x}:${z}`;
-  const yy = structY(hit); const yTxt = yy.y === null ? "~" : String(yy.y);
+  popHit = hit; scheduleDraw(); const { st, x, z } = hit; const key = `${st}:${x}:${z}`;
+  const yy = structY(hit); const yTxt = yy.y == null ? "~" : String(yy.y);
   const pop = $("pop");
   pop.innerHTML = `<button type="button" class="x" aria-label="Cerrar">×</button>
     <div class="hd">${iconTag(st, 16)}${SNAME[st]}</div>
-    <div class="co">X ${x}<br>Y ${yTxt}${yy.note ? ` <span class="d">(${yy.note})</span>` : ""}<br>Z ${z}${infoTxt(hit)}${linkTxt(x, z)}</div>
-    <div class="row"><button type="button" class="cp">Copiar coordenadas</button><label><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>Visitado</label></div>${planOK(st) ? '<button type="button" class="planb">Ver plano</button>' : ""}${lootOK(st) ? '<button type="button" class="lootb">Ver contenido de los cofres</button>' : ""}${bmRowHtml(SNAME[st] || "")}`;
+    <div class="co">${hit.st === 27 && !ED ? '<span class="clab">Fortaleza</span>' : ""}${coordBtn([`X ${x}`, `Y ${yTxt}`, `Z ${z}`], `${x} ${yTxt} ${z}`)}${yy.note ? `<span class="d ynote">Y ${yy.note}</span>` : ""}${infoTxt(hit)}${linkTxt(x, z)}</div>
+    <div class="row actrow"><label class="visb"><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>Visitado</label>${planOK(st) ? '<button type="button" class="planb" title="Ver plano">Plano</button>' : ""}${lootOK(st) ? '<button type="button" class="lootb" title="Ver contenido de los cofres">Cofre</button>' : ""}</div><div class="lootout"></div>${bmRowHtml(SNAME[st] || "")}`;
   pop.querySelector(".x").onclick = closePop;
+  foldNotes(pop);
   const cvb = pop.querySelector(".cv"); if (cvb) cvb.onclick = () => { closePop(); $("caveOn").checked = true; mapState.cave = true; setCaveY(+cvb.dataset.y); dropQueue(); scheduleDraw(); };
-  const cp = pop.querySelector(".cp");
-  cp.onclick = async () => {
-    const txt = `${x} ${yTxt} ${z}`; let ok = false;
-    try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {
-      try { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); ta.remove(); } catch (e2) {}
-    }
-    cp.textContent = ok ? "Copiado" : txt; setTimeout(() => { cp.textContent = "Copiar coordenadas"; }, 1400);
-  };
+  wireCoord(pop);
   pop.querySelector(".vis").onchange = (e) => { setVisited(key, e.target.checked); scheduleDraw(); renderNear(); };
   wireBm(pop, x, z);
   const pb = pop.querySelector(".planb");
   if (pb) pb.onclick = () => openPlan(st, x, z);
   const lb = pop.querySelector(".lootb");
-  if (lb) lb.onclick = async () => { let h; lb.disabled = true; lb.textContent = "Calculando…"; try { h = await lootHtml(st, x, z); } catch (e) { h = '<div class="loot"><span class="d">Algo salió mal al calcular.</span></div>'; } lb.outerHTML = h; placePop(pop, px, py); };
+  if (lb) lb.onclick = async () => {   // 상자 내용물은 버튼 줄 아래에 펼침, 다시 누르면 접기
+    const out = pop.querySelector(".lootout");
+    if (out.innerHTML) { out.innerHTML = ""; lb.classList.remove("on"); placePop(pop, px, py); return; }
+    let h; lb.disabled = true; const t0 = lb.textContent; lb.textContent = "…";
+    try { h = await lootHtml(st, x, z); } catch (e) { h = '<div class="loot"><span class="d">Algo salió mal al calcular.</span></div>'; }
+    lb.disabled = false; lb.textContent = t0; lb.classList.add("on"); out.innerHTML = h; placePop(pop, px, py); };
   placePop(pop, px, py);
 }
 function showInfoAt(px, py, withTip) {
@@ -3326,7 +3406,7 @@ const endPointer = (e) => {
     if (right) { popWasOpen = false; closePop(); showInfoAt(px, py, false);   // 마우스 오른쪽: 압정 꽂기
       if (mapState.loaded && !v3.on) { const v = viewRect(); openPointPop(Math.floor(v.x0 + px * mapState.bpp), Math.floor(v.z0 + py * mapState.bpp), px, py); } return; }
     if (memo && !(hit && hit.st !== undefined)) { popWasOpen = false; $("tip").style.display = "none"; openMemoPop(memo.i, px, py); return; }   // 메모지: 정보·이름 고치기
-    if (popWasOpen) { popWasOpen = false; if (!(hit && hit.st !== undefined)) return; }   // 설명 창이 떠 있었으면 빈 곳은 닫기만, 다른 구조물은 그 설명으로 바꿈
+    if (popWasOpen) { popWasOpen = false; if (!(hit && hit.st !== undefined)) { closePop(); return; } }   // 설명 창이 떠 있었으면 빈 곳은 닫기만, 다른 구조물은 그 설명으로 바꿈
     if (hit && hit.st !== undefined) { $("tip").style.display = "none"; openPop(hit, px, py); }
     else if (mouse) { closePop(); }   // 마우스 왼쪽 빈 곳: 지도 옮기기만 (압정은 오른쪽 클릭)
     else {
@@ -3386,9 +3466,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.21.7";
+const SITE_VER = "1.21.8";
 const CHANGELOG = [
-  ["1.21.7", "2026-12-05", ["Versión en español de Mapa de Semillas. El historial detallado de cambios está en coreano en el sitio coreano."]],
+  ["1.21.8", "2026-12-05", ["Versión en español de Mapa de Semillas. El historial detallado de cambios está en coreano en el sitio coreano."]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
@@ -3491,7 +3571,7 @@ function fancySelect(sel) {
   document.addEventListener("pointerdown", e => { if (!wrap.contains(e.target)) close(false); });
   sync(); return wrap;
 }
-["mcVer", "center", "mode"].forEach(id => fancySelect($(id)));
+["mcVer", "center", "mode", "resSort", "resView"].forEach(id => fancySelect($(id)));
 /* 알약 버튼: 눌린 칸 뒤로 바탕이 미끄러져 감 (aria-pressed·숨김이 바뀌면 자동으로 따라감) */
 function pillSeg(seg) {
   const th = document.createElement("span"); th.className = "thumb"; seg.prepend(th);

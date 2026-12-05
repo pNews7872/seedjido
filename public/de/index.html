@@ -114,8 +114,8 @@
         </section>
         <section class="panel" aria-label="Ergebnisse">
           <div class="reshead"><h2>Ergebnisse · Zeile anklicken, um die Vorschau zu wechseln</h2>
-            <label class="hint">Sortieren <select id="resSort"><option value="seed">Kleinster Seed zuerst</option><option value="dist">Nächste zuerst</option></select></label>
-            <label class="hint">Karte öffnen als <select id="resView"><option value="flat">Karte</option><option value="shade">Gelände</option></select></label></div>
+            <label class="hint ddlab">Sortieren <select id="resSort" aria-label="Sortieren"><option value="seed">Kleinster Seed zuerst</option><option value="dist">Nächste zuerst</option></select></label>
+            <label class="hint ddlab">Karte öffnen als <select id="resView" aria-label="Karte öffnen als"><option value="flat">Karte</option><option value="shade">Gelände</option></select></label></div>
           <div class="tablewrap"><table id="results"></table></div>
         </section>
         <section class="panel" aria-label="Vorschau">
@@ -151,7 +151,7 @@
           <label class="hint" for="dragonN" style="display:block;margin-top:10px">Drachensiege <b id="dragonNN">1</b>— Portale 1 bis<span id="dragonNN2">1</span>angezeigt</label>
           <div class="caverow"><input id="dragonN" type="range" min="1" max="20" step="1" value="1" aria-label="Drachensiege"></div>
         </div>
-          <div class="optline"><label class="hint" for="iconPx" style="white-space:nowrap">Symbolgröße <b id="iconPxN">24</b>px <span id="iconPxD"></span></label><div class="rngdef"><input id="iconPx" type="range" min="12" max="48" step="2" value="24" aria-label="Symbolgröße"><span class="rdmark" style="--p:.3333" title="Standard 24px"></span></div></div>
+          <div class="optline stack"><label class="hint" for="iconPx" style="white-space:nowrap">Symbolgröße <b id="iconPxN">24</b>px <span id="iconPxD"></span></label><input id="iconPx" type="range" min="12" max="48" step="2" value="24" aria-label="Symbolgröße"></div>
           </div>
         </details>
         <details class="fold panel" id="caveBox">

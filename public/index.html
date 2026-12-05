@@ -114,8 +114,8 @@
         </section>
         <section class="panel" aria-label="결과">
           <div class="reshead"><h2>결과 · 행을 누르면 미리보기가 바뀌어요</h2>
-            <label class="hint">정렬 <select id="resSort"><option value="seed">시드 작은 순</option><option value="dist">가까운 순</option></select></label>
-            <label class="hint">지도로 열 때 <select id="resView"><option value="flat">지도</option><option value="shade">지형</option></select></label></div>
+            <label class="hint ddlab">정렬 <select id="resSort" aria-label="정렬"><option value="seed">시드 작은 순</option><option value="dist">가까운 순</option></select></label>
+            <label class="hint ddlab">지도로 열 때 <select id="resView" aria-label="지도로 열 때"><option value="flat">지도</option><option value="shade">지형</option></select></label></div>
           <div class="tablewrap"><table id="results"></table></div>
         </section>
         <section class="panel" aria-label="미리보기">
@@ -151,7 +151,7 @@
           <label class="hint" for="dragonN" style="display:block;margin-top:10px">드래곤 처치 횟수 <b id="dragonNN">1</b>번 — 관문 1~<span id="dragonNN2">1</span>번 표시</label>
           <div class="caverow"><input id="dragonN" type="range" min="1" max="20" step="1" value="1" aria-label="드래곤 처치 횟수"></div>
         </div>
-          <div class="optline"><label class="hint" for="iconPx" style="white-space:nowrap">아이콘 크기 <b id="iconPxN">24</b>px <span id="iconPxD"></span></label><div class="rngdef"><input id="iconPx" type="range" min="12" max="48" step="2" value="24" aria-label="아이콘 크기"><span class="rdmark" style="--p:.3333" title="기본 24px"></span></div></div>
+          <div class="optline stack"><label class="hint" for="iconPx" style="white-space:nowrap">아이콘 크기 <b id="iconPxN">24</b>px <span id="iconPxD"></span></label><input id="iconPx" type="range" min="12" max="48" step="2" value="24" aria-label="아이콘 크기"></div>
           </div>
         </details>
         <details class="fold panel" id="caveBox">

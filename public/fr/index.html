@@ -114,8 +114,8 @@
         </section>
         <section class="panel" aria-label="Résultats">
           <div class="reshead"><h2>Résultats · cliquez sur une ligne pour changer l’aperçu</h2>
-            <label class="hint">Trier <select id="resSort"><option value="seed">Plus petite graine d’abord</option><option value="dist">Plus proche d’abord</option></select></label>
-            <label class="hint">Ouvrir la carte en <select id="resView"><option value="flat">Carte</option><option value="shade">Relief</option></select></label></div>
+            <label class="hint ddlab">Trier <select id="resSort" aria-label="Trier"><option value="seed">Plus petite graine d’abord</option><option value="dist">Plus proche d’abord</option></select></label>
+            <label class="hint ddlab">Ouvrir la carte en <select id="resView" aria-label="Ouvrir la carte en"><option value="flat">Carte</option><option value="shade">Relief</option></select></label></div>
           <div class="tablewrap"><table id="results"></table></div>
         </section>
         <section class="panel" aria-label="Aperçu">
@@ -151,7 +151,7 @@
           <label class="hint" for="dragonN" style="display:block;margin-top:10px">Dragons vaincus <b id="dragonNN">1</b>— portails 1 à<span id="dragonNN2">1</span>affichés</label>
           <div class="caverow"><input id="dragonN" type="range" min="1" max="20" step="1" value="1" aria-label="Dragons vaincus"></div>
         </div>
-          <div class="optline"><label class="hint" for="iconPx" style="white-space:nowrap">Taille des icônes <b id="iconPxN">24</b>px <span id="iconPxD"></span></label><div class="rngdef"><input id="iconPx" type="range" min="12" max="48" step="2" value="24" aria-label="Taille des icônes"><span class="rdmark" style="--p:.3333" title="Par défaut 24px"></span></div></div>
+          <div class="optline stack"><label class="hint" for="iconPx" style="white-space:nowrap">Taille des icônes <b id="iconPxN">24</b>px <span id="iconPxD"></span></label><input id="iconPx" type="range" min="12" max="48" step="2" value="24" aria-label="Taille des icônes"></div>
           </div>
         </details>
         <details class="fold panel" id="caveBox">
