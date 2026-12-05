@@ -3396,6 +3396,9 @@ function openClog() {
   const dl = $("clog"); if (dl.showModal) dl.showModal(); else dl.setAttribute("open", "");
 }
 document.querySelector(".vercorner").textContent = "v" + SITE_VER;
+/* 언어 메뉴: 바깥을 누르거나 Esc면 닫기 */
+document.addEventListener("click", e => { const d = document.querySelector(".langdd"); if (d && d.open && !d.contains(e.target)) d.open = false; });
+document.addEventListener("keydown", e => { const d = document.querySelector(".langdd"); if (e.key === "Escape" && d && d.open) d.open = false; });
 document.addEventListener("click", e => { const t = e.target.closest("[data-clog]"); if (t) { e.preventDefault(); openClog(); } });
 $("clog").querySelector(".clx").onclick = () => $("clog").close();
 $("clog").addEventListener("click", e => { if (e.target === $("clog")) $("clog").close(); });

@@ -1,0 +1,3786 @@
+var JIG_SRC = "// \uc870\uac01 \uc870\ub9bd\uc2dd(\uc9c0\uadf8\uc18c) \uad6c\uc870\ubb3c \uc870\ub9bd\uae30 \u2014 \uc790\ubc14 \uc5d0\ub514\uc158 JigsawPlacement\ub97c \uadf8\ub300\ub85c \ub530\ub77c \ud568.\n// \uc9c0\uae08\uc740 \uace0\ub300 \ub3c4\uc2dc(\ubaa8\ub4e0 \uc870\uac01 rigid, \ub192\uc774 \uace0\uc815)\uc5d0 \ud544\uc694\ud55c \ubd80\ubd84\ub9cc \uad6c\ud604.\n// data = { T: {\ud15c\ud50c\ub9bf \uc774\ub984: {s:[\ud06c\uae30], j:[[x,y,z,front,top,name,target,pool,joint,selPri,placePri]], c:[[x,y,z,lootTable,block]]}},\n//          P: {\ud480 \uc774\ub984: {fb: \ub300\uccb4 \ud480, el: [[\uac00\uc911\uce58, \uc694\uc18c]]}} }\n\n// ---------- \uc790\ubc14 Random (LegacyRandomSource) ----------\nconst M48 = (1n << 48n) - 1n, MUL = 0x5DEECE66Dn;\nclass JRandom {\n  constructor(seed) { this.setSeed(seed); }\n  setSeed(seed) { this.s = (BigInt.asUintN(64, BigInt(seed)) ^ MUL) & M48; }\n  next(bits) { this.s = (this.s * MUL + 0xBn) & M48; return Number(BigInt.asIntN(32, this.s >> BigInt(48 - bits))); }\n  nextInt(bound) {\n    if ((bound & (bound - 1)) === 0) return Number((BigInt(bound) * BigInt(this.next(31))) >> 31n);\n    let i, j;\n    do { i = this.next(31); j = i % bound; } while (((i - j + (bound - 1)) | 0) < 0);\n    return j;\n  }\n  nextLong() { return BigInt.asIntN(64, (BigInt(this.next(32)) << 32n) + BigInt(this.next(32))); }\n  // WorldgenRandom.setLargeFeatureSeed\n  setLargeFeatureSeed(worldSeed, cx, cz) {\n    this.setSeed(worldSeed);\n    const a = this.nextLong(), b = this.nextLong();\n    this.setSeed(BigInt.asIntN(64, BigInt(cx) * a) ^ BigInt.asIntN(64, BigInt(cz) * b) ^ BigInt.asIntN(64, BigInt(worldSeed)));\n  }\n}\n// Mth.getSeed(x, y, z)\nfunction mthSeed(x, y, z) {\n  let l = BigInt.asIntN(64, BigInt(Math.imul(x, 3129871)) ^ (BigInt(z) * 116129781n) ^ BigInt(y));\n  l = BigInt.asIntN(64, l * l * 42317861n + l * 11n);\n  return l >> 16n;\n}\n// \ud480 \ubcc4\uce6d (\uc2dc\ub828\uc758 \ubc29 \uc0dd\uc131\uae30 \ubab9 \uc885\ub958): RandomSource.create(seed).forkPositional().at(pos)\nfunction aliasLookup(aliases, worldSeed, pos) {\n  const map = {};\n  if (!aliases || !aliases.length) return map;\n  const r0 = new JRandom(worldSeed), fs = r0.nextLong();\n  const r = new JRandom(BigInt.asIntN(64, mthSeed(pos[0], pos[1], pos[2]) ^ fs));\n  const pick = list => { const tot = list.reduce((a, b) => a + b.weight, 0); let i = r.nextInt(tot); for (const e of list) { i -= e.weight; if (i < 0) return e.data; } };\n  const res = b => {\n    const t = b.type.replace('minecraft:', '');\n    if (t === 'direct') map[b.alias.replace('minecraft:', '')] = b.target.replace('minecraft:', '');\n    else if (t === 'random') map[b.alias.replace('minecraft:', '')] = pick(b.targets).replace('minecraft:', '');\n    else if (t === 'random_group') pick(b.groups).forEach(res);\n  };\n  aliases.forEach(res);\n  return map;\n}\nfunction shuffleFU(a, rnd) { for (let i = a.length; i-- !== 0;) { const p = rnd.nextInt(i + 1); const t = a[i]; a[i] = a[p]; a[p] = t; } return a; }\nfunction shuffle(list, rnd) { for (let i = list.length; i > 1; i--) { const k = rnd.nextInt(i); const t = list[i - 1]; list[i - 1] = list[k]; list[k] = t; } return list; }\n\n// ---------- \ubc29\ud5a5\u00b7\ud68c\uc804 ----------\nconst ROTS = [0, 1, 2, 3];   // NONE, CLOCKWISE_90, CLOCKWISE_180, COUNTERCLOCKWISE_90\nconst HORIZ = ['north', 'east', 'south', 'west'];\nconst OPP = { north: 'south', south: 'north', east: 'west', west: 'east', up: 'down', down: 'up' };\nconst STEP = { north: [0, 0, -1], south: [0, 0, 1], east: [1, 0, 0], west: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] };\nfunction rotDir(d, r) { const i = HORIZ.indexOf(d); return i < 0 ? d : HORIZ[(i + r) % 4]; }\nfunction rotPos(x, y, z, r) { return r === 0 ? [x, y, z] : r === 1 ? [-z, y, x] : r === 2 ? [-x, y, -z] : [z, y, -x]; }\n\n// ---------- \ud480 \uc694\uc18c ----------\nfunction makeAssembler(data) {\n  const T = data.T, P = data.P;\n  const pools = {};\n  for (const [k, p] of Object.entries(P)) { const list = []; for (const [w, e] of p.el) for (let i = 0; i < w; i++) list.push(e); pools[k] = { list, fb: p.fb }; }\n  if (!pools.empty) pools.empty = { list: [], fb: 'empty' };\n  const getPool = (name) => pools[name.replace('minecraft:', '')] || null;\n  const ySpan = e => e.t === 's' ? T[e.l].s[1] : e.t === 'l' ? Math.max(...e.e.map(ySpan)) : 1;\n  const maxSize = p => { if (p.max === undefined) p.max = Math.max(0, ...p.list.filter(e => e.t !== 'e').map(ySpan)); return p.max; };\n\n  function tmplBox(name, pos, r) {\n    const s = T[name].s, a = rotPos(0, 0, 0, r), b = rotPos(s[0] - 1, s[1] - 1, s[2] - 1, r);\n    return [Math.min(a[0], b[0]) + pos[0], Math.min(a[1], b[1]) + pos[1], Math.min(a[2], b[2]) + pos[2], Math.max(a[0], b[0]) + pos[0], Math.max(a[1], b[1]) + pos[1], Math.max(a[2], b[2]) + pos[2]];\n  }\n  function elBox(el, pos, r) {\n    if (el.t === 's') return tmplBox(el.l, pos, r);\n    if (el.t === 'l') { let bb = null; for (const e of el.e) { const b = elBox(e, pos, r); bb = bb ? [Math.min(bb[0], b[0]), Math.min(bb[1], b[1]), Math.min(bb[2], b[2]), Math.max(bb[3], b[3]), Math.max(bb[4], b[4]), Math.max(bb[5], b[5])] : b; } return bb; }\n    if (el.t === 'f') return [pos[0], pos[1], pos[2], pos[0], pos[1], pos[2]];\n    return [pos[0], pos[1], pos[2], pos[0], pos[1], pos[2]];\n  }\n  // \ud68c\uc804\u00b7\uc774\ub3d9\ud55c \uc9c0\uadf8\uc18c \ubaa9\ub85d\uc744 \uc11e\uc5b4\uc11c \ub3cc\ub824\uc90c (\uc790\ubc14\uc640 \uac19\uc740 \ub09c\uc218 \uc18c\ube44)\n  function shuffledJigsaws(el, pos, r, rnd) {\n    if (el.t === 'l') return shuffledJigsaws(el.e[0], pos, r, rnd);\n    if (el.t === 'f') return [{ p: [...pos], front: 'down', top: 'south', name: 'minecraft:bottom', target: 'minecraft:empty', pool: 'empty', joint: 'rollable', sel: 0, place: 0 }];\n    if (el.t !== 's') return [];\n    const list = T[el.l].j.map(j => {\n      const q = rotPos(j[0], j[1], j[2], r);\n      const front = rotDir(j[3], r), top = rotDir(j[4], r);\n      const joint = j[8] || (front === 'up' || front === 'down' ? 'rollable' : 'aligned');\n      return { p: [q[0] + pos[0], q[1] + pos[1], q[2] + pos[2]], front, top, name: j[5], target: j[6], pool: j[7], joint, sel: j[9], place: j[10] };\n    });\n    shuffle(list, rnd);\n    return list.map((v, i) => [v, i]).sort((a, b) => (b[0].sel - a[0].sel) || (a[1] - b[1])).map(v => v[0]);   // \uc120\ud0dd \uc6b0\uc120\uc21c\uc704 \ub0b4\ub9bc\ucc28\uc21c(\uc548\uc815 \uc815\ub82c)\n  }\n  const canAttach = (a, b) => a.front === OPP[b.front] && (a.joint === 'rollable' || a.top === b.top) && a.target === b.name;\n  const inside = (bb, p) => p[0] >= bb[0] && p[0] <= bb[3] && p[1] >= bb[1] && p[1] <= bb[4] && p[2] >= bb[2] && p[2] <= bb[5];\n  // \ube48 \uacf5\uac04 \ubaa8\uc591: \ubc14\uae65 \uc0c1\uc790\uc5d0\uc11c \ub193\uc778 \uc870\uac01 \uc0c1\uc790\ub4e4\uc744 \ube80 \uac83\n  const fits = (shape, bb) => {\n    const c = shape.c;\n    if (bb[0] < c[0] || bb[1] < c[1] || bb[2] < c[2] || bb[3] > c[3] || bb[4] > c[4] || bb[5] > c[5]) return false;\n    for (const r of shape.r) if (bb[3] >= r[0] && bb[0] <= r[3] && bb[4] >= r[1] && bb[1] <= r[4] && bb[5] >= r[2] && bb[2] <= r[5]) return false;\n    return true;\n  };\n\n  // worldSeed: BigInt, (cx, cz) \uc2dc\uc791 \uccad\ud06c, opts: {startPool, startJigsaw, y, maxDepth, maxDist}\n  // opts: {startPool, startJigsaw?, y | yMin..yMax, heightFn?(x,z) \uc9c0\uba74 \ub192\uc774(\uccab \ube48\uce78), maxDepth, maxDist, pad:[\uc544\ub798,\uc704], hack, aliases}\n  return function assemble(worldSeed, cx, cz, opts) {\n    const rnd = new JRandom(0n); rnd.setLargeFeatureSeed(worldSeed, cx, cz);\n    const y0 = opts.yMin !== undefined ? rnd.nextInt(opts.yMax - opts.yMin + 1) + opts.yMin : (opts.y || 0);\n    const pos0 = [cx * 16, y0, cz * 16];\n    const alias = aliasLookup(opts.aliases, worldSeed, pos0);\n    const poolOf = n => { n = n.replace('minecraft:', ''); return getPool(alias[n] || n); };\n    // \uc2dc\uc791 \uc870\uac01: \ubcf4\ud1b5\uc740 \ud68c\uc804 \uba3c\uc800, 1.16 \ubcf4\ub8e8 \uc794\ud574\ub294 \uc870\uac01\uc744 \uba3c\uc800 \ubf51\uc74c (\uc6d4\ub4dc \ub300\uc870\ub85c \ud655\uc778)\n    const sp = poolOf(opts.startPool);\n    let rot, el0;\n    if (opts.elFirst) { el0 = sp.list[rnd.nextInt(sp.list.length)]; rot = rnd.nextInt(4); }\n    else { rot = rnd.nextInt(4); el0 = sp.list[rnd.nextInt(sp.list.length)]; }\n    for (let q = 0; q < (opts.startSkip || 0); q++) rnd.nextInt(2);   // 1.16 \ubcf4\ub8e8 \uc794\ud574: \uc2dc\uc791 \uc870\uac01\uc744 \ubf51\uc740 \ub4a4 \ub09c\uc218\ub97c \ud55c \ubc88 \ub354 \uc500\n    let bp1 = [...pos0], v = [0, 0, 0];\n    if (opts.startJigsaw) {\n      let jp = null;\n      for (const j of shuffledJigsaws(el0, pos0, rot, rnd)) if (j.name === opts.startJigsaw) { jp = j.p; break; }\n      if (!jp) return null;\n      v = [jp[0] - pos0[0], jp[1] - pos0[1], jp[2] - pos0[2]];\n      bp1 = [pos0[0] - v[0], pos0[1] - v[1], pos0[2] - v[2]];\n    }\n    let bb = elBox(el0, bp1, rot);\n    const ci = Math.floor((bb[3] + bb[0]) / 2), cj = Math.floor((bb[5] + bb[2]) / 2);\n    const k = opts.heightFn && opts.projectStart ? pos0[1] + opts.heightFn(ci, cj) : bp1[1];\n    const dy = k - (bb[1] + 1);\n    bp1[1] += dy; bb = [bb[0], bb[1] + dy, bb[2], bb[3], bb[4] + dy, bb[5]];\n    const cy = k + v[1];\n    const D = opts.maxDist, pad = opts.pad || [0, 0];\n    const pieces = [{ el: el0, pos: bp1, rot, bb, depth: 0, gld: 1, jn: [] }];\n    const outer = { c: [ci - D, Math.max(cy - D, (opts.minY ?? -64) + pad[0]), cj - D, ci + D, Math.min(cy + D, (opts.maxY ?? 319) - pad[1]), cj + D], r: [bb] };\n    const queue = [{ pc: pieces[0], free: outer, depth: 0, pri: 0, seq: 0 }];\n    let seq = 1;\n    while (queue.length) {\n      // \uc6b0\uc120\uc21c\uc704\uac00 \ub192\uc740 \uac83\ubd80\ud130, \uac19\uc73c\uba74 \uba3c\uc800 \ub4e4\uc5b4\uc628 \uac83\ubd80\ud130\n      let bi = 0; for (let i = 1; i < queue.length; i++) if (queue[i].pri > queue[bi].pri) bi = i;\n      const st = queue.splice(bi, 1)[0];\n      const pc = st.pc, pbb = pc.bb, i0 = pbb[1], pRigid = pc.el.pr !== 't';\n      let own = null;\n      for (const jg of shuffledJigsaws(pc.el, pc.pos, pc.rot, rnd)) {\n        const fs = STEP[jg.front], bp2 = [jg.p[0] + fs[0], jg.p[1] + fs[1], jg.p[2] + fs[2]];\n        const j = jg.p[1] - i0;\n        const pn = jg.pool.replace('minecraft:', '');\n        const pool = poolOf(pn);\n        if (!pool) continue;\n        if (pool.list.length === 0 && (alias[pn] || pn) !== 'empty') continue;\n        const fb = getPool(pool.fb);\n        if (!fb || (fb.list.length === 0 && pool.fb !== 'empty')) continue;\n        const inParent = inside(pbb, bp2);\n        let shape;\n        if (inParent) { if (!own) own = { c: [...pbb], r: [] }; shape = own; } else shape = st.free;\n        let kh = null;\n        const cands = [];\n        // \uc870\uac01 \ud6c4\ubcf4 \uc11e\uae30: 1.16\uc740 fastutil ObjectArrays.shuffle (\uc6d0\uc18c n\uac1c\uba74 \ub09c\uc218 n\ubc88), \uc774\ud6c4 \ubc84\uc804\uc740 \uc790\ubc14 Collections.shuffle (n-1\ubc88)\n        const shufT = opts.fastutil ? shuffleFU : shuffle;\n        if (st.depth !== opts.maxDepth) cands.push(...shufT([...pool.list], rnd));\n        cands.push(...shufT([...fb.list], rnd));\n        let placed = false;\n        for (const el1 of cands) {\n          if (el1.t === 'e') break;\n          const cRigid = el1.pr !== 't';\n          for (const r1 of shuffle([...ROTS], rnd)) {\n            const js1 = shuffledJigsaws(el1, [0, 0, 0], r1, rnd);\n            let hack = 0;\n            if (opts.hack) {\n              const b0 = elBox(el1, [0, 0, 0], r1);\n              if (b0[4] - b0[1] + 1 <= 16) for (const q of js1) {\n                const st2 = STEP[q.front], nq = [q.p[0] + st2[0], q.p[1] + st2[1], q.p[2] + st2[2]];\n                if (!inside(b0, nq)) continue;\n                const qp = poolOf(q.pool); if (!qp) continue;\n                const qf = getPool(qp.fb);\n                hack = Math.max(hack, maxSize(qp), qf ? maxSize(qf) : 0);\n              }\n            }\n            for (const j1 of js1) {\n              if (!canAttach(jg, j1)) continue;\n              const bp4 = [bp2[0] - j1.p[0], bp2[1] - j1.p[1], bp2[2] - j1.p[2]];\n              let bb3 = elBox(el1, bp4, r1);\n              const i1 = j1.p[1];\n              let k1;\n              if (pRigid && cRigid) k1 = i0 + (j - i1 + fs[1]);\n              else { if (kh === null) kh = opts.heightFn(jg.p[0], jg.p[2]); k1 = kh - i1; }\n              const l1 = k1 - bb3[1];\n              bb3 = [bb3[0], bb3[1] + l1, bb3[2], bb3[3], bb3[4] + l1, bb3[5]];\n              const pos5 = [bp4[0], bp4[1] + l1, bp4[2]];\n              if (hack > 0) { const i2 = Math.max(hack + 1, bb3[4] - bb3[1]); bb3[4] = Math.max(bb3[4], bb3[1] + i2); }\n              if (!fits(shape, bb3)) continue;\n              shape.r.push(bb3);\n              // \ub545 \ub2e4\ub4ec\uae30(\ube44\uc5b4\ub514\ud30c\uc774\uc5b4)\uc6a9: \ubc14\ub2e5 \ub192\uc774 \ubcf4\uc815\uac12\uacfc \uc5f0\uacb0 \uc9c0\uc810\n              const j1v = j - i1 + fs[1];\n              const gld = cRigid ? pc.gld - j1v : 1;\n              let l2;\n              if (pRigid) l2 = i0 + j;\n              else if (cRigid) l2 = k1 + i1;\n              else { if (kh === null) kh = opts.heightFn(jg.p[0], jg.p[2]); l2 = kh + Math.trunc(j1v / 2); }\n              pc.jn.push([bp2[0], l2 - j + pc.gld, bp2[2]]);\n              const np = { el: el1, pos: pos5, rot: r1, bb: bb3, depth: st.depth + 1, gld, jn: [[jg.p[0], l2 - i1 + gld, jg.p[2]]] };\n              pieces.push(np);\n              if (st.depth + 1 <= opts.maxDepth) queue.push({ pc: np, free: shape, depth: st.depth + 1, pri: jg.place, seq: seq++ });\n              placed = true; break;\n            }\n            if (placed) break;\n          }\n          if (placed) break;\n        }\n      }\n    }\n    return pieces;\n  };\n}\n\n// \uc870\uac01 \ubaa9\ub85d \u2192 \uc0c1\uc790 \ubaa9\ub85d (\uc870\uac01 \uc21c\uc11c, \uc870\uac01 \uc548\uc5d0\uc11c\ub294 \ud15c\ud50c\ub9bf \ube14\ub85d \uc21c\uc11c). \uc0c1\uc790 \uc704\uce58\ub294 \uc6d4\ub4dc \uc88c\ud45c\nfunction piecesChests(data, pieces) {\n  const out = [];\n  const add = (el, pos, r, pi) => {\n    if (el.t === 'l') { for (const e of el.e) add(e, pos, r, pi); return; }\n    if (el.t !== 's') return;\n    for (const c of data.T[el.l].c) { const q = rotPos(c[0], c[1], c[2], r); out.push({ x: q[0] + pos[0], y: q[1] + pos[1], z: q[2] + pos[2], table: c[3], block: c[4], piece: pi }); }\n  };\n  pieces.forEach((p, i) => add(p.el, p.pos, p.rot, i));\n  return out;\n}\n";
+const KO = {"i":{"acacia_button":"Akazienholzknopf","acacia_door":"Akazienholztür","acacia_fence":"Akazienholzzaun","acacia_fence_gate":"Akazienholzzauntor","acacia_hanging_sign":"Akazienholzhängeschild","acacia_leaves":"Akazienlaub","acacia_log":"Akazienstamm","acacia_planks":"Akazienholzbretter","acacia_pressure_plate":"Akazienholzdruckplatte","acacia_sapling":"Akaziensetzling","acacia_shelf":"Akazienholzregal","acacia_sign":"Akazienholzschild","acacia_slab":"Akazienholzstufe","acacia_stairs":"Akazienholztreppe","acacia_trapdoor":"Akazienholzfalltür","acacia_wall_hanging_sign":"Akazienholzwandhängeschild","acacia_wall_sign":"Akazienholzwandschild","acacia_wood":"Akazienholz","activator_rail":"Aktivierungsschiene","air":"Luft","allium":"Zierlauch","amethyst_block":"Amethystblock","amethyst_cluster":"Amethysthaufen","ancient_debris":"Antiker Schrott","andesite":"Andesit","andesite_slab":"Andesitstufe","andesite_stairs":"Andesittreppe","andesite_wall":"Andesitmauer","anvil":"Amboss","attached_melon_stem":"Melonenranke","attached_pumpkin_stem":"Kürbisranke","azalea":"Azalee","azalea_leaves":"Azaleenlaub","azure_bluet":"Porzellansternchen","bamboo":"Bambus","bamboo_block":"Bambusblock","bamboo_button":"Bambusknopf","bamboo_door":"Bambustür","bamboo_fence":"Bambuszaun","bamboo_fence_gate":"Bambuszauntor","bamboo_hanging_sign":"Bambushängeschild","bamboo_mosaic":"Bambusmosaik","bamboo_mosaic_slab":"Bambusmosaikstufe","bamboo_mosaic_stairs":"Bambusmosaiktreppe","bamboo_planks":"Bambusbretter","bamboo_pressure_plate":"Bambusdruckplatte","bamboo_sapling":"Bambussprössling","bamboo_shelf":"Bambusregal","bamboo_sign":"Bambusschild","bamboo_slab":"Bambusstufe","bamboo_stairs":"Bambustreppe","bamboo_trapdoor":"Bambusfalltür","bamboo_wall_hanging_sign":"Bambuswandhängeschild","bamboo_wall_sign":"Bambuswandschild","barrel":"Fass","barrier":"Barriere","basalt":"Basalt","beacon":"Leuchtfeuer","bedrock":"Grundgestein","bee_nest":"Bienennest","beehive":"Bienenstock","beetroots":"Rote Bete","bell":"Glocke","big_dripleaf":"Großes Tropfblatt","big_dripleaf_stem":"Großer Tropfblattstiel","birch_button":"Birkenholzknopf","birch_door":"Birkenholztür","birch_fence":"Birkenholzzaun","birch_fence_gate":"Birkenholzzauntor","birch_hanging_sign":"Birkenholzhängeschild","birch_leaves":"Birkenlaub","birch_log":"Birkenstamm","birch_planks":"Birkenholzbretter","birch_pressure_plate":"Birkenholzdruckplatte","birch_sapling":"Birkensetzling","birch_shelf":"Birkenholzregal","birch_sign":"Birkenholzschild","birch_slab":"Birkenholzstufe","birch_stairs":"Birkenholztreppe","birch_trapdoor":"Birkenholzfalltür","birch_wall_hanging_sign":"Birkenholzwandhängeschild","birch_wall_sign":"Birkenholzwandschild","birch_wood":"Birkenholz","black_banner":"Schwarzes Banner","black_bed":"Schwarzes Bett","black_candle":"Schwarze Kerze","black_candle_cake":"Kuchen mit schwarzer Kerze","black_carpet":"Schwarzer Teppich","black_concrete":"Schwarzer Beton","black_concrete_powder":"Schwarzer Trockenbeton","black_concrete_slab":"Schwarze Betonstufe","black_concrete_stairs":"Schwarze Betontreppe","black_glazed_terracotta":"Schwarze glasierte Keramik","black_shulker_box":"Schwarze Shulker-Kiste","black_stained_glass":"Schwarzes Glas","black_stained_glass_pane":"Schwarze Glasscheibe","black_terracotta":"Schwarze Keramik","black_wool":"Schwarze Wolle","black_wool_slab":"Schwarze Wollstufe","black_wool_stairs":"Schwarze Wolltreppe","blackstone":"Schwarzstein","blackstone_slab":"Schwarzsteinstufe","blackstone_stairs":"Schwarzsteintreppe","blackstone_wall":"Schwarzsteinmauer","blast_furnace":"Schmelzofen","blue_banner":"Blaues Banner","blue_bed":"Blaues Bett","blue_candle":"Blaue Kerze","blue_candle_cake":"Kuchen mit blauer Kerze","blue_carpet":"Blauer Teppich","blue_concrete":"Blauer Beton","blue_concrete_powder":"Blauer Trockenbeton","blue_concrete_slab":"Blaue Betonstufe","blue_concrete_stairs":"Blaue Betontreppe","blue_glazed_terracotta":"Blaue glasierte Keramik","blue_ice":"Blaueis","blue_orchid":"Blaue Orchidee","blue_shulker_box":"Blaue Shulker-Kiste","blue_stained_glass":"Blaues Glas","blue_stained_glass_pane":"Blaue Glasscheibe","blue_terracotta":"Blaue Keramik","blue_wool":"Blaue Wolle","blue_wool_slab":"Blaue Wollstufe","blue_wool_stairs":"Blaue Wolltreppe","bone_block":"Knochenblock","bookshelf":"Bücherregal","brain_coral":"Hirnkoralle","brain_coral_block":"Hirnkorallenblock","brain_coral_fan":"Hirnkorallenfächer","brain_coral_wall_fan":"Hirnkorallenwandfächer","brewing_stand":"Braustand","brick_slab":"Ziegelstufe","brick_stairs":"Ziegeltreppe","brick_wall":"Ziegelsteinmauer","bricks":"Ziegelsteine","brittle_ice":"Brucheis","brown_banner":"Braunes Banner","brown_bed":"Braunes Bett","brown_candle":"Braune Kerze","brown_candle_cake":"Kuchen mit brauner Kerze","brown_carpet":"Brauner Teppich","brown_concrete":"Brauner Beton","brown_concrete_powder":"Brauner Trockenbeton","brown_concrete_slab":"Braune Betonstufe","brown_concrete_stairs":"Braune Betontreppe","brown_glazed_terracotta":"Braune glasierte Keramik","brown_mushroom":"Brauner Pilz","brown_mushroom_block":"Brauner Pilzblock","brown_shulker_box":"Braune Shulker-Kiste","brown_stained_glass":"Braunes Glas","brown_stained_glass_pane":"Braune Glasscheibe","brown_terracotta":"Braune Keramik","brown_wool":"Braune Wolle","brown_wool_slab":"Braune Wollstufe","brown_wool_stairs":"Braune Wolltreppe","bubble_column":"Blasensäule","bubble_coral":"Blasenkoralle","bubble_coral_block":"Blasenkorallenblock","bubble_coral_fan":"Blasenkorallenfächer","bubble_coral_wall_fan":"Blasenkorallenwandfächer","budding_amethyst":"Amethystknospenblock","bush":"Busch","cactus":"Kaktus","cactus_flower":"Kaktusblüte","cake":"Kuchen","calcite":"Kalzit","calcite_pillar":"Kalzitsäule","calcite_slab":"Kalzitstufe","calcite_stairs":"Kalzittreppe","calcite_wall":"Kalzitmauer","calibrated_sculk_sensor":"Kalibrierter Sculk-Sensor","campfire":"Lagerfeuer","candle":"Kerze","candle_cake":"Kuchen mit Kerze","carrots":"Karotten","cartography_table":"Kartentisch","carved_pumpkin":"Geschnitzter Kürbis","cauldron":"Kessel","cave_air":"Höhlenluft","cave_vines":"Höhlenranken","cave_vines_plant":"Höhlenrankenpflanze","chain":"Kette","chain_command_block":"Ketten-Befehlsblock","cherry_button":"Kirschholzknopf","cherry_door":"Kirschholztür","cherry_fence":"Kirschholzzaun","cherry_fence_gate":"Kirschholzzauntor","cherry_hanging_sign":"Kirschholzhängeschild","cherry_leaves":"Kirschlaub","cherry_log":"Kirschstamm","cherry_planks":"Kirschholzbretter","cherry_pressure_plate":"Kirschholzdruckplatte","cherry_sapling":"Kirschsetzling","cherry_shelf":"Kirschholzregal","cherry_sign":"Kirschholzschild","cherry_slab":"Kirschholzstufe","cherry_stairs":"Kirschholztreppe","cherry_trapdoor":"Kirschholzfalltür","cherry_wall_hanging_sign":"Kirschholzwandhängeschild","cherry_wall_sign":"Kirschholzwandschild","cherry_wood":"Kirschholz","chest":"Truhe","chipped_anvil":"Angeschlagener Amboss","chiseled_bookshelf":"Gearbeitetes Bücherregal","chiseled_cinnabar":"Gemeißelter Zinnober","chiseled_copper":"Gemeißelter Kupferblock","chiseled_deepslate":"Gemeißelter Tiefenschiefer","chiseled_nether_bricks":"Gemeißelte Netherziegel","chiseled_packed_ice":"Gemeißeltes Packeis","chiseled_polished_blackstone":"Gemeißelter polierter Schwarzstein","chiseled_quartz_block":"Gemeißelter Quarzblock","chiseled_red_sandstone":"Gemeißelter roter Sandstein","chiseled_resin_bricks":"Gemeißelte Harzziegel","chiseled_sandstone":"Gemeißelter Sandstein","chiseled_soulshale":"Gemeißelter Seelenfels","chiseled_stone_bricks":"Gemeißelte Steinziegel","chiseled_sulfur":"Gemeißelter Schwefel","chiseled_tuff":"Gemeißelter Tuffstein","chiseled_tuff_bricks":"Gemeißelte Tuffsteinziegel","chorus_flower":"Chorusblüte","chorus_plant":"Choruspflanze","cinnabar":"Zinnober","cinnabar_brick_slab":"Zinnoberziegelstufe","cinnabar_brick_stairs":"Zinnoberziegeltreppe","cinnabar_brick_wall":"Zinnoberziegelmauer","cinnabar_bricks":"Zinnoberziegel","cinnabar_slab":"Zinnoberstufe","cinnabar_stairs":"Zinnobertreppe","cinnabar_wall":"Zinnobermauer","clay":"Ton","closed_eyeblossom":"Geschlossene Augenblüte","coal_block":"Kohleblock","coal_ore":"Steinkohle","coarse_dirt":"Grobe Erde","cobbled_deepslate":"Bruchtiefenschiefer","cobbled_deepslate_slab":"Bruchtiefenschieferstufe","cobbled_deepslate_stairs":"Bruchtiefenschiefertreppe","cobbled_deepslate_wall":"Bruchtiefenschiefermauer","cobblestone":"Bruchstein","cobblestone_slab":"Bruchsteinstufe","cobblestone_stairs":"Bruchsteintreppe","cobblestone_wall":"Bruchsteinmauer","cobweb":"Spinnennetz","cocoa":"Kakao","command_block":"Befehlsblock","comparator":"Redstone-Komparator","composter":"Komposter","conduit":"Aquisator","copper_bars":"Kupfergitter","copper_block":"Kupferblock","copper_bulb":"Kupferleuchte","copper_chain":"Kupferkette","copper_chest":"Kupfertruhe","copper_door":"Kupfertür","copper_golem_statue":"Kupfergolemstatue","copper_grate":"Kupferrost","copper_lantern":"Kupferlaterne","copper_ore":"Kupfererz","copper_torch":"Kupferfackel","copper_trapdoor":"Kupferfalltür","copper_wall_torch":"Kupferwandfackel","cornflower":"Kornblume","cracked_deepslate_bricks":"Rissige Tiefenschieferziegel","cracked_deepslate_tiles":"Rissige Tiefenschieferfliesen","cracked_nether_bricks":"Rissige Netherziegel","cracked_polished_blackstone_bricks":"Rissige polierte Schwarzsteinziegel","cracked_stone_bricks":"Rissige Steinziegel","crafter":"Werker","crafting_table":"Werkbank","creaking_heart":"Knarzherz","creeper_head":"Creeperkopf","creeper_wall_head":"Creeper-Wandkopf","crimson_button":"Karmesinknopf","crimson_door":"Karmesintür","crimson_fence":"Karmesinzaun","crimson_fence_gate":"Karmesinzauntor","crimson_fungus":"Karmesinpilz","crimson_hanging_sign":"Karmesinhängeschild","crimson_hyphae":"Karmesinhyphen","crimson_nylium":"Karmesin-Nezel","crimson_planks":"Karmesinbretter","crimson_pressure_plate":"Karmesindruckplatte","crimson_roots":"Karmesinwurzeln","crimson_shelf":"Karmesinregal","crimson_sign":"Karmesinschild","crimson_slab":"Karmesinstufe","crimson_stairs":"Karmesintreppe","crimson_stem":"Karmesinstiel","crimson_trapdoor":"Karmesinfalltür","crimson_wall_hanging_sign":"Karmesinwandhängeschild","crimson_wall_sign":"Karmesinwandschild","crying_obsidian":"Weinender Obsidian","cut_copper":"Geschnittener Kupferblock","cut_copper_slab":"Geschnittene Kupferstufe","cut_copper_stairs":"Geschnittene Kupfertreppe","cut_red_sandstone":"Geschnittener roter Sandstein","cut_red_sandstone_slab":"Geschnittene rote Sandsteinstufe","cut_sandstone":"Geschnittener Sandstein","cut_sandstone_slab":"Geschnittene Sandsteinstufe","cyan_banner":"Türkises Banner","cyan_bed":"Türkises Bett","cyan_candle":"Türkise Kerze","cyan_candle_cake":"Kuchen mit türkiser Kerze","cyan_carpet":"Türkiser Teppich","cyan_concrete":"Türkiser Beton","cyan_concrete_powder":"Türkiser Trockenbeton","cyan_concrete_slab":"Türkise Betonstufe","cyan_concrete_stairs":"Türkise Betontreppe","cyan_glazed_terracotta":"Türkise glasierte Keramik","cyan_shulker_box":"Türkise Shulker-Kiste","cyan_stained_glass":"Türkises Glas","cyan_stained_glass_pane":"Türkise Glasscheibe","cyan_terracotta":"Türkise Keramik","cyan_wool":"Türkise Wolle","cyan_wool_slab":"Türkise Wollstufe","cyan_wool_stairs":"Türkise Wolltreppe","damaged_anvil":"Beschädigter Amboss","dandelion":"Löwenzahn","dark_oak_button":"Schwarzeichenholzknopf","dark_oak_door":"Schwarzeichenholztür","dark_oak_fence":"Schwarzeichenholzzaun","dark_oak_fence_gate":"Schwarzeichenholzzauntor","dark_oak_hanging_sign":"Schwarzeichenholzhängeschild","dark_oak_leaves":"Schwarzeichenlaub","dark_oak_log":"Schwarzeichenstamm","dark_oak_planks":"Schwarzeichenholzbretter","dark_oak_pressure_plate":"Schwarzeichenholzdruckplatte","dark_oak_sapling":"Schwarzeichensetzling","dark_oak_shelf":"Schwarzeichenholzregal","dark_oak_sign":"Schwarzeichenholzschild","dark_oak_slab":"Schwarzeichenholzstufe","dark_oak_stairs":"Schwarzeichenholztreppe","dark_oak_trapdoor":"Schwarzeichenholzfalltür","dark_oak_wall_hanging_sign":"Schwarzeichenholzwandhängeschild","dark_oak_wall_sign":"Schwarzeichenholzwandschild","dark_oak_wood":"Schwarzeichenholz","dark_prismarine":"Dunkler Prismarin","dark_prismarine_slab":"Dunkle Prismarinstufe","dark_prismarine_stairs":"Dunkle Prismarintreppe","daylight_detector":"Tageslichtsensor","dead_brain_coral":"Abgestorbene Hirnkoralle","dead_brain_coral_block":"Abgestorbener Hirnkorallenblock","dead_brain_coral_fan":"Abgestorbener Hirnkorallenfächer","dead_brain_coral_wall_fan":"Abgestorbener Hirnkorallenwandfächer","dead_bubble_coral":"Abgestorbene Blasenkoralle","dead_bubble_coral_block":"Abgestorbener Blasenkorallenblock","dead_bubble_coral_fan":"Abgestorbener Blasenkorallenfächer","dead_bubble_coral_wall_fan":"Abgestorbener Blasenkorallenwandfächer","dead_bush":"Toter Busch","dead_fire_coral":"Abgestorbene Feuerkoralle","dead_fire_coral_block":"Abgestorbener Feuerkorallenblock","dead_fire_coral_fan":"Abgestorbener Feuerkorallenfächer","dead_fire_coral_wall_fan":"Abgestorbener Feuerkorallenwandfächer","dead_horn_coral":"Abgestorbene Geweihkoralle","dead_horn_coral_block":"Abgestorbener Geweihkorallenblock","dead_horn_coral_fan":"Abgestorbener Geweihkorallenfächer","dead_horn_coral_wall_fan":"Abgestorbener Geweihkorallenwandfächer","dead_tube_coral":"Abgestorbene Orgelkoralle","dead_tube_coral_block":"Abgestorbener Orgelkorallenblock","dead_tube_coral_fan":"Abgestorbener Orgelkorallenfächer","dead_tube_coral_wall_fan":"Abgestorbener Orgelkorallenwandfächer","decorated_pot":"Verzierter Krug","deepslate":"Tiefenschiefer","deepslate_brick_slab":"Tiefenschieferziegelstufe","deepslate_brick_stairs":"Tiefenschieferziegeltreppe","deepslate_brick_wall":"Tiefenschieferziegelmauer","deepslate_bricks":"Tiefenschieferziegel","deepslate_coal_ore":"Tiefenschiefer-Steinkohle","deepslate_copper_ore":"Tiefenschiefer-Kupfererz","deepslate_diamond_ore":"Tiefenschiefer-Diamanterz","deepslate_emerald_ore":"Tiefenschiefer-Smaragderz","deepslate_gold_ore":"Tiefenschiefer-Golderz","deepslate_iron_ore":"Tiefenschiefer-Eisenerz","deepslate_lapis_ore":"Tiefenschiefer-Lapislazulierz","deepslate_redstone_ore":"Tiefenschiefer-Redstone-Erz","deepslate_tile_slab":"Tiefenschieferfliesenstufe","deepslate_tile_stairs":"Tiefenschieferfliesentreppe","deepslate_tile_wall":"Tiefenschieferfliesenmauer","deepslate_tiles":"Tiefenschieferfliesen","detector_rail":"Sensorschiene","diamond_block":"Diamantblock","diamond_ore":"Diamanterz","diorite":"Diorit","diorite_slab":"Dioritstufe","diorite_stairs":"Diorittreppe","diorite_wall":"Dioritmauer","dirt":"Erde","dirt_path":"Trampelpfad","dispenser":"Werfer","dragon_egg":"Drachenei","dragon_head":"Drachenkopf","dragon_wall_head":"Drachen-Wandkopf","dried_ghast":"Ausgetrockneter Ghast","dried_kelp_block":"Getrockneter Seetangblock","dripstone_block":"Tropfsteinblock","dropper":"Spender","emerald_block":"Smaragdblock","emerald_ore":"Smaragderz","enchanting_table":"Zaubertisch","end_gateway":"Endtransitportal","end_portal":"Endportal","end_portal_frame":"Endportalrahmen","end_rod":"Endstab","end_stone":"Endstein","end_stone_brick_slab":"Endsteinziegelstufe","end_stone_brick_stairs":"Endsteinziegeltreppe","end_stone_brick_wall":"Endsteinziegelmauer","end_stone_bricks":"Endsteinziegel","ender_chest":"Endertruhe","exposed_chiseled_copper":"Angelaufener gemeißelter Kupferblock","exposed_copper":"Angelaufener Kupferblock","exposed_copper_bars":"Angelaufenes Kupfergitter","exposed_copper_bulb":"Angelaufene Kupferleuchte","exposed_copper_chain":"Angelaufene Kupferkette","exposed_copper_chest":"Angelaufene Kupfertruhe","exposed_copper_door":"Angelaufene Kupfertür","exposed_copper_golem_statue":"Angelaufene Kupfergolemstatue","exposed_copper_grate":"Angelaufener Kupferrost","exposed_copper_lantern":"Angelaufene Kupferlaterne","exposed_copper_trapdoor":"Angelaufene Kupferfalltür","exposed_cut_copper":"Angelaufener geschnittener Kupferblock","exposed_cut_copper_slab":"Angelaufene geschnittene Kupferstufe","exposed_cut_copper_stairs":"Angelaufene geschnittene Kupfertreppe","exposed_lightning_rod":"Angelaufener Blitzableiter","farmland":"Ackerboden","fern":"Farn","fire":"Feuer","fire_coral":"Feuerkoralle","fire_coral_block":"Feuerkorallenblock","fire_coral_fan":"Feuerkorallenfächer","fire_coral_wall_fan":"Feuerkorallenwandfächer","firefly_bush":"Glühwürmchenbusch","fletching_table":"Bognertisch","flower_pot":"Blumentopf","flowering_azalea":"Blühende Azalee","flowering_azalea_leaves":"Blühendes Azaleenlaub","frogspawn":"Froschlaich","frosted_ice":"Frosteis","furnace":"Ofen","gilded_blackstone":"Golddurchzogener Schwarzstein","glass":"Glas","glass_pane":"Glasscheibe","glow_lichen":"Leuchtflechte","glowstone":"Leuchtstein","gold_block":"Goldblock","gold_ore":"Golderz","golden_dandelion":"Goldener Löwenzahn","granite":"Granit","granite_slab":"Granitstufe","granite_stairs":"Granittreppe","granite_wall":"Granitmauer","grass":"Gras","grass_block":"Grasblock","gravel":"Kies","gray_banner":"Graues Banner","gray_bed":"Graues Bett","gray_candle":"Graue Kerze","gray_candle_cake":"Kuchen mit grauer Kerze","gray_carpet":"Grauer Teppich","gray_concrete":"Grauer Beton","gray_concrete_powder":"Grauer Trockenbeton","gray_concrete_slab":"Graue Betonstufe","gray_concrete_stairs":"Graue Betontreppe","gray_glazed_terracotta":"Graue glasierte Keramik","gray_shulker_box":"Graue Shulker-Kiste","gray_stained_glass":"Graues Glas","gray_stained_glass_pane":"Graue Glasscheibe","gray_terracotta":"Graue Keramik","gray_wool":"Graue Wolle","gray_wool_slab":"Graue Wollstufe","gray_wool_stairs":"Graue Wolltreppe","green_banner":"Grünes Banner","green_bed":"Grünes Bett","green_candle":"Grüne Kerze","green_candle_cake":"Kuchen mit grüner Kerze","green_carpet":"Grüner Teppich","green_concrete":"Grüner Beton","green_concrete_powder":"Grüner Trockenbeton","green_concrete_slab":"Grüne Betonstufe","green_concrete_stairs":"Grüne Betontreppe","green_glazed_terracotta":"Grüne glasierte Keramik","green_shulker_box":"Grüne Shulker-Kiste","green_stained_glass":"Grünes Glas","green_stained_glass_pane":"Grüne Glasscheibe","green_terracotta":"Grüne Keramik","green_wool":"Grüne Wolle","green_wool_slab":"Grüne Wollstufe","green_wool_stairs":"Grüne Wolltreppe","grindstone":"Schleifstein","hanging_roots":"Hängende Wurzeln","hay_block":"Strohballen","heavy_core":"Schwerer Kern","heavy_weighted_pressure_plate":"Grobwägeplatte","honey_block":"Honigblock","honeycomb_block":"Honigwabenblock","hopper":"Trichter","horn_coral":"Geweihkoralle","horn_coral_block":"Geweihkorallenblock","horn_coral_fan":"Geweihkorallenfächer","horn_coral_wall_fan":"Geweihkorallenwandfächer","ice":"Eis","ice_crystal":"Eiskristall","icicle":"Eiszapfen","infested_chiseled_stone_bricks":"Befallene gemeißelte Steinziegel","infested_cobblestone":"Befallener Bruchstein","infested_cracked_stone_bricks":"Befallene rissige Steinziegel","infested_deepslate":"Befallener Tiefenschiefer","infested_mossy_stone_bricks":"Befallene bemooste Steinziegel","infested_stone":"Befallener Stein","infested_stone_bricks":"Befallene Steinziegel","iron_bars":"Eisengitter","iron_block":"Eisenblock","iron_chain":"Eisenkette","iron_door":"Eisentür","iron_ore":"Eisenerz","iron_trapdoor":"Eisenfalltür","jack_o_lantern":"Kürbislaterne","jigsaw":"Verbundblock","jukebox":"Plattenspieler","jungle_button":"Tropenholzknopf","jungle_door":"Tropenholztür","jungle_fence":"Tropenholzzaun","jungle_fence_gate":"Tropenholzzauntor","jungle_hanging_sign":"Tropenholzhängeschild","jungle_leaves":"Tropenbaumlaub","jungle_log":"Tropenbaumstamm","jungle_planks":"Tropenholzbretter","jungle_pressure_plate":"Tropenholzdruckplatte","jungle_sapling":"Tropenbaumsetzling","jungle_shelf":"Tropenholzregal","jungle_sign":"Tropenholzschild","jungle_slab":"Tropenholzstufe","jungle_stairs":"Tropenholztreppe","jungle_trapdoor":"Tropenholzfalltür","jungle_wall_hanging_sign":"Tropenholzwandhängeschild","jungle_wall_sign":"Tropenholzwandschild","jungle_wood":"Tropenholz","kelp":"Seetang","kelp_plant":"Seetangstängel","ladder":"Leiter","lantern":"Laterne","lapis_block":"Lapislazuliblock","lapis_ore":"Lapislazulierz","large_amethyst_bud":"Große Amethystknospe","large_fern":"Großer Farn","lava":"Lava","lava_cauldron":"Lavakessel","leaf_litter":"Laubhaufen","lectern":"Lesepult","lever":"Hebel","light":"Lichtblock","light_blue_banner":"Hellblaues Banner","light_blue_bed":"Hellblaues Bett","light_blue_candle":"Hellblaue Kerze","light_blue_candle_cake":"Kuchen mit hellblauer Kerze","light_blue_carpet":"Hellblauer Teppich","light_blue_concrete":"Hellblauer Beton","light_blue_concrete_powder":"Hellblauer Trockenbeton","light_blue_concrete_slab":"Hellblaue Betonstufe","light_blue_concrete_stairs":"Hellblaue Betontreppe","light_blue_glazed_terracotta":"Hellblaue glasierte Keramik","light_blue_shulker_box":"Hellblaue Shulker-Kiste","light_blue_stained_glass":"Hellblaues Glas","light_blue_stained_glass_pane":"Hellblaue Glasscheibe","light_blue_terracotta":"Hellblaue Keramik","light_blue_wool":"Hellblaue Wolle","light_blue_wool_slab":"Hellblaue Wollstufe","light_blue_wool_stairs":"Hellblaue Wolltreppe","light_gray_banner":"Hellgraues Banner","light_gray_bed":"Hellgraues Bett","light_gray_candle":"Hellgraue Kerze","light_gray_candle_cake":"Kuchen mit hellgrauer Kerze","light_gray_carpet":"Hellgrauer Teppich","light_gray_concrete":"Hellgrauer Beton","light_gray_concrete_powder":"Hellgrauer Trockenbeton","light_gray_concrete_slab":"Hellgraue Betonstufe","light_gray_concrete_stairs":"Hellgraue Betontreppe","light_gray_glazed_terracotta":"Hellgraue glasierte Keramik","light_gray_shulker_box":"Hellgraue Shulker-Kiste","light_gray_stained_glass":"Hellgraues Glas","light_gray_stained_glass_pane":"Hellgraue Glasscheibe","light_gray_terracotta":"Hellgraue Keramik","light_gray_wool":"Hellgraue Wolle","light_gray_wool_slab":"Hellgraue Wollstufe","light_gray_wool_stairs":"Hellgraue Wolltreppe","light_weighted_pressure_plate":"Feinwägeplatte","lightning_rod":"Blitzableiter","lilac":"Flieder","lily_of_the_valley":"Maiglöckchen","lily_pad":"Seerosenblatt","lime_banner":"Hellgrünes Banner","lime_bed":"Hellgrünes Bett","lime_candle":"Hellgrüne Kerze","lime_candle_cake":"Kuchen mit hellgrüner Kerze","lime_carpet":"Hellgrüner Teppich","lime_concrete":"Hellgrüner Beton","lime_concrete_powder":"Hellgrüner Trockenbeton","lime_concrete_slab":"Hellgrüne Betonstufe","lime_concrete_stairs":"Hellgrüne Betontreppe","lime_glazed_terracotta":"Hellgrüne glasierte Keramik","lime_shulker_box":"Hellgrüne Shulker-Kiste","lime_stained_glass":"Hellgrünes Glas","lime_stained_glass_pane":"Hellgrüne Glasscheibe","lime_terracotta":"Hellgrüne Keramik","lime_wool":"Hellgrüne Wolle","lime_wool_slab":"Hellgrüne Wollstufe","lime_wool_stairs":"Hellgrüne Wolltreppe","lodestone":"Leitstein","loom":"Webstuhl","magenta_banner":"Magenta Banner","magenta_bed":"Magenta Bett","magenta_candle":"Magenta Kerze","magenta_candle_cake":"Kuchen mit magenta Kerze","magenta_carpet":"Magenta Teppich","magenta_concrete":"Magenta Beton","magenta_concrete_powder":"Magenta Trockenbeton","magenta_concrete_slab":"Magenta Betonstufe","magenta_concrete_stairs":"Magenta Betontreppe","magenta_glazed_terracotta":"Magenta glasierte Keramik","magenta_shulker_box":"Magenta Shulker-Kiste","magenta_stained_glass":"Magenta Glas","magenta_stained_glass_pane":"Magenta Glasscheibe","magenta_terracotta":"Magenta Keramik","magenta_wool":"Magenta Wolle","magenta_wool_slab":"Magenta Wollstufe","magenta_wool_stairs":"Magenta Wolltreppe","magma_block":"Magmablock","mangrove_button":"Mangrovenholzknopf","mangrove_door":"Mangrovenholztür","mangrove_fence":"Mangrovenholzzaun","mangrove_fence_gate":"Mangrovenholzzauntor","mangrove_hanging_sign":"Mangrovenholzhängeschild","mangrove_leaves":"Mangrovenlaub","mangrove_log":"Mangrovenstamm","mangrove_planks":"Mangrovenholzbretter","mangrove_pressure_plate":"Mangrovenholzdruckplatte","mangrove_propagule":"Mangroven-Keimling","mangrove_roots":"Mangrovenwurzeln","mangrove_shelf":"Mangrovenholzregal","mangrove_sign":"Mangrovenholzschild","mangrove_slab":"Mangrovenholzstufe","mangrove_stairs":"Mangrovenholztreppe","mangrove_trapdoor":"Mangrovenholzfalltür","mangrove_wall_hanging_sign":"Mangrovenholzwandhängeschild","mangrove_wall_sign":"Mangrovenholzwandschild","mangrove_wood":"Mangrovenholz","medium_amethyst_bud":"Mittlere Amethystknospe","melon":"Melone","melon_stem":"Melonenpflanze","moss_block":"Moosblock","moss_carpet":"Moosteppich","mossy_cobblestone":"Bemooster Bruchstein","mossy_cobblestone_slab":"Bemooste Bruchsteinstufe","mossy_cobblestone_stairs":"Bemooste Bruchsteintreppe","mossy_cobblestone_wall":"Bemooste Bruchsteinmauer","mossy_stone_brick_slab":"Bemooste Steinziegelstufe","mossy_stone_brick_stairs":"Bemooste Steinziegeltreppe","mossy_stone_brick_wall":"Bemooste Steinziegelmauer","mossy_stone_bricks":"Bemooste Steinziegel","moving_piston":"Bewegter Block","mud":"Schlamm","mud_brick_slab":"Schlammziegelstufe","mud_brick_stairs":"Schlammziegeltreppe","mud_brick_wall":"Schlammziegelmauer","mud_bricks":"Schlammziegel","muddy_mangrove_roots":"Schlammige Mangrovenwurzeln","mushroom_stem":"Pilzstiel","mycelium":"Myzel","nether_brick_fence":"Netherziegelzaun","nether_brick_slab":"Netherziegelstufe","nether_brick_stairs":"Netherziegeltreppe","nether_brick_wall":"Netherziegelmauer","nether_bricks":"Netherziegel","nether_gold_ore":"Nethergolderz","nether_portal":"Netherportal","nether_quartz_ore":"Netherquarzerz","nether_sprouts":"Nethersprossen","nether_wart":"Netherwarze","nether_wart_block":"Netherwarzenblock","netherite_block":"Netheritblock","netherrack":"Netherrack","note_block":"Notenblock","oak_button":"Eichenholzknopf","oak_door":"Eichenholztür","oak_fence":"Eichenholzzaun","oak_fence_gate":"Eichenholzzauntor","oak_hanging_sign":"Eichenholzhängeschild","oak_leaves":"Eichenlaub","oak_log":"Eichenstamm","oak_planks":"Eichenholzbretter","oak_pressure_plate":"Eichenholzdruckplatte","oak_sapling":"Eichensetzling","oak_shelf":"Eichenholzregal","oak_sign":"Eichenholzschild","oak_slab":"Eichenholzstufe","oak_stairs":"Eichenholztreppe","oak_trapdoor":"Eichenholzfalltür","oak_wall_hanging_sign":"Eichenholzwandhängeschild","oak_wall_sign":"Eichenholzwandschild","oak_wood":"Eichenholz","observer":"Beobachter","obsidian":"Obsidian","ochre_froglight":"Ockernes Froschlicht","ominous_banner":"Unheilvolles Banner","open_eyeblossom":"Geöffnete Augenblüte","orange_banner":"Oranges Banner","orange_bed":"Oranges Bett","orange_candle":"Orange Kerze","orange_candle_cake":"Kuchen mit oranger Kerze","orange_carpet":"Oranger Teppich","orange_concrete":"Oranger Beton","orange_concrete_powder":"Oranger Trockenbeton","orange_concrete_slab":"Orange Betonstufe","orange_concrete_stairs":"Orange Betontreppe","orange_glazed_terracotta":"Orange glasierte Keramik","orange_poplar_leaves":"Oranges Pappellaub","orange_shulker_box":"Orange Shulker-Kiste","orange_stained_glass":"Oranges Glas","orange_stained_glass_pane":"Orange Glasscheibe","orange_terracotta":"Orange Keramik","orange_tulip":"Orange Tulpe","orange_wool":"Orange Wolle","orange_wool_slab":"Orange Wollstufe","orange_wool_stairs":"Orange Wolltreppe","oxeye_daisy":"Margerite","oxidized_chiseled_copper":"Oxidierter gemeißelter Kupferblock","oxidized_copper":"Oxidierter Kupferblock","oxidized_copper_bars":"Oxidiertes Kupfergitter","oxidized_copper_bulb":"Oxidierte Kupferleuchte","oxidized_copper_chain":"Oxidierte Kupferkette","oxidized_copper_chest":"Oxidierte Kupfertruhe","oxidized_copper_door":"Oxidierte Kupfertür","oxidized_copper_golem_statue":"Oxidierte Kupfergolemstatue","oxidized_copper_grate":"Oxidierter Kupferrost","oxidized_copper_lantern":"Oxidierte Kupferlaterne","oxidized_copper_trapdoor":"Oxidierte Kupferfalltür","oxidized_cut_copper":"Oxidierter geschnittener Kupferblock","oxidized_cut_copper_slab":"Oxidierte geschnittene Kupferstufe","oxidized_cut_copper_stairs":"Oxidierte geschnittene Kupfertreppe","oxidized_lightning_rod":"Oxidierter Blitzableiter","packed_ice":"Packeis","packed_ice_brick_slab":"Packeisziegelstufe","packed_ice_brick_stairs":"Packeisziegeltreppe","packed_ice_brick_wall":"Packeisziegelmauer","packed_ice_bricks":"Packeisziegel","packed_mud":"Fester Schlamm","pale_hanging_moss":"Hängendes Blassmoos","pale_moss_block":"Blassmoosblock","pale_moss_carpet":"Blassmoosteppich","pale_oak_button":"Blasseichenholzknopf","pale_oak_door":"Blasseichenholztür","pale_oak_fence":"Blasseichenholzzaun","pale_oak_fence_gate":"Blasseichenholzzauntor","pale_oak_hanging_sign":"Blasseichenholzhängeschild","pale_oak_leaves":"Blasseichenlaub","pale_oak_log":"Blasseichenstamm","pale_oak_planks":"Blasseichenholzbretter","pale_oak_pressure_plate":"Blasseichenholzdruckplatte","pale_oak_sapling":"Blasseichensetzling","pale_oak_shelf":"Blasseichenholzregal","pale_oak_sign":"Blasseichenholzschild","pale_oak_slab":"Blasseichenholzstufe","pale_oak_stairs":"Blasseichenholztreppe","pale_oak_trapdoor":"Blasseichenholzfalltür","pale_oak_wall_hanging_sign":"Blasseichenholzwandhängeschild","pale_oak_wall_sign":"Blasseichenholzwandschild","pale_oak_wood":"Blasseichenholz","pearlescent_froglight":"Perlmutternes Froschlicht","peony":"Pfingstrose","petrified_oak_slab":"Versteinerte Eichenholzstufe","piglin_head":"Piglinkopf","piglin_wall_head":"Piglin-Wandkopf","pink_banner":"Rosa Banner","pink_bed":"Rosa Bett","pink_candle":"Rosa Kerze","pink_candle_cake":"Kuchen mit rosa Kerze","pink_carpet":"Rosa Teppich","pink_concrete":"Rosa Beton","pink_concrete_powder":"Rosa Trockenbeton","pink_concrete_slab":"Rosa Betonstufe","pink_concrete_stairs":"Rosa Betontreppe","pink_glazed_terracotta":"Rosa glasierte Keramik","pink_petals":"Rosa Blütenblätter","pink_shulker_box":"Rosa Shulker-Kiste","pink_stained_glass":"Rosa Glas","pink_stained_glass_pane":"Rosa Glasscheibe","pink_terracotta":"Rosa Keramik","pink_tulip":"Rosa Tulpe","pink_wool":"Rosa Wolle","pink_wool_slab":"Rosa Wollstufe","pink_wool_stairs":"Rosa Wolltreppe","piston":"Kolben","piston_head":"Kolbenkopf","pitcher_crop":"Kannenpflanzentrieb","pitcher_plant":"Kannenpflanze","player_head":"Spielerkopf","player_wall_head":"Spieler-Wandkopf","podzol":"Podsol","pointed_dripstone":"Spitzer Tropfstein","polished_andesite":"Polierter Andesit","polished_andesite_slab":"Polierte Andesitstufe","polished_andesite_stairs":"Polierte Andesittreppe","polished_basalt":"Polierter Basalt","polished_blackstone":"Polierter Schwarzstein","polished_blackstone_brick_slab":"Polierte Schwarzsteinziegelstufe","polished_blackstone_brick_stairs":"Polierte Schwarzsteinziegeltreppe","polished_blackstone_brick_wall":"Polierte Schwarzsteinziegelmauer","polished_blackstone_bricks":"Polierte Schwarzsteinziegel","polished_blackstone_button":"Polierter Schwarzsteinknopf","polished_blackstone_pressure_plate":"Polierte Schwarzsteindruckplatte","polished_blackstone_slab":"Polierte Schwarzsteinstufe","polished_blackstone_stairs":"Polierte Schwarzsteintreppe","polished_blackstone_wall":"Polierte Schwarzsteinmauer","polished_calcite":"Polierter Calcit","polished_calcite_brick_slab":"Polierte Kalzitziegelstufe","polished_calcite_brick_stairs":"Polierte Kalzitziegeltreppe","polished_calcite_brick_wall":"Polierte Kalzitziegelmauer","polished_calcite_bricks":"Polierte Kalzitziegel","polished_calcite_slab":"Polierte Kalzitstufe","polished_calcite_stairs":"Polierte Kalzittreppe","polished_calcite_wall":"Polierte Kalzitmauer","polished_cinnabar":"Polierter Zinnober","polished_cinnabar_slab":"Polierte Zinnoberstufe","polished_cinnabar_stairs":"Polierte Zinnobertreppe","polished_cinnabar_wall":"Polierte Zinnobermauer","polished_deepslate":"Polierter Tiefenschiefer","polished_deepslate_slab":"Polierte Tiefenschieferstufe","polished_deepslate_stairs":"Polierte Tiefenschiefertreppe","polished_deepslate_wall":"Polierte Tiefenschiefermauer","polished_diorite":"Polierter Diorit","polished_diorite_slab":"Polierte Dioritstufe","polished_diorite_stairs":"Polierte Diorittreppe","polished_granite":"Polierter Granit","polished_granite_slab":"Polierte Granitstufe","polished_granite_stairs":"Polierte Granittreppe","polished_sulfur":"Polierter Schwefel","polished_sulfur_slab":"Polierte Schwefelstufe","polished_sulfur_stairs":"Polierte Schwefeltreppe","polished_sulfur_wall":"Polierte Schwefelmauer","polished_tuff":"Polierter Tuffstein","polished_tuff_slab":"Polierte Tuffsteinstufe","polished_tuff_stairs":"Polierte Tuffsteintreppe","polished_tuff_wall":"Polierte Tuffsteinmauer","poplar_button":"Pappelholzknopf","poplar_door":"Pappelholztür","poplar_fence":"Pappelholzzaun","poplar_fence_gate":"Pappelholzzauntor","poplar_hanging_sign":"Pappelholzhängeschild","poplar_leaves":"Pappellaub","poplar_log":"Pappelstamm","poplar_planks":"Pappelholzbretter","poplar_pressure_plate":"Pappelholzdruckplatte","poplar_sapling":"Pappelsetzling","poplar_shelf":"Pappelholzregal","poplar_sign":"Pappelholzschild","poplar_slab":"Pappelholzstufe","poplar_stairs":"Pappelholztreppe","poplar_trapdoor":"Pappelholzfalltür","poplar_wall_hanging_sign":"Pappelholzwandhängeschild","poplar_wall_sign":"Pappelholzwandschild","poplar_wood":"Pappelholz","poppy":"Mohn","potatoes":"Kartoffeln","potent_sulfur":"Reaktiver Schwefel","potted_acacia_sapling":"Eingetopfter Akaziensetzling","potted_allium":"Eingetopfter Zierlauch","potted_azalea_bush":"Eingetopfte Azalee","potted_azure_bluet":"Eingetopftes Porzellansternchen","potted_bamboo":"Eingetopfter Bambus","potted_birch_sapling":"Eingetopfter Birkensetzling","potted_blue_orchid":"Eingetopfte blaue Orchidee","potted_brown_mushroom":"Eingetopfter brauner Pilz","potted_cactus":"Eingetopfter Kaktus","potted_cherry_sapling":"Eingetopfter Kirschsetzling","potted_closed_eyeblossom":"Eingetopfte geschlossene Augenblüte","potted_cornflower":"Eingetopfte Kornblume","potted_crimson_fungus":"Eingetopfter Karmesinpilz","potted_crimson_roots":"Eingetopfte Karmesinwurzeln","potted_dandelion":"Eingetopfter Löwenzahn","potted_dark_oak_sapling":"Eingetopfter Schwarzeichensetzling","potted_dead_bush":"Eingetopfter toter Busch","potted_fern":"Eingetopfter Farn","potted_flowering_azalea_bush":"Eingetopfte blühende Azalee","potted_golden_dandelion":"Eingetopfter goldener Löwenzahn","potted_jungle_sapling":"Eingetopfter Tropenbaumsetzling","potted_lily_of_the_valley":"Eingetopftes Maiglöckchen","potted_mangrove_propagule":"Eingetopfter Mangroven-Keimling","potted_oak_sapling":"Eingetopfter Eichensetzling","potted_open_eyeblossom":"Eingetopfte geöffnete Augenblüte","potted_orange_tulip":"Eingetopfte orange Tulpe","potted_oxeye_daisy":"Eingetopfte Margerite","potted_pale_oak_sapling":"Eingetopfter Blasseichensetzling","potted_pink_tulip":"Eingetopfte rosa Tulpe","potted_poplar_sapling":"Eingetopfter Pappelsetzling","potted_poppy":"Eingetopfter Mohn","potted_red_mushroom":"Eingetopfter roter Pilz","potted_red_tulip":"Eingetopfte rote Tulpe","potted_spruce_sapling":"Eingetopfter Fichtensetzling","potted_torchflower":"Eingetopfte Fackellilie","potted_warped_fungus":"Eingetopfter Wirrpilz","potted_warped_roots":"Eingetopfte Wirrwurzeln","potted_white_tulip":"Eingetopfte weiße Tulpe","potted_wither_rose":"Eingetopfte Wither-Rose","powder_snow":"Pulverschnee","powder_snow_cauldron":"Pulverschneekessel","powered_rail":"Antriebsschiene","prismarine":"Prismarin","prismarine_brick_slab":"Prismarinziegelstufe","prismarine_brick_stairs":"Prismarinziegeltreppe","prismarine_bricks":"Prismarinziegel","prismarine_slab":"Prismarinstufe","prismarine_stairs":"Prismarintreppe","prismarine_wall":"Prismarinmauer","pumpkin":"Kürbis","pumpkin_stem":"Kürbispflanze","purple_banner":"Violettes Banner","purple_bed":"Violettes Bett","purple_candle":"Violette Kerze","purple_candle_cake":"Kuchen mit violetter Kerze","purple_carpet":"Violetter Teppich","purple_concrete":"Violetter Beton","purple_concrete_powder":"Violetter Trockenbeton","purple_concrete_slab":"Violette Betonstufe","purple_concrete_stairs":"Violette Betontreppe","purple_glazed_terracotta":"Violette glasierte Keramik","purple_shulker_box":"Violette Shulker-Kiste","purple_stained_glass":"Violettes Glas","purple_stained_glass_pane":"Violette Glasscheibe","purple_terracotta":"Violette Keramik","purple_wool":"Violette Wolle","purple_wool_slab":"Violette Wollstufe","purple_wool_stairs":"Violette Wolltreppe","purpur_block":"Purpurblock","purpur_pillar":"Purpursäule","purpur_slab":"Purpurstufe","purpur_stairs":"Purpurtreppe","quartz_block":"Quarzblock","quartz_bricks":"Quarzziegel","quartz_pillar":"Quarzsäule","quartz_slab":"Quarzstufe","quartz_stairs":"Quarztreppe","rail":"Schiene","raw_copper_block":"Rohkupferblock","raw_gold_block":"Rohgoldblock","raw_iron_block":"Roheisenblock","red_banner":"Rotes Banner","red_bed":"Rotes Bett","red_candle":"Rote Kerze","red_candle_cake":"Kuchen mit roter Kerze","red_carpet":"Roter Teppich","red_concrete":"Roter Beton","red_concrete_powder":"Roter Trockenbeton","red_concrete_slab":"Rote Betonstufe","red_concrete_stairs":"Rote Betontreppe","red_glazed_terracotta":"Rote glasierte Keramik","red_mushroom":"Roter Pilz","red_mushroom_block":"Roter Pilzblock","red_nether_brick_slab":"Rote Netherziegelstufe","red_nether_brick_stairs":"Rote Netherziegeltreppe","red_nether_brick_wall":"Rote Netherziegelmauer","red_nether_bricks":"Rote Netherziegel","red_poplar_leaves":"Rotes Pappellaub","red_sand":"Roter Sand","red_sandstone":"Roter Sandstein","red_sandstone_slab":"Rote Sandsteinstufe","red_sandstone_stairs":"Rote Sandsteintreppe","red_sandstone_wall":"Rote Sandsteinmauer","red_shrub":"Roter Strauch","red_shulker_box":"Rote Shulker-Kiste","red_stained_glass":"Rotes Glas","red_stained_glass_pane":"Rote Glasscheibe","red_terracotta":"Rote Keramik","red_tulip":"Rote Tulpe","red_wool":"Rote Wolle","red_wool_slab":"Rote Wollstufe","red_wool_stairs":"Rote Wolltreppe","redstone_block":"Redstone-Block","redstone_lamp":"Redstone-Lampe","redstone_ore":"Redstone-Erz","redstone_torch":"Redstone-Fackel","redstone_wall_torch":"Redstone-Wandfackel","redstone_wire":"Redstone-Leitung","reinforced_deepslate":"Verstärkter Tiefenschiefer","repeater":"Redstone-Verstärker","repeating_command_block":"Wiederhol-Befehlsblock","resin_block":"Harzblock","resin_brick_slab":"Harzziegelstufe","resin_brick_stairs":"Harzziegeltreppe","resin_brick_wall":"Harzziegelmauer","resin_bricks":"Harzziegel","resin_clump":"Harzklumpen","respawn_anchor":"Seelenanker","rooted_dirt":"Wurzelerde","rose_bush":"Rosenstrauch","sand":"Sand","sandstone":"Sandstein","sandstone_slab":"Sandsteinstufe","sandstone_stairs":"Sandsteintreppe","sandstone_wall":"Sandsteinmauer","scaffolding":"Gerüst","sculk":"Sculk","sculk_catalyst":"Sculk-Katalysator","sculk_sensor":"Sculk-Sensor","sculk_shrieker":"Sculk-Kreischer","sculk_vein":"Sculk-Ader","sea_lantern":"Seelaterne","sea_pickle":"Meeresgurke","seagrass":"Seegras","set_spawn":"Wiedereinstiegspunkt gesetzt","shelf_mushroom":"Baumpilz","short_dry_grass":"Niedriges Trockengras","short_grass":"Niedriges Gras","shroomlight":"Pilzlicht","shulker_box":"Shulker-Kiste","skeleton_skull":"Skelettschädel","skeleton_wall_skull":"Skelett-Wandschädel","slime_block":"Schleimblock","small_amethyst_bud":"Kleine Amethystknospe","small_dripleaf":"Kleines Tropfblatt","smithing_table":"Schmiedetisch","smoker":"Räucherofen","smooth_basalt":"Glatter Basalt","smooth_quartz":"Glatter Quarzblock","smooth_quartz_slab":"Glatte Quarzstufe","smooth_quartz_stairs":"Glatte Quarztreppe","smooth_red_sandstone":"Glatter roter Sandstein","smooth_red_sandstone_slab":"Glatte rote Sandsteinstufe","smooth_red_sandstone_stairs":"Glatte rote Sandsteintreppe","smooth_sandstone":"Glatter Sandstein","smooth_sandstone_slab":"Glatte Sandsteinstufe","smooth_sandstone_stairs":"Glatte Sandsteintreppe","smooth_stone":"Glatter Stein","smooth_stone_slab":"Glatte Steinstufe","sniffer_egg":"Schnüffler-Ei","snow":"Schnee","snow_block":"Schneeblock","snow_brick_slab":"Schneeziegelstufe","snow_brick_stairs":"Schneeziegeltreppe","snow_brick_wall":"Schneeziegelmauer","snow_bricks":"Schneeziegel","soul_campfire":"Seelenlagerfeuer","soul_fire":"Seelenfeuer","soul_lantern":"Seelenlaterne","soul_sand":"Seelensand","soul_soil":"Seelenerde","soul_torch":"Seelenfackel","soul_wall_torch":"Seelenwandfackel","spawner":"Spawner","sponge":"Schwamm","spore_blossom":"Sporenblüte","spruce_button":"Fichtenholzknopf","spruce_door":"Fichtenholztür","spruce_fence":"Fichtenholzzaun","spruce_fence_gate":"Fichtenholzzauntor","spruce_hanging_sign":"Fichtenholzhängeschild","spruce_leaves":"Fichtennadeln","spruce_log":"Fichtenstamm","spruce_planks":"Fichtenholzbretter","spruce_pressure_plate":"Fichtenholzdruckplatte","spruce_sapling":"Fichtensetzling","spruce_shelf":"Fichtenholzregal","spruce_sign":"Fichtenholzschild","spruce_slab":"Fichtenholzstufe","spruce_stairs":"Fichtenholztreppe","spruce_trapdoor":"Fichtenholzfalltür","spruce_wall_hanging_sign":"Fichtenholzwandhängeschild","spruce_wall_sign":"Fichtenholzwandschild","spruce_wood":"Fichtenholz","sticky_piston":"Klebriger Kolben","stone":"Stein","stone_brick_slab":"Steinziegelstufe","stone_brick_stairs":"Steinziegeltreppe","stone_brick_wall":"Steinziegelmauer","stone_bricks":"Steinziegel","stone_button":"Steinknopf","stone_pressure_plate":"Steindruckplatte","stone_slab":"Steinstufe","stone_stairs":"Steintreppe","stonecutter":"Steinsäge","straw_bed":"Strohbett","stripped_acacia_log":"Entrindeter Akazienstamm","stripped_acacia_wood":"Entrindetes Akazienholz","stripped_bamboo_block":"Geschälter Bambusblock","stripped_birch_log":"Entrindeter Birkenstamm","stripped_birch_wood":"Entrindetes Birkenholz","stripped_cherry_log":"Entrindeter Kirschstamm","stripped_cherry_wood":"Entrindetes Kirschholz","stripped_crimson_hyphae":"Geschälte Karmesinhyphen","stripped_crimson_stem":"Geschälter Karmesinstiel","stripped_dark_oak_log":"Entrindeter Schwarzeichenstamm","stripped_dark_oak_wood":"Entrindetes Schwarzeichenholz","stripped_jungle_log":"Entrindeter Tropenbaumstamm","stripped_jungle_wood":"Entrindetes Tropenholz","stripped_mangrove_log":"Entrindeter Mangrovenstamm","stripped_mangrove_wood":"Entrindetes Mangrovenholz","stripped_oak_log":"Entrindeter Eichenstamm","stripped_oak_wood":"Entrindetes Eichenholz","stripped_pale_oak_log":"Entrindeter Blasseichenstamm","stripped_pale_oak_wood":"Entrindetes Blasseichenholz","stripped_poplar_log":"Entrindeter Pappelstamm","stripped_poplar_wood":"Entrindetes Pappelholz","stripped_spruce_log":"Entrindeter Fichtenstamm","stripped_spruce_wood":"Entrindetes Fichtenholz","stripped_warped_hyphae":"Geschälte Wirrhyphen","stripped_warped_stem":"Geschälter Wirrstiel","structure_block":"Konstruktionsblock","structure_void":"Konstruktionsleere","sugar_cane":"Zuckerrohr","sulfur":"Schwefel","sulfur_brick_slab":"Schwefelziegelstufe","sulfur_brick_stairs":"Schwefelziegeltreppe","sulfur_brick_wall":"Schwefelziegelmauer","sulfur_bricks":"Schwefelziegel","sulfur_slab":"Schwefelstufe","sulfur_spike":"Schwefelspitze","sulfur_stairs":"Schwefeltreppe","sulfur_wall":"Schwefelmauer","sunflower":"Sonnenblume","suspicious_gravel":"Seltsamer Kies","suspicious_sand":"Seltsamer Sand","sweet_berry_bush":"Süßbeerstrauch","tall_dry_grass":"Hohes Trockengras","tall_grass":"Hohes Gras","tall_seagrass":"Hohes Seegras","target":"Zielblock","terracotta":"Keramik","test_block":"Testblock","test_instance_block":"Testinstanzblock","tinted_glass":"Getöntes Glas","tnt":"TNT","torch":"Fackel","torchflower":"Fackellilie","torchflower_crop":"Fackellilienpflanze","trapped_chest":"Redstone-Truhe","trial_spawner":"Prüfungs-Spawner","tripwire":"Stolperdraht","tripwire_hook":"Haken","tube_coral":"Orgelkoralle","tube_coral_block":"Orgelkorallenblock","tube_coral_fan":"Orgelkorallenfächer","tube_coral_wall_fan":"Orgelkorallenwandfächer","tuff":"Tuffstein","tuff_brick_slab":"Tuffsteinziegelstufe","tuff_brick_stairs":"Tuffsteinziegeltreppe","tuff_brick_wall":"Tuffsteinziegelmauer","tuff_bricks":"Tuffsteinziegel","tuff_slab":"Tuffsteinstufe","tuff_stairs":"Tuffsteintreppe","tuff_wall":"Tuffsteinmauer","turtle_egg":"Schildkrötenei","twisting_vines":"Zwirbelranken","twisting_vines_plant":"Zwirbelrankenpflanze","vault":"Tresor","verdant_froglight":"Junggrünes Froschlicht","vine":"Ranken","void_air":"Leerenluft","wall_torch":"Wandfackel","warped_button":"Wirrknopf","warped_door":"Wirrtür","warped_fence":"Wirrzaun","warped_fence_gate":"Wirrzauntor","warped_fungus":"Wirrpilz","warped_hanging_sign":"Wirrhängeschild","warped_hyphae":"Wirrhyphen","warped_nylium":"Wirr-Nezel","warped_planks":"Wirrbretter","warped_pressure_plate":"Wirrdruckplatte","warped_roots":"Wirrwurzeln","warped_shelf":"Wirrregal","warped_sign":"Wirrschild","warped_slab":"Wirrstufe","warped_stairs":"Wirrtreppe","warped_stem":"Wirrstiel","warped_trapdoor":"Wirrfalltür","warped_wall_hanging_sign":"Wirrwandhängeschild","warped_wall_sign":"Wirrwandschild","warped_wart_block":"Wirrwarzenblock","water":"Wasser","water_cauldron":"Wasserkessel","waxed_chiseled_copper":"Gewachster gemeißelter Kupferblock","waxed_copper_bars":"Gewachstes Kupfergitter","waxed_copper_block":"Gewachster Kupferblock","waxed_copper_bulb":"Gewachste Kupferleuchte","waxed_copper_chain":"Gewachste Kupferkette","waxed_copper_chest":"Gewachste Kupfertruhe","waxed_copper_door":"Gewachste Kupfertür","waxed_copper_golem_statue":"Gewachste Kupfergolemstatue","waxed_copper_grate":"Gewachster Kupferrost","waxed_copper_lantern":"Gewachste Kupferlaterne","waxed_copper_trapdoor":"Gewachste Kupferfalltür","waxed_cut_copper":"Gewachster geschnittener Kupferblock","waxed_cut_copper_slab":"Gewachste geschnittene Kupferstufe","waxed_cut_copper_stairs":"Gewachste geschnittene Kupfertreppe","waxed_exposed_chiseled_copper":"Gewachster angelaufener gemeißelter Kupferblock","waxed_exposed_copper":"Gewachster angelaufener Kupferblock","waxed_exposed_copper_bars":"Gewachstes angelaufenes Kupfergitter","waxed_exposed_copper_bulb":"Gewachste angelaufene Kupferleuchte","waxed_exposed_copper_chain":"Gewachste angelaufene Kupferkette","waxed_exposed_copper_chest":"Gewachste angelaufene Kupfertruhe","waxed_exposed_copper_door":"Gewachste angelaufene Kupfertür","waxed_exposed_copper_golem_statue":"Gewachste angelaufene Kupfergolemstatue","waxed_exposed_copper_grate":"Gewachster angelaufener Kupferrost","waxed_exposed_copper_lantern":"Gewachste angelaufene Kupferlaterne","waxed_exposed_copper_trapdoor":"Gewachste angelaufene Kupferfalltür","waxed_exposed_cut_copper":"Gewachster angelaufener geschnittener Kupferblock","waxed_exposed_cut_copper_slab":"Gewachste angelaufene geschnittene Kupferstufe","waxed_exposed_cut_copper_stairs":"Gewachste angelaufene geschnittene Kupfertreppe","waxed_exposed_lightning_rod":"Gewachster angelaufener Blitzableiter","waxed_lightning_rod":"Gewachster Blitzableiter","waxed_oxidized_chiseled_copper":"Gewachster oxidierter gemeißelter Kupferblock","waxed_oxidized_copper":"Gewachster oxidierter Kupferblock","waxed_oxidized_copper_bars":"Gewachstes oxidiertes Kupfergitter","waxed_oxidized_copper_bulb":"Gewachste oxidierte Kupferleuchte","waxed_oxidized_copper_chain":"Gewachste oxidierte Kupferkette","waxed_oxidized_copper_chest":"Gewachste oxidierte Kupfertruhe","waxed_oxidized_copper_door":"Gewachste oxidierte Kupfertür","waxed_oxidized_copper_golem_statue":"Gewachste oxidierte Kupfergolemstatue","waxed_oxidized_copper_grate":"Gewachster oxidierter Kupferrost","waxed_oxidized_copper_lantern":"Gewachste oxidierte Kupferlaterne","waxed_oxidized_copper_trapdoor":"Gewachste oxidierte Kupferfalltür","waxed_oxidized_cut_copper":"Gewachster oxidierter geschnittener Kupferblock","waxed_oxidized_cut_copper_slab":"Gewachste oxidierte geschnittene Kupferstufe","waxed_oxidized_cut_copper_stairs":"Gewachste oxidierte geschnittene Kupfertreppe","waxed_oxidized_lightning_rod":"Gewachster oxidierter Blitzableiter","waxed_weathered_chiseled_copper":"Gewachster verwitterter gemeißelter Kupferblock","waxed_weathered_copper":"Gewachster verwitterter Kupferblock","waxed_weathered_copper_bars":"Gewachstes verwittertes Kupfergitter","waxed_weathered_copper_bulb":"Gewachste verwitterte Kupferleuchte","waxed_weathered_copper_chain":"Gewachste verwitterte Kupferkette","waxed_weathered_copper_chest":"Gewachste verwitterte Kupfertruhe","waxed_weathered_copper_door":"Gewachste verwitterte Kupfertür","waxed_weathered_copper_golem_statue":"Gewachste verwitterte Kupfergolemstatue","waxed_weathered_copper_grate":"Gewachster verwitterter Kupferrost","waxed_weathered_copper_lantern":"Gewachste verwitterte Kupferlaterne","waxed_weathered_copper_trapdoor":"Gewachste verwitterte Kupferfalltür","waxed_weathered_cut_copper":"Gewachster verwitterter geschnittener Kupferblock","waxed_weathered_cut_copper_slab":"Gewachste verwitterte geschnittene Kupferstufe","waxed_weathered_cut_copper_stairs":"Gewachste verwitterte geschnittene Kupfertreppe","waxed_weathered_lightning_rod":"Gewachster verwitterter Blitzableiter","weathered_chiseled_copper":"Verwitterter gemeißelter Kupferblock","weathered_copper":"Verwitterter Kupferblock","weathered_copper_bars":"Verwittertes Kupfergitter","weathered_copper_bulb":"Verwitterte Kupferleuchte","weathered_copper_chain":"Verwitterte Kupferkette","weathered_copper_chest":"Verwitterte Kupfertruhe","weathered_copper_door":"Verwitterte Kupfertür","weathered_copper_golem_statue":"Verwitterte Kupfergolemstatue","weathered_copper_grate":"Verwitterter Kupferrost","weathered_copper_lantern":"Verwitterte Kupferlaterne","weathered_copper_trapdoor":"Verwitterte Kupferfalltür","weathered_cut_copper":"Verwitterter geschnittener Kupferblock","weathered_cut_copper_slab":"Verwitterte geschnittene Kupferstufe","weathered_cut_copper_stairs":"Verwitterte geschnittene Kupfertreppe","weathered_lightning_rod":"Verwitterter Blitzableiter","weeping_vines":"Trauerranken","weeping_vines_plant":"Trauerrankenpflanze","wet_sponge":"Nasser Schwamm","wheat":"Weizen","white_banner":"Weißes Banner","white_bed":"Weißes Bett","white_candle":"Weiße Kerze","white_candle_cake":"Kuchen mit weißer Kerze","white_carpet":"Weißer Teppich","white_concrete":"Weißer Beton","white_concrete_powder":"Weißer Trockenbeton","white_concrete_slab":"Weiße Betonstufe","white_concrete_stairs":"Weiße Betontreppe","white_glazed_terracotta":"Weiße glasierte Keramik","white_shulker_box":"Weiße Shulker-Kiste","white_stained_glass":"Weißes Glas","white_stained_glass_pane":"Weiße Glasscheibe","white_terracotta":"Weiße Keramik","white_tulip":"Weiße Tulpe","white_wool":"Weiße Wolle","white_wool_slab":"Weiße Wollstufe","white_wool_stairs":"Weiße Wolltreppe","wildflowers":"Wildblumen","wither_rose":"Wither-Rose","wither_skeleton_skull":"Wither-Skelettschädel","wither_skeleton_wall_skull":"Wither-Skelett-Wandschädel","yellow_banner":"Gelbes Banner","yellow_bed":"Gelbes Bett","yellow_candle":"Gelbe Kerze","yellow_candle_cake":"Kuchen mit gelber Kerze","yellow_carpet":"Gelber Teppich","yellow_concrete":"Gelber Beton","yellow_concrete_powder":"Gelber Trockenbeton","yellow_concrete_slab":"Gelbe Betonstufe","yellow_concrete_stairs":"Gelbe Betontreppe","yellow_glazed_terracotta":"Gelbe glasierte Keramik","yellow_poplar_leaves":"Gelbes Pappellaub","yellow_shulker_box":"Gelbe Shulker-Kiste","yellow_stained_glass":"Gelbes Glas","yellow_stained_glass_pane":"Gelbe Glasscheibe","yellow_terracotta":"Gelbe Keramik","yellow_wool":"Gelbe Wolle","yellow_wool_slab":"Gelbe Wollstufe","yellow_wool_stairs":"Gelbe Wolltreppe","zombie_head":"Zombiekopf","zombie_wall_head":"Zombie-Wandkopf","abandoned_camp_map":"Verlassenes-Lager-Karte","abandoned_campsite_map":"Verlassener-Lagerplatz-Karte","acacia_boat":"Akazienholzboot","acacia_chest_boat":"Akazienholztruhenboot","allay_spawn_egg":"Hilfsgeister-Spawn-Ei","amethyst_shard":"Amethystscherbe","ancient_city_map":"Antike-Stätten-Karte","angler_pottery_shard":"Angler-Töpferscherbe","angler_pottery_sherd":"Angler-Töpferscherbe","apple":"Apfel","archer_pottery_shard":"Schützen-Töpferscherbe","archer_pottery_sherd":"Schützen-Töpferscherbe","armadillo_scute":"Gürteltier-Hornschild","armadillo_spawn_egg":"Gürteltier-Spawn-Ei","armor_stand":"Rüstungsständer","arms_up_pottery_shard":"Gebärden-Töpferscherbe","arms_up_pottery_sherd":"Gebärden-Töpferscherbe","arrow":"Pfeil","axolotl_bucket":"Axolotleimer","axolotl_spawn_egg":"Axolotl-Spawn-Ei","baked_potato":"Ofenkartoffel","bamboo_chest_raft":"Bambus-Truhenfloß","bamboo_raft":"Bambusfloß","bat_spawn_egg":"Fledermaus-Spawn-Ei","bee_spawn_egg":"Bienen-Spawn-Ei","beef":"Rohes Rindfleisch","beetroot":"Rote Bete","beetroot_seeds":"Rote-Bete-Samen","beetroot_soup":"Borschtsch","birch_boat":"Birkenholzboot","birch_chest_boat":"Birkenholztruhenboot","black_bundle":"Schwarzes Bündel","black_cushion":"Schwarzes Kissen","black_dye":"Schwarzer Farbstoff","black_harness":"Schwarzes Geschirr","blade_pottery_shard":"Klingen-Töpferscherbe","blade_pottery_sherd":"Klingen-Töpferscherbe","blaze_powder":"Lohenstaub","blaze_rod":"Lohenrute","blaze_spawn_egg":"Lohen-Spawn-Ei","blue_bundle":"Blaues Bündel","blue_cushion":"Blaues Kissen","blue_dye":"Blauer Farbstoff","blue_egg":"Blaues Ei","blue_harness":"Blaues Geschirr","bogged_spawn_egg":"Sumpfskelett-Spawn-Ei","bolt_armor_trim_smithing_template":"Schmiedevorlage","bone":"Knochen","bone_meal":"Knochenmehl","book":"Buch","bordure_indented_banner_pattern":"Spickelbord-Bannervorlage","bow":"Bogen","bowl":"Schüssel","bread":"Brot","breeze_rod":"Böenrute","breeze_spawn_egg":"Böen-Spawn-Ei","brewer_pottery_shard":"Brauer-Töpferscherbe","brewer_pottery_sherd":"Brauer-Töpferscherbe","brick":"Ziegel","brown_bundle":"Braunes Bündel","brown_cushion":"Braunes Kissen","brown_dye":"Brauner Farbstoff","brown_egg":"Braunes Ei","brown_harness":"Braunes Geschirr","brush":"Pinsel","bucket":"Eimer","bundle":"Bündel","buried_ancient_city_map":"Antike-Stätten-Karte","buried_mineshaft_map":"Minenkarte","buried_treasure_map":"Schatzkarte","buried_trial_chambers_map":"Prüfungskammernkarte","burn_pottery_shard":"Flammen-Töpferscherbe","burn_pottery_sherd":"Flammen-Töpferscherbe","camel_husk_spawn_egg":"Zombiedromedar-Spawn-Ei","camel_spawn_egg":"Dromedar-Spawn-Ei","carrot":"Karotte","carrot_on_a_stick":"Karottenrute","cat_spawn_egg":"Katzen-Spawn-Ei","cave_spider_spawn_egg":"Höhlenspinnen-Spawn-Ei","chainmail_boots":"Kettenstiefel","chainmail_chestplate":"Kettenhemd","chainmail_helmet":"Kettenhaube","chainmail_leggings":"Kettenhose","charcoal":"Holzkohle","cherry_boat":"Kirschholzboot","cherry_chest_boat":"Kirschholztruhenboot","chest_minecart":"Güterlore","chicken":"Rohes Hühnchen","chicken_spawn_egg":"Huhn-Spawn-Ei","chorus_fruit":"Chorusfrucht","clay_ball":"Tonklumpen","clock":"Uhr","coal":"Kohle","coast_armor_trim_smithing_template":"Schmiedevorlage","cocoa_beans":"Kakaobohnen","cod":"Roher Kabeljau","cod_bucket":"Kabeljaueimer","cod_spawn_egg":"Kabeljau-Spawn-Ei","command_block_minecart":"Befehlsblocklore","compass":"Kompass","cooked_beef":"Steak","cooked_chicken":"Gebratenes Hühnchen","cooked_cod":"Gebratener Kabeljau","cooked_mutton":"Gebratenes Hammelfleisch","cooked_porkchop":"Gebratenes Schweinefleisch","cooked_rabbit":"Gebratenes Kaninchen","cooked_salmon":"Gebratener Lachs","cookie":"Keks","copper_axe":"Kupferaxt","copper_boots":"Kupferstiefel","copper_chestplate":"Kupferharnisch","copper_golem_spawn_egg":"Kupfergolem-Spawn-Ei","copper_helmet":"Kupferhelm","copper_hoe":"Kupferhacke","copper_horse_armor":"Kupferner Rossharnisch","copper_ingot":"Kupferbarren","copper_leggings":"Kupferbeinschutz","copper_nautilus_armor":"Kupferner Nautiluspanzer","copper_nugget":"Kupferklumpen","copper_pickaxe":"Kupferspitzhacke","copper_shovel":"Kupferschaufel","copper_spear":"Kupferspeer","copper_sword":"Kupferschwert","cow_spawn_egg":"Kuh-Spawn-Ei","creaking_spawn_egg":"Knarz-Spawn-Ei","creeper_banner_pattern":"Bannervorlage","creeper_spawn_egg":"Creeper-Spawn-Ei","crossbow":"Armbrust","cyan_bundle":"Türkises Bündel","cyan_cushion":"Türkises Kissen","cyan_dye":"Türkiser Farbstoff","cyan_harness":"Türkises Geschirr","danger_pottery_shard":"Gefahren-Töpferscherbe","danger_pottery_sherd":"Gefahren-Töpferscherbe","dark_oak_boat":"Schwarzeichenholzboot","dark_oak_chest_boat":"Schwarzeichenholztruhenboot","debug_stick":"Debug-Stab","desert_pyramid_map":"Wüstentempelkarte","desert_village_map":"Wüstendorfkarte","diamond":"Diamant","diamond_axe":"Diamantaxt","diamond_boots":"Diamantstiefel","diamond_chestplate":"Diamantharnisch","diamond_helmet":"Diamanthelm","diamond_hoe":"Diamanthacke","diamond_horse_armor":"Diamantener Rossharnisch","diamond_leggings":"Diamantbeinschutz","diamond_nautilus_armor":"Diamantener Nautiluspanzer","diamond_pickaxe":"Diamantspitzhacke","diamond_shovel":"Diamantschaufel","diamond_spear":"Diamantspeer","diamond_sword":"Diamantschwert","disc_fragment_5":"Plattenbruchstück","dolphin_spawn_egg":"Delfin-Spawn-Ei","donkey_spawn_egg":"Esel-Spawn-Ei","dragon_breath":"Drachenatem","dried_kelp":"Getrockneter Seetang","drowned_spawn_egg":"Ertrunkenen-Spawn-Ei","dune_armor_trim_smithing_template":"Schmiedevorlage","echo_shard":"Echoscherbe","egg":"Ei","elder_guardian_spawn_egg":"Großwächter-Spawn-Ei","elytra":"Elytren","emerald":"Smaragd","enchanted_book":"Verzaubertes Buch","enchanted_golden_apple":"Verzauberter goldener Apfel","end_crystal":"Enderkristall","ender_dragon_spawn_egg":"Enderdrachen-Spawn-Ei","ender_eye":"Enderauge","ender_pearl":"Enderperle","enderman_spawn_egg":"Enderman-Spawn-Ei","endermite_spawn_egg":"Endermiten-Spawn-Ei","evoker_spawn_egg":"Magier-Spawn-Ei","experience_bottle":"Erfahrungsfläschchen","explorer_pottery_shard":"Entdecker-Töpferscherbe","explorer_pottery_sherd":"Entdecker-Töpferscherbe","eye_armor_trim_smithing_template":"Schmiedevorlage","feather":"Feder","fermented_spider_eye":"Fermentiertes Spinnenauge","field_masoned_banner_pattern":"Mauerung-Bannervorlage","filled_map":"Karte","fire_charge":"Feuerkugel","firework_rocket":"Feuerwerksrakete","firework_star":"Feuerwerksstern","fishing_rod":"Angel","flint":"Feuerstein","flint_and_steel":"Feuerzeug","flow_armor_trim_smithing_template":"Schmiedevorlage","flow_banner_pattern":"Bannervorlage","flow_pottery_sherd":"Fluss-Töpferscherbe","flower_banner_pattern":"Bannervorlage","fox_spawn_egg":"Fuchs-Spawn-Ei","friend_pottery_shard":"Freundes-Töpferscherbe","friend_pottery_sherd":"Freundes-Töpferscherbe","frog_spawn_egg":"Frosch-Spawn-Ei","frostbite_spawn_egg":"Erfrorenen-Spawn-Ei","furnace_minecart":"Antriebslore","ghast_spawn_egg":"Ghast-Spawn-Ei","ghast_tear":"Ghast-Träne","glass_bottle":"Glasflasche","glistering_melon_slice":"Glitzernde Melonenscheibe","globe_banner_pattern":"Bannervorlage","glow_berries":"Leuchtbeeren","glow_ink_sac":"Leuchttintenbeutel","glow_item_frame":"Leuchtrahmen","glow_squid_spawn_egg":"Leuchttintenfisch-Spawn-Ei","glowstone_dust":"Leuchtsteinstaub","goat_horn":"Bockshorn","goat_spawn_egg":"Ziegen-Spawn-Ei","gold_ingot":"Goldbarren","gold_nugget":"Goldklumpen","golden_apple":"Goldener Apfel","golden_axe":"Goldaxt","golden_boots":"Goldstiefel","golden_carrot":"Goldene Karotte","golden_chestplate":"Goldharnisch","golden_helmet":"Goldhelm","golden_hoe":"Goldhacke","golden_horse_armor":"Goldener Rossharnisch","golden_leggings":"Goldbeinschutz","golden_nautilus_armor":"Goldener Nautiluspanzer","golden_pickaxe":"Goldspitzhacke","golden_shovel":"Goldschaufel","golden_spear":"Goldspeer","golden_sword":"Goldschwert","gray_bundle":"Graues Bündel","gray_cushion":"Graues Kissen","gray_dye":"Grauer Farbstoff","gray_harness":"Graues Geschirr","green_bundle":"Grünes Bündel","green_cushion":"Grünes Kissen","green_dye":"Grüner Farbstoff","green_harness":"Grünes Geschirr","guardian_spawn_egg":"Wächter-Spawn-Ei","gunpowder":"Schwarzpulver","guster_banner_pattern":"Bannervorlage","guster_pottery_sherd":"Windstoßer-Töpferscherbe","happy_ghast_spawn_egg":"Glücklicher-Ghast-Spawn-Ei","harness":"Geschirr","heart_of_the_sea":"Herz des Meeres","heart_pottery_shard":"Herz-Töpferscherbe","heart_pottery_sherd":"Herz-Töpferscherbe","heartbreak_pottery_shard":"Herzschmerz-Töpferscherbe","heartbreak_pottery_sherd":"Herzschmerz-Töpferscherbe","hoglin_spawn_egg":"Hoglin-Spawn-Ei","honey_bottle":"Honigflasche","honeycomb":"Honigwabe","hopper_minecart":"Trichterlore","horse_spawn_egg":"Pferde-Spawn-Ei","host_armor_trim_smithing_template":"Schmiedevorlage","howl_pottery_shard":"Geheul-Töpferscherbe","howl_pottery_sherd":"Geheul-Töpferscherbe","husk_spawn_egg":"Wüstenzombie-Spawn-Ei","ice_ball":"Eiskugel","ink_sac":"Tintenbeutel","iron_axe":"Eisenaxt","iron_boots":"Eisenstiefel","iron_chestplate":"Eisenharnisch","iron_golem_spawn_egg":"Eisengolem-Spawn-Ei","iron_helmet":"Eisenhelm","iron_hoe":"Eisenhacke","iron_horse_armor":"Eiserner Rossharnisch","iron_ingot":"Eisenbarren","iron_leggings":"Eisenbeinschutz","iron_nautilus_armor":"Eiserner Nautiluspanzer","iron_nugget":"Eisenklumpen","iron_pickaxe":"Eisenspitzhacke","iron_shovel":"Eisenschaufel","iron_spear":"Eisenspeer","iron_sword":"Eisenschwert","item_frame":"Rahmen","jungle_boat":"Tropenholzboot","jungle_chest_boat":"Tropenholztruhenboot","jungle_explorer_map":"Dschungeltempel-Entdeckerkarte","jungle_pyramid_map":"Dschungeltempelkarte","knowledge_book":"Buch des Wissens","lapis_lazuli":"Lapislazuli","lava_bucket":"Lavaeimer","lead":"Leine","leather":"Leder","leather_boots":"Lederstiefel","leather_chestplate":"Lederjacke","leather_helmet":"Lederkappe","leather_horse_armor":"Lederner Rossharnisch","leather_leggings":"Lederhose","light_blue_bundle":"Hellblaues Bündel","light_blue_cushion":"Hellblaues Kissen","light_blue_dye":"Hellblauer Farbstoff","light_blue_harness":"Hellblaues Geschirr","light_gray_bundle":"Hellgraues Bündel","light_gray_cushion":"Hellgraues Kissen","light_gray_dye":"Hellgrauer Farbstoff","light_gray_harness":"Hellgraues Geschirr","lime_bundle":"Hellgrünes Bündel","lime_cushion":"Hellgrünes Kissen","lime_dye":"Hellgrüner Farbstoff","lime_harness":"Hellgrünes Geschirr","lingering_potion":"Verweiltrank","llama_spawn_egg":"Lama-Spawn-Ei","lodestone_compass":"Leitstein-Kompass","mace":"Streitkolben","magenta_bundle":"Magenta Bündel","magenta_cushion":"Magenta Kissen","magenta_dye":"Magenta Farbstoff","magenta_harness":"Magenta Geschirr","magma_cream":"Magmacreme","magma_cube_spawn_egg":"Magmawürfel-Spawn-Ei","mangrove_boat":"Mangrovenholzboot","mangrove_chest_boat":"Mangrovenholztruhenboot","map":"Leere Karte","melon_seeds":"Melonenkerne","melon_slice":"Melonenscheibe","milk_bucket":"Milcheimer","minecart":"Lore","miner_pottery_shard":"Bergarbeiter-Töpferscherbe","miner_pottery_sherd":"Bergarbeiter-Töpferscherbe","mineshaft_map":"Minenkarte","mojang_banner_pattern":"Bannervorlage","mooshroom_spawn_egg":"Mooshroom-Spawn-Ei","mourner_pottery_shard":"Wimmerer-Töpferscherbe","mourner_pottery_sherd":"Wimmerer-Töpferscherbe","mule_spawn_egg":"Maultier-Spawn-Ei","mushroom_stew":"Pilzsuppe","music_disc_11":"Schallplatte","music_disc_13":"Schallplatte","music_disc_5":"Schallplatte","music_disc_blocks":"Schallplatte","music_disc_bounce":"Schallplatte","music_disc_cat":"Schallplatte","music_disc_chirp":"Schallplatte","music_disc_creator":"Schallplatte","music_disc_creator_music_box":"Schallplatte","music_disc_far":"Schallplatte","music_disc_flurry":"Schallplatte","music_disc_lava_chicken":"Schallplatte","music_disc_mall":"Schallplatte","music_disc_mellohi":"Schallplatte","music_disc_otherside":"Schallplatte","music_disc_pigstep":"Schallplatte","music_disc_precipice":"Schallplatte","music_disc_relic":"Schallplatte","music_disc_stal":"Schallplatte","music_disc_strad":"Schallplatte","music_disc_tears":"Schallplatte","music_disc_wait":"Schallplatte","music_disc_ward":"Schallplatte","mutton":"Rohes Hammelfleisch","name_tag":"Namensschild","nautilus_shell":"Nautilusschale","nautilus_spawn_egg":"Nautilus-Spawn-Ei","nether_brick":"Netherziegel","nether_star":"Netherstern","netherite_axe":"Netheritaxt","netherite_boots":"Netheritstiefel","netherite_chestplate":"Netheritharnisch","netherite_helmet":"Netherithelm","netherite_hoe":"Netherithacke","netherite_horse_armor":"Netheritener Rossharnisch","netherite_ingot":"Netheritbarren","netherite_leggings":"Netheritbeinschutz","netherite_nautilus_armor":"Netheritener Nautiluspanzer","netherite_pickaxe":"Netheritspitzhacke","netherite_scrap":"Netheritplatten","netherite_shovel":"Netheritschaufel","netherite_spear":"Netheritspeer","netherite_sword":"Netheritschwert","netherite_upgrade_smithing_template":"Schmiedevorlage","oak_boat":"Eichenholzboot","oak_chest_boat":"Eichenholztruhenboot","ocean_explorer_map":"Ozean-Entdeckerkarte","ocean_monument_map":"Ozeanmonumentkarte","ocelot_spawn_egg":"Ozelot-Spawn-Ei","ominous_bottle":"Unheilvolle Flasche","ominous_trial_key":"Unheilvoller Prüfungsschlüssel","orange_bundle":"Oranges Bündel","orange_cushion":"Oranges Kissen","orange_dye":"Oranger Farbstoff","orange_harness":"Oranges Geschirr","painting":"Gemälde","pale_oak_boat":"Blasseichenholzboot","pale_oak_chest_boat":"Blasseichenholztruhenboot","panda_spawn_egg":"Panda-Spawn-Ei","paper":"Papier","parched_spawn_egg":"Vertrockneten-Spawn-Ei","parrot_spawn_egg":"Papageien-Spawn-Ei","phantom_membrane":"Phantomhaut","phantom_spawn_egg":"Phantom-Spawn-Ei","pig_spawn_egg":"Schweine-Spawn-Ei","piglin_banner_pattern":"Bannervorlage","piglin_brute_spawn_egg":"Piglin-Barbaren-Spawn-Ei","piglin_spawn_egg":"Piglin-Spawn-Ei","pillager_spawn_egg":"Plünderer-Spawn-Ei","pink_bundle":"Rosa Bündel","pink_cushion":"Rosa Kissen","pink_dye":"Rosa Farbstoff","pink_harness":"Rosa Geschirr","pitcher_pod":"Kannenpflanzenkapsel","plains_village_map":"Ebenendorfkarte","plenty_pottery_shard":"Reichtums-Töpferscherbe","plenty_pottery_sherd":"Reichtums-Töpferscherbe","poisonous_potato":"Giftige Kartoffel","polar_bear_spawn_egg":"Eisbären-Spawn-Ei","poplar_boat":"Pappelholzboot","poplar_chest_boat":"Pappelholztruhenboot","popped_chorus_fruit":"Geplatzte Chorusfrucht","porkchop":"Rohes Schweinefleisch","potato":"Kartoffel","potion":"Trank","pottery_shard_archer":"Schützen-Töpferscherbe","pottery_shard_arms_up":"Gebärden-Töpferscherbe","pottery_shard_prize":"Juwelen-Töpferscherbe","pottery_shard_skull":"Totenkopf-Töpferscherbe","powder_snow_bucket":"Pulverschneeeimer","prismarine_crystals":"Prismarinkristalle","prismarine_shard":"Prismarinscherbe","prize_pottery_shard":"Juwelen-Töpferscherbe","prize_pottery_sherd":"Juwelen-Töpferscherbe","pufferfish":"Kugelfisch","pufferfish_bucket":"Kugelfischeimer","pufferfish_spawn_egg":"Kugelfisch-Spawn-Ei","pumpkin_pie":"Kürbiskuchen","pumpkin_seeds":"Kürbiskerne","purple_bundle":"Violettes Bündel","purple_cushion":"Violettes Kissen","purple_dye":"Violetter Farbstoff","purple_harness":"Violettes Geschirr","quartz":"Netherquarz","rabbit":"Rohes Kaninchen","rabbit_foot":"Hasenpfote","rabbit_hide":"Kaninchenfell","rabbit_spawn_egg":"Kaninchen-Spawn-Ei","rabbit_stew":"Kaninchenragout","raiser_armor_trim_smithing_template":"Schmiedevorlage","ravager_spawn_egg":"Verwüster-Spawn-Ei","raw_copper":"Rohkupfer","raw_gold":"Rohgold","raw_iron":"Roheisen","recovery_compass":"Bergungskompass","red_bundle":"Rotes Bündel","red_cushion":"Rotes Kissen","red_dye":"Roter Farbstoff","red_harness":"Rotes Geschirr","redstone":"Redstone-Staub","resin_brick":"Harzziegel","rib_armor_trim_smithing_template":"Schmiedevorlage","rotten_flesh":"Verrottetes Fleisch","saddle":"Sattel","salmon":"Roher Lachs","salmon_bucket":"Lachseimer","salmon_spawn_egg":"Lachs-Spawn-Ei","savanna_village_map":"Savannendorfkarte","scrape_pottery_sherd":"Abschabe-Töpferscherbe","scute":"Hornschild","sentry_armor_trim_smithing_template":"Schmiedevorlage","shaper_armor_trim_smithing_template":"Schmiedevorlage","sheaf_pottery_shard":"Garben-Töpferscherbe","sheaf_pottery_sherd":"Garben-Töpferscherbe","shears":"Schere","sheep_spawn_egg":"Schafs-Spawn-Ei","shelter_pottery_shard":"Zufluchts-Töpferscherbe","shelter_pottery_sherd":"Zufluchts-Töpferscherbe","shield":"Schild","shulker_shell":"Shulker-Schale","shulker_spawn_egg":"Shulker-Spawn-Ei","sign":"Schild","silence_armor_trim_smithing_template":"Schmiedevorlage","silverfish_spawn_egg":"Silberfischchen-Spawn-Ei","skeleton_horse_spawn_egg":"Skelettpferde-Spawn-Ei","skeleton_spawn_egg":"Skelett-Spawn-Ei","skull_banner_pattern":"Bannervorlage","skull_pottery_shard":"Totenkopf-Töpferscherbe","skull_pottery_sherd":"Totenkopf-Töpferscherbe","slime_ball":"Schleimball","slime_spawn_egg":"Schleim-Spawn-Ei","smithing_template":"Schmiedevorlage","sniffer_spawn_egg":"Schnüffler-Spawn-Ei","snort_pottery_shard":"Schnaub-Töpferscherbe","snort_pottery_sherd":"Schnaub-Töpferscherbe","snout_armor_trim_smithing_template":"Schmiedevorlage","snow_golem_spawn_egg":"Schneegolem-Spawn-Ei","snowball":"Schneeball","snowy_village_map":"Schneedorfkarte","spectral_arrow":"Spektralpfeil","spider_eye":"Spinnenauge","spider_spawn_egg":"Spinnen-Spawn-Ei","spire_armor_trim_smithing_template":"Schmiedevorlage","splash_potion":"Wurftrank","spruce_boat":"Fichtenholzboot","spruce_chest_boat":"Fichtenholztruhenboot","spyglass":"Fernrohr","squid_spawn_egg":"Tintenfisch-Spawn-Ei","stick":"Stock","stone_axe":"Steinaxt","stone_hoe":"Steinhacke","stone_pickaxe":"Steinspitzhacke","stone_shovel":"Steinschaufel","stone_spear":"Steinspeer","stone_sword":"Steinschwert","stray_spawn_egg":"Eiswanderer-Spawn-Ei","strider_spawn_egg":"Schreiter-Spawn-Ei","string":"Faden","sugar":"Zucker","sulfur_cube_bucket":"Schwefelwürfeleimer","sulfur_cube_spawn_egg":"Schwefelwürfel-Spawn-Ei","suspicious_stew":"Seltsame Suppe","swamp_explorer_map":"Sumpfhütten-Entdeckerkarte","swamp_hut_map":"Sumpfhüttenkarte","sweet_berries":"Süßbeeren","tadpole_bucket":"Kaulquappeneimer","tadpole_spawn_egg":"Kaulquappen-Spawn-Ei","taiga_village_map":"Taigadorfkarte","tide_armor_trim_smithing_template":"Schmiedevorlage","tipped_arrow":"Getränkter Pfeil","tnt_minecart":"TNT-Lore","torchflower_seeds":"Fackelliliensamen","totem_of_undying":"Totem der Unsterblichkeit","trader_llama_spawn_egg":"Händlerlama-Spawn-Ei","trial_explorer_map":"Prüfungs-Entdeckerkarte","trial_key":"Prüfungsschlüssel","trident":"Dreizack","tropical_fish":"Tropenfisch","tropical_fish_bucket":"Tropenfischeimer","tropical_fish_spawn_egg":"Tropenfisch-Spawn-Ei","turtle_helmet":"Schildkrötenpanzer","turtle_scute":"Schildkröten-Hornschild","turtle_spawn_egg":"Schildkröten-Spawn-Ei","vex_armor_trim_smithing_template":"Schmiedevorlage","vex_spawn_egg":"Plagegeister-Spawn-Ei","villager_spawn_egg":"Dorfbewohner-Spawn-Ei","vindicator_spawn_egg":"Diener-Spawn-Ei","wandering_trader_spawn_egg":"Fahrender-Händler-Spawn-Ei","ward_armor_trim_smithing_template":"Schmiedevorlage","warden_spawn_egg":"Wärter-Spawn-Ei","warm_ocean_ruins_map":"Warme-Ozeanruinen-Karte","warped_fungus_on_a_stick":"Wirrpilzrute","water_bucket":"Wassereimer","wayfinder_armor_trim_smithing_template":"Schmiedevorlage","wheat_seeds":"Weizenkörner","white_bundle":"Weißes Bündel","white_cushion":"Weißes Kissen","white_dye":"Weißer Farbstoff","white_harness":"Weißes Geschirr","wild_armor_trim_smithing_template":"Schmiedevorlage","wind_charge":"Windkugel","witch_spawn_egg":"Hexen-Spawn-Ei","wither_skeleton_spawn_egg":"Wither-Skelett-Spawn-Ei","wither_spawn_egg":"Wither-Spawn-Ei","wolf_armor":"Wolfspanzer","wolf_spawn_egg":"Wolfs-Spawn-Ei","wooden_axe":"Holzaxt","wooden_hoe":"Holzhacke","wooden_pickaxe":"Holzspitzhacke","wooden_shovel":"Holzschaufel","wooden_spear":"Holzspeer","wooden_sword":"Holzschwert","woodland_explorer_map":"Waldanwesen-Entdeckerkarte","woodland_mansion_map":"Waldanwesenkarte","writable_book":"Buch und Feder","written_book":"Beschriebenes Buch","yellow_bundle":"Gelbes Bündel","yellow_cushion":"Gelbes Kissen","yellow_dye":"Gelber Farbstoff","yellow_harness":"Gelbes Geschirr","zoglin_spawn_egg":"Zoglin-Spawn-Ei","zombie_horse_spawn_egg":"Zombiepferde-Spawn-Ei","zombie_nautilus_spawn_egg":"Zombienautilus-Spawn-Ei","zombie_spawn_egg":"Zombie-Spawn-Ei","zombie_villager_spawn_egg":"Zombiedorfbewohner-Spawn-Ei","zombified_piglin_spawn_egg":"Zombifizierter-Piglin-Spawn-Ei"},"e":{"aqua_affinity":"Wasseraffinität","bane_of_arthropods":"Nemesis der Gliederfüßer","binding_curse":"Fluch der Bindung","blast_protection":"Explosionsschutz","breach":"Durchbruch","channeling":"Entladung","density":"Dichte","depth_strider":"Wasserläufer","efficiency":"Effizienz","feather_falling":"Federfall","fire_aspect":"Verbrennung","fire_protection":"Feuerschutz","flame":"Flamme","fortune":"Glück","frost_walker":"Eisläufer","impaling":"Harpune","infinity":"Unendlichkeit","knockback":"Rückstoß","looting":"Plünderung","loyalty":"Treue","luck_of_the_sea":"Glück des Meeres","lunge":"Ausfallschritt","lure":"Köder","mending":"Reparatur","multishot":"Mehrfachschuss","piercing":"Durchschuss","power":"Stärke","projectile_protection":"Schussschutz","protection":"Schutz","punch":"Schlag","quick_charge":"Schnellladen","respiration":"Atmung","riptide":"Sog","sharpness":"Schärfe","silk_touch":"Behutsamkeit","smite":"Bann","soul_speed":"Seelenläufer","sweeping":"Schwungkraft","sweeping_edge":"Schwungkraft","swift_sneak":"Huschen","thorns":"Dornen","unbreaking":"Haltbarkeit","vanishing_curse":"Fluch des Verschwindens","wind_burst":"Windstoß"},"f":{"absorption":"Absorption","bad_omen":"Drohendes Unheil","blindness":"Blindheit","breath_of_the_nautilus":"Atem des Nautilus","conduit_power":"Meereskraft","darkness":"Dunkelheit","dolphins_grace":"Gunst des Delfins","fire_resistance":"Feuerresistenz","freezing":"Frost","glowing":"Leuchten","haste":"Eile","health_boost":"Extraenergie","hero_of_the_village":"Held des Dorfes","hunger":"Hunger","infested":"Befallen","instant_damage":"Direktschaden","instant_health":"Direktheilung","invisibility":"Unsichtbarkeit","jump_boost":"Sprungkraft","levitation":"Schwebekraft","luck":"Glück","mining_fatigue":"Abbaulähmung","nausea":"Übelkeit","night_vision":"Nachtsicht","oozing":"Schleimen","poison":"Vergiftung","raid_omen":"Drohender Überfall","regeneration":"Regeneration","resistance":"Resistenz","saturation":"Sättigung","slow_falling":"Sanfter Fall","slowness":"Langsamkeit","speed":"Schnelligkeit","strength":"Stärke","trial_omen":"Drohende Prüfung","unluck":"Pech","water_breathing":"Unterwasseratmung","weakness":"Schwäche","weaving":"Weben","wind_charged":"Windgeladen","wither":"Verdorrung"},"b":{"badlands":"Tafelberge","bamboo_jungle":"Bambusdschungel","basalt_deltas":"Basaltdeltas","beach":"Strand","birch_forest":"Birkenwald","cherry_grove":"Kirschberghain","cold_ocean":"Kalter Ozean","crimson_forest":"Karmesinwald","dappled_forest":"Rotlaubwald","dark_forest":"Dunkler Wald","deep_cold_ocean":"Kalte Tiefsee","deep_dark":"Tiefes Dunkel","deep_frozen_ocean":"Vereiste Tiefsee","deep_lukewarm_ocean":"Lauwarme Tiefsee","deep_ocean":"Tiefsee","desert":"Wüste","dripstone_caves":"Tropfsteinhöhlen","end_barrens":"End-Kargland","end_highlands":"End-Hochland","end_midlands":"End-Mittelland","eroded_badlands":"Abgetragene Tafelberge","flower_forest":"Blumenwald","forest":"Wald","frozen_ocean":"Vereister Ozean","frozen_peaks":"Vereiste Gipfel","frozen_river":"Vereister Fluss","grove":"Berghain","ice_caves":"Eishöhlen","ice_spikes":"Eiszapfentundra","jagged_peaks":"Zerklüftete Gipfel","jungle":"Dschungel","lukewarm_ocean":"Lauwarmer Ozean","lush_caves":"Üppige Höhlen","mangrove_swamp":"Mangrovensumpf","meadow":"Alm","mushroom_fields":"Pilzland","nether_wastes":"Nether-Ödland","ocean":"Ozean","old_growth_birch_forest":"Birken-Urwald","old_growth_pine_taiga":"Kiefern-Urtaiga","old_growth_spruce_taiga":"Fichten-Urtaiga","pale_garden":"Blasser Garten","plains":"Ebene","river":"Fluss","savanna":"Savanne","savanna_plateau":"Savannenhochebene","small_end_islands":"Kleine Endinseln","snowy_beach":"Verschneiter Strand","snowy_plains":"Verschneite Ebene","snowy_slopes":"Verschneite Hänge","snowy_taiga":"Verschneite Taiga","soul_sand_valley":"Seelensandtal","sparse_jungle":"Lichter Dschungel","stony_peaks":"Steinige Gipfel","stony_shore":"Steinige Küste","sulfur_caves":"Schwefelhöhlen","sunflower_plains":"Sonnenblumenebene","swamp":"Sumpf","taiga":"Taiga","the_end":"Das Ende","the_void":"Die Leere","warm_ocean":"Warmer Ozean","warped_forest":"Wirrwald","windswept_forest":"Zerzauster Wald","windswept_gravelly_hills":"Zerzauste Geröllhügel","windswept_hills":"Zerzauste Hügel","windswept_savanna":"Zerzauste Savanne","wooded_badlands":"Bewaldete Tafelberge"},"t":{"bolt":"Bolzen-Rüstungsbesatz","coast":"Küsten-Rüstungsbesatz","dune":"Dünen-Rüstungsbesatz","eye":"Augen-Rüstungsbesatz","flow":"Fluss-Rüstungsbesatz","host":"Gastwirts-Rüstungsbesatz","raiser":"Aufzieher-Rüstungsbesatz","rib":"Rippen-Rüstungsbesatz","sentry":"Wachen-Rüstungsbesatz","shaper":"Gestalter-Rüstungsbesatz","silence":"Stille-Rüstungsbesatz","snout":"Schnauzen-Rüstungsbesatz","spire":"Turmspitzen-Rüstungsbesatz","tide":"Gezeiten-Rüstungsbesatz","vex":"Plagegeister-Rüstungsbesatz","ward":"Warthof-Rüstungsbesatz","wayfinder":"Wegfinder-Rüstungsbesatz","wild":"Wildnis-Rüstungsbesatz"},"d":{"creeper_banner_pattern":"Creeper","disc_fragment_5":"Schallplatte - 5","flow_banner_pattern":"Fluss","flower_banner_pattern":"Blume","globe_banner_pattern":"Globus","guster_banner_pattern":"Windstoßer","mojang_banner_pattern":"Mojang-Logo","music_disc_11":"C418 - 11","music_disc_13":"C418 - 13","music_disc_5":"Samuel Åberg - 5","music_disc_blocks":"C418 - blocks","music_disc_cat":"C418 - cat","music_disc_chirp":"C418 - chirp","music_disc_creator":"Lena Raine - Creator","music_disc_creator_music_box":"Lena Raine - Creator (Spieluhr)","music_disc_far":"C418 - far","music_disc_mall":"C418 - mall","music_disc_mellohi":"C418 - mellohi","music_disc_otherside":"Lena Raine - otherside","music_disc_pigstep":"Lena Raine - Pigstep","music_disc_precipice":"Aaron Cherof - Precipice","music_disc_relic":"Aaron Cherof - Relic","music_disc_stal":"C418 - stal","music_disc_strad":"C418 - strad","music_disc_wait":"C418 - wait","music_disc_ward":"C418 - ward","piglin_banner_pattern":"Schnauze","skull_banner_pattern":"Schädel"}};
+const GPU_WGSL = "// \uc2dc\ub4dc \ucc3e\uae30 GPU 1\ucc28 \uac80\uc0ac (\uc790\ubc14 1.18+ \ubc14\uc774\uc634, \ube60\ub978 \uac80\uc0c9). CPU\uac00 \ud1b5\uacfc\ud55c \uc2dc\ub4dc\ub97c \ub2e4\uc2dc \uc815\ud655\ud788 \ud655\uc778\ud568\n@group(0) @binding(0) var<storage, read> C: array<u32>;\n@group(0) @binding(1) var<storage, read> RNG_: array<vec2<f32>>;\n@group(0) @binding(2) var<storage, read> TR: array<i32>;\n@group(0) @binding(3) var<storage, read> SPL: array<f32>;\n@group(0) @binding(4) var<storage, read> MASK: array<u32>;\n@group(0) @binding(5) var<storage, read_write> OUT: array<atomic<u32>>;\n\nfn add64(a: vec2<u32>, b: vec2<u32>) -> vec2<u32> { let lo = a.x + b.x; return vec2<u32>(lo, a.y + b.y + select(0u, 1u, lo < a.x)); }\nfn shl64(a: vec2<u32>, n: u32) -> vec2<u32> { if (n >= 32u) { return vec2<u32>(0u, a.x << (n - 32u)); } if (n == 0u) { return a; } return vec2<u32>(a.x << n, (a.y << n) | (a.x >> (32u - n))); }\nfn shr64(a: vec2<u32>, n: u32) -> vec2<u32> { if (n >= 32u) { return vec2<u32>(a.y >> (n - 32u), 0u); } if (n == 0u) { return a; } return vec2<u32>((a.x >> n) | (a.y << (32u - n)), a.y >> n); }\nfn rotl64(a: vec2<u32>, n: u32) -> vec2<u32> { return shl64(a, n) | shr64(a, 64u - n); }\nfn lt64(a: vec2<u32>, b: vec2<u32>) -> bool { return a.y < b.y || (a.y == b.y && a.x < b.x); }\nfn mul32(a: u32, b: u32) -> vec2<u32> {\n  let a0 = a & 0xffffu; let a1 = a >> 16u; let b0 = b & 0xffffu; let b1 = b >> 16u;\n  let p00 = a0 * b0; let p01 = a0 * b1; let p10 = a1 * b0; let p11 = a1 * b1;\n  let mid = (p00 >> 16u) + (p01 & 0xffffu) + (p10 & 0xffffu);\n  return vec2<u32>((p00 & 0xffffu) | (mid << 16u), p11 + (p01 >> 16u) + (p10 >> 16u) + (mid >> 16u));\n}\nfn mul64(a: vec2<u32>, b: vec2<u32>) -> vec2<u32> { let r = mul32(a.x, b.x); return vec2<u32>(r.x, r.y + a.x * b.y + a.y * b.x); }\n\nvar<private> S: vec4<u32>;\nfn xset(v: vec2<u32>) {\n  let XL = vec2<u32>(0x7f4a7c15u, 0x9e3779b9u); let XH = vec2<u32>(0xf3bcc909u, 0x6a09e667u);\n  let A = vec2<u32>(0x1ce4e5b9u, 0xbf58476du); let B = vec2<u32>(0x133111ebu, 0x94d049bbu);\n  var l = v ^ XH; var h = add64(l, XL);\n  l = mul64(l ^ shr64(l, 30u), A); h = mul64(h ^ shr64(h, 30u), A);\n  l = mul64(l ^ shr64(l, 27u), B); h = mul64(h ^ shr64(h, 27u), B);\n  l = l ^ shr64(l, 31u); h = h ^ shr64(h, 31u);\n  S = vec4<u32>(l, h);\n}\nfn xnext() -> vec2<u32> {\n  let l = S.xy; var h = S.zw;\n  let n = add64(rotl64(add64(l, h), 17u), l);\n  h = h ^ l;\n  S = vec4<u32>(rotl64(l, 49u) ^ h ^ shl64(h, 21u), rotl64(h, 28u));\n  return n;\n}\nfn xdouble() -> f32 { let n = xnext(); return f32(n.y >> 8u) * (1.0 / 16777216.0); }\nfn xint(n: u32) -> u32 {\n  var r = mul32(xnext().x, n);\n  if (r.x < n) { let thr = (0u - n) % n; while (r.x < thr) { r = mul32(xnext().x, n); } }\n  return r.y;\n}\n\nconst OCT = array<vec2<u32>,17>(vec2<u32>(1712978322u, 3323182966u),vec2<u32>(2451336437u, 2129545050u),vec2<u32>(4184355092u, 4227868622u),vec2<u32>(3193331402u, 3522988549u),vec2<u32>(2818647666u, 2979585635u),vec2<u32>(3158326979u, 265783231u),vec2<u32>(3557752498u, 919807726u),vec2<u32>(4173227569u, 137355861u),vec2<u32>(2231631966u, 251039430u),vec2<u32>(2307028303u, 4044515346u),vec2<u32>(2099111524u, 3843856590u),vec2<u32>(3827926282u, 1836796391u),vec2<u32>(2074195810u, 3180385591u),vec2<u32>(1390069848u, 1406377063u),vec2<u32>(2229757819u, 3030535546u),vec2<u32>(885388808u, 3757712053u),vec2<u32>(1827622268u, 3574007816u));\nconst OCTH = array<vec2<u32>,17>(vec2<u32>(1720825962u, 2504479736u),vec2<u32>(1871553555u, 4072487234u),vec2<u32>(1305214419u, 3076051861u),vec2<u32>(3420299867u, 3693754645u),vec2<u32>(1056421288u, 2072300244u),vec2<u32>(2719697080u, 1956946716u),vec2<u32>(574382954u, 1542049304u),vec2<u32>(585030785u, 1318457758u),vec2<u32>(2725811776u, 1219936147u),vec2<u32>(70299818u, 628759911u),vec2<u32>(855903301u, 1603565735u),vec2<u32>(581060471u, 774923206u),vec2<u32>(430396557u, 3228768212u),vec2<u32>(179723070u, 3167864232u),vec2<u32>(2391389636u, 37747046u),vec2<u32>(3546700969u, 3115742487u),vec2<u32>(3354669833u, 1846956524u));\nstruct PInfo { md5lo: vec2<u32>, md5hi: vec2<u32>, omin: i32, len: i32, amp: f32, s0: u32, n: u32 };\nconst PI_ = array<PInfo,6>(PInfo(vec2<u32>(1935609215u, 1551788841u),vec2<u32>(3161672072u, 4158156571u),-10,6,1.25,0u,4u),PInfo(vec2<u32>(3906737806u, 2176535842u),vec2<u32>(2707620813u, 4056462526u),-8,6,1.1111111111111112,4u,4u),PInfo(vec2<u32>(182691426u, 2206755997u),vec2<u32>(457369773u, 2946906278u),-9,9,1.5,8u,18u),PInfo(vec2<u32>(93286360u, 3492057574u),vec2<u32>(2495707776u, 1200771372u),-9,5,1.3888888888888888,26u,8u),PInfo(vec2<u32>(1794265988u, 134551759u),vec2<u32>(2773478357u, 1061026624u),-3,4,1.25,34u,6u),PInfo(vec2<u32>(907029300u, 4022923085u),vec2<u32>(1242506474u, 468642610u),-7,6,1.25,40u,6u));\nconst PA = array<array<f32,9>,6>(array<f32,9>(1.5,0.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0),array<f32,9>(1.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0),array<f32,9>(1.0,1.0,2.0,2.0,2.0,1.0,1.0,1.0,1.0),array<f32,9>(1.0,1.0,0.0,1.0,1.0,0.0,0.0,0.0,0.0),array<f32,9>(1.0,1.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0),array<f32,9>(1.0,2.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0));\nconst NOCT: u32 = 46u;\n\n\n// \uc2dc\ub4dc \ud558\ub098\ub97c \uc791\uc5c5 \ubb36\uc74c(64\uac1c) \uc804\uccb4\uac00 \ud568\uaed8 \uacc4\uc0b0: \ub178\uc774\uc988 \ud45c\ub294 \ubb36\uc74c\uc774 \uac19\uc774 \uc4f0\ub294 \uba54\ubaa8\ub9ac\uc5d0 \ud55c \ubc8c\ub9cc \ub460\nvar<workgroup> T: array<u32, 2990>;   // 46 octaves \u00d7 65\nvar<workgroup> oa: array<f32, 46>; var<workgroup> ob: array<f32, 46>; var<workgroup> oc: array<f32, 46>;\nvar<workgroup> oamp: array<f32, 46>; var<workgroup> ofl: array<f32, 46>; var<workgroup> oh2: array<u32, 46>;\nvar<workgroup> od2: array<f32, 46>; var<workgroup> ot2: array<f32, 46>;\nvar<private> XLO: vec2<u32>; var<private> XHI: vec2<u32>;\n\nfn tget(base: u32, i: u32) -> u32 { return (T[base + (i >> 2u)] >> ((i & 3u) * 8u)) & 255u; }\nfn tset(base: u32, i: u32, v: u32) { let k = base + (i >> 2u); let sh = (i & 3u) * 8u; T[k] = (T[k] & ~(255u << sh)) | (v << sh); }\nfn fade(d: f32) -> f32 { return d * d * d * (d * (d * 6.0 - 15.0) + 10.0); }\nfn perlinInit(k: u32) {\n  oa[k] = xdouble() * 256.0; ob[k] = xdouble() * 256.0; oc[k] = xdouble() * 256.0;\n  let base = k * 65u;\n  for (var i = 0u; i < 64u; i++) { let b = i * 4u; T[base + i] = b | ((b + 1u) << 8u) | ((b + 2u) << 16u) | ((b + 3u) << 24u); }\n  for (var i = 0u; i < 256u; i++) { let j = xint(256u - i) + i; let a = tget(base, i); let c = tget(base, j); tset(base, i, c); tset(base, j, a); }\n  T[base + 64u] = tget(base, 0u);\n  let fb = floor(ob[k]); oh2[k] = u32(i32(fb)) & 255u; od2[k] = ob[k] - fb; ot2[k] = fade(od2[k]);\n}\n// \uc625\ud0c0\ube0c k \ud558\ub098\ub97c \uc774 \uc2a4\ub808\ub4dc\uac00 \uc900\ube44 (\uc625\ud0c0\ube0c\ub9c8\ub2e4 \ub09c\uc218 \uc904\uae30\uac00 \ub530\ub85c\ub77c \ub098\ub220\uc11c \ud574\ub3c4 \uac19\uc74c)\nfn initOctave(k: u32) {\n  var p = 0u; for (var q = 0u; q < 6u; q++) { if (k >= PI_[q].s0 && k < PI_[q].s0 + PI_[q].n) { p = q; } }\n  let info = PI_[p]; let j = k - info.s0;\n  var nzc = 0u; for (var i = 0; i < info.len; i++) { if (PA[p][i] != 0.0) { nzc++; } }\n  let half = select(0u, 1u, j >= nzc); let jj = j - half * nzc;\n  S = vec4<u32>(XLO ^ info.md5lo, XHI ^ info.md5hi);\n  var ol = xnext(); var oh = xnext(); if (half == 1u) { ol = xnext(); oh = xnext(); }\n  var lac = exp2(f32(info.omin)); let L = info.len; var per = exp2(f32(L - 1)) / (exp2(f32(L)) - 1.0); var cnt = 0u;\n  for (var i = 0; i < L; i++) {\n    let am = PA[p][i];\n    if (am != 0.0) { if (cnt == jj) { let q = u32(16 + info.omin + i); S = vec4<u32>(ol ^ OCT[q], oh ^ OCTH[q]); perlinInit(k); oamp[k] = am * per; ofl[k] = lac * select(1.0, 337.0 / 331.0, half == 1u); } cnt++; }\n    lac *= 2.0; per *= 0.5;\n  }\n}\nconst GX = array<f32,16>(1.,-1.,1.,-1.,1.,-1.,1.,-1.,0.,0.,0.,0.,1.,0.,-1.,0.);\nconst GY = array<f32,16>(1.,1.,-1.,-1.,0.,0.,0.,0.,1.,-1.,1.,-1.,1.,-1.,1.,-1.);\nconst GZ = array<f32,16>(0.,0.,0.,0.,1.,1.,-1.,-1.,1.,1.,-1.,-1.,0.,1.,0.,-1.);\nfn g(i: u32, a: f32, b: f32, c: f32) -> f32 { let k = i & 15u; return GX[k] * a + GY[k] * b + GZ[k] * c; }\nfn perlin(k: u32, x: f32, y: f32, z: f32) -> f32 {\n  let base = k * 65u; var d2 = od2[k]; var h2 = oh2[k]; var t2 = ot2[k];\n  if (y != 0.0) { let yy = y + ob[k]; let fy = floor(yy); h2 = u32(i32(fy)) & 255u; d2 = yy - fy; t2 = fade(d2); }\n  var d1 = x + oa[k]; var d3 = z + oc[k];\n  let i1 = floor(d1); let i3 = floor(d3); d1 -= i1; d3 -= i3;\n  let h1 = u32(i32(i1)) & 255u; let h3 = u32(i32(i3)) & 255u;\n  let t1 = fade(d1); let t3 = fade(d3);\n  let v1a = (tget(base, h1) + h2) & 255u; let v1b = (tget(base, h1 + 1u) + h2) & 255u;\n  let v2a = (tget(base, v1a) + h3) & 255u; let v2b = (tget(base, v1a + 1u) + h3) & 255u;\n  let v3a = (tget(base, v1b) + h3) & 255u; let v3b = (tget(base, v1b + 1u) + h3) & 255u;\n  var l1 = g(tget(base, v2a), d1, d2, d3); var l5 = g(tget(base, v2a + 1u), d1, d2, d3 - 1.0);\n  let l2 = g(tget(base, v3a), d1 - 1.0, d2, d3); let l6 = g(tget(base, v3a + 1u), d1 - 1.0, d2, d3 - 1.0);\n  var l3 = g(tget(base, v2b), d1, d2 - 1.0, d3); var l7 = g(tget(base, v2b + 1u), d1, d2 - 1.0, d3 - 1.0);\n  let l4 = g(tget(base, v3b), d1 - 1.0, d2 - 1.0, d3); let l8 = g(tget(base, v3b + 1u), d1 - 1.0, d2 - 1.0, d3 - 1.0);\n  l1 = mix(l1, l2, t1); l3 = mix(l3, l4, t1); l5 = mix(l5, l6, t1); l7 = mix(l7, l8, t1);\n  l1 = mix(l1, l3, t2); l5 = mix(l5, l7, t2);\n  return mix(l1, l5, t3);\n}\nfn dp(p: u32, x: f32, y: f32, z: f32) -> f32 {\n  let info = PI_[p]; var v = 0.0;\n  for (var k = info.s0; k < info.s0 + info.n; k++) { let f = ofl[k]; v += oamp[k] * perlin(k, x * f, y * f, z * f); }\n  return v * info.amp;\n}\n\n// ---- \uae4a\uc774 \uc2a4\ud50c\ub77c\uc778 (\uc7ac\uadc0 \uc5c6\uc774 4\ub2e8\uacc4) ----\nvar<private> SV: array<f32, 4>;\nfn sp4(n: u32) -> f32 {\n  let b = n * 38u; let len = u32(SPL[b]); if (len == 1u) { return SPL[b + 2u]; }\n  let f = SV[u32(SPL[b + 1u])]; var i = 0u;\n  for (; i < len; i++) { if (SPL[b + 2u + i] >= f) { break; } }\n  if (i == 0u || i == len) { if (i != 0u) { i--; } let c = u32(SPL[b + 26u + i]); let v = SPL[c * 38u + 2u]; return v + SPL[b + 14u + i] * (f - SPL[b + 2u + i]); }\n  var c = u32(SPL[b + 26u + i - 1u]); let nn = SPL[c * 38u + 2u]; c = u32(SPL[b + 26u + i]); let o = SPL[c * 38u + 2u];\n  let gg = SPL[b + 2u + i - 1u]; let h = SPL[b + 2u + i]; let k = (f - gg) / (h - gg); let l = SPL[b + 14u + i - 1u]; let m = SPL[b + 14u + i];\n  let p = l * (h - gg) - (o - nn); let q = -m * (h - gg) + (o - nn);\n  return mix(nn, o, k) + k * (1.0 - k) * mix(p, q, k);\n}\nfn sp3(n: u32) -> f32 {\n  let b = n * 38u; let len = u32(SPL[b]); if (len == 1u) { return SPL[b + 2u]; }\n  let f = SV[u32(SPL[b + 1u])]; var i = 0u;\n  for (; i < len; i++) { if (SPL[b + 2u + i] >= f) { break; } }\n  if (i == 0u || i == len) { if (i != 0u) { i--; } let c = u32(SPL[b + 26u + i]); let v = select(sp4(c), SPL[c * 38u + 2u], SPL[c * 38u] < 1.5); return v + SPL[b + 14u + i] * (f - SPL[b + 2u + i]); }\n  var c = u32(SPL[b + 26u + i - 1u]); let nn = select(sp4(c), SPL[c * 38u + 2u], SPL[c * 38u] < 1.5); c = u32(SPL[b + 26u + i]); let o = select(sp4(c), SPL[c * 38u + 2u], SPL[c * 38u] < 1.5);\n  let gg = SPL[b + 2u + i - 1u]; let h = SPL[b + 2u + i]; let k = (f - gg) / (h - gg); let l = SPL[b + 14u + i - 1u]; let m = SPL[b + 14u + i];\n  let p = l * (h - gg) - (o - nn); let q = -m * (h - gg) + (o - nn);\n  return mix(nn, o, k) + k * (1.0 - k) * mix(p, q, k);\n}\nfn sp2(n: u32) -> f32 {\n  let b = n * 38u; let len = u32(SPL[b]); if (len == 1u) { return SPL[b + 2u]; }\n  let f = SV[u32(SPL[b + 1u])]; var i = 0u;\n  for (; i < len; i++) { if (SPL[b + 2u + i] >= f) { break; } }\n  if (i == 0u || i == len) { if (i != 0u) { i--; } let c = u32(SPL[b + 26u + i]); let v = select(sp3(c), SPL[c * 38u + 2u], SPL[c * 38u] < 1.5); return v + SPL[b + 14u + i] * (f - SPL[b + 2u + i]); }\n  var c = u32(SPL[b + 26u + i - 1u]); let nn = select(sp3(c), SPL[c * 38u + 2u], SPL[c * 38u] < 1.5); c = u32(SPL[b + 26u + i]); let o = select(sp3(c), SPL[c * 38u + 2u], SPL[c * 38u] < 1.5);\n  let gg = SPL[b + 2u + i - 1u]; let h = SPL[b + 2u + i]; let k = (f - gg) / (h - gg); let l = SPL[b + 14u + i - 1u]; let m = SPL[b + 14u + i];\n  let p = l * (h - gg) - (o - nn); let q = -m * (h - gg) + (o - nn);\n  return mix(nn, o, k) + k * (1.0 - k) * mix(p, q, k);\n}\nfn sp1(n: u32) -> f32 {\n  let b = n * 38u; let len = u32(SPL[b]); if (len == 1u) { return SPL[b + 2u]; }\n  let f = SV[u32(SPL[b + 1u])]; var i = 0u;\n  for (; i < len; i++) { if (SPL[b + 2u + i] >= f) { break; } }\n  if (i == 0u || i == len) { if (i != 0u) { i--; } let c = u32(SPL[b + 26u + i]); let v = select(sp2(c), SPL[c * 38u + 2u], SPL[c * 38u] < 1.5); return v + SPL[b + 14u + i] * (f - SPL[b + 2u + i]); }\n  var c = u32(SPL[b + 26u + i - 1u]); let nn = select(sp2(c), SPL[c * 38u + 2u], SPL[c * 38u] < 1.5); c = u32(SPL[b + 26u + i]); let o = select(sp2(c), SPL[c * 38u + 2u], SPL[c * 38u] < 1.5);\n  let gg = SPL[b + 2u + i - 1u]; let h = SPL[b + 2u + i]; let k = (f - gg) / (h - gg); let l = SPL[b + 14u + i - 1u]; let m = SPL[b + 14u + i];\n  let p = l * (h - gg) - (o - nn); let q = -m * (h - gg) + (o - nn);\n  return mix(nn, o, k) + k * (1.0 - k) * mix(p, q, k);\n}\nfn sp0(n: u32) -> f32 {\n  let b = n * 38u; let len = u32(SPL[b]); if (len == 1u) { return SPL[b + 2u]; }\n  let f = SV[u32(SPL[b + 1u])]; var i = 0u;\n  for (; i < len; i++) { if (SPL[b + 2u + i] >= f) { break; } }\n  if (i == 0u || i == len) { if (i != 0u) { i--; } let c = u32(SPL[b + 26u + i]); let v = select(sp1(c), SPL[c * 38u + 2u], SPL[c * 38u] < 1.5); return v + SPL[b + 14u + i] * (f - SPL[b + 2u + i]); }\n  var c = u32(SPL[b + 26u + i - 1u]); let nn = select(sp1(c), SPL[c * 38u + 2u], SPL[c * 38u] < 1.5); c = u32(SPL[b + 26u + i]); let o = select(sp1(c), SPL[c * 38u + 2u], SPL[c * 38u] < 1.5);\n  let gg = SPL[b + 2u + i - 1u]; let h = SPL[b + 2u + i]; let k = (f - gg) / (h - gg); let l = SPL[b + 14u + i - 1u]; let m = SPL[b + 14u + i];\n  let p = l * (h - gg) - (o - nn); let q = -m * (h - gg) + (o - nn);\n  return mix(nn, o, k) + k * (1.0 - k) * mix(p, q, k);\n}\nfn splineRoot() -> f32 { return sp0(u32(C[30])); }\n\n\n// ---- \ubc14\uc774\uc634 \ud2b8\ub9ac (\uc7ac\uadc0\ub97c \uc2a4\ud0dd\uc73c\ub85c) ----\nvar<private> NP: array<i32, 6>;\nfn tnode(i: u32) -> vec2<u32> { let o = u32(2 * i32(C[41])) + 2u * i; return vec2<u32>(u32(TR[o]), u32(TR[o + 1u])); }\nfn tdist(idx: u32) -> vec2<u32> {\n  let node = tnode(idx); var ds = vec2<u32>(0u, 0u);\n  for (var i = 0u; i < 6u; i++) {\n    let w = select(node.y, node.x, i < 4u); let pi = (w >> ((i & 3u) * 8u)) & 255u;\n    let a = NP[i] - TR[2u * pi + 1u]; let b = TR[2u * pi] - NP[i];\n    var d = 0; if (a > 0) { d = a; } else if (b > 0) { d = b; }\n    let dd = u32(d); ds = add64(ds, mul32(dd, dd));\n  }\n  return ds;\n}\nfn climateToBiome() -> u32 {\n  let order = C[31]; let len = C[32];\n  var fin: array<u32, 8>; var fstep: array<u32, 8>; var fdep: array<u32, 8>; var fleaf: array<u32, 8>;\n  var fds: array<vec2<u32>, 8>; var fi: array<u32, 8>; var fdsi: array<vec2<u32>, 8>;\n  var sp = 0u; var ret = 0u; var have = false;\n  // \ucc98\uc74c \ud638\ucd9c: idx 0, alt 0, ds \ucd5c\ub300, depth 0\n  var cIdx = 0u; var cAlt = 0u; var cDs = vec2<u32>(0xffffffffu, 0xffffffffu); var cDep = 0u; var calling = true;\n  loop {\n    if (calling) {\n      calling = false;\n      if (C[33u + cDep] == 0u) { ret = cIdx; have = true; }\n      else {\n        var d = cDep; var step = 0u;\n        loop { step = C[33u + d]; d++; if (cIdx + step < len) { break; } }\n        fin[sp] = (tnode(cIdx).y >> 16u) & 0xffffu; fstep[sp] = step; fdep[sp] = d; fleaf[sp] = cAlt; fds[sp] = cDs; fi[sp] = 0u; sp++;\n      }\n    }\n    if (have) {\n      if (sp == 0u) { break; }\n      let f = sp - 1u; have = false;\n      let leaf2 = ret; var dl = fdsi[f]; if (fin[f] != leaf2) { dl = tdist(leaf2); }\n      if (lt64(dl, fds[f])) { fds[f] = dl; fleaf[f] = leaf2; }\n      fin[f] += fstep[f]; fi[f]++;\n      if (fin[f] >= len) { ret = fleaf[f]; sp--; have = true; continue; }\n    }\n    let f = sp - 1u;\n    if (fi[f] >= order) { ret = fleaf[f]; sp--; have = true; continue; }\n    let dsi = tdist(fin[f]);\n    if (lt64(dsi, fds[f])) { fdsi[f] = dsi; cIdx = fin[f]; cAlt = fleaf[f]; cDs = fds[f]; cDep = fdep[f]; calling = true; continue; }\n    fin[f] += fstep[f]; fi[f]++;\n    if (fin[f] >= len) { ret = fleaf[f]; sp--; have = true; }\n  }\n  return (tnode(ret).y >> 16u) & 255u;\n}\nfn pv(w: f32) -> f32 { return -(abs(abs(w) - 0.6666667) - 0.33333334) * 3.0; }\n// \uae30\ud6c4 \uac12 (\uae4a\uc774 \ube7c\uace0) at quart (qx, qz): \uc88c\ud45c \ud754\ub4e4\uae30 \ud3ec\ud568\nfn climate(qx: i32, qz: i32) -> vec2<f32> {\n  let x = f32(qx); let z = f32(qz);\n  let px = x + dp(4u, x, 0.0, z) * 4.0; let pz = z + dp(4u, z, x, 0.0) * 4.0;\n  return vec2<f32>(px, pz);\n}\nfn biomeAt(qx: i32, qy: i32, qz: i32) -> u32 {\n  let P = climate(qx, qz);\n  let c = dp(2u, P.x, 0.0, P.y); let e = dp(3u, P.x, 0.0, P.y); let w = dp(5u, P.x, 0.0, P.y);\n  SV = array<f32, 4>(c, e, pv(w), w);\n  let off = splineRoot() + 0.015;\n  let d = 1.0 - f32(qy * 4) / 128.0 - 83.0 / 160.0 + off;\n  let t = dp(0u, P.x, 0.0, P.y); let h = dp(1u, P.x, 0.0, P.y);\n  NP = array<i32, 6>(i32(10000.0 * t), i32(10000.0 * h), i32(10000.0 * c), i32(10000.0 * e), i32(10000.0 * d), i32(10000.0 * w));\n  return climateToBiome();\n}\n\n// ---- \uc2a4\ud3f0 ----\nfn missSq(v: i32, lo: i32, hi: i32) -> u32 { var d = 0; if (v > hi) { d = v - hi; } else if (v < lo) { d = lo - v; } return u32(d) * u32(d); }\nfn missSqS(v: f32, lo: i32, hi: i32) -> u32 { return missSq(i32(10000.0 * v), lo, hi); }\nconst MAXV = vec2<u32>(0xffffffffu, 0xffffffffu);\n// \uc790\ubc14 \uc2a4\ud3f0 \uc801\ud569\ub3c4. bound\ubcf4\ub2e4 \ub098\ube60\uc9c8 \uac8c \ud655\uc2e4\ud558\uba74 \uc911\uac04\uc5d0 \uadf8\ub9cc\ub460 (\uacb0\uacfc\ub294 \uac19\uc74c)\nfn javaFitness(x: i32, z: i32, bound: vec2<u32>) -> vec2<u32> {\n  var lbase = vec2<u32>(u32(x * x) + u32(z * z), 0u);\n  if (C[9] == 1u) { let s = f32(x * x + z * z) / (2500.0 * 2500.0); lbase = vec2<u32>(u32(s * s * 1e8), 0u); }\n  if (!lt64(lbase, bound)) { return MAXV; }\n  let P = climate(x >> 2, z >> 2);\n  var ds = missSqS(dp(2u, P.x, 0.0, P.y), -1100, 10000);\n  let w = i32(10000.0 * dp(5u, P.x, 0.0, P.y));\n  ds += min(missSq(w, -10000, -1600), missSq(w, 1600, 10000));\n  var f = select(add64(shl64(vec2<u32>(ds, 0u), 22u), lbase), add64(lbase, vec2<u32>(ds, 0u)), C[9] == 1u);\n  if (!lt64(f, bound)) { return MAXV; }\n  ds += missSqS(dp(0u, P.x, 0.0, P.y), -10000, 10000) + missSqS(dp(1u, P.x, 0.0, P.y), -10000, 10000) + missSqS(dp(3u, P.x, 0.0, P.y), -10000, 10000);\n  return select(add64(shl64(vec2<u32>(ds, 0u), 22u), lbase), add64(lbase, vec2<u32>(ds, 0u)), C[9] == 1u);\n}\nfn bedScore(x: i32, z: i32, bound: vec2<u32>) -> vec2<u32> {\n  let dist = vec2<u32>(u32(x) * u32(x) + u32(z) * u32(z), 0u);\n  if (!lt64(dist, bound)) { return MAXV; }\n  let P = climate(x >> 2, z >> 2);\n  let base = missSqS(dp(2u, P.x, 0.0, P.y), -1099, 10000);\n  let w = i32(10000.0 * dp(5u, P.x, 0.0, P.y));\n  var best = base + min(missSq(w, -10000, -1599), missSq(w, 1599, 10000));\n  if (!lt64(add64(dist, shl64(vec2<u32>(best, 0u), 22u)), bound)) { return MAXV; }\n  best += missSqS(dp(0u, P.x, 0.0, P.y), -10000, 10000) + missSqS(dp(1u, P.x, 0.0, P.y), -10000, 10000) + missSqS(dp(3u, P.x, 0.0, P.y), -10000, 10000);\n  return add64(dist, shl64(vec2<u32>(best, 0u), 22u));\n}\n@group(0) @binding(9) var<storage, read> BOX: array<vec2<f32>>;   // [p*9 + i] \ubc14\uc774\uc634 i\uc758 \uae30\ud6c4 \ubc94\uc704 (\uc9c0\uc810 \ud558\ub098\ub97c \ubcfc \ub54c\ub77c \uc5ec\uc720\ub294 \uc870\uae08)\nfn inBox(p: u32, v: f32, cand: u32) -> u32 {\n  var c = cand; let x = v * 10000.0;\n  for (var i = 0u; i < C[4]; i++) { let bit = 1u << i; if ((c & bit) == 0u) { continue; } let r = BOX[p * 9u + i]; if (x < r.x || x > r.y) { c &= ~bit; } }\n  return c;\n}\n// \uc9c0\uc810 \ud558\ub098: \uae30\ud6c4 \uac12\uc744 \ud558\ub098\uc529 \uad6c\ud558\uba74\uc11c \ucc3e\ub294 \ubc14\uc774\uc634\uc774 \ub420 \uac00\ub9dd\uc774 \uc5c6\uc73c\uba74 \ubc14\ub85c \uadf8\ub9cc\ub460\nfn biomeIf(qx: i32, qy: i32, qz: i32, cand0: u32) -> u32 {\n  let P = climate(qx, qz);\n  let c = dp(2u, P.x, 0.0, P.y); var cand = inBox(2u, c, cand0); if (cand == 0u) { return 9999u; }\n  let w = dp(5u, P.x, 0.0, P.y); cand = inBox(5u, w, cand); if (cand == 0u) { return 9999u; }\n  let e = dp(3u, P.x, 0.0, P.y); cand = inBox(3u, e, cand); if (cand == 0u) { return 9999u; }\n  let t = dp(0u, P.x, 0.0, P.y); cand = inBox(0u, t, cand); if (cand == 0u) { return 9999u; }\n  let h = dp(1u, P.x, 0.0, P.y); cand = inBox(1u, h, cand); if (cand == 0u) { return 9999u; }\n  SV = array<f32, 4>(c, e, pv(w), w);\n  let d = 1.0 - f32(qy * 4) / 128.0 - 83.0 / 160.0 + splineRoot() + 0.015;\n  cand = inBox(4u, d, cand); if (cand == 0u) { return 9999u; }\n  NP = array<i32, 6>(i32(10000.0 * t), i32(10000.0 * h), i32(10000.0 * c), i32(10000.0 * e), i32(10000.0 * d), i32(10000.0 * w));\n  return climateToBiome();\n}\nfn inMask(i: u32, b: u32) -> bool { return (MASK[i * 8u + (b >> 5u)] & (1u << (b & 31u))) != 0u; }\n\nvar<workgroup> wPts: array<vec2<i32>, 64>; var<workgroup> wN: u32; var<workgroup> wFit: array<vec2<u32>, 64>;\nvar<workgroup> wBest: vec2<u32>; var<workgroup> wBX: i32; var<workgroup> wBZ: i32; var<workgroup> wOK: atomic<u32>;\nvar<workgroup> wGen: vec4<f32>;   // \uc810 \ub9cc\ub4e4\uae30 \uc0c1\ud0dc (rad, ang, ring \ub05d)\nvar<workgroup> wDone: u32;\nfn better(a: vec2<u32>, b: vec2<u32>) -> bool { return lt64(a, b); }\n// \uc2a4\ud3f0: \uace0\ub9ac \uc704 \uc810\ub4e4\uc744 \uc21c\uc11c\ub300\ub85c 64\uac1c\uc529 \uaebc\ub0b4 \ud568\uaed8 \uacc4\uc0b0\ud558\uace0, \uac00\uc7a5 \uc88b\uc740 \uac83(\uac19\uc73c\uba74 \uc55e\uc758 \uac83)\uc744 \uace0\ub984 \u2192 CPU\uc640 \uac19\uc740 \uacb0\uacfc\nfn spawnWG(lid: u32) -> vec2<i32> {\n  let java = C[9] != 3u;\n  if (lid == 0u) { wBX = 0; wBZ = 0; }\n  if (lid == 0u) { if (java) { wBest = javaFitness(0, 0, MAXV); } else { wBest = bedScore(0, 0, MAXV); } }\n  workgroupBarrier();\n  let npass = select(1, 2, java);\n  for (var ps = 0; ps < npass; ps++) {\n    let wb = workgroupUniformLoad(&wBest); if (java && wb.x == 0u && wb.y == 0u) { break; }\n    let maxrad = select(512.0, 2048.0, ps == 0); let st = select(32.0, 512.0, ps == 0);\n    let cx = workgroupUniformLoad(&wBX); let cz = workgroupUniformLoad(&wBZ);\n    if (lid == 0u) { wGen = vec4<f32>(st, 0.0, 0.0, 0.0); wDone = 0u; }\n    workgroupBarrier();\n    loop {\n      if (lid == 0u) {   // \ub2e4\uc74c 64\uac1c \uc810 (CPU\uc640 \uac19\uc740 \uc21c\uc11c\u00b7\uac19\uc740 \uc18c\uc218 \ub204\uc801)\n        var n = 0u; var rad = wGen.x; var ang = wGen.y;\n        if (java) {\n          loop { if (n >= 64u || rad > maxrad) { break; }\n            if (ang <= 6.2831855) { wPts[n] = vec2<i32>(cx + i32(sin(ang) * rad), cz + i32(cos(ang) * rad)); n++; ang += st / rad; }\n            else { rad += st; ang = 0.0; } }\n        } else {\n          loop { if (n >= 64u || rad > 2048.0) { break; }\n            wPts[n] = vec2<i32>(i32(sin(ang) * rad), i32(cos(ang) * rad)); n++;\n            let nx = 512.0 / rad + ang; if (nx > 6.2831855) { ang = 0.0; rad += 512.0; } else { ang = nx; } }\n        }\n        wGen = vec4<f32>(rad, ang, 0.0, 0.0); wN = n; if (n == 0u) { wDone = 1u; }\n      }\n      workgroupBarrier();\n      if (workgroupUniformLoad(&wDone) == 1u) { break; }\n      let n = wN; let bound = wBest;\n      var f = MAXV;\n      if (lid < n) { let p = wPts[lid]; if (java) { f = javaFitness(p.x, p.y, bound); } else { f = bedScore(p.x, p.y, bound); } }\n      wFit[lid] = f;\n      workgroupBarrier();\n      if (lid == 0u) { for (var i = 0u; i < n; i++) { if (better(wFit[i], wBest)) { wBest = wFit[i]; wBX = wPts[i].x; wBZ = wPts[i].y; } } }\n      workgroupBarrier();\n    }\n  }\n  let bx = workgroupUniformLoad(&wBX); let bz = workgroupUniformLoad(&wBZ);\n  if (java) { return vec2<i32>(bx & ~15, bz & ~15); }\n  return vec2<i32>(bx, bz);\n}\n\n@compute @workgroup_size(64)\nfn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) lid: u32) {\n  let si = wid.x + wid.y * 65535u;\n  if (si >= C[2]) { return; }\n  let seed = add64(vec2<u32>(C[0], C[1]), vec2<u32>(si, 0u));\n  xset(seed); XLO = xnext(); XHI = xnext();\n  if (lid < NOCT) { initOctave(lid); }\n  workgroupBarrier();\n  var cx = i32(C[7]); var cz = i32(C[8]);\n  if (C[9] != 0u) { let s = spawnWG(lid); cx = s.x; cz = s.y; }\n  let nb = C[4]; let R = i32(C[5]); let step = i32(C[6]); let all = (1u << nb) - 1u; let R2 = R * R;\n  // 1\ucc28: \uae30\ud6c4 \uac12\ub9c8\ub2e4 \ub530\ub85c (\ube60\ub978 \uac80\uc0c9), \uc9c0\uc810\uc740 \ubb36\uc74c\uc774 \ub098\ub220 \ub9e1\uc74c\n  if (C[10] != 0u) {\n    let S2 = step * 2; let ORD = array<u32, 5>(2u, 0u, 1u, 3u, 5u); let G = (2 * R) / S2 + 1; let NG = u32(G * G);\n    for (var oi = 0u; oi < 5u; oi++) {\n      let p = ORD[oi]; let need = C[24u + p]; if (need == 0u) { continue; }\n      if (lid == 0u) { atomicStore(&wOK, 0u); }\n      workgroupBarrier();\n      for (var q0 = 0u; q0 < NG; q0 += 64u) {\n        let q = q0 + lid;\n        if (q < NG) { let x = -R + i32(q % u32(G)) * S2; let z = -R + i32(q / u32(G)) * S2;\n          if (x * x + z * z <= R2) {\n            let v = dp(p, f32(cx + x) / 4.0, 0.0, f32(cz + z) / 4.0) * 10000.0; var ok = 0u;\n            for (var i = 0u; i < nb; i++) { let bit = 1u << i; if ((need & bit) == 0u) { continue; } let r = RNG_[p * 9u + i]; if (v >= r.x && v <= r.y) { ok |= bit; } }\n            if (ok != 0u) { atomicOr(&wOK, ok); } } }\n        if (workgroupUniformLoad(&wOK) == need) { break; }\n      }\n      if (workgroupUniformLoad(&wOK) != need) { return; }\n    }\n  }\n  // 2\ucc28: \uc2e4\uc81c \ubc14\uc774\uc634 (64\uce78 \uac04\uaca9 \uba3c\uc800, \uadf8\ub2e4\uc74c 32\uce78), \uc9c0\uc810\uc740 \ubb36\uc74c\uc774 \ub098\ub220 \ub9e1\uc74c\n  if (lid == 0u) { atomicStore(&wOK, 0u); }\n  workgroupBarrier();\n  for (var ps = 0; ps < 2; ps++) {\n    let st = select(step, step * 2, ps == 0); let G = (2 * R) / st + 1; let NG = u32(G * G);\n    for (var q0 = 0u; q0 < NG; q0 += 64u) {\n      let q = q0 + lid; let found = atomicLoad(&wOK);\n      if (q < NG && found != all) {\n        let x = -R + i32(q % u32(G)) * st; let z = -R + i32(q / u32(G)) * st;\n        let skip = (ps == 1 && ((x + R) % (2 * step)) == 0 && ((z + R) % (2 * step)) == 0) || x * x + z * z > R2;\n        if (!skip) {\n          var bs = array<i32, 4>(-9, -9, -9, -9); var got = 0u;\n          for (var i = 0u; i < nb; i++) {\n            if ((found & (1u << i)) != 0u) { continue; }\n            let k = C[16u + i];\n            if (bs[k] == -9) {\n              var cm = 0u; for (var j = 0u; j < nb; j++) { if ((found & (1u << j)) == 0u && C[16u + j] == k) { cm |= 1u << j; } }\n              bs[k] = i32(biomeIf((cx + x) >> 2, i32(C[12u + k]) >> 2, (cz + z) >> 2, cm));\n            }\n            if (bs[k] != 9999 && inMask(i, u32(bs[k]))) { got |= 1u << i; }\n          }\n          if (got != 0u) { atomicOr(&wOK, got); }\n        }\n      }\n      if (workgroupUniformLoad(&wOK) == all) { break; }\n    }\n    if (workgroupUniformLoad(&wOK) == all) { break; }\n  }\n  if (lid == 0u && atomicLoad(&wOK) == all) {\n    let o = atomicAdd(&OUT[0], 1u);\n    if (o < C[42]) { atomicStore(&OUT[1u + o * 2u], seed.x); atomicStore(&OUT[2u + o * 2u], seed.y); }\n  }\n}\n\n// \ud655\uc778\uc6a9: \uc2dc\ub4dc \ud558\ub098(C[0],C[1])\ub85c \uc9c0\uc810 \ubaa9\ub85d\uc758 \ubc14\uc774\uc634\uacfc \uc2a4\ud3f0\uc744 \uacc4\uc0b0 (\uc791\uc5c5 \ubb36\uc74c \ud558\ub098\uac00 64\uac1c\uc529)\n@group(0) @binding(8) var<storage, read> DPTS: array<i32>;\n@compute @workgroup_size(64)\nfn dbg(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) lid: u32) {\n  let n = u32(DPTS[0]);\n  xset(vec2<u32>(C[0], C[1])); XLO = xnext(); XHI = xnext();\n  if (lid < NOCT) { initOctave(lid); }\n  workgroupBarrier();\n  if (wid.x == 0u) { let s = spawnWG(lid); if (lid == 0u) { atomicStore(&OUT[1u + n], u32(s.x)); atomicStore(&OUT[2u + n], u32(s.y)); } }\n  let i = wid.x * 64u + lid;\n  if (i < n) { atomicStore(&OUT[1u + i], biomeIf(DPTS[1u + i * 3u], DPTS[2u + i * 3u], DPTS[3u + i * 3u], 0xffu)); }\n  if (lid == 999u) { atomicStore(&OUT[0], MASK[0] + u32(RNG_[0].x)); }   // \ubb36\uc74c \uce78 \ub9de\ucd94\uae30\uc6a9\n}\n";
+const COLORS = ["000070","8db360","fa9418","606060","056621","0b6a5f","07f9b2","0000ff","572526","8080ff","7070d6","a0a0ff","ffffff","a0a0a0","ff00ff","a000ff","fade55","d25f12","22551c","163933","72789a","507b0a","2c4205","60930f","000030","a2a284","faf0c0","307444","1f5f32","40511a","31554a","243f36","596651","454f3e","5b7352","bdb25f","a79d64","d94515","b09765","ca8c65","4b4bab","c9c959","b5b536","7070cc","0000ac","000090","202070","000050","000040","202038","404090","2f560f","47840e","789e31","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","b5db88","ffbc40","888888","2d8e49","339287","2fffda","000000","000000","000000","000000","000000","b4dcdc","000000","000000","000000","000000","000000","000000","000000","000000","78a332","000000","88bb37","000000","000000","000000","589c6c","47875a","687942","597d72","000000","818e79","6d7766","839b7a","e5da87","cfc58c","ff6d3d","d8bf8d","f2b48d","849500","5c6c04","4d3a2e","981a11","49907b","645f63","4e3012","283c00","000000","60a445","47726c","c4c4c4","dcdcc8","b0b3ce","7b8f74","031f29","2ccc8e","ff91c8","696d95","c8d232","eb9234","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000","000000"];
+COLORS[186] = "c9cac2";
+// 엔드: 섬이 있는 곳은 엔드 돌 색, 작은 섬 지대는 거의 빈 공간이라 어둡게
+COLORS[9] = "d9d29e"; COLORS[41] = "c4bc86"; COLORS[42] = "e0d9a8"; COLORS[43] = "a8a074"; COLORS[40] = "b9b088"; COLORS[-2] = "120f1a";
+const BIOMES = [
+  {id:-1, name:"Ozean (alle Arten)", en:"", g:"Gruppen", y:256, color:"2a4fb0"},
+  {id:-2, name:"Tafelberge (alle Arten)", en:"", g:"Gruppen", y:256, color:"d25f12"},
+  {id:186, name:"Blasser Garten", en:"pale_garden", g:"Selten", y:256},
+  {id:184, name:"Mangrovensumpf", en:"mangrove_swamp", g:"Selten", y:256},
+  {id:185, name:"Kirschberghain", en:"cherry_grove", g:"Selten", y:256},
+  {id:14, name:"Pilzland", en:"mushroom_fields", g:"Selten", y:256},
+  {id:140, name:"Eiszapfentundra", en:"ice_spikes", g:"Selten", y:256},
+  {id:165, name:"Abgetragene Tafelberge", en:"eroded_badlands", g:"Selten", y:256},
+  {id:168, name:"Bambusdschungel", en:"bamboo_jungle", g:"Selten", y:256},
+  {id:129, name:"Sonnenblumenebene", en:"sunflower_plains", g:"Selten", y:256},
+  {id:132, name:"Blumenwald", en:"flower_forest", g:"Selten", y:256},
+  {id:188, name:"Gefleckter Wald (Herbst)", en:"dappled_forest", g:"Selten", y:256},
+  {id:1, name:"Ebene", en:"plains", g:"Ebenen und Wälder", y:256},
+  {id:4, name:"Wald", en:"forest", g:"Ebenen und Wälder", y:256},
+  {id:27, name:"Birkenwald", en:"birch_forest", g:"Ebenen und Wälder", y:256},
+  {id:155, name:"Birken-Urwald", en:"old_growth_birch_forest", g:"Ebenen und Wälder", y:256},
+  {id:29, name:"Dunkler Wald", en:"dark_forest", g:"Ebenen und Wälder", y:256},
+  {id:177, name:"Alm", en:"meadow", g:"Ebenen und Wälder", y:256},
+  {id:6, name:"Sumpf", en:"swamp", g:"Ebenen und Wälder", y:256},
+  {id:7, name:"Fluss", en:"river", g:"Ebenen und Wälder", y:256},
+  {id:2, name:"Wüste", en:"desert", g:"Warm", y:256},
+  {id:35, name:"Savanne", en:"savanna", g:"Warm", y:256},
+  {id:36, name:"Savannenhochebene", en:"savanna_plateau", g:"Warm", y:256},
+  {id:163, name:"Zerzauste Savanne", en:"windswept_savanna", g:"Warm", y:256},
+  {id:21, name:"Dschungel", en:"jungle", g:"Warm", y:256},
+  {id:23, name:"Lichter Dschungel", en:"sparse_jungle", g:"Warm", y:256},
+  {id:37, name:"Tafelberge", en:"badlands", g:"Warm", y:256},
+  {id:38, name:"Bewaldete Tafelberge", en:"wooded_badlands", g:"Warm", y:256},
+  {id:5, name:"Taiga", en:"taiga", g:"Kalt", y:256},
+  {id:30, name:"Verschneite Taiga", en:"snowy_taiga", g:"Kalt", y:256},
+  {id:32, name:"Kiefern-Urtaiga", en:"old_growth_pine_taiga", g:"Kalt", y:256},
+  {id:160, name:"Fichten-Urtaiga", en:"old_growth_spruce_taiga", g:"Kalt", y:256},
+  {id:12, name:"Verschneite Ebene", en:"snowy_plains", g:"Kalt", y:256},
+  {id:11, name:"Vereister Fluss", en:"frozen_river", g:"Kalt", y:256},
+  {id:26, name:"Verschneiter Strand", en:"snowy_beach", g:"Kalt", y:256},
+  {id:3, name:"Zerzauste Hügel", en:"windswept_hills", g:"Berge", y:256},
+  {id:131, name:"Zerzauste Geröllhügel", en:"windswept_gravelly_hills", g:"Berge", y:256},
+  {id:34, name:"Zerzauster Wald", en:"windswept_forest", g:"Berge", y:256},
+  {id:178, name:"Berghain", en:"grove", g:"Berge", y:256},
+  {id:179, name:"Verschneite Hänge", en:"snowy_slopes", g:"Berge", y:256},
+  {id:180, name:"Zerklüftete Gipfel", en:"jagged_peaks", g:"Berge", y:256},
+  {id:181, name:"Vereiste Gipfel", en:"frozen_peaks", g:"Berge", y:256},
+  {id:182, name:"Steinige Gipfel", en:"stony_peaks", g:"Berge", y:256},
+  {id:16, name:"Strand", en:"beach", g:"Küste und Ozean", y:256},
+  {id:25, name:"Steinige Küste", en:"stony_shore", g:"Küste und Ozean", y:256},
+  {id:0, name:"Ozean", en:"ocean", g:"Küste und Ozean", y:256},
+  {id:24, name:"Tiefsee", en:"deep_ocean", g:"Küste und Ozean", y:256},
+  {id:44, name:"Warmer Ozean", en:"warm_ocean", g:"Küste und Ozean", y:256},
+  {id:45, name:"Lauwarmer Ozean", en:"lukewarm_ocean", g:"Küste und Ozean", y:256},
+  {id:48, name:"Lauwarme Tiefsee", en:"deep_lukewarm_ocean", g:"Küste und Ozean", y:256},
+  {id:46, name:"Kalter Ozean", en:"cold_ocean", g:"Küste und Ozean", y:256},
+  {id:49, name:"Kalte Tiefsee", en:"deep_cold_ocean", g:"Küste und Ozean", y:256},
+  {id:10, name:"Vereister Ozean", en:"frozen_ocean", g:"Küste und Ozean", y:256},
+  {id:50, name:"Vereiste Tiefsee", en:"deep_frozen_ocean", g:"Küste und Ozean", y:256},
+  {id:175, name:"Üppige Höhlen", en:"lush_caves", g:"Unterirdisch", y:0, under:true},
+  {id:174, name:"Tropfsteinhöhlen", en:"dripstone_caves", g:"Unterirdisch", y:0, under:true},
+  {id:183, name:"Tiefes Dunkel", en:"deep_dark", g:"Unterirdisch", y:-40, under:true},
+  {id:187, name:"Schwefelhöhlen", en:"sulfur_caves", g:"Unterirdisch", y:0, under:true},
+];
+// 바이옴 이름도 게임 한국어판 공식 이름으로
+if (typeof KO !== "undefined") for (const b of BIOMES) if (b.en && KO.b[b.en]) b.name = KO.b[b.en];
+const NAME = {}; for (const b of BIOMES) if (b.id >= 0) NAME[b.id] = b.name;
+Object.assign(NAME, { [-2]: "Die Leere", 8: "Nether-Ödland", 170: "Seelensandtal", 171: "Karmesinwald", 172: "Wirrwald", 173: "Basaltdeltas", 9: "Das Ende", 40: "Kleine Endinseln", 41: "End-Mittelland", 42: "End-Hochland", 43: "End-Kargland" });
+const colorOf = b => "#" + (b.color || COLORS[b.id] || "888888");
+const STRUCTS = [
+  {id:5,  name:"Dorf", ic:"D", c:"#b7791f"},
+  {id:13, name:"Antike Stätte", ic:"A", c:"#1f3b57"},
+  {id:25, name:"Prüfungskammern", ic:"P", c:"#b8642c"},
+  {id:27, name:"Festung", ic:"S", c:"#6b3fa0"},
+  {id:9,  name:"Waldanwesen", ic:"W", c:"#5a3a22"},
+  {id:8,  name:"Ozeanmonument", ic:"O", c:"#1b8a8f"},
+  {id:7,  name:"Schiffswrack", ic:"S", c:"#7a5b3a"},
+  {id:6,  name:"Ozeanruine", ic:"R", c:"#3d7a6a"},
+  {id:14, name:"Vergrabener Schatz", ic:"V", c:"#c49a12"},
+  {id:2,  name:"Dschungeltempel", ic:"J", c:"#4c7a1e"},
+  {id:1,  name:"Wüstentempel", ic:"W", c:"#c9a347"},
+  {id:3,  name:"Hexenhütte", ic:"H", c:"#4a5a3a"},
+  {id:4,  name:"Iglu", ic:"I", c:"#8fb3c9"},
+  {id:10, name:"Plünderer-Außenposten", ic:"A", c:"#5b5f66"},
+  {id:11, name:"Portalruine", ic:"P", c:"#7b3fbf"},
+  {id:24, name:"Pfadruinen", ic:"P", c:"#9a6b4f"},
+  {id:26, name:"Verlassenes Lager", ic:"L", c:"#c0562a"},
+  // 지도 전용 (시드 찾기 조건에는 안 들어감)
+  {id:200, name:"Höhleneingang", map:true},
+  {id:201, name:"Verlies", map:true},
+  {id:202, name:"Unterirdischer Lavasee", map:true},
+  {id:203, name:"Lavasee an der Oberfläche", map:true},
+  {id:204, name:"Schlucht", map:true},
+  {id:205, name:"Schleimchunk", map:true},
+  {id:206, name:"Spawnpunkt", map:true},
+  {id:207, name:"Hauptinsel (Säulen, Portal, Plattform)", map:true, dim:1},
+  {id:208, name:"Drachenportale (verbunden)", map:true, dim:1},
+  {id:210, name:"Spawner (Weltdatei)", map:true, anyDim:true, scan:true},
+  {id:211, name:"Offene Lava (Weltdatei)", map:true, anyDim:true, scan:true},
+  {id:212, name:"Unterirdische Lava (Weltdatei)", map:true, anyDim:true, scan:true},
+  {id:15, name:"Verlassene Mine", map:true},
+  {id:17, name:"Amethystgeode", map:true},
+  {id:16, name:"Wüstenbrunnen", map:true},
+  {id:213, name:"Fossil", map:true},
+  {id:100, name:"Spawner (Höhlenspinne)", map:true},
+  {id:101, name:"Spawner (Silberfischchen)", map:true},
+  {id:18, name:"Netherfestung", dim:-1, map:true},
+  {id:19, name:"Bastionsruine", dim:-1, map:true},
+  {id:12, name:"Portalruine", dim:-1, map:true},
+  {id:20, name:"Netherfossil", dim:-1, map:true},
+  {id:102, name:"Spawner (Lohe)", dim:-1, map:true},
+  {id:21, name:"Endsiedlung", dim:1, map:true},
+  {id:121, name:"Endsiedlung (mit Schiff)", dim:1, map:true},
+  {id:22, name:"Endtransitportal", dim:1, map:true},
+];
+for (const s of STRUCTS) s.dim = s.dim || 0;
+// 시드 찾기 조건: 기본 구조물 + 지도 전용 구조물·지형(확장 조건, 작업자에서 따로 검사)
+const EXT_ORDER = [205, 15, 17, 204, 100, 27, 101, 18, 19, 12, 20, 102, 21, 121, 22, 201, 202, 203, 200];
+const EXT_SET = new Set(EXT_ORDER);
+const SLOW_ST = new Set([200, 201, 202, 203]);
+const SEARCH_NAME = { 12: "Portalruine (Nether)", 200: "Großer Höhleneingang", 205: "Schleimchunk 2×2" };
+// 상자 아이템 조건 (300번부터): 오버월드 구조물 상자 안에 그 아이템이 있는 곳
+const LOOT_SEARCH = [
+  { name: "Diamant", m: "diamond" }, { name: "Verzauberter goldener Apfel", m: "enchanted_golden_apple" }, { name: "Goldener Apfel", m: "golden_apple" },
+  { name: "Diamantausrüstung", m: "diamond_*" }, { name: "Verzaubertes Buch", m: "@book" }, { name: "Schmiedevorlage (Rüstungsbesatz)", m: "*_armor_trim_smithing_template" },
+  { name: "Smaragd", m: "emerald" }, { name: "Sattel", m: "saddle" }, { name: "Namensschild", m: "name_tag" }, { name: "Obsidian", m: "obsidian" }];
+LOOT_SEARCH.forEach((it, k) => { const id = 300 + k; EXT_ORDER.push(id); EXT_SET.add(id); SLOW_ST.add(id); });
+// 세부 종류 조건 (320번부터): 지하실 있는 이글루, 마을 종류, 버려진 마을
+const SUB_SEARCH = [
+  { name: "Iglu (mit Keller)", st: 4, f: "basement" }, { name: "Ebenendorf", st: 5, f: 0 }, { name: "Wüstendorf", st: 5, f: 1 }, { name: "Savannendorf", st: 5, f: 2 },
+  { name: "Taigadorf", st: 5, f: 3 }, { name: "Verschneites Dorf", st: 5, f: 4 }, { name: "Verlassenes Dorf", st: 5, f: "zombie" }];
+SUB_SEARCH.forEach((it, k) => { const id = 320 + k; EXT_ORDER.splice(1, 0, id); EXT_SET.add(id); });
+const LOOT_ITEMS = LOOT_SEARCH.map(it => it.m);
+const SEARCH_STRUCTS = STRUCTS.filter(s => !s.map || EXT_SET.has(s.id)).concat(LOOT_SEARCH.map((it, k) => ({ id: 300 + k, name: it.name, dim: 0, map: true, loot: true })))
+  .concat(SUB_SEARCH.map((it, k) => ({ id: 320 + k, name: it.name, dim: 0, map: true, loot: true, iconOf: it.st })));
+const SEARCH_GROUP = id => { if (id >= 320) return "Oberfläche"; if (id >= 300) return "Truhengegenstände (Truhen von Oberwelt-Bauwerken)"; const st = SBY[id]; if (st.dim === -1) return "Nether (ab Spawn ÷ 8)"; if (st.dim === 1) return "End (ab Ausgang des ersten Drachenportals)";
+  if ([13, 25, 27, 200, 201, 202, 203, 100, 101, 15, 17, 213].includes(id)) return "Unterirdisch"; if (id === 204 || id === 205) return "Gelände"; return "Oberfläche"; };
+const SEARCH_GROUPS = ["Oberfläche", "Unterirdisch", "Gelände", "Nether (ab Spawn ÷ 8)", "End (ab Ausgang des ersten Drachenportals)", "Truhengegenstände (Truhen von Oberwelt-Bauwerken)"];
+const SMALL_ST = new Set([17, 100, 20, 15, 22, 200, 201, 202, 203, 204, 210, 211, 212]); // 아주 촘촘한 것은 항상 작게
+const GLOBAL_ST = new Set([27, 101]); // 월드 전체를 한 번에 계산하는 것 (엔드 유적 128개)
+const SNAME = {}; const SBY = {}; for (const s of STRUCTS) { SNAME[s.id] = s.name; SBY[s.id] = s; }
+for (const s of SEARCH_STRUCTS) if (s.loot) { SNAME[s.id] = s.name; SBY[s.id] = s; }
+SNAME[209] = "Wohin das Portal führt";
+// 구조물 아이콘: 16×16 도트. 각 구조물의 대표 특징(종, 차원문 틀, 열쇠 등)을 단순하게 새로 그림
+const PIX_PAL = {"Ⓐ": "#efe2ad", "Ⓑ": "#d8c27e", "Ⓒ": "#b09752", "Ⓓ": "#3f76e4", "Ⓔ": "#8db7f5", "Ⓕ": "#efe8d2", "Ⓖ": "#c4bb9a", "ℂ": "#f1d6ee", "ℙ": "#d6409f", "k": "#17181b", "w": "#f4f4f4", "y": "#f2c230", "Y": "#b07d12", "o": "#e07b28", "O": "#a24d14", "b": "#8a5a2c", "B": "#4e2f15", "g": "#5fae3c", "G": "#2e6a28", "t": "#35d0c0", "T": "#11615f", "p": "#a35ae0", "P": "#4b1c7a", "s": "#9a9a9a", "S": "#5c5c5c", "d": "#3b3f47", "D": "#24272d", "c": "#9fe8ff", "n": "#ecd796", "N": "#c9a55a", "r": "#d63a3a", "R": "#8e1f1f", "m": "#6f8f4c", "i": "#eef6fa", "I": "#b3c9d6", "v": "#63b8a6", "V": "#2c6e64", "e": "#d9d6a4", "E": "#97946a", "l": "#3fd69c", "x": "#0d0d12", "q": "#4fa08b", "Q": "#2b6656", "u": "#4fd3f2", "L": "#5dffb0", "j": "#1d8f5c", "h": "#b86a43", "H": "#7f4428", "z": "#c8b39a", "Z": "#8f8172", "a": "#3a8fd6", "f": "#7a4a2a", "F": "#4a2a16", "1": "#5a2428", "2": "#33151a", "3": "#2b2731", "4": "#45404d", "5": "#b38ab3", "6": "#7d5a82", "7": "#e8e2f0", "8": "#c9a24a", "9": "#3e2a6b", "0": "#d49df2", "!": "#8c5bd1", "@": "#f4f0e0", "#": "#bdb59a", "$": "#6b6b6b", "%": "#2a3a4a", "^": "#c23b3b", "&": "#f0c23a", "*": "#ff9d2e", "(": "#a0a0a8", ")": "#55565c", "-": "#1a1a20", "+": "#2e8b8b", "Ж": "#4f8a3a", "ж": "#2f5a22", "Ч": "#e6e6e0", "ч": "#a8a8a0", "Ш": "#ff6a1a", "ш": "#ffb347", "Щ": "#c2410c", "α": "#cfe3ef", "β": "#8aa1ae", "γ": "#4f6470", "δ": "#c23b3b", "ε": "#7b7b84", "ζ": "#e9d7ff", "η": "#c79bf2", "θ": "#9a5fe0", "ι": "#6a3aa8", "κ": "#3e2170", "λ": "#7a7a7a", "μ": "#5e5e5e", "ν": "#8f8f8f", "ξ": "#4f7d3a", "ο": "#6f9c4a", "π": "#b8b8b8", "ρ": "#8e8e8e", "σ": "#d6d6d6", "τ": "#5a5a5a", "υ": "#fff27a", "φ": "#f6c22a", "χ": "#e48a14", "ψ": "#a85a0c", "ω": "#3a1f0a", "Α": "#3b1519", "Β": "#5a2026", "Γ": "#7a2c31", "Δ": "#2a0e12", "Ε": "#2b2731", "Ζ": "#3a3542", "Η": "#4a4453", "Θ": "#f2c230", "Ι": "#ff7a1a", "Κ": "#14101c", "Λ": "#3b2466", "Μ": "#8a4ad6", "Ν": "#f6d23a", "Ξ": "#b07d12", "Ο": "#efe6cf", "Π": "#cfc3a4", "Ρ": "#a99a78", "Σ": "#9d9cb4", "Τ": "#6f6e8c", "Υ": "#c9c8dc", "Φ": "#4b4a66", "Χ": "#232323", "Ψ": "#3a3a3a", "Ω": "#161616", "ϐ": "#b06ce0", "ϑ": "#e7c6ff", "ϒ": "#2a8f3a", "ϓ": "#5fb043", "ϔ": "#7a5232", "ϕ": "#5a3a22", "ϖ": "#ff6a00", "ϗ": "#ffb03a", "Ϙ": "#c8420a", "ϙ": "#3a3a42", "Ϛ": "#2a2a30", "ϛ": "#4c4c55", "Ϝ": "#4f7c3a", "ϝ": "#3c6a2c", "Ϟ": "#6fa04f", "ϟ": "#26401d", "Ϡ": "#e4e4e4", "ϡ": "#c4c4c4", "Ϣ": "#9a9a9a", "ϣ": "#8b8b8b", "Ϥ": "#6b6b6b", "ϥ": "#a3a3a3", "ȧ": "#353535", "ȁ": "#787878", "ȃ": "#828282", "ȅ": "#888888", "ȇ": "#8c8c8c", "ȉ": "#828298", "ȋ": "#8c8ca2", "ȍ": "#8e8ea4", "ȏ": "#9191c4", "ȑ": "#8f8fb3", "ȓ": "#88889e", "ɐ": "#a77ae0", "ɑ": "#c9a3f5", "ɒ": "#7d4fc4", "ɓ": "#5a3497", "ɔ": "#efbfe6", "ɕ": "#f1edc8", "ɖ": "#ffe24a", "ɗ": "#ffc21c", "ɘ": "#f39c12", "ə": "#c86a0a", "ɚ": "#8a4206", "ɛ": "#2b1606", "ɜ": "#fff7a8", "ɝ": "#5d8f3c", "ɞ": "#4a7a2e", "ɟ": "#6ea84a", "ɠ": "#2f5520", "ɡ": "#1e3514", "ɢ": "#e8e8e8", "ɣ": "#cfcfcf", "ɤ": "#b3b3b3", "ɥ": "#2a2a2a", "ɦ": "#5c5c5c", "ɧ": "#5c5c5c", "ɯ": "#3a2a5a", "ɰ": "#261a3d", "ɱ": "#6a3cc0", "ɨ": "#9c9c9c", "ɩ": "#bababa", "ɪ": "#747474", "ɫ": "#494949", "ɬ": "#6f7f88", "ɭ": "#8c9b8c", "ɮ": "#818181", "ʙ": "#383340", "ʚ": "#2b2731", "ʛ": "#46404d", "ʜ": "#6b6870", "ʝ": "#8d8a91", "ʞ": "#f0c020", "ʟ": "#ff7a1a", "ʠ": "#ffb03a", "ʡ": "#5a4f53", "ʢ": "#3a3236", "ʣ": "#9a8a8e", "ʤ": "#a01818", "ʥ": "#e04848", "ʦ": "#5a1010", "ʧ": "#c98a6a", "ʨ": "#8a5a40", "ʩ": "#f0e8d8", "ʪ": "#fff27a", "ʫ": "#b07d12", "ʬ": "#652828", "ʭ": "#723232", "ʮ": "#854242", "ʯ": "#340e0e", "ʰ": "#511515", "ʱ": "#209ab8", "ʲ": "#60e8e8", "ʳ": "#4bc9c9", "ʴ": "#be3f4a", "ʵ": "#a62530", "ʶ": "#5c141a", "ʷ": "#4e1116", "ʸ": "#cfa0f3", "ʹ": "#fecbe6", "ʺ": "#b38ef3", "ʻ": "#8d6acc", "ʼ": "#fffdd5", "ʽ": "#7a5bb5", "ʾ": "#64479e", "ʿ": "#15101f", "ˀ": "#2a1f3d", "ˁ": "#3d2c5a", "˂": "#7a3ad0", "˃": "#a35ae0", "˄": "#f6d23a", "˅": "#c99a12", "ˆ": "#fff08a", "ˇ": "#efe6cf", "ˈ": "#cfc3a4", "ˉ": "#a99a78", "˒": "#8ccf6a", "˓": "#6fb54d", "˔": "#4f8f35", "˕": "#2d5a1e", "˖": "#c8f0b0", "ˠ": "#a06a44", "ˡ": "#c89466", "ˢ": "#3e7d2a", "ˣ": "#6fb54d", "ˤ": "#f6b73c", "˥": "#061820", "˦": "#29dfeb", "˧": "#0f3a48", "˨": "#e8d64a", "˩": "#a89a22", "˪": "#a39787", "˫": "#7c7064", "ˬ": "#2e2724", "˭": "#7fc6e0", "ˮ": "#5e544d", "˯": "#7a5a3a", "˰": "#5e4430", "˱": "#3a8fd6", "˲": "#2d74b8", "˳": "#e3d6a2", "˴": "#c9b878", "˵": "#3f8f2a", "˶": "#2e6e1e", "˷": "#8b8b8b", "˸": "#6e6e6e", "˹": "#7a2b2b", "˺": "#5a1f1f", "˻": "#6aa84a"};
+const PIX = {"5": ["................", ".......kk.......", "......kYYk......", ".....kyyyyk.....", "....kyyyyyyk....", "....kywyyyyk....", "....kywyyyyk....", "....kyyyyyyk....", "...kyyyyyyyyk...", "...kyyyyyyyyk...", "..kyyyyyyyyyyk..", "..kYYYYYYYYYYk..", "...kkkkkkkkkk...", ".......kYk......", "........k.......", "................"], "13": ["................", "................", "kkkkkkkkkkkkkkkk", "kswswswswswswswk", "kwkkkkkkkkkkkksk", "kskDDDDDDDDDDkwk", "kwkDDTDDDDDDDksk", "kskDDDDDDDTDDkwk", "kwkDDDDDDDDDDksk", "kskkkkkkkkkkkkwk", "kswswswswswswswk", "kkkkkkkkkkkkkkkk", ".k..k..k..k..k..", "kck.kck.kck.kck.", "kuukuuukuuukuuuk", "kkkkkkkkkkkkkkkk"], "25": ["................", "................", "...kkkk.........", "..kooook........", ".kooyyook.......", ".kok..kokkkkkkk.", ".kyk..koooooooyk", ".kok..kokkkkokok", ".koOkkOok..kokok", "..kOooOk...kkkk.", "...kkkk.........", "................", "................", "................", "................", "................"], "27": ["..kkkkkkkkkkk...", "..keLEeLEeLEk...", "kkkEjEEjEEjEkkk.", "keExxxxxxxxxEek.", "kLjxxcxxxxxxjLk.", "kEExxxxxxcxxEEk.", "keExxxxxxxxxEek.", "kLjxxxxxxxxxjLk.", "kEExcxxxxxxxEEk.", "keExxxxxcxxxEek.", "kLjxxxxxxxcxjLk.", "kEExxxxxxxxxEEk.", "kkkEjEEjEEjEkkk.", "..keLEeLEeLEk...", "..kkkkkkkkkkk...", "................"], "9": ["................", "................", "......kkkkkkkkk.", ".....kBBBBBBBBBk", ".....kkkkkkkkkkk", "......kbcbbbcbk.", "......kSSSSSSSk.", "kkkkkkkkkkkkkkkk", "kBBBBBBBBBBBBBBk", "kkkkkkkkkkkkkkkk", "kbcbbcbbcbbcbbck", "kSSSSSSSSSSSSSSk", "kbbbbbbkkbbbbbbk", "kbbbbbbkkbbbbbbk", "kSSSSSSSSSSSSSSk", "kkkkkkkkkkkkkkkk"], "8": ["................", "................", ".......kk.......", "......kwwk......", ".....kvVVvk.....", "....kkkkkkkk....", "...kwvvVVvvwk...", "...kkkkkkkkkk...", "..kwvVvvvvVvwk..", "..kkkkkkkkkkkk..", ".kwvvVvvvvVvvwk.", ".kvVvvvVVvvvVvk.", ".kkkkkkkkkkkkkk.", "................", "................", "................"], "7": [".....B..........", ".....B..........", ".....B....B.....", "..BBBBBBBBBBBB..", ".....B....B.....", ".....B....B.....", "..BBBBBB..B.....", ".k...B....B.....", "kfk..B....B.kk..", "kffkkBkkkkBkffkk", "kfffffffffffffkf", ".kfFfffffffffffk", "..kfffFffffffkfk", "...kfffffFfffkk.", "....kfffffffkfk.", ".....kFFFFFk.k.."], "6": ["................", "................", "....kkk.........", "....ksk.........", "...kssk......kk.", "...kSsk.....kgk.", "...ksSk.....kgk.", "...kssk..kk.kgk.", "...ksskkkssk.kgk", "...kSsksSssk.kGk", "...ksskssSsk.kgk", "..kssssssssskkgk", "..kmssSssmsssskk", ".kmmsssssssmmmsk", ".kkkkkkkkkkkkkkk", "................"], "14": ["................", "................", "..kkkkkkkkkkkk..", ".kbbbbbbbbbbbbk.", ".kbBBBBBBBBBBbk.", ".kbbbbbbbbbbbbk.", ".kSbbbbbbbbbbSk.", ".kkkkkyyyykkkkk.", ".kSbbbyYYybbbSk.", ".kbbbbyyyybbbbk.", ".kbbbbbkkbbbbbk.", ".kbbbbbbbbbbbbk.", ".kBBBBBBBBBBBBk.", ".kSBBBBBBBBBBSk.", ".kkkkkkkkkkkkkk.", "................"], "2": ["................", "................", "...kkkkkkkkkk...", "...ksgssgsSsk...", "...kGsSssssGk...", "...kGssgsssGk...", "...ksssSsgssk...", "kkkkkkkkkkkkkkkk", "kssgsSssssssgssk", "kGsssgsssSssssGk", "kGssssxxxxsSssGk", "kGsSgsxxxxssgsGk", "kGssssxxxxssssGk", "kssgssxxxxSsssgk", "kGssssxxxxssgsGk", "kkkkkkkkkkkkkkkk"], "1": ["................", ".kkk........kkk.", "kknkk......kknkk", "knnnk......knnnk", "koook..kk..koook", "konok.knNk.konok", "koookknnnNkkoook", "knonknnnnNNknonk", "knnnkkkkkkkknnnk", "knonknonnonknonk", "knnnknnkknnknnnk", "knonknkxxknknonk", "knnnknkxxknknnnk", "knNnknkxxknknNnk", "knNNknkxxknknNNk", "kkkkkkkkkkkkkkkk"], "3": ["................", "................", ".kkkkkkkkkkkkkk.", "kBBBBBBBBBBBBBBk", "kkkkkkkkkkkkkkkk", "..kbbbbbbbbbbk..", "..kbkkkbbbkkbk..", "..kbkpkbbbkxbk..", "..kbkkkbbbkxbk..", "..kbbbbbbbkxbk..", "..kkkkkkkkkkkk..", "...kbk....kbk...", "...kbk....kbk...", "qqqkbkqqqqkbkqqq", "QqqQqqqQqqqQqqqQ", "QQQQQQQQQQQQQQQQ"], "4": ["................", "................", ".....kkkkkk.....", "...kkiiiiiikk...", "..kiiIiiiiiIik..", ".kiiiiiiiiiiiik.", ".kiIiiiiIiiiiik.", "kiiiiiiiiiiiIiik", "kiiiIiiiiiiiiiik", "kiiiiiiiikkkkiik", "kiIiiiiikiiiikIk", "kiiiiiiikIccIkik", "kiiiiIiikIccIkik", "kkkkkkkkkkkkkkkk", "................", "................"], "10": [".....kkkkkk.....", "...kkBBBBBBkk...", "..kBBBBBBBBBBk..", "..kkkkkkkkkkkk..", "..kBkbkbbkbkBk..", "..kBnnnnnnnnBk..", "..kkkkkkkkkkkk..", "....kBbBBbBk....", "....kBbBBbBk....", "....kSbBBbSk....", "....kBbBBbBk....", ".kk.kBbBBbBk.kk.", ".kBkkkkkkkkkkBk.", ".kBsSssSssSssBk.", ".kBssSssssSssBk.", ".kkkkkkkkkkkkkk."], "11": ["........ˆ˄......", "........˄˅......", "..ʿˀʿˀʿˀ˂ˁʿˀ....", "..ʿʿʿʿʿʿˁ˂ʿʿ....", "..ʿˀ......ʿˀ....", "..ʿʿ......ʿʿ....", "..˂ˁ......˂ˁ....", "..ˁ˂......ˁ˂....", "..........ʿˀ....", "..........ʿʿ....", "..ʿˀ......ʿˀ....", "..ʿʿ......ʿʿ....", "..˂ˁ......ʿˀ....", "..ˁ˂......ʿʿ....", "..ʿˀʿˀ˂ˁ..ʿˀbb..", "..ʿʿʿʿˁ˂..ʿʿBy.."], "24": ["................", "................", ".kkkkk..........", ".khhHk..........", ".kHhhk...kkkkkk.", ".khhHk...khHhhk.", ".kHhhk...khhhHk.", ".khhHk...kHaahk.", ".kHhhkk..khayhk.", ".khhHhk..khhhHk.", "kkkkkkkkkkkkkkkk", "kzZzzzZzzzzZzzZk", "kZzzZzzzZzzzzZzk", "kzzZzzzZzzZzzzzk", "kkkkkkkkkkkkkkkk", "................"], "26": ["................", "................", "......kkkk......", ".....kwwwIk.....", "....kwwwwwIk....", "...kwwwwwwwIk...", "..kwwwkkkkwwIk..", ".kwwwkxxxxkwwIk.", ".kwwkzxxxxzkwIk.", "kwwwkzxxxxzkwwIk", "kwwwkzxxxxzkwwIk", "kkkkkzxxxxzkkkkk", "....kkkkkkkk....", "....kbSSSSbk....", "....kbbkbbbk....", "....kkkkkkkk...."], "spawn": ["................", "................", ".....kkkkkk.....", "...kkγγγγγγkk...", "..kγγααααααγγk..", ".kγγααααααααγγk.", ".kγααααδδααααγk.", ".kγααααδδααααγk.", ".kγααααεεααααγk.", ".kγααααεεααααγk.", ".kγγααααααααγγk.", "..kγγααααααγγk..", "...kkγγγγγγkk...", ".....kkkkkk.....", "................", "................"], "15": ["................", "kkkkkkkkkkkkkkkk", "kbbbbbbbbbbbbbbk", "kBBBBBBBBBBBBBBk", "kkkkkkkkkkkkkkkk", ".kbBk......kbBk.", ".kbBkxxxxxxkbBk.", ".kbBkxxxxxxkbBk.", ".kbBkxsxxsxkbBk.", ".kbBkbsbbsbkbBk.", ".kbBkxsxxsxkbBk.", ".kbBkbsbbsbkbBk.", ".kbBkxsxxsxkbBk.", "kbBkbbsbbsbbkbBk", "kbBkxxsxxsxxkbBk", "kkkkkkkkkkkkkkkk"], "17": [".......k........", "......kʸk.......", ".....kʸʹʺk......", "....kʸʸʹʻʸk.....", "...kʸʸʸʹʻʻʸk....", "...kʸʹʼʼʺʻʸk....", ".kkkʽʺʺʸʽʻʽk.kk.", "kʹʸkkʽʻʸʽʽʾkkʸʹk", "kʸʹʸkʽʽʺʽʽʾkʸʹʸk", "kʸʼʸʸʾʽʻʺʽkʸʸʼʸk", "kʸʻʹʽʾʽʽʺʾʻʻʸʻʸk", ".kʻʽʸʽʾʽʻʾʽʸʽʻk.", ".kʸʽʽʽʽʾʻʾʻʽʽʻk.", "..kʻʽʾʽʾʸʻʾʽʻk..", "..kʽʾʾʾʻʸʾʾʾʽk..", "...kkkkkkkkkk..."], "18": ["................", "kkkkkk..........", "k1k1k1k.........", "k11111k.........", "k1kk11k.........", "k11111k.........", "kkkkkkkkkkkkkkkk", "k11211121112111k", "k21112111211121k", "kkkkkkkkkkkkkkkk", ".k1k..k1k..k1k..", ".k1kkkk1kkkk1k..", ".k1k22k1k22k1k..", ".k2k..k2k..k2k..", ".k1k..k1k..k1k..", ".kkk..kkk..kkk.."], "19": ["kʝʜʝʝʜk.........", "kʜʜʜʜʜk.........", "kʙʛʜʛʜk.........", "kʙʙʜʚʜkkkkkkkkkk", "kʙʙʚʙʙʟʚʟʟʚʟʟʚʟʜ", "kʙʙʙʛʙʟʟʚʟʟʚʟʟʚʜ", "kʛʙʙʙʛʜʜʙʜʛʙʙʜʜʙ", "kʛʙʙʚʛʜkkkkkkkkk", "kʙʛʚʙʛʚk-ʬʭʭʭʬ-k", "kʙʙʙʚʙʙkʬʭʮʱʮʭʯk", "kʚʙʛʙʙʛkʬʭʱʲʱʭʯk", "kʚʚʙʛʙʙkʬʱʲʲʳʱʯk", "kʛʙʙʛʛʙkʬʭʮʳʮʭʯk", "kʛʛʙʚʙʙkʯʰʭʭʭʰʯk", "kʚʙʛʙʛʙk-ʯʯʯʯʯ-k", "kʙʙʛʚʙʚkkkkkkkkk"], "20": ["......kkkkkkk...", ".....kˇˇˇˇˇˇˇk..", "....kˇˉˉˉˉˉˉˉˇk.", "...kˇˉkkkkkkkˉˇk", "...kkkkkkk..kˉˇk", "..kˇˇˇˇˇˇˇk.kˉˇk", ".kˇˈˈˈˈˈˈˈˇkkˉˇk", "kˇˈkkkkkkkˈˇkˉˇk", "kˇˈkˇˉkk.kˈˇkˉˇk", "kˇˈkkˇˉˉkkˈˇkˇk.", "kˇˈk.kˇˇkkˈˇkk..", "kˇˈk..kk.kˈˇk...", "kˇˈkk...kkˈˇk...", ".kˇˈˈk.kˈˈˇk....", "..kˇˇk.kˇˇk.....", "...kk...kk......"], "21": ["....kkkkkkkk....", "...k55555555k...", "..k5555555555k..", "..kkkkkkkkkkkk..", ".....k5665k.....", ".....k6xx6k.....", "...kkk5665kkk...", "..k5555555555k..", "..kkkkk66kkkkk..", ".....k5665k.....", ".....k5xx5k.....", ".....k5665k.....", ".....k6556k.....", ".....k5xx5k.....", ".....k5665k.....", ".....kkkkkk....."], "121": ["................", "................", "....ȧȧȧȧȧȧȧȧ....", "..ȧȧȅȏȧȧȧȧȏȅȧȧ..", ".ȧȁȃȅȏȧ..ȧȏȅȃȁȧ.", ".ȧȉȋȍȏȧ..ȧȏȍȋȉȧ.", ".ȧȁȅȇȏȧ..ȧȏȇȅȁȧ.", ".ȧȉȓȍȑȧ..ȧȑȍȓȉȧ.", ".ȧȁȃȇȑȧ..ȧȑȇȃȁȧ.", "..ȧȉȋȋȧ..ȧȋȋȉȧ..", "..ȧȁȃȋȧ..ȧȋȃȁȧ..", "..ȧȉȓȃȧ..ȧȃȓȉȧ..", "...ȧȁȧ....ȧȁȧ...", "...ȧȧ......ȧȧ...", "................", "................"], "22": [".......ϐϑ.......", ".......ϐϑ.......", "......kϐϑk......", "....kkΧΨΧΩkk....", "...kΨΧΩΧΨΧΩΨk...", "...kΧΩΨΧΩΨΧΩk...", "....kkk--kkk....", "......k-+k......", "......k+-k......", "....kkk--kkk....", "...kΩΧΨΩΧΨΩΧk...", "...kΨΩΧΨΩΧΨΩk...", "....kkΧΨΩΧkk....", "......kϐϑk......", ".......ϐϑ.......", ".......ϐϑ......."], "100": ["kkkkkkkkkkkkk...", "k$$$$$$$$$$$k...", "k$-)-)-)-)-$k...", "k$-)-)-)-)-$k...", "k$-)-)-)-)-$k...", "k$$$$$$$$$$$k...", "k$-)-)-)-)-$k...", "k$-)-)-kkkkkkkkk", "k$-)-)-k%%%%%%%k", "k$$$$$$k%^%%%^%k", "k$-)-)-k%%^%^%%k", "k$$$$$$k%%%%%%%k", "kkkkkkkk%^^%^^%k", ".......k%%%%%%%k", ".......k-%-%-%-k", ".......kkkkkkkkk"], "101": ["kkkkkkkkkkkkk...", "k$$$$$$$$$$$k...", "k$-)-)-)-)-$k...", "k$-)-)-)-)-$k...", "k$-)-)-)-)-$k...", "k$$$$$$$$$$$k...", "k$-)-ɫɫɫɫɫɫɫk...", "kɬ-ɬɫɩɩɭɩɬɨɮɫ.ɬ.", "kɬɬɫɧɬɮɧɧɧɧɧɫɬ..", "kɫɫɩɧɩɧɩɩɨɨɭɨɫ..", "ɫɨɧɭɧɨɧɩɭɬɬɬɮɫ.ɬ", "kɬɧɮɧɨɧɬɮɧɧɧɧɫɬ.", "kɪɫɪɫɭɧɨɧɮɭɮɮɮɫ.", ".ɫɫɫɫɪɫɪɧɫkɮɫkɫ.", ".....ɫɫɪɫkkɮkkɫ.", ".......ɫɫɫɫɫɫɫ.."], "102": ["kkkkkkkkkkkkk...", "k$$$$$$$$$$$k...", "k$-)-)-)-)-$k...", "k$-)-)-)-)-$k...", "k$-)-)-)-)-$k...", "k$$$$$$$$$$$k...", "k$-)-)kkkkkkkkkk", "k$-)-)kɖɜɖɖɗɖɜɖk", "k$-)-)kɗɖɗɖɖɗɖɗk", "k$$$$$kɖɗɖɗɗɖɗɖk", "k$-)-)kɗɛɜɗɗɛɜɗk", "k$$$$$kɘɗɘɗɗɘɗɘk", "kkkkkkkɘəɘɛɛɘəɘk", "......kəɘəɘɘəɘək", "......kɚəɚəəɚəɚk", "......kkkkkkkkkk"], "12": ["........ˆ˄......", "........˄˅......", "..ʿˀʿˀʿˀ˂ˁʿˀ....", "..ʿʿʿʿʿʿˁ˂ʿʿ....", "..ʿˀ......ʿˀ....", "..ʿʿ......ʿʿ....", "..˂ˁ......˂ˁ....", "..ˁ˂......ˁ˂....", "..........ʿˀ....", "..........ʿʿ....", "..ʿˀ......ʿˀ....", "..ʿʿ......ʿʿ....", "..˂ˁ......ʿˀ....", "..ˁ˂......ʿʿ....", "..ʿˀʿˀ˂ˁ..ʿˀbb..", "..ʿʿʿʿˁ˂..ʿʿBy.."], "200": ["................", "................", "................", "................", ".....kkkkkk.....", "...kkϓϒϓϒϓϒkk...", "..kϓϒϔϔϔϔϔϔϓϒk..", ".kϒϔϔϣϣϤϣϣϣϔϔϓk.", "kϓϔϤϣϣϣϣϤϣϣϣϣϔϒk", "kϔϣϣϤϣϣϣϣϤϣϣϣϣϔk", "ϒϣϣϣϣϤϣxxϣϤϣϣϣϣϓ", "ϔϤϣϣϣϣϤxxϣϣϤϣϣϣϔ", "ϣϣϤϣϣϣxxxxϣϣϤϣϣϣ", "ϣϣϣϤϣϣxxxxϣϣϣϤϣϣ", "ϣϣϣϣϤϣxxxxϣϣϣϣϤϣ", "kkkkkkkkkkkkkkkk"], "201_1": ["kkkkkkkkkkkkk...", "kλλξλλολοξμλk...", "kνξξλλμξλλξλk...", "kμνλμλλμμλοοk...", "kομομλλμμομμk...", "kμνλξοξνομνμk...", "kμνλξλkkkkkkkkkk", "kμονοξkɠɠɡɠɠɠɡɠk", "kλμμνοkɠɞɠɠɞɠɠɞk", "kοξμλμkɝɟɝɝɝɞɟɝk", "kλολμλkɝɝɝɟɝɝɝɝk", "kλνμλλkɝkkɝɝkkɝk", "kkkkkkkɝɝɝɞɞɝɝɝk", "......kɝɝɞɠɠɞɝɝk", "......kɞɝɝɝɝɝɝɞk", "......kkkkkkkkkk"], "201_0": ["kkkkkkkkkkkkk...", "kλλξλλολοξμλk...", "kνξξλλμξλλξλk...", "kμνλμλλμμλοοk...", "kομομλλμμομμk...", "kμνλξοξνομνμk...", "kμνλξλkkkkkkkkkk", "kμονοξkɣɢɢɣɢɢɢɣk", "kλμμνοkɢɢɣɢɢɣɢɢk", "kοξμλμkɢɢɢɢɢɢɢɢk", "kλολμλkɣɢɢɢɢɢɢɣk", "kλνμλλkɢɥɥɢɢɥɥɢk", "kkkkkkkɢɢɢɦɦɢɢɢk", "......kɢɥɥɥɥɥɥɢk", "......kɣɢɤɢɢɤɢɣk", "......kkkkkkkkkk"], "201_3": ["kkkkkkkkkkkkk...", "kλλξλλολοξμλk...", "kνξξλλμξλλξλk...", "kμνλμλλμμλοοk...", "kομομλλμμομμk...", "kμνλξοξνομνμk...", "kμνλξλξλομμλk...", "kμονοξνkkkkkkkkk", "kλμμνονk-------k", "kοξμλμλk-^---^-k", "kλολμλμk--^-^--k", "kλνμλλμk-------k", "kkkkkkkk-^^-^^-k", ".......k-------k", ".......k)-)-)-)k", ".......kkkkkkkkk"], "201": ["kkkkkkkkkkkkk...", "kλλξλλολοξμλk...", "kνξξλλμξλλξλk...", "kμνλμλλμμλοοk...", "kομομλλμμομμk...", "kμνλξοξνομνμk...", "kμνλξλkkkkkkkkkk", "kμονοξkɠɠɡɠɠɠɡɠk", "kλμμνοkɠɞɠɠɞɠɠɞk", "kοξμλμkɝɟɝɝɝɞɟɝk", "kλολμλkɝɝɝɟɝɝɝɝk", "kλνμλλkɝkkɝɝkkɝk", "kkkkkkkɝɝɝɞɞɝɝɝk", "......kɝɝɞɠɠɞɝɝk", "......kɞɝɝɝɝɝɝɞk", "......kkkkkkkkkk"], "202": [".kkkkkkkkkkkkkk.", "kϛϙϛϛϙϙϙϙϙϛϚϙϙϙk", "kϛϚϙϙϙϚϚϙϙϛϛϚϚϙk", "kϚϙϙϙϙϙϙϙϙϙϙϙϛϚk", "kϛϙϙϙϙxxxxϚϙϛϚϚk", "kϛϙϙxxxxxxxxϙϙϛk", "kϙϚxxxxxxxxxxϚϛk", "kϛϙxxxxxxxxxxϛϙk", "kϙϙϖϗϖϖϗϖϖϗϖϖϛϙk", "kϙϚϖϖϖϖϖϖϖϖϖϖϙϚk", "kϙϙϖϖϘϖϖϘϖϖϘϖϚϙk", "kϙϚϚϘϖϖϘϖϖϘϖϙϙϚk", "kϚϙϛϙϙϛϙϙϛϙϚϙϚϙk", "kϙϙϚϙϙϚϚϙϙϚϛϛϙϙk", "kϛϙϙϙϙϙϚϙϚϚϛϚϛϙk", ".kkkkkkkkkkkkkk."], "203": [".kkkkkkkkkkkkkk.", "kϓϒϓϓϓϓϓϓϓϓϓϒϒϓk", "kϓϒϒϒϒϓϓϒϓϓϓϒϒϓk", "kϓϒϒϓϓϒϓϒϒϓϓϒϓϓk", "kϓϓϒϓϒϣϣϣϣϓϒϒϓϓk", "kϓϒϒϣϣϖϖϖϖϣϣϓϓϓk", "kϒϒϒϣϖϖϖϘϗϖϣϓϓϓk", "kϓϓϣϖϖϘϗϖϖϖϘϣϒϓk", "kϓϓϣϘϗϖϖϖϘϖϖϣϓϓk", "kϒϓϣϖϖϖϘϖϖϗϖϣϓϓk", "kϒϓϓϣϘϖϖϗϖϘϣϒϓϒk", "kϒϓϒϣϣϗϖϘϖϣϣϓϓϓk", "kϓϓϓϓϓϣϣϣϣϓϒϓϒϓk", "kϒϓϒϓϓϒϒϓϓϓϓϓϓϓk", "kϓϓϓϓϓϓϓϓϓϓϓϓϓϓk", ".kkkkkkkkkkkkkk."], "19_0": ["kʜkʝʜkʜk........", "kʜʜʜʙʜʜk........", "kʚʙʙʙʛʙk........", "kʙʛʛʙʙʙk........", "kʙʛʟʙʙʙk.kk.k..k", "kʙʚʙʚʛʙʝkʝʜkʜkkʝ", "kʛʛʛʙʛʙʜʜʟʜʜʜʜʜʜ", "kʚʙʙʙʛʚkkkkkkkkk", "kʚʛʚʛʙʙk-ʴʵ-ʵʶ-k", "kʙʚʙʙʛʚk-ʵʵ-ʶʷ-k", "kʙʚʙʚʙʙk-ʶʷʵʶ-ʵk", "kʚʟʙʙʙʙkʴʵʶʶʷ-ʴk", "kʙʚʚʙʙʚkʷʶʶʴʵʶʶk", "kʛʙʚʙʛʙk-ʵʷʶʶ--k", "kʙʚʛʛʙʙk-ʶʷ-ʵʶ-k", "kʙʙʙʛʙʙkkkkkkkkk"], "19_1": ["kʝʜʜʜʝk..kʝkʜʜʜk", "kʜʜʜʜʜk..kʜʙʚʜʜk", "kʜʜʙʜʜk..kʜʚʙʜʜk", "kʙʜʚʜʜk..kʜʙʚʜʛk", "kʚʙʙʚʚk..kʙʙʚʚʙk", "kʙʙʚʚʚk.kkʙʙʛʚʙk", "ʝʛʙʛkʙʜkʜʝʙʙʚkʙʜ", "ʜʙʙʙʙʚʙkkkkkkkkk", "ʜʚʚʙʛʙʙkʨʧʧʧʧʧʨk", "ʜʚʙʙʚʙʛkʧkʧʧʧkʧk", "ʙʙʙʙʙʙʙkʧʧʧʧʧʧʧk", "ʙʙʚʛʙʛʙkʩʨʧʧʧʨʩk", "ʛʙʛʙʙʙʚkʩʨkʨkʨʩk", "ʙʚʙʙʙʛʙkʧʨʨʨʨʨʧk", "ʛʚʛʙʙʚʚkʨʧʧʧʧʧʨk", "ʚʙʙʛʙʛʛkkkkkkkkk"], "19_2": ["kʝʜʝʝʜk.........", "kʜʜʜʜʜk.........", "kʙʛʜʛʜk.........", "kʙʙʜʚʜkkkkkkkkkk", "kʙʙʚʙʙʟʚʟʟʚʟʟʚʟʜ", "kʙʙʙʛʙʟʟʚʟʟʚʟʟʚʜ", "kʛʙʙʙʛʜʜʙʜʛʙʙʜʜʙ", "kʛʙʙʚʛʜkkkkkkkkk", "kʙʛʚʙʛʚk-ʬʭʭʭʬ-k", "kʙʙʙʚʙʙkʬʭʮʱʮʭʯk", "kʚʙʛʙʙʛkʬʭʱʲʱʭʯk", "kʚʚʙʛʙʙkʬʱʲʲʳʱʯk", "kʛʙʙʛʛʙkʬʭʮʳʮʭʯk", "kʛʛʙʚʙʙkʯʰʭʭʭʰʯk", "kʚʙʛʙʛʙk-ʯʯʯʯʯ-k", "kʙʙʛʚʙʚkkkkkkkkk"], "19_3": ["........kʜʜʝʝkʜʜ", "........kʜʜʜʟʜʜʛ", ".kk.....kʜʜʚʟʜʙʚ", "kʞʞk.kk.kʜʙʚʠʜʛʛ", "ʜkʜʝkʜʝkʝʚʙʙʟʙʙʙ", "ʙʜʚʜʚʜʜʙʙʙʚʙʟʙʙʚ", "kʙkkkʙkkkʙʙʙʠʛʙʚ", "kʛk.kʛkkkkkkkkkk", "kʙk.kʙkkʪʪʪʪʪʪʞk", "kʛk.kʛkkʪʞʞʞʞʞʫk", "kʙk.kʙkkʪʞʪʪʞʞʫk", "kʛk.kʛkkʪʞʪʞʞʞʫk", "kʙk.kʙkkʪʞʞʞʞʞʫk", "kʛk.kʛkkʪʞʞʞʞʫʫk", "kʙk.kʙkkʞʫʫʫʫʫʫk", "kʛk.kʛkkkkkkkkkk"], "200_big": ["................", "................", "....kkkkkkkk....", "...kϒϓϒϓϒϓϒϓk...", ".kkϓϔϔϔϔϔϔϔϔϒkk.", "kϓϒϔϣϤϣϣϣϣϤϣϔϓϒk", "ϒϔϔxxxxxxxxxxϔϔϓ", "ϔϣϤxxxxxxxxxxϣϣϔ", "ϣϣxxxxxxxxxxxxϣϣ", "ϣϣxxxxxxxxxxxxϤϣ", "ϤϣxxxxxxxxxxxxϣϤ", "ϣϤxxxxxxxxxxxxϣϣ", "ϣϣxxxxxxxxxxxxϣϣ", "ϣϣxxxxxxxxxxxxϣϣ", "ϣϣxxxxxxxxxxxxϤϣ", "kkkkkkkkkkkkkkkk"], "204": ["................", "................", "kkkkkkkkkkkkkkkk", "ϓϒϓϒxxxxxxxxϓϒϓϒ", "ϔϔϔϔϔxxxxxxϔϔϔϔϔ", "ϔϔϔϔϔxxxxxxϔϔϔϔϔ", "ϣϣϤϣϣϣxxxxxϣϣϣϣϣ", "ϤϣϣϣϣϣxxxxϣϣϣϣϤϣ", "ϣϣϣϣϣϤxxxxϣϣϤϣϣϣ", "ϣϣϣϤϣϣϣxxxϤϣϣϣϣϣ", "ϣϤϣϣϣϣϣxxxϣϣϣϣϣϤ", "ϣϣϣϣϣϣϤxxϣϣϣϣϤϣϣ", "ϣϣϣϣϤϣϣxxϣϣϤϣϣϣϣ", "ϣϣϤϣϣϣϣaaϤϣϣϣϣϣϣ", "ϤϣϣϣϣϣϣϤϣϣϣϣϣϣϤϣ", "kkkkkkkkkkkkkkkk"], "205": [".kkkkkkkkkkkkkk.", "k˖˒˒˒˒˒˒˒˒˒˒˒˒˓k", "k˒˒˒˒˒˒˒˒˒˒˒˒˒˓k", "k˒˒˔˔˔˔˔˔˔˔˔˒˒˓k", "k˒˒˔˕˕˔˔˔˔˕˕˒˒˓k", "k˒˒˔˕˖˔˔˔˔˕˖˒˒˓k", "k˒˒˔˔˔˔˔˔˔˔˔˒˒˓k", "k˒˒˔˔˔˔˔˔˔˔˔˒˒˓k", "k˒˒˔˔˔˔˔˕˔˔˔˒˒˓k", "k˒˒˔˔˔˔˔˔˔˔˔˒˒˓k", "k˒˒˔˔˔˔˔˔˔˔˔˒˒˓k", "k˒˒˔˔˔˔˔˔˔˔˔˒˒˓k", "k˒˒˒˒˒˒˒˒˒˒˒˒˒˓k", "k˒˒˒˒˒˒˒˒˒˒˒˒˒˓k", "k˓˓˓˓˓˓˓˓˓˓˓˓˓˔k", ".kkkkkkkkkkkkkk."], "200_0_0": ["................", "................", "................", "................", ".....kkkkkk.....", "...kkϓϒϓϒϓϒkk...", "..kϓϒϔϔϔϔϔϔϓϒk..", ".kϒϔϔϣϣϤϣϣϣϔϔϓk.", "kϓϔϤϣϣϣϣϤϣϣϣϣϔϒk", "kϔϣϣϤϣϣϣϣϤϣϣϣϣϔk", "ϒϣϣϣϣϤϣxxϣϤϣϣϣϣϓ", "ϔϤϣϣϣϣϤxxϣϣϤϣϣϣϔ", "ϣϣϤϣϣϣxxxxϣϣϤϣϣϣ", "ϣϣϣϤϣϣxxxxϣϣϣϤϣϣ", "ϣϣϣϣϤϣxxxxϣϣϣϣϤϣ", "kkkkkkkkkkkkkkkk"], "200_0_1": ["................", "................", "................", "................", ".....kkkkkk.....", "...kkϓϒϓϒϓϒkk...", "..kϓϒϔϔϔϔϔϔϓϒk..", ".kϒϔϔϣϣϤϣϣϣϔϔϓk.", "kϓϔϤϣϣϣϣϤϣϣϣϣϔϒk", "kϔϣϣϤϣϣϣϣϤϣϣϣϣϔk", "ϒϣϣϣϣϤϣxˠϣϤϣϣϣϣϓ", "ϔϤϣϣϣϣϤxxϣϣϤϣϣϣϔ", "ϣϣϤϣϣϣˠxxxϣϣϤϣϣϣ", "ϣϣϣϤϣϣxxxxϣϣϣϤϣϣ", "ϣϣϣϣϤϣxˠxxϣϣϣϣϤϣ", "kkkkkkkkkkkkkkkk"], "200_0_2": ["................", "................", "................", "................", ".....kkkkkk.....", "...kkϓϒϓϒϓϒkk...", "..kϓϒϔϔϔϔϔϔϓϒk..", ".kϒϔϔϣϣϤϣϣϣϔϔϓk.", "kϓϔϤϣϣϣϣϤϣϣϣϣϔϒk", "kϔϣϣϤϣϣϣϣϤϣϣϣϣϔk", "ϒϣϣϣϣϤϣxˢϣϤϣϣϣϣϓ", "ϔϤϣϣϣϣϤxxϣϣϤϣϣϣϔ", "ϣϣϤϣϣϣˢxxxϣϣϤϣϣϣ", "ϣϣϣϤϣϣxxxxϣϣϣϤϣϣ", "ϣϣϣϣϤϣˣˣˣˣϣϣϣϣϤϣ", "kkkkkkkkkkkkkkkk"], "200_0_3": ["................", "................", "................", "................", ".....kkkkkk.....", "...kkϓϒϓϒϓϒkk...", "..kϓϒϔϔϔϔϔϔϓϒk..", ".kϒϔϔϣϣϤϣϣϣϔϔϓk.", "kϓϔϤϣϣϣϣϤϣϣϣϣϔϒk", "kϔϣϣϤϣϣϣϣϤϣϣϣϣϔk", "ϒϣϣϣϣϤϣ˥˥ϣϤϣϣϣϣϓ", "ϔϤϣϣϣϣϤ˥˥ϣϣϤϣϣϣϔ", "ϣϣϤϣϣϣ˥˥˥˥ϣϣϤϣϣϣ", "ϣϣϣϤϣϣ˥˥˥˥ϣϣϣϤϣϣ", "ϣϣϣϣϤϣ˦˧˦˧ϣϣϣϣϤϣ", "kkkkkkkkkkkkkkkk"], "200_0_4": ["................", "................", "................", "................", ".....kkkkkk.....", "...kkϓϒϓϒϓϒkk...", "..kϓϒϔϔϔϔϔϔϓϒk..", ".kϒϔϔϣϣϤϣϣϣϔϔϓk.", "kϓϔϤϣϣϣϣϤϣϣϣϣϔϒk", "kϔϣϣϤϣϣϣϣϤϣϣϣϣϔk", "ϒϣϣϣϣϤϣxxϣϤϣϣϣϣϓ", "ϔϤϣϣϣϣϤxxϣϣϤϣϣϣϔ", "ϣϣϤϣϣϣxxxxϣϣϤϣϣϣ", "ϣϣϣϤϣϣx˨x˨ϣϣϣϤϣϣ", "ϣϣϣϣϤϣ˨˩˨˩ϣϣϣϣϤϣ", "kkkkkkkkkkkkkkkk"], "200_1_0": ["................", "................", "................", "................", ".....kkkkkk.....", "...kkϓϒϓϒϓϒkk...", "..kϓϒϔϔϔϔϔϔϓϒk..", ".kϒϔϔϣϣϤϣϣϣϔϔϓk.", "kϓϔϤϣϣxxxxϣϣϣϔϒk", "kϔϣϣϤxxxxxxϣϣϣϔk", "ϒϣϣϣxxxxxxxxϣϣϣϓ", "ϔϤϣϣxxxxxxxxϣϣϣϔ", "ϣϣϤϣxxxxxxxxϤϣϣϣ", "ϣϣϣϤxxxxxxxxϣϤϣϣ", "ϣϣϣϣxxxxxxxxϣϣϤϣ", "kkkkkkkkkkkkkkkk"], "200_1_1": ["................", "................", "................", "................", ".....kkkkkk.....", "...kkϓϒϓϒϓϒkk...", "..kϓϒϔϔϔϔϔϔϓϒk..", ".kϒϔϔϣϣϤϣϣϣϔϔϓk.", "kϓϔϤϣϣˠxˠxϣϣϣϔϒk", "kϔϣϣϤxxxˡxˠϣϣϣϔk", "ϒϣϣϣˠxxxxxxxϣϣϣϓ", "ϔϤϣϣˡxxxxxxxϣϣϣϔ", "ϣϣϤϣxxxxxxxxϤϣϣϣ", "ϣϣϣϤxˡxxˡxxˡϣϤϣϣ", "ϣϣϣϣxˠxxˠxxˠϣϣϤϣ", "kkkkkkkkkkkkkkkk"], "200_1_2": ["................", "................", "................", "................", ".....kkkkkk.....", "...kkϓϒϓϒϓϒkk...", "..kϓϒϔϔϔϔϔϔϓϒk..", ".kϒϔϔϣϣϤϣϣϣϔϔϓk.", "kϓϔϤϣϣˢxˢxϣϣϣϔϒk", "kϔϣϣϤxˢxˢxˢϣϣϣϔk", "ϒϣϣϣˢxˢxˤxˢxϣϣϣϓ", "ϔϤϣϣˢxxxxxˢxϣϣϣϔ", "ϣϣϤϣˤxxxxxxxϤϣϣϣ", "ϣϣϣϤxxxxxxxxϣϤϣϣ", "ϣϣϣϣˣˣˣˣˣˣˣˣϣϣϤϣ", "kkkkkkkkkkkkkkkk"], "200_1_3": ["................", "................", "................", "................", ".....kkkkkk.....", "...kkϓϒϓϒϓϒkk...", "..kϓϒϔϔϔϔϔϔϓϒk..", ".kϒϔϔϣϣϤϣϣϣϔϔϓk.", "kϓϔϤϣϣ˥˥˦˥ϣϣϣϔϒk", "kϔϣϣϤ˥˥˥˥˥˥ϣϣϣϔk", "ϒϣϣϣ˥˥˥˥˥˥˥˥ϣϣϣϓ", "ϔϤϣϣ˥˥˥˥˥˥˥˥ϣϣϣϔ", "ϣϣϤϣ˥˥˥˥˥˥˥˥Ϥϣϣϣ", "ϣϣϣϤ˥˧˥˥˧˥˥˧ϣϤϣϣ", "ϣϣϣϣ˦˧˦˧˦˧˦˧ϣϣϤϣ", "kkkkkkkkkkkkkkkk"], "200_1_4": ["................", "................", "................", "................", ".....kkkkkk.....", "...kkϓϒϓϒϓϒkk...", "..kϓϒϔϔϔϔϔϔϓϒk..", ".kϒϔϔϣϣϤϣϣϣϔϔϓk.", "kϓϔϤϣϣx˩xxϣϣϣϔϒk", "kϔϣϣϤxxxxx˩ϣϣϣϔk", "ϒϣϣϣ˩xxxxxxxϣϣϣϓ", "ϔϤϣϣxxxxxxxxϣϣϣϔ", "ϣϣϤϣxxxxxxxxϤϣϣϣ", "ϣϣϣϤx˨x˨x˨x˨ϣϤϣϣ", "ϣϣϣϣ˨˩˨˩˨˩˨˩ϣϣϤϣ", "kkkkkkkkkkkkkkkk"], "200_2_0": ["................", "................", "....kkkkkkkk....", "...kϒϓϒϓϒϓϒϓk...", ".kkϓϔϔϔϔϔϔϔϔϒkk.", "kϓϒϔϣϤϣϣϣϣϤϣϔϓϒk", "ϒϔϔxxxxxxxxxxϔϔϓ", "ϔϣϤxxxxxxxxxxϣϣϔ", "ϣϣxxxxxxxxxxxxϣϣ", "ϣϣxxxxxxxxxxxxϤϣ", "ϤϣxxxxxxxxxxxxϣϤ", "ϣϤxxxxxxxxxxxxϣϣ", "ϣϣxxxxxxxxxxxxϣϣ", "ϣϣxxxxxxxxxxxxϣϣ", "ϣϣxxxxxxxxxxxxϤϣ", "kkkkkkkkkkkkkkkk"], "200_2_1": ["................", "................", "....kkkkkkkk....", "...kϒϓϒϓϒϓϒϓk...", ".kkϓϔϔϔϔϔϔϔϔϒkk.", "kϓϒϔϣϤϣϣϣϣϤϣϔϓϒk", "ϒϔϔxˠxˠxˠxˠxˠϔϔϓ", "ϔϣϤxxxˡxxxˡxxϣϣϔ", "ϣϣˠxxxxxxxxxxxϣϣ", "ϣϣˡxxxxxxxxxxxϤϣ", "ϤϣxxxxxxxxxxxxϣϤ", "ϣϤxxxxxxxxxxxxϣϣ", "ϣϣxxxxxxxxxxxxϣϣ", "ϣϣxˡxxˡxxˡxxˡxϣϣ", "ϣϣxˠxxˠxxˠxxˠxϤϣ", "kkkkkkkkkkkkkkkk"], "200_2_2": ["................", "................", "....kkkkkkkk....", "...kϒϓϒϓϒϓϒϓk...", ".kkϓϔϔϔϔϔϔϔϔϒkk.", "kϓϒϔϣϤϣϣϣϣϤϣϔϓϒk", "ϒϔϔxˢxˢxˢxˢxˢϔϔϓ", "ϔϣϤxˢxˢxˢxˢxˢϣϣϔ", "ϣϣˢxˢxˤxˢxˤxˢxϣϣ", "ϣϣˢxxxxxxxxxxxϤϣ", "ϤϣˤxxxxxxxxxxxϣϤ", "ϣϤxxxxxxxxxxxxϣϣ", "ϣϣxxxxxxxxxxxxϣϣ", "ϣϣxxxxxxxxxxxxϣϣ", "ϣϣˣˣˣˣˣˣˣˣˣˣˣˣϤϣ", "kkkkkkkkkkkkkkkk"], "200_2_3": ["................", "................", "....kkkkkkkk....", "...kϒϓϒϓϒϓϒϓk...", ".kkϓϔϔϔϔϔϔϔϔϒkk.", "kϓϒϔϣϤϣϣϣϣϤϣϔϓϒk", "ϒϔϔ˥˥˥˥˥˦˥˥˥˥ϔϔϓ", "ϔϣϤ˥˥˥˥˥˥˥˥˥˥ϣϣϔ", "ϣϣ˥˥˥˥˥˥˥˥˥˥˥˥ϣϣ", "ϣϣ˥˥˥˥˥˥˥˥˥˥˥˥Ϥϣ", "Ϥϣ˥˥˥˥˥˥˥˥˥˥˥˥ϣϤ", "ϣϤ˥˥˥˥˥˥˥˥˥˥˥˥ϣϣ", "ϣϣ˥˥˥˥˥˥˥˥˥˥˥˥ϣϣ", "ϣϣ˥˧˥˥˧˥˥˧˥˥˧˥ϣϣ", "ϣϣ˦˧˦˧˦˧˦˧˦˧˦˧Ϥϣ", "kkkkkkkkkkkkkkkk"], "200_2_4": ["................", "................", "....kkkkkkkk....", "...kϒϓϒϓϒϓϒϓk...", ".kkϓϔϔϔϔϔϔϔϔϒkk.", "kϓϒϔϣϤϣϣϣϣϤϣϔϓϒk", "ϒϔϔxx˩xx˩xx˩xϔϔϓ", "ϔϣϤxxxxxxxxxxϣϣϔ", "ϣϣ˩xxxxxxxxxxxϣϣ", "ϣϣxxxxxxxxxxxxϤϣ", "ϤϣxxxxxxxxxxxxϣϤ", "ϣϤxxxxxxxxxxxxϣϣ", "ϣϣxxxxxxxxxxxxϣϣ", "ϣϣx˨x˨x˨x˨x˨x˨ϣϣ", "ϣϣ˨˩˨˩˨˩˨˩˨˩˨˩Ϥϣ", "kkkkkkkkkkkkkkkk"], "206": ["................", "................", ".....kkkkkk.....", "...kkγγγγγγkk...", "..kγγααααααγγk..", ".kγγααααααααγγk.", ".kγααααδδααααγk.", ".kγααααδδααααγk.", ".kγααααεεααααγk.", ".kγααααεεααααγk.", ".kγγααααααααγγk.", "..kγγααααααγγk..", "...kkγγγγγγkk...", ".....kkkkkk.....", "................", "................"], "20_g": ["......kkkkkkk...", ".....kˇˇˇˇˇˇˇk..", "....kˇˉˉˉˉˉˉˉˇk.", "...kˇˉkkkkkkkˉˇk", "...kkkkkkk..kˉˇk", "..kˇˇˇˇˇˇˇk.kˉˇk", ".kˇˈˈˈˈˈˈˈˇkkˉˇk", "kˇˈkkkkkkkˈˇkˉˇk", "kˇˈkˇˉkkkkkkkkkk", "kˇˈkkˇˉˉk˪˪˪˪˪˪k", "kˇˈk.kˇˇkˬˬ˪˪ˬˬk", "kˇˈk..kkk˭˪˪˪˪˭k", "kˇˈkk...k˪˪˪˪˪˪k", ".kˇˈˈk.kk˫˪ˮˮ˪˫k", "..kˇˇk.kkˮ˫˫˫˫ˮk", "...kk...kkkkkkkk"], "rp_1_0_0": ["................", "................", "......ˆ˄ˆ˄......", "......˄˅˄˅......", "....ʿˀ˂ˁʿˀ......", "....ʿʿˁ˂ʿʿ......", "....ʿˀ..........", "....ʿʿ..........", "....ʿˀ..........", "....ʿʿ..........", "....ʿˀ....ʿˀ....", "....ʿʿ....ʿʿ....", "....˂ˁʿˀʿˀʿˀ....", "....ˁ˂ʿʿʿʿʿʿ....", "..............bb", "..............By"], "rp_1_0_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯˯ˆ˄ˆ˄˯˯˯˰˯k", "k˯˰˯˯˯˄˅˄˅˯˯˯˯˯k", "k˯˯˯ʿˀ˂ˁʿˀ˯˯˰˯˯k", "k˰˯˯ʿʿˁ˂ʿʿ˯˯˯˯˯k", "k˯˯˯ʿˀ˯˯˯˯˯˰˯˯˯k", "k˯˯˯ʿʿ˯˰˯˯˯˯˯˯˰k", "k˯˯˰ʿˀ˯˯˯˯˰˯˯˯˯k", "k˯˯˯ʿʿ˰˯˯˯˯˯˯˰˯k", "k˯˰˯ʿˀ˯˯˯˰ʿˀ˯˯˯k", "k˯˯˯ʿʿ˯˯˯˯ʿʿ˰˯˯k", "k˰˯˯˂ˁʿˀʿˀʿˀ˯˯˯k", "k˯˯˯ˁ˂ʿʿʿʿʿʿ˯˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_1_1_0": ["................", "................", "......ˆ˄ˆ˄......", "......˄˅˄˅......", "....ʿˀ˂ˁʿˀ......", "....ʿʿˁ˂ʿʿ......", "....ʿˀ..........", "....ʿʿ..........", "....ʿˀ..........", "....ʿʿ..........", "....ʿˀ....ʿˀ....", "....ʿʿ....ʿʿ....", "....˂ˁʿˀʿˀʿˀ....", "....ˁ˂ʿʿʿʿʿʿ....", "˳˴˳˳˴˳˳˴˳˳˴˳˳˴bb", "˴˳˳˴˳˳˴˳˳˴˳˳˴˳By"], "rp_1_2_0": ["................", "................", "......ˆ˄ˆ˄......", "......˄˅˄˅......", "....ʿˀ˂ˁʿˀ......", "....ʿʿˁ˂ʿʿ......", "....ʿˀ..........", "....ʿʿ..........", "....ʿˀ..........", "....ʿʿ..........", "....ʿˀ....ʿˀ....", "....ʿʿ....ʿʿ....", "....˂ˁʿˀʿˀʿˀ....", "....ˁ˂ʿʿʿʿʿʿ....", "..............bb", "..............By"], "rp_1_3_0": ["................", "................", "......ˆ˄ˆ˄......", "......˄˅˄˅......", "....ʿˀ˂ˁʿˀ......", "....ʿʿˁ˂ʿʿ......", "....ʿˀ..........", "....ʿʿ..........", "....ʿˀ..........", "....ʿʿ..........", "....ʿˀ....ʿˀ....", "....ʿʿ....ʿʿ....", "....˂ˁʿˀʿˀʿˀ....", "....ˁ˂ʿʿʿʿʿʿ....", "..............bb", "..............By"], "rp_1_4_0": ["................", "................", "......ˆ˄ˆ˄......", "......˄˅˄˅......", "....ʿˀ˂ˁʿˀ......", "....ʿʿˁ˂ʿʿ......", "....ʿˀ..........", "....ʿʿ..........", "....ʿˀ..........", "....ʿʿ..........", "....ʿˀ....ʿˀ....", "....ʿʿ....ʿʿ....", "....˂ˁʿˀʿˀʿˀ....", "....ˁ˂ʿʿʿʿʿʿ....", "˷˸˷˷˸˷˷˸˷˷˸˷˷˸bb", "˸˷˷˸˷˷˸˷˷˸˷˷˸˷By"], "rp_1_4_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯˯ˆ˄ˆ˄˯˯˯˰˯k", "k˯˰˯˯˯˄˅˄˅˯˯˯˯˯k", "k˯˯˯ʿˀ˂ˁʿˀ˯˯˰˯˯k", "k˰˯˯ʿʿˁ˂ʿʿ˯˯˯˯˯k", "k˯˯˯ʿˀ˯˯˯˯˯˰˯˯˯k", "k˯˯˯ʿʿ˯˰˯˯˯˯˯˯˰k", "k˯˯˰ʿˀ˯˯˯˯˰˯˯˯˯k", "k˯˯˯ʿʿ˰˯˯˯˯˯˯˰˯k", "k˯˰˯ʿˀ˯˯˯˰ʿˀ˯˯˯k", "k˯˯˯ʿʿ˯˯˯˯ʿʿ˰˯˯k", "k˰˯˯˂ˁʿˀʿˀʿˀ˯˯˯k", "k˯˯˯ˁ˂ʿʿʿʿʿʿ˯˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_1_5_0": ["kkkkkkkkkkkkkkkk", "k˱˱˲˱˱˱˱˱˱˲˱˱˱˱k", "k˱˱˱˱˱ˆ˄ˆ˄˱˱˱˲˱k", "k˱˲˱˱˱˄˅˄˅˱˱˱˱˱k", "k˱˱˱ʿˀ˂ˁʿˀ˱˱˲˱˱k", "k˲˱˱ʿʿˁ˂ʿʿ˱˱˱˱˱k", "k˱˱˱ʿˀ˱˱˱˱˱˲˱˱˱k", "k˱˱˱ʿʿ˱˲˱˱˱˱˱˱˲k", "k˱˱˲ʿˀ˱˱˱˱˲˱˱˱˱k", "k˱˱˱ʿʿ˲˱˱˱˱˱˱˲˱k", "k˱˲˱ʿˀ˱˱˱˲ʿˀ˱˱˱k", "k˱˱˱ʿʿ˱˱˱˱ʿʿ˲˱˱k", "k˲˱˱˂ˁʿˀʿˀʿˀ˱˱˱k", "k˱˱˱ˁ˂ʿʿʿʿʿʿ˱˱˱k", "k˱˱˱˱˱˱˲˱˱˱˱˱˱˲k", "kkkkkkkkkkkkkkkk"], "rp_1_6_0": ["................", "................", "......ˆ˄ˆ˄......", "......˄˅˄˅......", "....ʿˀ˂ˁʿˀ......", "....ʿʿˁ˂ʿʿ......", "....ʿˀ..........", "....ʿʿ..........", "....ʿˀ..........", "....ʿʿ..........", "....ʿˀ....ʿˀ....", "....ʿʿ....ʿʿ....", "....˂ˁʿˀʿˀʿˀ....", "....ˁ˂ʿʿʿʿʿʿ....", "˹˺˹˹˺˹˹˺˹˹˺˹˹˺bb", "˺˹˹˺˹˹˺˹˹˺˹˹˺˹By"], "rp_2_0_0": ["................", "................", "................", "......ˆ.........", "................", ".....ʿˀˁʿ.......", ".....ˀ..ˁ.......", ".....ʿ..........", ".....ˁ..........", ".....ˀ..........", "................", ".........ˀ......", ".......ˆ.ˁ......", "................", "..............bb", "..............By"], "rp_2_0_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯˯˰˯˯˯˯˯˯˰˯k", "k˯˰˯˯˯ˆ˯˯˰˯˯˯˯˯k", "k˯˯˯˯˰˯˯˯˯˯˯˰˯˯k", "k˰˯˯˯ʿˀˁʿ˯˯˯˯˯˯k", "k˯˯˯˰ˀ˯˯ˁ˯˯˰˯˯˯k", "k˯˯˯˯ʿ˯˰˯˯˯˯˯˯˰k", "k˯˯˰˯ˁ˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯ˀ˰˯˯˯˯˯˯˰˯k", "k˯˰˯˯˯˯˯˯˰˯˯˯˯˯k", "k˯˯˯˯˰˯˯˯ˀ˯˯˰˯˯k", "k˰˯˯˯˯˯ˆ˰ˁ˯˯˯˯˯k", "k˯˯˯˰˯˯˯˯˯˯˰˯˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_2_1_0": ["................", "................", "................", "......ˆ.........", "................", ".....ʿˀˁʿ.......", ".....ˀ..ˁ.......", ".....ʿ..........", ".....ˁ..........", ".....ˀ..........", "................", ".........ˀ......", ".......ˆ.ˁ......", "................", "˳˴˳˳˴˳˳˴˳˳˴˳˳˴bb", "˴˳˳˴˳˳˴˳˳˴˳˳˴˳By"], "rp_2_2_0": ["................", "................", "................", "......ˆ.........", "......˵.........", ".....ʿˀˁʿ.......", ".....ˀ.˵ˁ.......", ".....ʿ.˶˵.......", ".....ˁ..˶.......", ".....ˀ..........", ".....˵..........", ".....˶...ˀ......", ".......ˆ.ˁ......", "................", "..............bb", "..............By"], "rp_2_3_0": ["................", "................", "................", "......ˆ.........", "......˵.........", ".....ʿˀˁʿ.......", ".....ˀ.˵ˁ.......", ".....ʿ.˶˵.......", ".....ˁ..˶.......", ".....ˀ..........", ".....˵..........", ".....˶...ˀ......", ".......ˆ.ˁ......", "................", "..............bb", "..............By"], "rp_2_4_0": ["................", "................", "................", "......ˆ.........", "................", ".....ʿˀˁʿ.......", ".....ˀ..ˁ.......", ".....ʿ..........", ".....ˁ..........", ".....ˀ..........", "................", ".........ˀ......", ".......ˆ.ˁ......", "................", "˷˸˷˷˸˷˷˸˷˷˸˷˷˸bb", "˸˷˷˸˷˷˸˷˷˸˷˷˸˷By"], "rp_2_4_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯˯˰˯˯˯˯˯˯˰˯k", "k˯˰˯˯˯ˆ˯˯˰˯˯˯˯˯k", "k˯˯˯˯˰˯˯˯˯˯˯˰˯˯k", "k˰˯˯˯ʿˀˁʿ˯˯˯˯˯˯k", "k˯˯˯˰ˀ˯˯ˁ˯˯˰˯˯˯k", "k˯˯˯˯ʿ˯˰˯˯˯˯˯˯˰k", "k˯˯˰˯ˁ˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯ˀ˰˯˯˯˯˯˯˰˯k", "k˯˰˯˯˯˯˯˯˰˯˯˯˯˯k", "k˯˯˯˯˰˯˯˯ˀ˯˯˰˯˯k", "k˰˯˯˯˯˯ˆ˰ˁ˯˯˯˯˯k", "k˯˯˯˰˯˯˯˯˯˯˰˯˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_2_5_0": ["kkkkkkkkkkkkkkkk", "k˱˱˲˱˱˱˱˱˱˲˱˱˱˱k", "k˱˱˱˱˱˲˱˱˱˱˱˱˲˱k", "k˱˲˱˱˱ˆ˱˱˲˱˱˱˱˱k", "k˱˱˱˱˲˱˱˱˱˱˱˲˱˱k", "k˲˱˱˱ʿˀˁʿ˱˱˱˱˱˱k", "k˱˱˱˲ˀ˱˱ˁ˱˱˲˱˱˱k", "k˱˱˱˱ʿ˱˲˱˱˱˱˱˱˲k", "k˱˱˲˱ˁ˱˱˱˱˲˱˱˱˱k", "k˱˱˱˱ˀ˲˱˱˱˱˱˱˲˱k", "k˱˲˱˱˱˱˱˱˲˱˱˱˱˱k", "k˱˱˱˱˲˱˱˱ˀ˱˱˲˱˱k", "k˲˱˱˱˱˱ˆ˲ˁ˱˱˱˱˱k", "k˱˱˱˲˱˱˱˱˱˱˲˱˱˱k", "k˱˱˱˱˱˱˲˱˱˱˱˱˱˲k", "kkkkkkkkkkkkkkkk"], "rp_2_6_0": ["................", "................", "................", "......ˆ.........", "................", ".....ʿˀˁʿ.......", ".....ˀ..ˁ.......", ".....ʿ..........", ".....ˁ..........", ".....ˀ..........", "................", ".........ˀ......", ".......ˆ.ˁ......", "................", "˹˺˹˹˺˹˹˺˹˹˺˹˹˺bb", "˺˹˹˺˹˹˺˹˹˺˹˹˺˹By"], "rp_3_0_0": ["................", "................", "........ʿˀʿˀ....", "........ʿʿʿʿ....", "..........ʿˀ....", "..........ʿʿ....", "..........ʿˀ....", "..........ʿʿ....", "..........˂ˁ....", "..........ˁ˂....", "....ʿˀʿˀʿˀʿˀ....", "....ʿʿʿʿʿʿʿʿ....", "....˂ˁ..........", "....ˁ˂..........", "..............bb", "..............By"], "rp_3_0_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯˯˰˯ʿˀʿˀ˯˰˯k", "k˯˰˯˯˯˯˯ʿʿʿʿ˯˯˯k", "k˯˯˯˯˰˯˯˯˯ʿˀ˰˯˯k", "k˰˯˯˯˯˯˯˰˯ʿʿ˯˯˯k", "k˯˯˯˰˯˯˯˯˯ʿˀ˯˯˯k", "k˯˯˯˯˯˯˰˯˯ʿʿ˯˯˰k", "k˯˯˰˯˯˯˯˯˯˂ˁ˯˯˯k", "k˯˯˯˯˯˰˯˯˯ˁ˂˯˰˯k", "k˯˰˯ʿˀʿˀʿˀʿˀ˯˯˯k", "k˯˯˯ʿʿʿʿʿʿʿʿ˰˯˯k", "k˰˯˯˂ˁ˯˯˰˯˯˯˯˯˯k", "k˯˯˯ˁ˂˯˯˯˯˯˰˯˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_3_1_0": ["................", "................", "........ʿˀʿˀ....", "........ʿʿʿʿ....", "..........ʿˀ....", "..........ʿʿ....", "..........ʿˀ....", "..........ʿʿ....", "..........˂ˁ....", "..........ˁ˂....", "....ʿˀʿˀʿˀʿˀ....", "....ʿʿʿʿʿʿʿʿ....", "....˂ˁ..........", "....ˁ˂..........", "˳˴˳˳˴˳˳˴˳˳˴˳˳˴bb", "˴˳˳˴˳˳˴˳˳˴˳˳˴˳By"], "rp_3_2_0": ["................", "................", "........ʿˀʿˀ....", "........ʿʿʿʿ....", "........˶.ʿˀ....", "..........ʿʿ....", "..........ʿˀ....", "..........ʿʿ....", "..........˂ˁ....", "..........ˁ˂....", "....ʿˀʿˀʿˀʿˀ....", "....ʿʿʿʿʿʿʿʿ....", "....˂ˁ..........", "....ˁ˂..........", "..............bb", "..............By"], "rp_3_3_0": ["................", "................", "........ʿˀʿˀ....", "........ʿʿʿʿ....", "........˶.ʿˀ....", "..........ʿʿ....", "..........ʿˀ....", "..........ʿʿ....", "..........˂ˁ....", "..........ˁ˂....", "....ʿˀʿˀʿˀʿˀ....", "....ʿʿʿʿʿʿʿʿ....", "....˂ˁ..........", "....ˁ˂..........", "..............bb", "..............By"], "rp_3_4_0": ["................", "................", "........ʿˀʿˀ....", "........ʿʿʿʿ....", "..........ʿˀ....", "..........ʿʿ....", "..........ʿˀ....", "..........ʿʿ....", "..........˂ˁ....", "..........ˁ˂....", "....ʿˀʿˀʿˀʿˀ....", "....ʿʿʿʿʿʿʿʿ....", "....˂ˁ..........", "....ˁ˂..........", "˷˸˷˷˸˷˷˸˷˷˸˷˷˸bb", "˸˷˷˸˷˷˸˷˷˸˷˷˸˷By"], "rp_3_4_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯˯˰˯ʿˀʿˀ˯˰˯k", "k˯˰˯˯˯˯˯ʿʿʿʿ˯˯˯k", "k˯˯˯˯˰˯˯˯˯ʿˀ˰˯˯k", "k˰˯˯˯˯˯˯˰˯ʿʿ˯˯˯k", "k˯˯˯˰˯˯˯˯˯ʿˀ˯˯˯k", "k˯˯˯˯˯˯˰˯˯ʿʿ˯˯˰k", "k˯˯˰˯˯˯˯˯˯˂ˁ˯˯˯k", "k˯˯˯˯˯˰˯˯˯ˁ˂˯˰˯k", "k˯˰˯ʿˀʿˀʿˀʿˀ˯˯˯k", "k˯˯˯ʿʿʿʿʿʿʿʿ˰˯˯k", "k˰˯˯˂ˁ˯˯˰˯˯˯˯˯˯k", "k˯˯˯ˁ˂˯˯˯˯˯˰˯˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_3_5_0": ["kkkkkkkkkkkkkkkk", "k˱˱˲˱˱˱˱˱˱˲˱˱˱˱k", "k˱˱˱˱˱˲˱ʿˀʿˀ˱˲˱k", "k˱˲˱˱˱˱˱ʿʿʿʿ˱˱˱k", "k˱˱˱˱˲˱˱˱˱ʿˀ˲˱˱k", "k˲˱˱˱˱˱˱˲˱ʿʿ˱˱˱k", "k˱˱˱˲˱˱˱˱˱ʿˀ˱˱˱k", "k˱˱˱˱˱˱˲˱˱ʿʿ˱˱˲k", "k˱˱˲˱˱˱˱˱˱˂ˁ˱˱˱k", "k˱˱˱˱˱˲˱˱˱ˁ˂˱˲˱k", "k˱˲˱ʿˀʿˀʿˀʿˀ˱˱˱k", "k˱˱˱ʿʿʿʿʿʿʿʿ˲˱˱k", "k˲˱˱˂ˁ˱˱˲˱˱˱˱˱˱k", "k˱˱˱ˁ˂˱˱˱˱˱˲˱˱˱k", "k˱˱˱˱˱˱˲˱˱˱˱˱˱˲k", "kkkkkkkkkkkkkkkk"], "rp_3_6_0": ["................", "................", "........ʿˀʿˀ....", "........ʿʿʿʿ....", "..........ʿˀ....", "..........ʿʿ....", "..........ʿˀ....", "..........ʿʿ....", "..........˂ˁ....", "..........ˁ˂....", "....ʿˀʿˀʿˀʿˀ....", "....ʿʿʿʿʿʿʿʿ....", "....˂ˁ..........", "....ˁ˂..........", "˹˺˹˹˺˹˹˺˹˹˺˹˹˺bb", "˺˹˹˺˹˹˺˹˹˺˹˹˺˹By"], "rp_4_0_0": ["................", "................", "..˂ˁ............", "..ˁ˂............", "..ʿˀ....ʿˀ......", "..ʿʿ....ʿʿ......", "..ʿˀ....ʿˀ......", "..ʿʿ....ʿʿ......", "..ʿˀʿˀʿˀ˂ˁ......", "..ʿʿʿʿʿʿˁ˂......", "......ʿˀ....ˆ˄..", "......ʿʿ....˄˅..", "..........ʿˀ....", "..........ʿʿ....", "..............bb", "..............By"], "rp_4_0_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˂ˁ˯˯˰˯˯˯˯˯˯˰˯k", "k˯ˁ˂˯˯˯˯˯˰˯˯˯˯˯k", "k˯ʿˀ˯˰˯˯ʿˀ˯˯˰˯˯k", "k˰ʿʿ˯˯˯˯ʿʿ˯˯˯˯˯k", "k˯ʿˀ˰˯˯˯ʿˀ˯˰˯˯˯k", "k˯ʿʿ˯˯˯˰ʿʿ˯˯˯˯˰k", "k˯ʿˀʿˀʿˀ˂ˁ˰˯˯˯˯k", "k˯ʿʿʿʿʿʿˁ˂˯˯˯˰˯k", "k˯˰˯˯˯ʿˀ˯˰˯˯ˆ˄˯k", "k˯˯˯˯˰ʿʿ˯˯˯˯˄˅˯k", "k˰˯˯˯˯˯˯˰˯ʿˀ˯˯˯k", "k˯˯˯˰˯˯˯˯˯ʿʿ˯˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_4_1_0": ["................", "................", "..˂ˁ............", "..ˁ˂............", "..ʿˀ....ʿˀ......", "..ʿʿ....ʿʿ......", "..ʿˀ....ʿˀ......", "..ʿʿ....ʿʿ......", "..ʿˀʿˀʿˀ˂ˁ......", "..ʿʿʿʿʿʿˁ˂......", "......ʿˀ....ˆ˄..", "......ʿʿ....˄˅..", "..........ʿˀ....", "..........ʿʿ....", "˳˴˳˳˴˳˳˴˳˳˴˳˳˴bb", "˴˳˳˴˳˳˴˳˳˴˳˳˴˳By"], "rp_4_2_0": ["................", "................", "..˂ˁ............", "..ˁ˂............", "..ʿˀ....ʿˀ......", "..ʿʿ....ʿʿ......", "..ʿˀ....ʿˀ......", "..ʿʿ....ʿʿ......", "..ʿˀʿˀʿˀ˂ˁ......", "..ʿʿʿʿʿʿˁ˂......", "......ʿˀ....ˆ˄..", "......ʿʿ....˄˅..", "..........ʿˀ....", "..........ʿʿ....", "..............bb", "..............By"], "rp_4_3_0": ["................", "................", "..˂ˁ............", "..ˁ˂............", "..ʿˀ....ʿˀ......", "..ʿʿ....ʿʿ......", "..ʿˀ....ʿˀ......", "..ʿʿ....ʿʿ......", "..ʿˀʿˀʿˀ˂ˁ......", "..ʿʿʿʿʿʿˁ˂......", "......ʿˀ....ˆ˄..", "......ʿʿ....˄˅..", "..........ʿˀ....", "..........ʿʿ....", "..............bb", "..............By"], "rp_4_4_0": ["................", "................", "..˂ˁ............", "..ˁ˂............", "..ʿˀ....ʿˀ......", "..ʿʿ....ʿʿ......", "..ʿˀ....ʿˀ......", "..ʿʿ....ʿʿ......", "..ʿˀʿˀʿˀ˂ˁ......", "..ʿʿʿʿʿʿˁ˂......", "......ʿˀ....ˆ˄..", "......ʿʿ....˄˅..", "..........ʿˀ....", "..........ʿʿ....", "˷˸˷˷˸˷˷˸˷˷˸˷˷˸bb", "˸˷˷˸˷˷˸˷˷˸˷˷˸˷By"], "rp_4_4_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˂ˁ˯˯˰˯˯˯˯˯˯˰˯k", "k˯ˁ˂˯˯˯˯˯˰˯˯˯˯˯k", "k˯ʿˀ˯˰˯˯ʿˀ˯˯˰˯˯k", "k˰ʿʿ˯˯˯˯ʿʿ˯˯˯˯˯k", "k˯ʿˀ˰˯˯˯ʿˀ˯˰˯˯˯k", "k˯ʿʿ˯˯˯˰ʿʿ˯˯˯˯˰k", "k˯ʿˀʿˀʿˀ˂ˁ˰˯˯˯˯k", "k˯ʿʿʿʿʿʿˁ˂˯˯˯˰˯k", "k˯˰˯˯˯ʿˀ˯˰˯˯ˆ˄˯k", "k˯˯˯˯˰ʿʿ˯˯˯˯˄˅˯k", "k˰˯˯˯˯˯˯˰˯ʿˀ˯˯˯k", "k˯˯˯˰˯˯˯˯˯ʿʿ˯˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_4_5_0": ["kkkkkkkkkkkkkkkk", "k˱˱˲˱˱˱˱˱˱˲˱˱˱˱k", "k˱˂ˁ˱˱˲˱˱˱˱˱˱˲˱k", "k˱ˁ˂˱˱˱˱˱˲˱˱˱˱˱k", "k˱ʿˀ˱˲˱˱ʿˀ˱˱˲˱˱k", "k˲ʿʿ˱˱˱˱ʿʿ˱˱˱˱˱k", "k˱ʿˀ˲˱˱˱ʿˀ˱˲˱˱˱k", "k˱ʿʿ˱˱˱˲ʿʿ˱˱˱˱˲k", "k˱ʿˀʿˀʿˀ˂ˁ˲˱˱˱˱k", "k˱ʿʿʿʿʿʿˁ˂˱˱˱˲˱k", "k˱˲˱˱˱ʿˀ˱˲˱˱ˆ˄˱k", "k˱˱˱˱˲ʿʿ˱˱˱˱˄˅˱k", "k˲˱˱˱˱˱˱˲˱ʿˀ˱˱˱k", "k˱˱˱˲˱˱˱˱˱ʿʿ˱˱˱k", "k˱˱˱˱˱˱˲˱˱˱˱˱˱˲k", "kkkkkkkkkkkkkkkk"], "rp_4_6_0": ["................", "................", "..˂ˁ............", "..ˁ˂............", "..ʿˀ....ʿˀ......", "..ʿʿ....ʿʿ......", "..ʿˀ....ʿˀ......", "..ʿʿ....ʿʿ......", "..ʿˀʿˀʿˀ˂ˁ......", "..ʿʿʿʿʿʿˁ˂......", "......ʿˀ....ˆ˄..", "......ʿʿ....˄˅..", "..........ʿˀ....", "..........ʿʿ....", "˹˺˹˹˺˹˹˺˹˹˺˹˹˺bb", "˺˹˹˺˹˹˺˹˹˺˹˹˺˹By"], "rp_5_0_0": ["˂ˁ..............", "ˁ˂..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "˂ˁ....ʿˀʿˀ˂ˁʿˀ..", "ˁ˂....ʿʿʿʿˁ˂ʿʿ..", "............ˆ˄ˆ˄", "............˄˅˄˅", "......ˆ˄......bb", "......˄˅......By"], "rp_5_0_1": ["˂ˁkkkkkkkkkkkkkk", "ˁ˂˯˰˯˯˯˯˯˯˰˯˯˯˯k", "ʿˀ˯˯˯˯˰˯˯˯˯˯˯˰˯k", "ʿʿ˰˯˯˯˯˯˯˰˯˯˯˯˯k", "ʿˀ˯˯˯˰˯˯˯˯˯˯˰˯˯k", "ʿʿ˯˯˯˯˯˯˰˯˯˯˯˯˯k", "ʿˀ˯˯˰˯˯˯˯˯˯˰˯˯˯k", "ʿʿ˯˯˯˯˯˰˯˯˯˯˯˯˰k", "ʿˀ˯˰˯˯˯˯˯˯˰˯˯˯˯k", "ʿʿ˯˯˯˯˰˯˯˯˯˯˯˰˯k", "˂ˁ˰˯˯˯ʿˀʿˀ˂ˁʿˀ˯k", "ˁ˂˯˯˯˰ʿʿʿʿˁ˂ʿʿ˯k", "k˰˯˯˯˯˯˯˰˯˯˯ˆ˄ˆ˄", "k˯˯˯˰˯˯˯˯˯˯˰˄˅˄˅", "k˯˯˯˯˯ˆ˄˯˯˯˯˯˯˰k", "kkkkkk˄˅kkkkkkkk"], "rp_5_1_0": ["˂ˁ..............", "ˁ˂..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "˂ˁ....ʿˀʿˀ˂ˁʿˀ..", "ˁ˂....ʿʿʿʿˁ˂ʿʿ..", "............ˆ˄ˆ˄", "............˄˅˄˅", "˳˴˳˳˴˳ˆ˄˳˳˴˳˳˴bb", "˴˳˳˴˳˳˄˅˳˴˳˳˴˳By"], "rp_5_2_0": ["˂ˁ..............", "ˁ˂..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "˂ˁ....ʿˀʿˀ˂ˁʿˀ..", "ˁ˂....ʿʿʿʿˁ˂ʿʿ..", "............ˆ˄ˆ˄", "............˄˅˄˅", "......ˆ˄......bb", "......˄˅......By"], "rp_5_3_0": ["˂ˁ..............", "ˁ˂..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "˂ˁ....ʿˀʿˀ˂ˁʿˀ..", "ˁ˂....ʿʿʿʿˁ˂ʿʿ..", "............ˆ˄ˆ˄", "............˄˅˄˅", "......ˆ˄......bb", "......˄˅......By"], "rp_5_4_0": ["˂ˁ..............", "ˁ˂..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "˂ˁ....ʿˀʿˀ˂ˁʿˀ..", "ˁ˂....ʿʿʿʿˁ˂ʿʿ..", "............ˆ˄ˆ˄", "............˄˅˄˅", "˷˸˷˷˸˷ˆ˄˷˷˸˷˷˸bb", "˸˷˷˸˷˷˄˅˷˸˷˷˸˷By"], "rp_5_4_1": ["˂ˁkkkkkkkkkkkkkk", "ˁ˂˯˰˯˯˯˯˯˯˰˯˯˯˯k", "ʿˀ˯˯˯˯˰˯˯˯˯˯˯˰˯k", "ʿʿ˰˯˯˯˯˯˯˰˯˯˯˯˯k", "ʿˀ˯˯˯˰˯˯˯˯˯˯˰˯˯k", "ʿʿ˯˯˯˯˯˯˰˯˯˯˯˯˯k", "ʿˀ˯˯˰˯˯˯˯˯˯˰˯˯˯k", "ʿʿ˯˯˯˯˯˰˯˯˯˯˯˯˰k", "ʿˀ˯˰˯˯˯˯˯˯˰˯˯˯˯k", "ʿʿ˯˯˯˯˰˯˯˯˯˯˯˰˯k", "˂ˁ˰˯˯˯ʿˀʿˀ˂ˁʿˀ˯k", "ˁ˂˯˯˯˰ʿʿʿʿˁ˂ʿʿ˯k", "k˰˯˯˯˯˯˯˰˯˯˯ˆ˄ˆ˄", "k˯˯˯˰˯˯˯˯˯˯˰˄˅˄˅", "k˯˯˯˯˯ˆ˄˯˯˯˯˯˯˰k", "kkkkkk˄˅kkkkkkkk"], "rp_5_5_0": ["˂ˁkkkkkkkkkkkkkk", "ˁ˂˱˲˱˱˱˱˱˱˲˱˱˱˱k", "ʿˀ˱˱˱˱˲˱˱˱˱˱˱˲˱k", "ʿʿ˲˱˱˱˱˱˱˲˱˱˱˱˱k", "ʿˀ˱˱˱˲˱˱˱˱˱˱˲˱˱k", "ʿʿ˱˱˱˱˱˱˲˱˱˱˱˱˱k", "ʿˀ˱˱˲˱˱˱˱˱˱˲˱˱˱k", "ʿʿ˱˱˱˱˱˲˱˱˱˱˱˱˲k", "ʿˀ˱˲˱˱˱˱˱˱˲˱˱˱˱k", "ʿʿ˱˱˱˱˲˱˱˱˱˱˱˲˱k", "˂ˁ˲˱˱˱ʿˀʿˀ˂ˁʿˀ˱k", "ˁ˂˱˱˱˲ʿʿʿʿˁ˂ʿʿ˱k", "k˲˱˱˱˱˱˱˲˱˱˱ˆ˄ˆ˄", "k˱˱˱˲˱˱˱˱˱˱˲˄˅˄˅", "k˱˱˱˱˱ˆ˄˱˱˱˱˱˱˲k", "kkkkkk˄˅kkkkkkkk"], "rp_5_6_0": ["˂ˁ..............", "ˁ˂..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "ʿˀ..............", "ʿʿ..............", "˂ˁ....ʿˀʿˀ˂ˁʿˀ..", "ˁ˂....ʿʿʿʿˁ˂ʿʿ..", "............ˆ˄ˆ˄", "............˄˅˄˅", "˹˺˹˹˺˹ˆ˄˹˹˺˹˹˺bb", "˺˹˹˺˹˹˄˅˹˺˹˹˺˹By"], "rp_6_0_0": ["................", "................", ".......ˆ˄.......", ".......˄˅.......", "...ʿˀ˂ˁ..ʿˀʿˀ...", "...ʿʿˁ˂..ʿʿʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......˂ˁ...", "...ʿʿ......ˁ˂...", "...˂ˁʿˀʿˀʿˀʿˀ...", "...ˁ˂ʿʿʿʿʿʿʿʿ...", "..............bb", "..............By"], "rp_6_0_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯˯˰ˆ˄˯˯˯˯˰˯k", "k˯˰˯˯˯˯˄˅˰˯˯˯˯˯k", "k˯˯ʿˀ˂ˁ˯˯ʿˀʿˀ˯˯k", "k˰˯ʿʿˁ˂˯˰ʿʿʿʿ˯˯k", "k˯˯ʿˀ˯˯˯˯˯˯ʿˀ˯˯k", "k˯˯ʿʿ˯˯˰˯˯˯ʿʿ˯˰k", "k˯˯ʿˀ˯˯˯˯˯˰ʿˀ˯˯k", "k˯˯ʿʿ˯˰˯˯˯˯ʿʿ˰˯k", "k˯˰ʿˀ˯˯˯˯˰˯˂ˁ˯˯k", "k˯˯ʿʿ˰˯˯˯˯˯ˁ˂˯˯k", "k˰˯˂ˁʿˀʿˀʿˀʿˀ˯˯k", "k˯˯ˁ˂ʿʿʿʿʿʿʿʿ˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_6_1_0": ["................", "................", ".......ˆ˄.......", ".......˄˅.......", "...ʿˀ˂ˁ..ʿˀʿˀ...", "...ʿʿˁ˂..ʿʿʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......˂ˁ...", "...ʿʿ......ˁ˂...", "...˂ˁʿˀʿˀʿˀʿˀ...", "...ˁ˂ʿʿʿʿʿʿʿʿ...", "˳˴˳˳˴˳˳˴˳˳˴˳˳˴bb", "˴˳˳˴˳˳˴˳˳˴˳˳˴˳By"], "rp_6_2_0": ["................", "................", ".......ˆ˄.......", ".......˄˅.......", "...ʿˀ˂ˁ˶˵ʿˀʿˀ...", "...ʿʿˁ˂.˶ʿʿʿʿ...", "...ʿˀ˶....˶ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......˂ˁ...", "...ʿʿ......ˁ˂...", "...˂ˁʿˀʿˀʿˀʿˀ...", "...ˁ˂ʿʿʿʿʿʿʿʿ...", "..............bb", "..............By"], "rp_6_3_0": ["................", "................", ".......ˆ˄.......", ".......˄˅.......", "...ʿˀ˂ˁ˶˵ʿˀʿˀ...", "...ʿʿˁ˂.˶ʿʿʿʿ...", "...ʿˀ˶....˶ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......˂ˁ...", "...ʿʿ......ˁ˂...", "...˂ˁʿˀʿˀʿˀʿˀ...", "...ˁ˂ʿʿʿʿʿʿʿʿ...", "..............bb", "..............By"], "rp_6_4_0": ["................", "................", ".......ˆ˄.......", ".......˄˅.......", "...ʿˀ˂ˁ..ʿˀʿˀ...", "...ʿʿˁ˂..ʿʿʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......˂ˁ...", "...ʿʿ......ˁ˂...", "...˂ˁʿˀʿˀʿˀʿˀ...", "...ˁ˂ʿʿʿʿʿʿʿʿ...", "˷˸˷˷˸˷˷˸˷˷˸˷˷˸bb", "˸˷˷˸˷˷˸˷˷˸˷˷˸˷By"], "rp_6_4_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯˯˰ˆ˄˯˯˯˯˰˯k", "k˯˰˯˯˯˯˄˅˰˯˯˯˯˯k", "k˯˯ʿˀ˂ˁ˯˯ʿˀʿˀ˯˯k", "k˰˯ʿʿˁ˂˯˰ʿʿʿʿ˯˯k", "k˯˯ʿˀ˯˯˯˯˯˯ʿˀ˯˯k", "k˯˯ʿʿ˯˯˰˯˯˯ʿʿ˯˰k", "k˯˯ʿˀ˯˯˯˯˯˰ʿˀ˯˯k", "k˯˯ʿʿ˯˰˯˯˯˯ʿʿ˰˯k", "k˯˰ʿˀ˯˯˯˯˰˯˂ˁ˯˯k", "k˯˯ʿʿ˰˯˯˯˯˯ˁ˂˯˯k", "k˰˯˂ˁʿˀʿˀʿˀʿˀ˯˯k", "k˯˯ˁ˂ʿʿʿʿʿʿʿʿ˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_6_5_0": ["kkkkkkkkkkkkkkkk", "k˱˱˲˱˱˱˱˱˱˲˱˱˱˱k", "k˱˱˱˱˱˲ˆ˄˱˱˱˱˲˱k", "k˱˲˱˱˱˱˄˅˲˱˱˱˱˱k", "k˱˱ʿˀ˂ˁ˱˱ʿˀʿˀ˱˱k", "k˲˱ʿʿˁ˂˱˲ʿʿʿʿ˱˱k", "k˱˱ʿˀ˱˱˱˱˱˱ʿˀ˱˱k", "k˱˱ʿʿ˱˱˲˱˱˱ʿʿ˱˲k", "k˱˱ʿˀ˱˱˱˱˱˲ʿˀ˱˱k", "k˱˱ʿʿ˱˲˱˱˱˱ʿʿ˲˱k", "k˱˲ʿˀ˱˱˱˱˲˱˂ˁ˱˱k", "k˱˱ʿʿ˲˱˱˱˱˱ˁ˂˱˱k", "k˲˱˂ˁʿˀʿˀʿˀʿˀ˱˱k", "k˱˱ˁ˂ʿʿʿʿʿʿʿʿ˱˱k", "k˱˱˱˱˱˱˲˱˱˱˱˱˱˲k", "kkkkkkkkkkkkkkkk"], "rp_6_6_0": ["................", "................", ".......ˆ˄.......", ".......˄˅.......", "...ʿˀ˂ˁ..ʿˀʿˀ...", "...ʿʿˁ˂..ʿʿʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......˂ˁ...", "...ʿʿ......ˁ˂...", "...˂ˁʿˀʿˀʿˀʿˀ...", "...ˁ˂ʿʿʿʿʿʿʿʿ...", "˹˺˹˹˺˹˹˺˹˹˺˹˹˺bb", "˺˹˹˺˹˹˺˹˹˺˹˹˺˹By"], "rp_7_0_0": ["................", "................", ".....ˆ˄.........", ".....˄˅.........", "...ʿˀ˂ˁʿˀ.......", "...ʿʿˁ˂ʿʿ.......", "...ʿˀ...........", "...ʿʿ...........", "...ʿˀ....˂ˁ.....", "...ʿʿ....ˁ˂.....", "...ʿˀˆ˄..ʿˀ˂ˁ...", "...ʿʿ˄˅..ʿʿˁ˂...", "...˂ˁʿˀʿˀ.......", "...ˁ˂ʿʿʿʿ.......", "..............bb", "..............By"], "rp_7_0_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯ˆ˄˯˯˯˯˯˯˰˯k", "k˯˰˯˯˄˅˯˯˰˯˯˯˯˯k", "k˯˯ʿˀ˂ˁʿˀ˯˯˯˰˯˯k", "k˰˯ʿʿˁ˂ʿʿ˯˯˯˯˯˯k", "k˯˯ʿˀ˯˯˯˯˯˯˰˯˯˯k", "k˯˯ʿʿ˯˯˰˯˯˯˯˯˯˰k", "k˯˯ʿˀ˯˯˯˯˂ˁ˯˯˯˯k", "k˯˯ʿʿ˯˰˯˯ˁ˂˯˯˰˯k", "k˯˰ʿˀˆ˄˯˯ʿˀ˂ˁ˯˯k", "k˯˯ʿʿ˄˅˯˯ʿʿˁ˂˯˯k", "k˰˯˂ˁʿˀʿˀ˯˯˯˯˯˯k", "k˯˯ˁ˂ʿʿʿʿ˯˯˰˯˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_7_1_0": ["................", "................", ".....ˆ˄.........", ".....˄˅.........", "...ʿˀ˂ˁʿˀ.......", "...ʿʿˁ˂ʿʿ.......", "...ʿˀ...........", "...ʿʿ...........", "...ʿˀ....˂ˁ.....", "...ʿʿ....ˁ˂.....", "...ʿˀˆ˄..ʿˀ˂ˁ...", "...ʿʿ˄˅..ʿʿˁ˂...", "...˂ˁʿˀʿˀ.......", "...ˁ˂ʿʿʿʿ.......", "˳˴˳˳˴˳˳˴˳˳˴˳˳˴bb", "˴˳˳˴˳˳˴˳˳˴˳˳˴˳By"], "rp_7_2_0": ["................", "................", ".....ˆ˄.........", ".....˄˅.........", "...ʿˀ˂ˁʿˀ.......", "...ʿʿˁ˂ʿʿ.......", "...ʿˀ˶..˶.......", "...ʿʿ...........", "...ʿˀ....˂ˁ.....", "...ʿʿ....ˁ˂.....", "...ʿˀˆ˄..ʿˀ˂ˁ...", "...ʿʿ˄˅..ʿʿˁ˂...", "...˂ˁʿˀʿˀ.......", "...ˁ˂ʿʿʿʿ.......", "..............bb", "..............By"], "rp_7_3_0": ["................", "................", ".....ˆ˄.........", ".....˄˅.........", "...ʿˀ˂ˁʿˀ.......", "...ʿʿˁ˂ʿʿ.......", "...ʿˀ˶..˶.......", "...ʿʿ...........", "...ʿˀ....˂ˁ.....", "...ʿʿ....ˁ˂.....", "...ʿˀˆ˄..ʿˀ˂ˁ...", "...ʿʿ˄˅..ʿʿˁ˂...", "...˂ˁʿˀʿˀ.......", "...ˁ˂ʿʿʿʿ.......", "..............bb", "..............By"], "rp_7_4_0": ["................", "................", ".....ˆ˄.........", ".....˄˅.........", "...ʿˀ˂ˁʿˀ.......", "...ʿʿˁ˂ʿʿ.......", "...ʿˀ...........", "...ʿʿ...........", "...ʿˀ....˂ˁ.....", "...ʿʿ....ˁ˂.....", "...ʿˀˆ˄..ʿˀ˂ˁ...", "...ʿʿ˄˅..ʿʿˁ˂...", "...˂ˁʿˀʿˀ.......", "...ˁ˂ʿʿʿʿ.......", "˷˸˷˷˸˷˷˸˷˷˸˷˷˸bb", "˸˷˷˸˷˷˸˷˷˸˷˷˸˷By"], "rp_7_4_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯ˆ˄˯˯˯˯˯˯˰˯k", "k˯˰˯˯˄˅˯˯˰˯˯˯˯˯k", "k˯˯ʿˀ˂ˁʿˀ˯˯˯˰˯˯k", "k˰˯ʿʿˁ˂ʿʿ˯˯˯˯˯˯k", "k˯˯ʿˀ˯˯˯˯˯˯˰˯˯˯k", "k˯˯ʿʿ˯˯˰˯˯˯˯˯˯˰k", "k˯˯ʿˀ˯˯˯˯˂ˁ˯˯˯˯k", "k˯˯ʿʿ˯˰˯˯ˁ˂˯˯˰˯k", "k˯˰ʿˀˆ˄˯˯ʿˀ˂ˁ˯˯k", "k˯˯ʿʿ˄˅˯˯ʿʿˁ˂˯˯k", "k˰˯˂ˁʿˀʿˀ˯˯˯˯˯˯k", "k˯˯ˁ˂ʿʿʿʿ˯˯˰˯˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_7_5_0": ["kkkkkkkkkkkkkkkk", "k˱˱˲˱˱˱˱˱˱˲˱˱˱˱k", "k˱˱˱˱ˆ˄˱˱˱˱˱˱˲˱k", "k˱˲˱˱˄˅˱˱˲˱˱˱˱˱k", "k˱˱ʿˀ˂ˁʿˀ˱˱˱˲˱˱k", "k˲˱ʿʿˁ˂ʿʿ˱˱˱˱˱˱k", "k˱˱ʿˀ˱˱˱˱˱˱˲˱˱˱k", "k˱˱ʿʿ˱˱˲˱˱˱˱˱˱˲k", "k˱˱ʿˀ˱˱˱˱˂ˁ˱˱˱˱k", "k˱˱ʿʿ˱˲˱˱ˁ˂˱˱˲˱k", "k˱˲ʿˀˆ˄˱˱ʿˀ˂ˁ˱˱k", "k˱˱ʿʿ˄˅˱˱ʿʿˁ˂˱˱k", "k˲˱˂ˁʿˀʿˀ˱˱˱˱˱˱k", "k˱˱ˁ˂ʿʿʿʿ˱˱˲˱˱˱k", "k˱˱˱˱˱˱˲˱˱˱˱˱˱˲k", "kkkkkkkkkkkkkkkk"], "rp_7_6_0": ["................", "................", ".....ˆ˄.........", ".....˄˅.........", "...ʿˀ˂ˁʿˀ.......", "...ʿʿˁ˂ʿʿ.......", "...ʿˀ...........", "...ʿʿ...........", "...ʿˀ....˂ˁ.....", "...ʿʿ....ˁ˂.....", "...ʿˀˆ˄..ʿˀ˂ˁ...", "...ʿʿ˄˅..ʿʿˁ˂...", "...˂ˁʿˀʿˀ.......", "...ˁ˂ʿʿʿʿ.......", "˹˺˹˹˺˹˹˺˹˹˺˹˹˺bb", "˺˹˹˺˹˹˺˹˹˺˹˹˺˹By"], "rp_8_0_0": ["...........ʿˀ...", "...........ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......˂ˁ...", "...ʿʿ......ˁ˂...", "...˂ˁʿˀʿˀʿˀʿˀ...", "...ˁ˂ʿʿʿʿʿʿʿʿ...", "................", "................", ".....ʿˀ˂ˁʿˀ...bb", ".....ʿʿˁ˂ʿʿ...By"], "rp_8_0_1": ["kkkkkkkkkkkʿˀkkk", "k˯˯˰˯˯˯˯˯˯˰ʿʿ˯˯k", "k˯˯ʿˀ˯˰˯˯˯˯ʿˀ˰˯k", "k˯˰ʿʿ˯˯˯˯˰˯ʿʿ˯˯k", "k˯˯ʿˀ˰˯˯˯˯˯ʿˀ˯˯k", "k˰˯ʿʿ˯˯˯˰˯˯ʿʿ˯˯k", "k˯˯ʿˀ˯˯˯˯˯˯ʿˀ˯˯k", "k˯˯ʿʿ˯˯˰˯˯˯ʿʿ˯˰k", "k˯˯ʿˀ˯˯˯˯˯˰˂ˁ˯˯k", "k˯˯ʿʿ˯˰˯˯˯˯ˁ˂˰˯k", "k˯˰˂ˁʿˀʿˀʿˀʿˀ˯˯k", "k˯˯ˁ˂ʿʿʿʿʿʿʿʿ˯˯k", "k˰˯˯˯˯˯˯˰˯˯˯˯˯˯k", "k˯˯˯˰˯˯˯˯˯˯˰˯˯˯k", "k˯˯˯˯ʿˀ˂ˁʿˀ˯˯˯˰k", "kkkkkʿʿˁ˂ʿʿkkkkk"], "rp_8_1_0": ["...........ʿˀ...", "...........ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......˂ˁ...", "...ʿʿ......ˁ˂...", "...˂ˁʿˀʿˀʿˀʿˀ...", "...ˁ˂ʿʿʿʿʿʿʿʿ...", "................", "................", "˳˴˳˳˴ʿˀ˂ˁʿˀ˳˳˴bb", "˴˳˳˴˳ʿʿˁ˂ʿʿ˳˴˳By"], "rp_8_2_0": ["...........ʿˀ...", "...........ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......˂ˁ...", "...ʿʿ......ˁ˂...", "...˂ˁʿˀʿˀʿˀʿˀ...", "...ˁ˂ʿʿʿʿʿʿʿʿ...", "................", "................", ".....ʿˀ˂ˁʿˀ...bb", ".....ʿʿˁ˂ʿʿ...By"], "rp_8_3_0": ["...........ʿˀ...", "...........ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......˂ˁ...", "...ʿʿ......ˁ˂...", "...˂ˁʿˀʿˀʿˀʿˀ...", "...ˁ˂ʿʿʿʿʿʿʿʿ...", "................", "................", ".....ʿˀ˂ˁʿˀ...bb", ".....ʿʿˁ˂ʿʿ...By"], "rp_8_4_0": ["...........ʿˀ...", "...........ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......˂ˁ...", "...ʿʿ......ˁ˂...", "...˂ˁʿˀʿˀʿˀʿˀ...", "...ˁ˂ʿʿʿʿʿʿʿʿ...", "................", "................", "˷˸˷˷˸ʿˀ˂ˁʿˀ˷˷˸bb", "˸˷˷˸˷ʿʿˁ˂ʿʿ˷˸˷By"], "rp_8_4_1": ["kkkkkkkkkkkʿˀkkk", "k˯˯˰˯˯˯˯˯˯˰ʿʿ˯˯k", "k˯˯ʿˀ˯˰˯˯˯˯ʿˀ˰˯k", "k˯˰ʿʿ˯˯˯˯˰˯ʿʿ˯˯k", "k˯˯ʿˀ˰˯˯˯˯˯ʿˀ˯˯k", "k˰˯ʿʿ˯˯˯˰˯˯ʿʿ˯˯k", "k˯˯ʿˀ˯˯˯˯˯˯ʿˀ˯˯k", "k˯˯ʿʿ˯˯˰˯˯˯ʿʿ˯˰k", "k˯˯ʿˀ˯˯˯˯˯˰˂ˁ˯˯k", "k˯˯ʿʿ˯˰˯˯˯˯ˁ˂˰˯k", "k˯˰˂ˁʿˀʿˀʿˀʿˀ˯˯k", "k˯˯ˁ˂ʿʿʿʿʿʿʿʿ˯˯k", "k˰˯˯˯˯˯˯˰˯˯˯˯˯˯k", "k˯˯˯˰˯˯˯˯˯˯˰˯˯˯k", "k˯˯˯˯ʿˀ˂ˁʿˀ˯˯˯˰k", "kkkkkʿʿˁ˂ʿʿkkkkk"], "rp_8_5_0": ["kkkkkkkkkkkʿˀkkk", "k˱˱˲˱˱˱˱˱˱˲ʿʿ˱˱k", "k˱˱ʿˀ˱˲˱˱˱˱ʿˀ˲˱k", "k˱˲ʿʿ˱˱˱˱˲˱ʿʿ˱˱k", "k˱˱ʿˀ˲˱˱˱˱˱ʿˀ˱˱k", "k˲˱ʿʿ˱˱˱˲˱˱ʿʿ˱˱k", "k˱˱ʿˀ˱˱˱˱˱˱ʿˀ˱˱k", "k˱˱ʿʿ˱˱˲˱˱˱ʿʿ˱˲k", "k˱˱ʿˀ˱˱˱˱˱˲˂ˁ˱˱k", "k˱˱ʿʿ˱˲˱˱˱˱ˁ˂˲˱k", "k˱˲˂ˁʿˀʿˀʿˀʿˀ˱˱k", "k˱˱ˁ˂ʿʿʿʿʿʿʿʿ˱˱k", "k˲˱˱˱˱˱˱˲˱˱˱˱˱˱k", "k˱˱˱˲˱˱˱˱˱˱˲˱˱˱k", "k˱˱˱˱ʿˀ˂ˁʿˀ˱˱˱˲k", "kkkkkʿʿˁ˂ʿʿkkkkk"], "rp_8_6_0": ["...........ʿˀ...", "...........ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......ʿˀ...", "...ʿʿ......ʿʿ...", "...ʿˀ......˂ˁ...", "...ʿʿ......ˁ˂...", "...˂ˁʿˀʿˀʿˀʿˀ...", "...ˁ˂ʿʿʿʿʿʿʿʿ...", "................", "................", "˹˺˹˹˺ʿˀ˂ˁʿˀ˹˹˺bb", "˺˹˹˺˹ʿʿˁ˂ʿʿ˹˺˹By"], "rp_9_0_0": ["................", "................", "........ˆ˄......", "........˄˅......", "......˂ˁʿˀʿˀ....", "......ˁ˂ʿʿʿʿ....", "..........ʿˀ....", "..........ʿʿ....", "..........˂ˁ....", "..........ˁ˂....", "....ʿˀ....ʿˀ....", "....ʿʿ....ʿʿ....", "....˂ˁʿˀʿˀʿˀ....", "....ˁ˂ʿʿʿʿʿʿ....", "..............bb", "..............By"], "rp_9_0_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯˯˰˯ˆ˄˯˯˯˰˯k", "k˯˰˯˯˯˯˯˄˅˯˯˯˯˯k", "k˯˯˯˯˰˂ˁʿˀʿˀ˰˯˯k", "k˰˯˯˯˯ˁ˂ʿʿʿʿ˯˯˯k", "k˯˯˯˰˯˯˯˯˯ʿˀ˯˯˯k", "k˯˯˯˯˯˯˰˯˯ʿʿ˯˯˰k", "k˯˯˰˯˯˯˯˯˯˂ˁ˯˯˯k", "k˯˯˯˯˯˰˯˯˯ˁ˂˯˰˯k", "k˯˰˯ʿˀ˯˯˯˰ʿˀ˯˯˯k", "k˯˯˯ʿʿ˯˯˯˯ʿʿ˰˯˯k", "k˰˯˯˂ˁʿˀʿˀʿˀ˯˯˯k", "k˯˯˯ˁ˂ʿʿʿʿʿʿ˯˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_9_1_0": ["................", "................", "........ˆ˄......", "........˄˅......", "......˂ˁʿˀʿˀ....", "......ˁ˂ʿʿʿʿ....", "..........ʿˀ....", "..........ʿʿ....", "..........˂ˁ....", "..........ˁ˂....", "....ʿˀ....ʿˀ....", "....ʿʿ....ʿʿ....", "....˂ˁʿˀʿˀʿˀ....", "....ˁ˂ʿʿʿʿʿʿ....", "˳˴˳˳˴˳˳˴˳˳˴˳˳˴bb", "˴˳˳˴˳˳˴˳˳˴˳˳˴˳By"], "rp_9_2_0": ["................", "................", "........ˆ˄......", "........˄˅......", "......˂ˁʿˀʿˀ....", "......ˁ˂ʿʿʿʿ....", "........˶.ʿˀ....", "..........ʿʿ....", "..........˂ˁ....", "..........ˁ˂....", "....ʿˀ....ʿˀ....", "....ʿʿ....ʿʿ....", "....˂ˁʿˀʿˀʿˀ....", "....ˁ˂ʿʿʿʿʿʿ....", "..............bb", "..............By"], "rp_9_3_0": ["................", "................", "........ˆ˄......", "........˄˅......", "......˂ˁʿˀʿˀ....", "......ˁ˂ʿʿʿʿ....", "........˶.ʿˀ....", "..........ʿʿ....", "..........˂ˁ....", "..........ˁ˂....", "....ʿˀ....ʿˀ....", "....ʿʿ....ʿʿ....", "....˂ˁʿˀʿˀʿˀ....", "....ˁ˂ʿʿʿʿʿʿ....", "..............bb", "..............By"], "rp_9_4_0": ["................", "................", "........ˆ˄......", "........˄˅......", "......˂ˁʿˀʿˀ....", "......ˁ˂ʿʿʿʿ....", "..........ʿˀ....", "..........ʿʿ....", "..........˂ˁ....", "..........ˁ˂....", "....ʿˀ....ʿˀ....", "....ʿʿ....ʿʿ....", "....˂ˁʿˀʿˀʿˀ....", "....ˁ˂ʿʿʿʿʿʿ....", "˷˸˷˷˸˷˷˸˷˷˸˷˷˸bb", "˸˷˷˸˷˷˸˷˷˸˷˷˸˷By"], "rp_9_4_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯˯˰˯ˆ˄˯˯˯˰˯k", "k˯˰˯˯˯˯˯˄˅˯˯˯˯˯k", "k˯˯˯˯˰˂ˁʿˀʿˀ˰˯˯k", "k˰˯˯˯˯ˁ˂ʿʿʿʿ˯˯˯k", "k˯˯˯˰˯˯˯˯˯ʿˀ˯˯˯k", "k˯˯˯˯˯˯˰˯˯ʿʿ˯˯˰k", "k˯˯˰˯˯˯˯˯˯˂ˁ˯˯˯k", "k˯˯˯˯˯˰˯˯˯ˁ˂˯˰˯k", "k˯˰˯ʿˀ˯˯˯˰ʿˀ˯˯˯k", "k˯˯˯ʿʿ˯˯˯˯ʿʿ˰˯˯k", "k˰˯˯˂ˁʿˀʿˀʿˀ˯˯˯k", "k˯˯˯ˁ˂ʿʿʿʿʿʿ˯˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_9_5_0": ["kkkkkkkkkkkkkkkk", "k˱˱˲˱˱˱˱˱˱˲˱˱˱˱k", "k˱˱˱˱˱˲˱ˆ˄˱˱˱˲˱k", "k˱˲˱˱˱˱˱˄˅˱˱˱˱˱k", "k˱˱˱˱˲˂ˁʿˀʿˀ˲˱˱k", "k˲˱˱˱˱ˁ˂ʿʿʿʿ˱˱˱k", "k˱˱˱˲˱˱˱˱˱ʿˀ˱˱˱k", "k˱˱˱˱˱˱˲˱˱ʿʿ˱˱˲k", "k˱˱˲˱˱˱˱˱˱˂ˁ˱˱˱k", "k˱˱˱˱˱˲˱˱˱ˁ˂˱˲˱k", "k˱˲˱ʿˀ˱˱˱˲ʿˀ˱˱˱k", "k˱˱˱ʿʿ˱˱˱˱ʿʿ˲˱˱k", "k˲˱˱˂ˁʿˀʿˀʿˀ˱˱˱k", "k˱˱˱ˁ˂ʿʿʿʿʿʿ˱˱˱k", "k˱˱˱˱˱˱˲˱˱˱˱˱˱˲k", "kkkkkkkkkkkkkkkk"], "rp_9_6_0": ["................", "................", "........ˆ˄......", "........˄˅......", "......˂ˁʿˀʿˀ....", "......ˁ˂ʿʿʿʿ....", "..........ʿˀ....", "..........ʿʿ....", "..........˂ˁ....", "..........ˁ˂....", "....ʿˀ....ʿˀ....", "....ʿʿ....ʿʿ....", "....˂ˁʿˀʿˀʿˀ....", "....ˁ˂ʿʿʿʿʿʿ....", "˹˺˹˹˺˹˹˺˹˹˺˹˹˺bb", "˺˹˹˺˹˹˺˹˹˺˹˹˺˹By"], "rp_10_0_0": ["................", "................", "................", "................", "˂ˁ....ʿˀʿˀ˂ˁ....", "ˁ˂....ʿʿʿʿˁ˂....", "ʿˀ........ʿˀˆ˄..", "ʿʿ........ʿʿ˄˅..", "ʿˀ........ʿˀ..ˆ˄", "ʿʿ........ʿʿ..˄˅", "ʿˀ..ʿˀ..ʿˀʿˀ....", "ʿʿ..ʿʿ..ʿʿʿʿ....", "................", "................", "..............bb", "..............By"], "rp_10_0_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯˯˰˯˯˯˯˯˯˰˯k", "k˯˰˯˯˯˯˯˯˰˯˯˯˯˯k", "˂ˁ˯˯˯˰ʿˀʿˀ˂ˁ˰˯˯k", "ˁ˂˯˯˯˯ʿʿʿʿˁ˂˯˯˯k", "ʿˀ˯˯˰˯˯˯˯˯ʿˀˆ˄˯k", "ʿʿ˯˯˯˯˯˰˯˯ʿʿ˄˅˰k", "ʿˀ˯˰˯˯˯˯˯˯ʿˀ˯˯ˆ˄", "ʿʿ˯˯˯˯˰˯˯˯ʿʿ˯˰˄˅", "ʿˀ˰˯ʿˀ˯˯ʿˀʿˀ˯˯˯k", "ʿʿ˯˯ʿʿ˯˯ʿʿʿʿ˰˯˯k", "k˰˯˯˯˯˯˯˰˯˯˯˯˯˯k", "k˯˯˯˰˯˯˯˯˯˯˰˯˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_10_1_0": ["................", "................", "................", "................", "˂ˁ....ʿˀʿˀ˂ˁ....", "ˁ˂....ʿʿʿʿˁ˂....", "ʿˀ........ʿˀˆ˄..", "ʿʿ........ʿʿ˄˅..", "ʿˀ........ʿˀ..ˆ˄", "ʿʿ........ʿʿ..˄˅", "ʿˀ..ʿˀ..ʿˀʿˀ....", "ʿʿ..ʿʿ..ʿʿʿʿ....", "................", "................", "˳˴˳˳˴˳˳˴˳˳˴˳˳˴bb", "˴˳˳˴˳˳˴˳˳˴˳˳˴˳By"], "rp_10_2_0": ["................", "................", "................", "................", "˂ˁ....ʿˀʿˀ˂ˁ....", "ˁ˂....ʿʿʿʿˁ˂....", "ʿˀ.....˶..ʿˀˆ˄..", "ʿʿ........ʿʿ˄˅..", "ʿˀ........ʿˀ..ˆ˄", "ʿʿ........ʿʿ..˄˅", "ʿˀ..ʿˀ..ʿˀʿˀ....", "ʿʿ..ʿʿ..ʿʿʿʿ....", "................", "................", "..............bb", "..............By"], "rp_10_3_0": ["................", "................", "................", "................", "˂ˁ....ʿˀʿˀ˂ˁ....", "ˁ˂....ʿʿʿʿˁ˂....", "ʿˀ.....˶..ʿˀˆ˄..", "ʿʿ........ʿʿ˄˅..", "ʿˀ........ʿˀ..ˆ˄", "ʿʿ........ʿʿ..˄˅", "ʿˀ..ʿˀ..ʿˀʿˀ....", "ʿʿ..ʿʿ..ʿʿʿʿ....", "................", "................", "..............bb", "..............By"], "rp_10_4_0": ["................", "................", "................", "................", "˂ˁ....ʿˀʿˀ˂ˁ....", "ˁ˂....ʿʿʿʿˁ˂....", "ʿˀ........ʿˀˆ˄..", "ʿʿ........ʿʿ˄˅..", "ʿˀ........ʿˀ..ˆ˄", "ʿʿ........ʿʿ..˄˅", "ʿˀ..ʿˀ..ʿˀʿˀ....", "ʿʿ..ʿʿ..ʿʿʿʿ....", "................", "................", "˷˸˷˷˸˷˷˸˷˷˸˷˷˸bb", "˸˷˷˸˷˷˸˷˷˸˷˷˸˷By"], "rp_10_4_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯˯˰˯˯˯˯˯˯˰˯k", "k˯˰˯˯˯˯˯˯˰˯˯˯˯˯k", "˂ˁ˯˯˯˰ʿˀʿˀ˂ˁ˰˯˯k", "ˁ˂˯˯˯˯ʿʿʿʿˁ˂˯˯˯k", "ʿˀ˯˯˰˯˯˯˯˯ʿˀˆ˄˯k", "ʿʿ˯˯˯˯˯˰˯˯ʿʿ˄˅˰k", "ʿˀ˯˰˯˯˯˯˯˯ʿˀ˯˯ˆ˄", "ʿʿ˯˯˯˯˰˯˯˯ʿʿ˯˰˄˅", "ʿˀ˰˯ʿˀ˯˯ʿˀʿˀ˯˯˯k", "ʿʿ˯˯ʿʿ˯˯ʿʿʿʿ˰˯˯k", "k˰˯˯˯˯˯˯˰˯˯˯˯˯˯k", "k˯˯˯˰˯˯˯˯˯˯˰˯˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_10_5_0": ["kkkkkkkkkkkkkkkk", "k˱˱˲˱˱˱˱˱˱˲˱˱˱˱k", "k˱˱˱˱˱˲˱˱˱˱˱˱˲˱k", "k˱˲˱˱˱˱˱˱˲˱˱˱˱˱k", "˂ˁ˱˱˱˲ʿˀʿˀ˂ˁ˲˱˱k", "ˁ˂˱˱˱˱ʿʿʿʿˁ˂˱˱˱k", "ʿˀ˱˱˲˱˱˱˱˱ʿˀˆ˄˱k", "ʿʿ˱˱˱˱˱˲˱˱ʿʿ˄˅˲k", "ʿˀ˱˲˱˱˱˱˱˱ʿˀ˱˱ˆ˄", "ʿʿ˱˱˱˱˲˱˱˱ʿʿ˱˲˄˅", "ʿˀ˲˱ʿˀ˱˱ʿˀʿˀ˱˱˱k", "ʿʿ˱˱ʿʿ˱˱ʿʿʿʿ˲˱˱k", "k˲˱˱˱˱˱˱˲˱˱˱˱˱˱k", "k˱˱˱˲˱˱˱˱˱˱˲˱˱˱k", "k˱˱˱˱˱˱˲˱˱˱˱˱˱˲k", "kkkkkkkkkkkkkkkk"], "rp_10_6_0": ["................", "................", "................", "................", "˂ˁ....ʿˀʿˀ˂ˁ....", "ˁ˂....ʿʿʿʿˁ˂....", "ʿˀ........ʿˀˆ˄..", "ʿʿ........ʿʿ˄˅..", "ʿˀ........ʿˀ..ˆ˄", "ʿʿ........ʿʿ..˄˅", "ʿˀ..ʿˀ..ʿˀʿˀ....", "ʿʿ..ʿʿ..ʿʿʿʿ....", "................", "................", "˹˺˹˹˺˹˹˺˹˹˺˹˹˺bb", "˺˹˹˺˹˹˺˹˹˺˹˹˺˹By"], "rp_11_0_0": ["........ˆˆ......", "................", "................", ".....ˁʿʿˀ.......", ".....ʿ..........", ".....ʿ..........", ".....ˀ......ʿ...", ".....ʿ......ʿ...", "............ˀ...", "............ʿ...", "............ˁ...", ".....ʿ......ˀ...", ".....ˀʿʿˀˁʿˀʿ...", "..ʿ.......ˁ..ˀ..", ".........ˀʿ..ʿbb", "..............By"], "rp_11_0_1": ["kkkkkkkkˆˆkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯˯˰˯˯˯˯˯˯˰˯k", "k˯˰˯˯ˁʿʿˀ˰˯˯˯˯˯k", "k˯˯˯˯ʿ˯˯˯˯˯˯˰˯˯k", "k˰˯˯˯ʿ˯˯˰˯˯˯˯˯˯k", "k˯˯˯˰ˀ˯˯˯˯˯˰ʿ˯˯k", "k˯˯˯˯ʿ˯˰˯˯˯˯ʿ˯˰k", "k˯˯˰˯˯˯˯˯˯˰˯ˀ˯˯k", "k˯˯˯˯˯˰˯˯˯˯˯ʿ˰˯k", "k˯˰˯˯˯˯˯˯˰˯˯ˁ˯˯k", "k˯˯˯˯ʿ˯˯˯˯˯˯ˀ˯˯k", "k˰˯˯˯ˀʿʿˀˁʿˀʿ˯˯k", "k˯ʿ˯˰˯˯˯˯˯ˁ˰˯ˀ˯k", "k˯˯˯˯˯˯˰˯ˀʿ˯˯ʿ˰k", "kkkkkkkkkkkkkkkk"], "rp_11_1_0": ["........ˆˆ......", "................", "................", ".....ˁʿʿˀ.......", ".....ʿ..........", ".....ʿ..........", ".....ˀ......ʿ...", ".....ʿ......ʿ...", "............ˀ...", "............ʿ...", "............ˁ...", ".....ʿ......ˀ...", ".....ˀʿʿˀˁʿˀʿ...", "..ʿ.......ˁ..ˀ..", "˳˴˳˳˴˳˳˴˳ˀʿ˳˳ʿbb", "˴˳˳˴˳˳˴˳˳˴˳˳˴˳By"], "rp_11_2_0": ["........ˆˆ......", "........˵.......", "........˶.......", ".....ˁʿʿˀ.......", ".....ʿ˵.........", ".....ʿ˶.........", ".....ˀ......ʿ...", ".....ʿ......ʿ...", "............ˀ...", "............ʿ...", "............ˁ...", ".....ʿ......ˀ...", ".....ˀʿʿˀˁʿˀʿ...", "..ʿ.......ˁ..ˀ..", ".........ˀʿ..ʿbb", "..............By"], "rp_11_3_0": ["........ˆˆ......", "........˵.......", "........˶.......", ".....ˁʿʿˀ.......", ".....ʿ˵.........", ".....ʿ˶.........", ".....ˀ......ʿ...", ".....ʿ......ʿ...", "............ˀ...", "............ʿ...", "............ˁ...", ".....ʿ......ˀ...", ".....ˀʿʿˀˁʿˀʿ...", "..ʿ.......ˁ..ˀ..", ".........ˀʿ..ʿbb", "..............By"], "rp_11_4_0": ["........ˆˆ......", "................", "................", ".....ˁʿʿˀ.......", ".....ʿ..........", ".....ʿ..........", ".....ˀ......ʿ...", ".....ʿ......ʿ...", "............ˀ...", "............ʿ...", "............ˁ...", ".....ʿ......ˀ...", ".....ˀʿʿˀˁʿˀʿ...", "..ʿ.......ˁ..ˀ..", "˷˸˷˷˸˷˷˸˷ˀʿ˷˷ʿbb", "˸˷˷˸˷˷˸˷˷˸˷˷˸˷By"], "rp_11_4_1": ["kkkkkkkkˆˆkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯˯˰˯˯˯˯˯˯˰˯k", "k˯˰˯˯ˁʿʿˀ˰˯˯˯˯˯k", "k˯˯˯˯ʿ˯˯˯˯˯˯˰˯˯k", "k˰˯˯˯ʿ˯˯˰˯˯˯˯˯˯k", "k˯˯˯˰ˀ˯˯˯˯˯˰ʿ˯˯k", "k˯˯˯˯ʿ˯˰˯˯˯˯ʿ˯˰k", "k˯˯˰˯˯˯˯˯˯˰˯ˀ˯˯k", "k˯˯˯˯˯˰˯˯˯˯˯ʿ˰˯k", "k˯˰˯˯˯˯˯˯˰˯˯ˁ˯˯k", "k˯˯˯˯ʿ˯˯˯˯˯˯ˀ˯˯k", "k˰˯˯˯ˀʿʿˀˁʿˀʿ˯˯k", "k˯ʿ˯˰˯˯˯˯˯ˁ˰˯ˀ˯k", "k˯˯˯˯˯˯˰˯ˀʿ˯˯ʿ˰k", "kkkkkkkkkkkkkkkk"], "rp_11_5_0": ["kkkkkkkkˆˆkkkkkk", "k˱˱˲˱˱˱˱˱˱˲˱˱˱˱k", "k˱˱˱˱˱˲˱˱˱˱˱˱˲˱k", "k˱˲˱˱ˁʿʿˀ˲˱˱˱˱˱k", "k˱˱˱˱ʿ˱˱˱˱˱˱˲˱˱k", "k˲˱˱˱ʿ˱˱˲˱˱˱˱˱˱k", "k˱˱˱˲ˀ˱˱˱˱˱˲ʿ˱˱k", "k˱˱˱˱ʿ˱˲˱˱˱˱ʿ˱˲k", "k˱˱˲˱˱˱˱˱˱˲˱ˀ˱˱k", "k˱˱˱˱˱˲˱˱˱˱˱ʿ˲˱k", "k˱˲˱˱˱˱˱˱˲˱˱ˁ˱˱k", "k˱˱˱˱ʿ˱˱˱˱˱˱ˀ˱˱k", "k˲˱˱˱ˀʿʿˀˁʿˀʿ˱˱k", "k˱ʿ˱˲˱˱˱˱˱ˁ˲˱ˀ˱k", "k˱˱˱˱˱˱˲˱ˀʿ˱˱ʿ˲k", "kkkkkkkkkkkkkkkk"], "rp_11_6_0": ["........ˆˆ......", "................", "................", ".....ˁʿʿˀ.......", ".....ʿ..........", ".....ʿ..........", ".....ˀ......ʿ...", ".....ʿ......ʿ...", "............ˀ...", "............ʿ...", "............ˁ...", ".....ʿ......ˀ...", ".....ˀʿʿˀˁʿˀʿ...", "..ʿ.......ˁ..ˀ..", "˹˺˹˹˺˹˹˺˹ˀʿ˹˹ʿbb", "˺˹˹˺˹˹˺˹˹˺˹˹˺˹By"], "rp_12_0_0": ["................", "........ˆˆ......", "................", "................", ".....ˁ..ˀʿ..ʿ...", ".....ʿ......ʿ...", ".....ʿ......ˁ...", "............ʿ...", "............ʿ...", "............ˀ...", "............ʿ...", "............ˁ...", ".....ʿˀ.....ˀ...", ".....ˀʿʿˀˁʿˀʿ...", "..ʿʿ..ʿ.......bb", "..............By"], "rp_12_0_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯ˆˆ˰˯˯˯˯k", "k˯˯˯˯˯˰˯˯˯˯˯˯˰˯k", "k˯˰˯˯˯˯˯˯˰˯˯˯˯˯k", "k˯˯˯˯ˁ˯˯ˀʿ˯˯ʿ˯˯k", "k˰˯˯˯ʿ˯˯˰˯˯˯ʿ˯˯k", "k˯˯˯˰ʿ˯˯˯˯˯˰ˁ˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯ʿ˯˰k", "k˯˯˰˯˯˯˯˯˯˰˯ʿ˯˯k", "k˯˯˯˯˯˰˯˯˯˯˯ˀ˰˯k", "k˯˰˯˯˯˯˯˯˰˯˯ʿ˯˯k", "k˯˯˯˯˰˯˯˯˯˯˯ˁ˯˯k", "k˰˯˯˯ʿˀ˯˰˯˯˯ˀ˯˯k", "k˯˯˯˰ˀʿʿˀˁʿˀʿ˯˯k", "k˯ʿʿ˯˯ʿ˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_12_1_0": ["................", "........ˆˆ......", "................", "................", ".....ˁ..ˀʿ..ʿ...", ".....ʿ......ʿ...", ".....ʿ......ˁ...", "............ʿ...", "............ʿ...", "............ˀ...", "............ʿ...", "............ˁ...", ".....ʿˀ.....ˀ...", ".....ˀʿʿˀˁʿˀʿ...", "˳˴ʿʿ˴˳ʿ˴˳˳˴˳˳˴bb", "˴˳˳˴˳˳˴˳˳˴˳˳˴˳By"], "rp_12_2_0": ["................", "........ˆˆ......", "........˵.......", "........˶.......", ".....ˁ..ˀʿ..ʿ...", ".....ʿ..˵...ʿ...", ".....ʿ..˶...ˁ...", ".....˶......ʿ...", "............ʿ...", "............ˀ...", "............ʿ...", "............ˁ...", ".....ʿˀ.....ˀ...", ".....ˀʿʿˀˁʿˀʿ...", "..ʿʿ..ʿ.......bb", "..............By"], "rp_12_3_0": ["................", "........ˆˆ......", "........˵.......", "........˶.......", ".....ˁ..ˀʿ..ʿ...", ".....ʿ..˵...ʿ...", ".....ʿ..˶...ˁ...", ".....˶......ʿ...", "............ʿ...", "............ˀ...", "............ʿ...", "............ˁ...", ".....ʿˀ.....ˀ...", ".....ˀʿʿˀˁʿˀʿ...", "..ʿʿ..ʿ.......bb", "..............By"], "rp_12_4_0": ["................", "........ˆˆ......", "................", "................", ".....ˁ..ˀʿ..ʿ...", ".....ʿ......ʿ...", ".....ʿ......ˁ...", "............ʿ...", "............ʿ...", "............ˀ...", "............ʿ...", "............ˁ...", ".....ʿˀ.....ˀ...", ".....ˀʿʿˀˁʿˀʿ...", "˷˸ʿʿ˸˷ʿ˸˷˷˸˷˷˸bb", "˸˷˷˸˷˷˸˷˷˸˷˷˸˷By"], "rp_12_4_1": ["kkkkkkkkkkkkkkkk", "k˯˯˰˯˯˯˯ˆˆ˰˯˯˯˯k", "k˯˯˯˯˯˰˯˯˯˯˯˯˰˯k", "k˯˰˯˯˯˯˯˯˰˯˯˯˯˯k", "k˯˯˯˯ˁ˯˯ˀʿ˯˯ʿ˯˯k", "k˰˯˯˯ʿ˯˯˰˯˯˯ʿ˯˯k", "k˯˯˯˰ʿ˯˯˯˯˯˰ˁ˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯ʿ˯˰k", "k˯˯˰˯˯˯˯˯˯˰˯ʿ˯˯k", "k˯˯˯˯˯˰˯˯˯˯˯ˀ˰˯k", "k˯˰˯˯˯˯˯˯˰˯˯ʿ˯˯k", "k˯˯˯˯˰˯˯˯˯˯˯ˁ˯˯k", "k˰˯˯˯ʿˀ˯˰˯˯˯ˀ˯˯k", "k˯˯˯˰ˀʿʿˀˁʿˀʿ˯˯k", "k˯ʿʿ˯˯ʿ˰˯˯˯˯˯˯˰k", "kkkkkkkkkkkkkkkk"], "rp_12_5_0": ["kkkkkkkkkkkkkkkk", "k˱˱˲˱˱˱˱ˆˆ˲˱˱˱˱k", "k˱˱˱˱˱˲˱˱˱˱˱˱˲˱k", "k˱˲˱˱˱˱˱˱˲˱˱˱˱˱k", "k˱˱˱˱ˁ˱˱ˀʿ˱˱ʿ˱˱k", "k˲˱˱˱ʿ˱˱˲˱˱˱ʿ˱˱k", "k˱˱˱˲ʿ˱˱˱˱˱˲ˁ˱˱k", "k˱˱˱˱˱˱˲˱˱˱˱ʿ˱˲k", "k˱˱˲˱˱˱˱˱˱˲˱ʿ˱˱k", "k˱˱˱˱˱˲˱˱˱˱˱ˀ˲˱k", "k˱˲˱˱˱˱˱˱˲˱˱ʿ˱˱k", "k˱˱˱˱˲˱˱˱˱˱˱ˁ˱˱k", "k˲˱˱˱ʿˀ˱˲˱˱˱ˀ˱˱k", "k˱˱˱˲ˀʿʿˀˁʿˀʿ˱˱k", "k˱ʿʿ˱˱ʿ˲˱˱˱˱˱˱˲k", "kkkkkkkkkkkkkkkk"], "rp_12_6_0": ["................", "........ˆˆ......", "................", "................", ".....ˁ..ˀʿ..ʿ...", ".....ʿ......ʿ...", ".....ʿ......ˁ...", "............ʿ...", "............ʿ...", "............ˀ...", "............ʿ...", "............ˁ...", ".....ʿˀ.....ˀ...", ".....ˀʿʿˀˁʿˀʿ...", "˹˺ʿʿ˺˹ʿ˺˹˹˺˹˹˺bb", "˺˹˹˺˹˹˺˹˹˺˹˹˺˹By"], "rp_13_0_0": [".........ˆ......", "................", "..........ʿ.....", "................", "................", "............ˁ...", "............ʿ...", "............ʿ...", "............ˀ...", "............ʿ...", ".....ʿ....ˀ.ˁ...", "..ʿ..ʿˀʿˁˀʿʿˀ...", "..ˀ..ˀʿ...ʿ.....", "..ʿ....ˆˆ.ˁˆ....", "............ˆ.bb", "..............By"], "rp_13_0_1": ["kkkkkkkkkˆkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯˯˰˯˯˯ʿ˯˯˰˯k", "k˯˰˯˯˯˯˯˯˰˯˯˯˯˯k", "k˯˯˯˯˰˯˯˯˯˯˯˰˯˯k", "k˰˯˯˯˯˯˯˰˯˯˯ˁ˯˯k", "k˯˯˯˰˯˯˯˯˯˯˰ʿ˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯ʿ˯˰k", "k˯˯˰˯˯˯˯˯˯˰˯ˀ˯˯k", "k˯˯˯˯˯˰˯˯˯˯˯ʿ˰˯k", "k˯˰˯˯ʿ˯˯˯˰ˀ˯ˁ˯˯k", "k˯ʿ˯˯ʿˀʿˁˀʿʿˀ˯˯k", "k˰ˀ˯˯ˀʿ˯˰˯ʿ˯˯˯˯k", "k˯ʿ˯˰˯˯ˆˆ˯ˁˆ˯˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯ˆ˯˰k", "kkkkkkkkkkkkkkkk"], "rp_13_1_0": [".........ˆ......", "................", "..........ʿ.....", "................", "................", "............ˁ...", "............ʿ...", "............ʿ...", "............ˀ...", "............ʿ...", ".....ʿ....ˀ.ˁ...", "..ʿ..ʿˀʿˁˀʿʿˀ...", "..ˀ..ˀʿ...ʿ.....", "..ʿ....ˆˆ.ˁˆ....", "˳˴˳˳˴˳˳˴˳˳˴˳ˆ˴bb", "˴˳˳˴˳˳˴˳˳˴˳˳˴˳By"], "rp_13_2_0": [".........ˆ......", ".........˵......", ".........˶ʿ.....", "................", "................", "............ˁ...", "............ʿ...", "............ʿ...", "............ˀ...", "............ʿ...", ".....ʿ....ˀ.ˁ...", "..ʿ..ʿˀʿˁˀʿʿˀ...", "..ˀ..ˀʿ...ʿ.˶...", "..ʿ....ˆˆ.ˁˆ....", "............ˆ.bb", "..............By"], "rp_13_3_0": [".........ˆ......", ".........˵......", ".........˶ʿ.....", "................", "................", "............ˁ...", "............ʿ...", "............ʿ...", "............ˀ...", "............ʿ...", ".....ʿ....ˀ.ˁ...", "..ʿ..ʿˀʿˁˀʿʿˀ...", "..ˀ..ˀʿ...ʿ.˶...", "..ʿ....ˆˆ.ˁˆ....", "............ˆ.bb", "..............By"], "rp_13_4_0": [".........ˆ......", "................", "..........ʿ.....", "................", "................", "............ˁ...", "............ʿ...", "............ʿ...", "............ˀ...", "............ʿ...", ".....ʿ....ˀ.ˁ...", "..ʿ..ʿˀʿˁˀʿʿˀ...", "..ˀ..ˀʿ...ʿ.....", "..ʿ....ˆˆ.ˁˆ....", "˷˸˷˷˸˷˷˸˷˷˸˷ˆ˸bb", "˸˷˷˸˷˷˸˷˷˸˷˷˸˷By"], "rp_13_4_1": ["kkkkkkkkkˆkkkkkk", "k˯˯˰˯˯˯˯˯˯˰˯˯˯˯k", "k˯˯˯˯˯˰˯˯˯ʿ˯˯˰˯k", "k˯˰˯˯˯˯˯˯˰˯˯˯˯˯k", "k˯˯˯˯˰˯˯˯˯˯˯˰˯˯k", "k˰˯˯˯˯˯˯˰˯˯˯ˁ˯˯k", "k˯˯˯˰˯˯˯˯˯˯˰ʿ˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯ʿ˯˰k", "k˯˯˰˯˯˯˯˯˯˰˯ˀ˯˯k", "k˯˯˯˯˯˰˯˯˯˯˯ʿ˰˯k", "k˯˰˯˯ʿ˯˯˯˰ˀ˯ˁ˯˯k", "k˯ʿ˯˯ʿˀʿˁˀʿʿˀ˯˯k", "k˰ˀ˯˯ˀʿ˯˰˯ʿ˯˯˯˯k", "k˯ʿ˯˰˯˯ˆˆ˯ˁˆ˯˯˯k", "k˯˯˯˯˯˯˰˯˯˯˯ˆ˯˰k", "kkkkkkkkkkkkkkkk"], "rp_13_5_0": ["kkkkkkkkkˆkkkkkk", "k˱˱˲˱˱˱˱˱˱˲˱˱˱˱k", "k˱˱˱˱˱˲˱˱˱ʿ˱˱˲˱k", "k˱˲˱˱˱˱˱˱˲˱˱˱˱˱k", "k˱˱˱˱˲˱˱˱˱˱˱˲˱˱k", "k˲˱˱˱˱˱˱˲˱˱˱ˁ˱˱k", "k˱˱˱˲˱˱˱˱˱˱˲ʿ˱˱k", "k˱˱˱˱˱˱˲˱˱˱˱ʿ˱˲k", "k˱˱˲˱˱˱˱˱˱˲˱ˀ˱˱k", "k˱˱˱˱˱˲˱˱˱˱˱ʿ˲˱k", "k˱˲˱˱ʿ˱˱˱˲ˀ˱ˁ˱˱k", "k˱ʿ˱˱ʿˀʿˁˀʿʿˀ˱˱k", "k˲ˀ˱˱ˀʿ˱˲˱ʿ˱˱˱˱k", "k˱ʿ˱˲˱˱ˆˆ˱ˁˆ˱˱˱k", "k˱˱˱˱˱˱˲˱˱˱˱ˆ˱˲k", "kkkkkkkkkkkkkkkk"], "rp_13_6_0": [".........ˆ......", "................", "..........ʿ.....", "................", "................", "............ˁ...", "............ʿ...", "............ʿ...", "............ˀ...", "............ʿ...", ".....ʿ....ˀ.ˁ...", "..ʿ..ʿˀʿˁˀʿʿˀ...", "..ˀ..ˀʿ...ʿ.....", "..ʿ....ˆˆ.ˁˆ....", "˹˺˹˹˺˹˹˺˹˹˺˹ˆ˺bb", "˺˹˹˺˹˹˺˹˹˺˹˹˺˹By"], "ec_0": ["................", "................", "................", "................", "................", "................", "....kkkkkkkk....", "...k55555555k...", "...kkkkkkkkkk...", ".....k5565k.....", ".....k5565k.....", ".....k5xx5k.....", ".....k5565k.....", ".....k5565k.....", ".....k5565k.....", ".....k5565k....."], "ec_1": ["................", "................", "..kkkkkkkk......", ".k55555555k.....", ".kkkkkkkkkk.....", "...k5565k.......", "...k5565k.......", "...k5xx5kkkkkkk.", "...k5565k555555k", "...k5565kkkkkkkk", "...k5565k.k55k..", "...k5xx5k.k55k..", "...k5565k.kxxk..", "...k5565k.k55k..", "...k5565k.k55k..", "...k5565k.k55k.."], "ec_2": ["................", ".kkkkkk.........", "k555555k........", "kkkkkkkk.kkkkkk.", "..k55k..k555555k", "..k55k..kkkkkkkk", "..kxxk....k55k..", "..k55kkkkkk55k..", "..k55k56565xxk..", "..k55kkkkkk55k..", "..kxxk....k55k..", "..k55k....k55k..", "..k55k....kxxk..", "..k55k....k55k..", "..kxxk....k55k..", "..k55k....k55k.."], "ec_3": [".....kkkkkk.....", "....k555555k....", "....kkkkkkkk....", "......k55k......", "......k55kkkkkk.", "kkkkkkkxk555555k", "555555k5kkkkkkkk", "kkkkkkk55k565k..", ".k55k.k55kk55k..", ".k55kkkxxkkxxk..", ".kxxk6555kk55k..", ".k55kkk55kk55k..", ".k55k.k55kk55k..", ".k55k.kxxkkxxk..", ".kxxk.k55kk55k..", ".k55k.k55kk55k.."], "ec_0s": ["................", "................", "................", "................", "................", "................", "....kkkkkkkk....", "...k55555555k...", "...kkkkkkkkkk...", ".....k5565kkkkk.", ".....k556kȅȅkȅȅk", ".....k5xxkȅȏkȏȅk", ".....k556kȅȏkȏȅk", ".....k556kȅȅkȅȅk", ".....k5565kȅ.ȅk.", ".....k5565kk.k.."], "ec_1s": ["................", "................", "..kkkkkkkk......", ".k55555555k.....", ".kkkkkkkkkk.....", "...k5565k.......", "...k5565k.......", "...k5xx5kkkkkkk.", "...k5565k555555k", "...k5565kkkkkkkk", "...k5565kkȅȅkȅȅk", "...k5xx5kkȅȏkȏȅk", "...k5565kkȅȏkȏȅk", "...k5565kkȅȅkȅȅk", "...k5565k.kȅ5ȅk.", "...k5565k.kk5k.."], "ec_2s": ["................", ".kkkkkk.........", "k555555k........", "kkkkkkkk.kkkkkk.", "..k55k..k555555k", "..k55k..kkkkkkkk", "..kxxk....k55k..", "..k55kkkkkk55k..", "..k55k56565xxk..", "..k55kkkkkkkkkk.", "..kxxk...kȅȅkȅȅk", "..k55k...kȅȏkȏȅk", "..k55k...kȅȏkȏȅk", "..k55k...kȅȅkȅȅk", "..kxxk....kȅ5ȅk.", "..k55k....kk5k.."], "ec_3s": [".....kkkkkk.....", "....k555555k....", "....kkkkkkkk....", "......k55k......", "......k55kkkkkk.", "kkkkkkkxk555555k", "555555k5kkkkkkkk", "kkkkkkk55k565k..", ".k55k.k55kk55k..", ".k55kkkxxkkkkkk.", ".kxxk6555kȅȅkȅȅk", ".k55kkk55kȅȏkȏȅk", ".k55k.k55kȅȏkȏȅk", ".k55k.kxxkȅȅkȅȅk", ".kxxk.k55kkȅ5ȅk.", ".k55k.k55kkk5k.."], "sp": ["................", "......kℂk.......", ".....kℂℙℂk......", "......kℂk.......", ".....kkkkk......", ".....kʿˀʿk......", ".....kʿʿˀk......", ".....kˀʿʿk......", ".....kʿʿˀk......", ".....kʿˀʿk......", ".....kʿʿˀk......", ".....kˀʿʿk......", ".....kʿʿˀk......", ".....kʿˀʿk......", ".....kʿʿʿk......", ".....kkkkk......"], "spc": ["...ʜʜʜʜʜʜʜʜʜ....", "...ʜ.......ʜ....", "...ʜ..kℂk..ʜ....", "...ʜ.kℂℙℂk.ʜ....", "...ʜ..kℂk..ʜ....", "...ʜ.kkkkk.ʜ....", ".....kʿˀʿk......", ".....kʿʿˀk......", ".....kˀʿʿk......", ".....kʿʿˀk......", ".....kʿˀʿk......", ".....kʿʿˀk......", ".....kˀʿʿk......", ".....kʿʿˀk......", ".....kʿʿʿk......", ".....kkkkk......"], "ep": ["................", "................", "................", ".......kk.......", ".......ɦɦ.......", ".......ɦɦ.......", "...kkkkɦɦkkkk...", "..kɦɦɦɦɦɦɦɦɦɦk..", ".kɦxxxxɦɦxxxxɦk.", ".kɦxxxxɦɦxxxxɦk.", ".kɦɦɦɦɦɦɦɦɦɦɦɦk.", "..kkkkkkkkkkkk..", "................", "................", "................", "................"], "op": ["................", "................", "................", "...kkkkkkkkkk...", "...kʿˀʿʿˀʿʿˀk...", "...kʿʿʿˀʿʿʿʿk...", "...kˀʿʿʿʿˀʿʿk...", "...kʿʿˀʿʿʿʿˀk...", "...kʿʿʿʿˀʿʿʿk...", "...kˀʿʿʿʿʿˀʿk...", "...kʿʿˀʿʿʿʿʿk...", "...kʿˀʿʿˀʿʿˀk...", "...kkkkkkkkkk...", "................", "................", "................"], "207": ["................", "......k˖k.......", ".....k˖ɢ˖k......", "......k˖k.......", ".....kkkkkk.....", ".....kʿˀʿʿk.....", ".....kʿʿʿˀk.....", ".....kˀʿʿʿk.....", ".....kʿʿˀʿk.....", ".....kʿˀʿʿk.....", ".....kʿʿʿˀk.....", ".....kˀʿʿʿk.....", ".....kʿʿˀʿk.....", ".....kʿˀʿʿk.....", ".....kʿʿʿʿk.....", ".....kkkkkk....."], "208": [".......ϐϑ.......", ".......ϐϑ.......", "......kϐϑk......", "....kkΧΨΧΩkk....", "...kΨΧΩΧΨΧΩΨk...", "...kΧΩΨΧΩΨΧΩk...", "....kkk--kkk....", "......k-+k......", "......k+-k......", "....kkk--kkk....", "...kΩΧΨΩΧΨΩΧk...", "...kΨΩΧΨΩΧΨΩk...", "....kkΧΨΩΧkk....", "......kϐϑk......", ".......ϐϑ.......", ".......ϐϑ......."], "213": ["................", "........kkkkk...", "........kⒻⒻⒻkk..", "........kⒻⒻⒻⒻkk.", ".......kkⒻⒻⒻⒻⒻk.", "......kkⒻⒻⒻⒻⒻⒻk.", ".....kkⒻⒻⒻⒻⒻⒻⒼk.", "....kkⒻⒻⒻⒻⒼkkkk.", ".kkkkⒻⒻⒻⒻⒼkk....", ".kⒻⒻⒻⒻⒻⒻⒼkk.....", ".kⒻⒻⒻⒻⒻⒼkk......", ".kⒻⒻⒻⒻⒻkk.......", ".kkⒻⒻⒻⒻk........", "..kkⒻⒻⒼk........", "...kkkkk........", "................"], "16": ["................", ".kkkkkkkkkkkkkk.", ".kⒶⒶⒶⒶⒶⒶⒶⒶⒶⒶⒶⒶk.", ".kⒷⒷⒷⒷⒷⒷⒷⒷⒷⒷⒷⒷk.", ".kkkkkkkkkkkkkk.", "...kⒷk....kⒷk...", "...kⒷk....kⒷk...", "...kⒷk....kⒷk...", "...kⒷk....kⒷk...", ".kkkⒷkkkkkkⒷkkk.", ".kⒶⒶⒶⒶⒶⒶⒶⒶⒶⒶⒶⒶk.", ".kⒷkkkkkkkkkkⒷk.", ".kⒷkⒹⒹⒺⒹⒹⒹⒹⒹkⒷk.", ".kⒷkⒹⒹⒹⒹⒹⒺⒹⒹkⒷk.", ".kⒸⒸⒸⒸⒸⒸⒸⒸⒸⒸⒸⒸk.", ".kkkkkkkkkkkkkk."]};
+const ICONS = {}, ICON_URL = {};
+for (const s of [...STRUCTS, { id: "spawn" }, { id: "201_0" }, { id: "201_1" }, { id: "201_3" }, { id: "200_big" }, { id: "20_g" }, { id: "sp" }, { id: "spc" }, { id: "ep" }, { id: "op" }, { id: "ec_0" }, { id: "ec_1" }, { id: "ec_2" }, { id: "ec_3" }, { id: "ec_0s" }, { id: "ec_1s" }, { id: "ec_2s" }, { id: "ec_3s" }, ...[{"id": "rp_1_0_0"}, {"id": "rp_1_0_1"}, {"id": "rp_1_1_0"}, {"id": "rp_1_2_0"}, {"id": "rp_1_3_0"}, {"id": "rp_1_4_0"}, {"id": "rp_1_4_1"}, {"id": "rp_1_5_0"}, {"id": "rp_1_6_0"}, {"id": "rp_2_0_0"}, {"id": "rp_2_0_1"}, {"id": "rp_2_1_0"}, {"id": "rp_2_2_0"}, {"id": "rp_2_3_0"}, {"id": "rp_2_4_0"}, {"id": "rp_2_4_1"}, {"id": "rp_2_5_0"}, {"id": "rp_2_6_0"}, {"id": "rp_3_0_0"}, {"id": "rp_3_0_1"}, {"id": "rp_3_1_0"}, {"id": "rp_3_2_0"}, {"id": "rp_3_3_0"}, {"id": "rp_3_4_0"}, {"id": "rp_3_4_1"}, {"id": "rp_3_5_0"}, {"id": "rp_3_6_0"}, {"id": "rp_4_0_0"}, {"id": "rp_4_0_1"}, {"id": "rp_4_1_0"}, {"id": "rp_4_2_0"}, {"id": "rp_4_3_0"}, {"id": "rp_4_4_0"}, {"id": "rp_4_4_1"}, {"id": "rp_4_5_0"}, {"id": "rp_4_6_0"}, {"id": "rp_5_0_0"}, {"id": "rp_5_0_1"}, {"id": "rp_5_1_0"}, {"id": "rp_5_2_0"}, {"id": "rp_5_3_0"}, {"id": "rp_5_4_0"}, {"id": "rp_5_4_1"}, {"id": "rp_5_5_0"}, {"id": "rp_5_6_0"}, {"id": "rp_6_0_0"}, {"id": "rp_6_0_1"}, {"id": "rp_6_1_0"}, {"id": "rp_6_2_0"}, {"id": "rp_6_3_0"}, {"id": "rp_6_4_0"}, {"id": "rp_6_4_1"}, {"id": "rp_6_5_0"}, {"id": "rp_6_6_0"}, {"id": "rp_7_0_0"}, {"id": "rp_7_0_1"}, {"id": "rp_7_1_0"}, {"id": "rp_7_2_0"}, {"id": "rp_7_3_0"}, {"id": "rp_7_4_0"}, {"id": "rp_7_4_1"}, {"id": "rp_7_5_0"}, {"id": "rp_7_6_0"}, {"id": "rp_8_0_0"}, {"id": "rp_8_0_1"}, {"id": "rp_8_1_0"}, {"id": "rp_8_2_0"}, {"id": "rp_8_3_0"}, {"id": "rp_8_4_0"}, {"id": "rp_8_4_1"}, {"id": "rp_8_5_0"}, {"id": "rp_8_6_0"}, {"id": "rp_9_0_0"}, {"id": "rp_9_0_1"}, {"id": "rp_9_1_0"}, {"id": "rp_9_2_0"}, {"id": "rp_9_3_0"}, {"id": "rp_9_4_0"}, {"id": "rp_9_4_1"}, {"id": "rp_9_5_0"}, {"id": "rp_9_6_0"}, {"id": "rp_10_0_0"}, {"id": "rp_10_0_1"}, {"id": "rp_10_1_0"}, {"id": "rp_10_2_0"}, {"id": "rp_10_3_0"}, {"id": "rp_10_4_0"}, {"id": "rp_10_4_1"}, {"id": "rp_10_5_0"}, {"id": "rp_10_6_0"}, {"id": "rp_11_0_0"}, {"id": "rp_11_0_1"}, {"id": "rp_11_1_0"}, {"id": "rp_11_2_0"}, {"id": "rp_11_3_0"}, {"id": "rp_11_4_0"}, {"id": "rp_11_4_1"}, {"id": "rp_11_5_0"}, {"id": "rp_11_6_0"}, {"id": "rp_12_0_0"}, {"id": "rp_12_0_1"}, {"id": "rp_12_1_0"}, {"id": "rp_12_2_0"}, {"id": "rp_12_3_0"}, {"id": "rp_12_4_0"}, {"id": "rp_12_4_1"}, {"id": "rp_12_5_0"}, {"id": "rp_12_6_0"}, {"id": "rp_13_0_0"}, {"id": "rp_13_0_1"}, {"id": "rp_13_1_0"}, {"id": "rp_13_2_0"}, {"id": "rp_13_3_0"}, {"id": "rp_13_4_0"}, {"id": "rp_13_4_1"}, {"id": "rp_13_5_0"}, {"id": "rp_13_6_0"}], ...[0, 1, 2].flatMap(t => [0, 1, 2, 3, 4].map(k => ({ id: `200_${t}_${k}` }))), { id: "19_0" }, { id: "19_1" }, { id: "19_2" }, { id: "19_3" }]) {
+  if (s.id === 210) PIX[210] = PIX["201_1"]; if (s.id === 211) PIX[211] = PIX[203]; if (s.id === 212) PIX[212] = PIX[202];
+  const cv = document.createElement("canvas"); cv.width = 16; cv.height = 16; const c = cv.getContext("2d");
+  (PIX[s.id] || []).forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== ".") { c.fillStyle = PIX_PAL[ch]; c.fillRect(x, y, 1, 1); } }));
+  ICON_URL[s.id] = cv.toDataURL();
+  // 지도용: 바깥에 반투명 흰 테두리 1칸 (18×18)
+  const mv = document.createElement("canvas"); mv.width = 18; mv.height = 18; const m = mv.getContext("2d");
+  const rows = PIX[s.id] || [], on = (x, y) => y >= 0 && y < 16 && x >= 0 && x < 16 && rows[y] && rows[y][x] !== ".";
+  m.fillStyle = "rgba(255,255,255,0.72)";
+  for (let y = -1; y <= 16; y++) for (let x = -1; x <= 16; x++) {
+    if (on(x, y)) continue;
+    let n = false; for (let dy = -1; dy <= 1 && !n; dy++) for (let dx = -1; dx <= 1; dx++) if (on(x + dx, y + dy)) { n = true; break; }
+    if (n) m.fillRect(x + 1, y + 1, 1, 1);
+  }
+  m.drawImage(cv, 1, 1);
+  ICONS[s.id] = mv;
+}
+for (const s of SEARCH_STRUCTS) if (s.loot) { const src = s.iconOf || 14; ICONS[s.id] = ICONS[src]; ICON_URL[s.id] = ICON_URL[src]; }
+ICON_URL[209] = ICON_URL[22]; ICONS[209] = ICONS[22];   // 관문이 이어지는 곳은 엔드 관문 아이콘
+/* 종류별 아이콘: 기본 그림의 일부 색만 바꿔서 만듦 (처음 쓸 때 한 번) */
+function iconVariant(key, baseId, pal, extra) {
+  if (ICONS[key]) return ICONS[key];
+  const rows = PIX[baseId] || [], P = Object.assign({}, PIX_PAL, pal);
+  const cv = document.createElement("canvas"); cv.width = 16; cv.height = 16; const c = cv.getContext("2d");
+  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== ".") { c.fillStyle = P[ch]; c.fillRect(x, y, 1, 1); } }));
+  if (extra) extra(c);
+  ICON_URL[key] = cv.toDataURL();
+  const mv = document.createElement("canvas"); mv.width = 18; mv.height = 18; const m = mv.getContext("2d");
+  const A = c.getImageData(0, 0, 16, 16).data, on = (x, y) => y >= 0 && y < 16 && x >= 0 && x < 16 && A[(y * 16 + x) * 4 + 3] > 0;   // 덧그린 것(거미줄 등)까지 테두리
+  m.fillStyle = "rgba(255,255,255,0.72)";
+  for (let y = -1; y <= 16; y++) for (let x = -1; x <= 16; x++) { if (on(x, y)) continue; let n = false; for (let dy = -1; dy <= 1 && !n; dy++) for (let dx = -1; dx <= 1; dx++) if (on(x + dx, y + dy)) { n = true; break; } if (n) m.fillRect(x + 1, y + 1, 1, 1); }
+  m.drawImage(cv, 1, 1); ICONS[key] = mv; return mv;
+}
+/* 마을 종: 평원 노랑 · 사막 사암 · 사바나 아카시아 주황 · 타이가 가문비 갈색 · 눈 덮인 하양. 버려진 마을은 좀비 초록 이끼와 금 간 자국 */
+const VILLAGE_PAL = [null, { y: "#e3c27d", Y: "#a8803a" }, { y: "#e07a3c", Y: "#9c4520" }, { y: "#9a6a40", Y: "#5e3c20" }, { y: "#e9f1f8", Y: "#9fb4c8" }];
+function villageIcon(flag) {
+  const ty = flag & 7, ab = (flag & 8) ? 1 : 0;
+  if (!ty && !ab) return ICONS[5];
+  return iconVariant(`5_${ty}_${ab}`, 5, VILLAGE_PAL[ty] || {}, ab ? c => {
+    c.fillStyle = "#4f7a35"; for (const [x, y] of [[5, 8], [6, 9], [4, 10], [7, 4], [9, 6]]) c.fillRect(x, y, 1, 1);   // 이끼
+    // 오른쪽 아래 거미줄 (7×7): 검은 테두리 위에 흰 실
+    const W = ["W..W..W", ".W.W.W.", "..WWW..", "WWW.WWW", "..WWW..", ".W.W.W.", "W..W..W"], ox = 9, oy = 9;
+    c.fillStyle = "#17181b";
+    for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) if (W[y][x] === "W") for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X > 6 || Y > 6 || W[Y][X] !== "W") c.fillRect(ox + X, oy + Y, 1, 1); }
+    c.fillStyle = "#f4f4f4"; for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) if (W[y][x] === "W") c.fillRect(ox + x, oy + y, 1, 1);
+  } : null);
+}
+/* 버려진 캠프: 텐트는 그대로, 아래 땅(통나무) 색을 그 바이옴의 게임 색으로 */
+const campBiomeCache = new Map();
+function campIcon(x, z) {
+  const k = `${mapState.lo}:${mapState.hi}:${x}:${z}`; let b = campBiomeCache.get(k);
+  if (b === undefined) { b = hoverEx ? hoverEx.biome_at(x, z, 256) : -1; campBiomeCache.set(k, b); }
+  if (b < 0) return ICONS[26];
+  const col = "#" + ((GAME_COLORS && GAME_COLORS[b]) || COLORS[b] || "8a6a40");
+  return iconVariant("26_" + b, 26, { b: col });
+}
+const iconTag = (st, px) => ICON_URL[st] ? `<img alt="" width="${px}" height="${px}" style="display:block;flex:none;image-rendering:pixelated" src="${ICON_URL[st]}">` : "";
+/* ---------------- wasm + workers ---------------- */
+function b64ToBytes(s) { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+function wasiImports() {   // 오류 출력(fd_write)을 "다 썼다"고 답해 줘야 wasm 안에서 출력이 무한 반복되지 않음
+  let mem = null; const fdw = (fd, iov, n, nw) => { if (!mem) return 0; const v = new DataView(mem.buffer); let t = 0; for (let i = 0; i < n; i++) t += v.getUint32(iov + i * 8 + 4, true); v.setUint32(nw, t, true); return 0; };
+  const st = new Proxy({ fd_write: fdw }, { get: (o, k) => o[k] || (() => 0) });
+  return { imp: { wasi_snapshot_preview1: st, env: st }, bind: ex => { mem = ex.memory; return ex; } }; }
+let wasmModule, mainEx;
+// 계산 엔진은 seed.wasm 파일에서 불러옴: 받으면서 바로 번역(compileStreaming), 안 되는 환경이면 다 받은 뒤 번역
+const ready = (WebAssembly.compileStreaming ? WebAssembly.compileStreaming(fetch("../seed.wasm")).catch(() => null) : Promise.resolve(null)).then(m => m || fetch("../seed.wasm").then(r => { if (!r.ok) throw new Error("seed.wasm " + r.status); return r.arrayBuffer(); }).then(b => WebAssembly.compile(b))).then(async m => {
+  wasmModule = m; { const w = wasiImports(); mainEx = w.bind((await WebAssembly.instantiate(m, w.imp)).exports); }
+});
+
+const workerSrc = `
+let ex, MC, MCV = 0, ED = 0, running = false, cfg, cursor = 0n;
+function wasiImports() {   // 오류 출력(fd_write)을 "다 썼다"고 답해 줘야 wasm 안에서 출력이 무한 반복되지 않음
+  let mem = null; const fdw = (fd, iov, n, nw) => { if (!mem) return 0; const v = new DataView(mem.buffer); let t = 0; for (let i = 0; i < n; i++) t += v.getUint32(iov + i * 8 + 4, true); v.setUint32(nw, t, true); return 0; };
+  const st = new Proxy({ fd_write: fdw }, { get: (o, k) => o[k] || (() => 0) });
+  return { imp: { wasi_snapshot_preview1: st, env: st }, bind: ex => { mem = ex.memory; return ex; } }; }
+const I32 = () => new Int32Array(ex.memory.buffer);
+onmessage = async (ev) => {
+  const d = ev.data;
+  if (d.type === "init") {
+    { const w = wasiImports(); ex = w.bind((await WebAssembly.instantiate(d.module, w.imp)).exports); }
+    if (MCV) ex.set_mcv(MCV); ex.set_ed(ED); MC = ex.mc_wd(); postMessage({ type: "ready" });
+  } else if (d.type === "mcv") {   // 버전 바꾸기
+    MCV = d.v; ED = d.ed || 0; if (ex) { ex.set_mcv(d.v); ex.set_ed(ED); MC = d.v; }
+  } else if (d.type === "run") {
+    cfg = d.cfg; cfg.dirN = BigInt(cfg.dir || 1); cursor = BigInt(cfg.start) + BigInt(d.index) * cfg.dirN;
+    if (cfg.mcv) { ex.set_mcv(cfg.mcv); MC = cfg.mcv; } ex.set_ed(cfg.ed || 0);
+    const m = I32(); const ip = ex.ids_ptr() >> 2, yp = ex.ys_ptr() >> 2, sp = ex.sids_ptr() >> 2;
+    cfg.ids.forEach((v, i) => { m[ip + i] = v; m[yp + i] = cfg.ys[i]; });
+    cfg.sids.forEach((v, i) => { m[sp + i] = v; });
+    running = true; if (!cfg.gpu) loop();   // GPU 검색: 그래픽카드가 고른 시드만 받아서 정확히 확인
+  } else if (d.type === "list") {
+    const L = d.seeds; for (let i = 0; i < L.length && running; i += 2) checkOne(L[i], L[i + 1]);
+    postMessage({ type: "listdone" });
+  } else if (d.type === "stop") { running = false; }
+  else if (d.type === "tile" && d.cave !== undefined) {
+    // 동굴 단면: 0 돌 / 1 동굴 / 2 지표 위. 동굴 칸은 그 높이의 바이옴까지
+    ex.set_seed_dim(d.lo, d.hi, MC, 0);
+    const step = d.s / 4, y = d.cave;
+    ex.cave_slice(d.tx * 16 * d.s, d.tz * 16 * d.s, 64, 64, step, y);
+    const c = new Int32Array(ex.memory.buffer, ex.cave_ptr(), 4096).slice();
+    const ids = new Int32Array(4096);
+    for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) {
+      const k = j * 64 + i, v = c[k];
+      if (v === 0) ids[k] = y < 0 ? -11 : -10;
+      else if (v === 2) ids[k] = y < 63 ? -12 : -13;
+      else if (v === 4) ids[k] = -14;
+      else if (v === 5) ids[k] = -15;
+      else ids[k] = 5000 + ex.biome_at(d.tx * 64 * d.s + i * d.s + 2, d.tz * 64 * d.s + j * d.s + 2, y);
+    }
+    postMessage({ type: "tile", key: d.key, ids }, [ids.buffer]);
+  }
+  else if (d.type === "pv") {   // 시드 찾기 미리보기: 줄 j0..j1의 바이옴
+    ex.set_seed(d.lo, d.hi, d.mc); const ids = new Int32Array((d.j1 - d.j0) * d.M);
+    for (let j = d.j0; j < d.j1; j++) for (let i = 0; i < d.M; i++) ids[(j - d.j0) * d.M + i] = ex.biome_at(Math.round(d.x0 + (i + .5) * d.per), Math.round(d.z0 + (j + .5) * d.per), 256);
+    postMessage({ type: "pv", req: d.req, j0: d.j0, ids }, [ids.buffer]);
+  }
+  else if (d.type === "v3c") {
+    // 3D 동굴: 블록 단위 보간으로 res칸 간격 칸마다 0 돌 / 1 지표 위 / 2 물 / 3 용암 / 10+바이옴 = 빈 동굴
+    ex.set_seed_dim(d.lo, d.hi, MC, 0);
+    const R = d.res, W = ex.cave_vox(d.x0, d.z0, R, d.y0, d.k0, d.ny), out = new Int16Array(W * W * d.ny);
+    if (W) {
+      const v = new Uint8Array(ex.memory.buffer, ex.vox_ptr(), W * W * d.ny).slice(), bc = new Map();
+      for (let k = 0; k < d.ny; k++) { const y = d.y0 + (d.k0 + k) * R + (R >> 1);
+        for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+          const n = (k * W + j) * W + i, o = v[n];
+          if (o < 4) { out[n] = o; continue; }
+          const bx = (d.x0 + i * R) >> 2, bz = (d.z0 + j * R) >> 2, key = (bx * 4096 + bz) * 512 + (y >> 2);
+          let b = bc.get(key); if (b === undefined) { b = ex.biome_at(bx * 4 + 2, bz * 4 + 2, y); bc.set(key, b); }
+          out[n] = 10 + b;
+        } }
+    }
+    postMessage({ type: "v3c", req: d.req, part: d.part, k0: d.k0, ny: d.ny, out }, [out.buffer]);
+  }
+  else if (d.type === "v3d") {
+    // 3D 보기: 바이옴 + 지표 높이. 줄(r0~r1)만 맡아서 계산 (여러 일꾼이 나눠 함)
+    ex.set_seed_dim(d.lo, d.hi, MC, 0);
+    const N = d.n, s = d.s, st = s / 4, M = N + 1, r0 = d.r0 || 0, r1 = d.r1 || M, R = r1 - r0;
+    const p = ex.gen_area(s, d.x0 / s, d.z0 / s + r0, M, R, 64);
+    const ids = p ? new Int32Array(ex.memory.buffer, p, M * R).slice() : new Int32Array(M * R);
+    const hs = new Float32Array(M * R);
+    for (let bj = 0; bj < R; bj += 65) for (let bi = 0; bi < M; bi += 65) {
+      const w = Math.min(65, M - bi), h = Math.min(65, R - bj);
+      const q = ex.heights_area((d.x0 >> 2) + bi * st, (d.z0 >> 2) + (r0 + bj) * st, w, h, st);
+      const a = new Float32Array(ex.memory.buffer, q, w * h);
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) hs[(bj + j) * M + bi + i] = a[j * w + i];
+    }
+    postMessage({ type: "v3d", req: d.req, ids, hs, n: N, s, x0: d.x0, z0: d.z0, r0, r1, parts: d.parts }, [ids.buffer, hs.buffer]);
+  }
+  else if (d.type === "endc") {
+    ex.set_seed_dim(d.lo, d.hi, MC, 1); const q = ex.end_center() >> 2, a = new Int32Array(ex.memory.buffer).slice(q, q + 151);
+    postMessage({ type: "endc", req: d.req, a }, [a.buffer]);
+  }
+  else if (d.type === "tile") {
+    ex.set_seed_dim(d.lo, d.hi, MC, d.dim);
+    if (d.dim === 1) {   // 엔드: 지도 = 바이옴 색 섬, 지형 = 바이옴 색 + 섬 높이 음영
+      const p = ex.gen_area(d.s, d.tx * 64, d.tz * 64, 65, 65, 64), ids = new Int32Array(64 * 64); let hs = null;
+      if (p) { const a = new Int32Array(ex.memory.buffer, p, 65 * 65); for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) { const v = a[j * 65 + i]; ids[j * 64 + i] = v; } }
+      else ids.fill(-1);
+      if (d.shade && p) {   // 섬 높이를 섬 안쪽끼리만 두 번 고르게 펴서, 8칸 셀마다 꺾여 보이는 것을 없앰
+        let h = new Float32Array(ex.memory.buffer, ex.end_hptr(), 65 * 65).slice();
+        for (let pass = 0, np = d.s <= 1 ? 5 : d.s <= 4 ? 2 : 1; pass < np; pass++) { const o = new Float32Array(h);
+          for (let z = 0; z < 65; z++) for (let x = 0; x < 65; x++) { const k = z * 65 + x; if (!h[k]) continue; let s = 0, n = 0;
+            for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, zz = z + dz; if (xx < 0 || zz < 0 || xx > 64 || zz > 64) continue; const v = h[zz * 65 + xx]; if (v) { s += v; n++; } }
+            o[k] = s / n; }
+          h = o; }
+        hs = h;
+      }
+      postMessage({ type: "tile", key: d.key, ids, hs }, hs ? [ids.buffer, hs.buffer] : [ids.buffer]);
+      return;
+    }
+    const p = ex.gen_area(d.s, d.tx * 64, d.tz * 64, 64, 64, d.s === 1 ? (d.dim === -1 ? 64 : 256) : (d.dim === -1 ? 16 : 64));   // 높이 y는 그 축척 단위
+    const ids = p ? new Int32Array(ex.memory.buffer, p, 64 * 64).slice() : new Int32Array(64 * 64).fill(-1);
+    let hs = null;
+    if (d.shade && d.dim === 0 && d.s === 1) {   // 블록 단위 타일: 4칸 단위 높이를 부드러운 곡선(캣멀-롬)으로 4배 늘림 → 칸마다 꺾여 보이지 않게
+      const q = ex.heights_area(d.tx * 16 - 1, d.tz * 16 - 1, 20, 20, 1);
+      if (q) { const h2 = new Float32Array(ex.memory.buffer, q, 20 * 20).slice(); hs = new Float32Array(65 * 65);
+        const cr = (p0, p1, p2, p3, t) => p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
+        for (let z = 0; z < 65; z++) for (let x = 0; x < 65; x++) {
+          const fx = x / 4, fz = z / 4, x0 = Math.min(15, Math.floor(fx)) + 1, z0 = Math.min(15, Math.floor(fz)) + 1, ax = fx - (x0 - 1), az = fz - (z0 - 1);
+          const row = k => cr(h2[k * 20 + x0 - 1], h2[k * 20 + x0], h2[k * 20 + x0 + 1], h2[k * 20 + x0 + 2], ax);
+          hs[z * 65 + x] = cr(row(z0 - 1), row(z0), row(z0 + 1), row(z0 + 2), az);
+        } }
+    } else if (d.shade && d.dim === 0) {   // 음영용 높이: 반 해상도(33×33)로 구해서 사이를 채움 (4배 빠름)
+      const st = d.s / 4, q = ex.heights_area(d.tx * 64 * st, d.tz * 64 * st, 33, 33, st * 2);
+      if (q) { const h2 = new Float32Array(ex.memory.buffer, q, 33 * 33); hs = new Float32Array(65 * 65);
+        for (let z = 0; z < 65; z++) for (let x = 0; x < 65; x++) { const x0 = x >> 1, z0 = z >> 1, x1 = Math.min(32, x0 + (x & 1)), z1 = Math.min(32, z0 + (z & 1));
+          hs[z * 65 + x] = (h2[z0 * 33 + x0] + h2[z0 * 33 + x1] + h2[z1 * 33 + x0] + h2[z1 * 33 + x1]) / 4; } }
+    }
+    postMessage({ type: "tile", key: d.key, ids, hs }, hs ? [ids.buffer, hs.buffer] : [ids.buffer]);
+  } else if (d.type === "structs") {
+    ex.set_seed_dim(d.lo, d.hi, MC, d.dim);
+    const out = {};
+    for (const st of d.types) {
+      const n = ex.structs_rect(st, d.x0, d.z0, d.x1, d.z1, 4096);
+      if (n < 0) { out[st] = null; continue; }
+      const r = ex.rect_ptr() >> 2; out[st] = Array.from(I32().slice(r, r + n * 4));
+    }
+    postMessage({ type: "structs", req: d.req, tx: d.tx, tz: d.tz, out });
+  } else if (d.type === "near") {
+    ex.set_seed(d.lo, d.hi, MC); ex.spawn_xz();
+    let o = ex.out_ptr() >> 2; const sx = I32()[o + 80], sz = I32()[o + 81];
+    const sp = ex.sids_ptr() >> 2; const m = I32(); d.types.forEach((v, i) => m[sp + i] = v);
+    ex.nearest(0, d.R, 32, sx, sz, 0, d.types.length);
+    o = ex.out_ptr() >> 2; const mm = I32();
+    postMessage({ type: "near", req: d.req, spawn: [sx, sz], out: Array.from(mm.slice(o, o + d.types.length * 3)) });
+  } else if (d.type === "entr") {
+    // 동굴 입구: 256칸 타일 하나를 4칸 간격으로 훑고, 붙어 있는 칸끼리 묶어서 하나의 입구로
+    ex.set_seed_dim(d.lo, d.hi, MC, 0);
+    const out = entrTile(d.tx, d.tz);
+    postMessage({ type: "entr", req: d.req, tx: d.tx, tz: d.tz, out });
+  } else if (d.type === "feat") {
+    // 던전·용암 호수: 256칸 타일 하나
+    ex.set_seed_dim(d.lo, d.hi, MC, 0);
+    const n = ex.features_tile(d.tx, d.tz);
+    const out = Array.from(new Int32Array(ex.memory.buffer, ex.feat_ptr(), n * 4));
+    postMessage({ type: "feat", req: d.req, tx: d.tx, tz: d.tz, out });
+  } else if (d.type === "near2") {
+    // 지도 전용 구조물: 중심에서 R 안의 사각형을 훑어 가장 가까운 것
+    ex.set_seed_dim(d.lo, d.hi, MC, d.dim);
+    const rows = [];
+    for (const st of d.types) {
+      const n = ex.structs_rect(st, d.cx - d.R, d.cz - d.R, d.cx + d.R, d.cz + d.R, 4096);
+      if (n <= 0) continue;
+      const r = ex.rect_ptr() >> 2, m = I32(); let best = null;
+      for (let i = 0; i < n; i++) { const x = m[r + i*4], z = m[r + i*4 + 2], dd = Math.hypot(x - d.cx, z - d.cz); if (dd <= d.R && (!best || dd < best.dist)) best = { id: st, x, z, dist: Math.round(dd) }; }
+      if (best) rows.push(best);
+    }
+    postMessage({ type: "near2", req: d.req, rows });
+  }
+};
+function entrTile(tx, tz) {
+    ex.cave_entrances(tx * 64, tz * 64, 64, 64, 1);
+    const a = new Int32Array(ex.memory.buffer, ex.cave_ptr(), 4096).slice();
+    const seen = new Uint8Array(4096), out = [];
+    for (let k = 0; k < 4096; k++) {
+      if (!a[k] || seen[k]) continue;
+      const st = [k]; seen[k] = 1; let n = 0, best = k, bd = 0;
+      while (st.length) {
+        const q = st.pop(); n++; const dep = a[q] >> 16; if (dep > bd) { bd = dep; best = q; }
+        const qi = q % 64, qj = (q / 64) | 0;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+          const ni = qi + di, nj = qj + dj; if (ni < 0 || nj < 0 || ni > 63 || nj > 63) continue;
+          const nk = nj * 64 + ni; if (a[nk] && !seen[nk]) { seen[nk] = 1; st.push(nk); }
+        }
+      }
+      if (!((n >= 3 && bd >= 12) || bd >= 20)) continue; // 얕거나 아주 작은 건 그냥 움푹 팬 곳일 가능성이 커서 뺌
+      const bi = best % 64, bj = (best / 64) | 0, top = (a[best] & 0xffff) - 64;
+      // 동굴 종류: 입구 바닥부터 조금 아래까지의 지하 바이옴 (1 점적석, 2 무성한, 3 깊은 어둠, 4 유황)
+      const ex_ = tx * 256 + bi * 4 + 2, ez_ = tz * 256 + bj * 4 + 2, bot = top;
+      let kind = 0; for (let y = bot; y >= bot - 16 && y >= -60; y -= 4) { const bb = ex.biome_at(ex_, ez_, y); const kk = { 174: 1, 175: 2, 183: 3, 187: 4 }[bb]; if (kk) { kind = kk; break; } }
+      out.push(ex_, top + bd, ez_, Math.min(255, bd) | (Math.min(4095, n) << 8) | (kind << 20));
+    }
+    return out;
+}
+
+// 시드 찾기 확장 조건: 지도 전용 구조물·지형. 가벼운 것부터 검사하고 하나라도 없으면 바로 탈락
+const EXT_ORDER = [205, 15, 17, 204, 100, 27, 101, 18, 19, 12, 20, 102, 21, 121, 22, 201, 202, 203, 200];
+function nearRect(st, cx, cz, R, filt) {
+  const n = ex.structs_rect(st, cx - R, cz - R, cx + R, cz + R, 4096);
+  if (n <= 0) return null;
+  const r = ex.rect_ptr() >> 2, m = I32(); let best = null;
+  for (let i = 0; i < n; i++) { const x = m[r + i*4], z = m[r + i*4 + 2], dd = Math.hypot(x - cx, z - cz); if (dd <= R && (!best || dd < best.d) && (!filt || filt(m[r + i*4 + 3]))) best = { x, z, d: Math.round(dd) }; }
+  return best;
+}
+// 256칸 타일 단위로 계산하는 것(던전·용암 호수·동굴 입구): 가까운 타일부터, 더 가까운 게 나올 수 없으면 멈춤
+function nearTiles(cx, cz, R, getTile) {
+  const t0x = Math.floor((cx - R) / 256), t1x = Math.floor((cx + R) / 256), t0z = Math.floor((cz - R) / 256), t1z = Math.floor((cz + R) / 256), tl = [];
+  for (let tz = t0z; tz <= t1z; tz++) for (let tx = t0x; tx <= t1x; tx++) {
+    const dx = Math.max(tx * 256 - cx, 0, cx - (tx * 256 + 255)), dz = Math.max(tz * 256 - cz, 0, cz - (tz * 256 + 255));
+    tl.push({ tx, tz, md: Math.hypot(dx, dz) });
+  }
+  tl.sort((a, b) => a.md - b.md); let best = null;
+  for (const t of tl) {
+    if (t.md > R || (best && t.md >= best.d)) break;
+    for (const [x, z] of getTile(t.tx, t.tz)) { const dd = Math.hypot(x - cx, z - cz); if (dd <= R && (!best || dd < best.d)) best = { x, z, d: Math.round(dd) }; }
+  }
+  return best;
+}
+// 상자 아이템: 반경 안 오버월드 구조물(폐광 제외)의 상자를 계산해서, 그 아이템이 든 가장 가까운 구조물
+const LOOT_OW = [14, 1, 2, 4, 7, 10, 11, 26];
+const lootCache = new Map();
+function lootMatch(line, pat) {
+  const f = line.split("|"); if (f[0] !== "I") return false; const id = f[1].replace("minecraft:", "");
+  if (pat === "@book") return id === "book" && !!f[3];
+  if (pat.startsWith("*")) return id.endsWith(pat.slice(1));
+  if (pat.endsWith("*")) return id.startsWith(pat.slice(0, -1));
+  return id === pat;
+}
+// 조립식 구조물(고대 도시·시련의 방·마을) 상자: 지도에서 쓰는 것과 같은 조립기로 조각을 맞추고, 청크 장식 난수를 조각 순서대로 나눠 줌
+const jigAsm = {};
+function rdq(q) { const u = new Uint8Array(ex.memory.buffer, q); let n = 0; while (u[n]) n++; return new TextDecoder().decode(u.slice(0, n)); }
+function jigLines(st, lo, hi, x, z) {
+  const D = cfg.jig && cfg.jig[st]; if (!D || typeof makeAssembler === "undefined") return null;
+  const asm = jigAsm[st] || (jigAsm[st] = makeAssembler(D));
+  const seed = BigInt.asIntN(64, (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0));
+  const VT = ["plains", "desert", "savanna", "taiga", "snowy"], VSALT = { desert: 40039, plains: 40040, savanna: 40041, snowy: 40042, taiga: 40043 };
+  let pcs, salt;
+  if (st === 13) { pcs = asm(seed, x >> 4, z >> 4, { startPool: "ancient_city/city_center", startJigsaw: "minecraft:city_anchor", y: -27, maxDepth: 7, maxDist: 116 }); salt = 70000; }
+  else if (st === 25) { pcs = asm(seed, x >> 4, z >> 4, { startPool: "trial_chambers/chamber/end", yMin: -40, yMax: -20, maxDepth: 20, maxDist: 116, pad: [10, 10], aliases: D.A }); salt = 30004; }
+  else { const ty = VT[ex.subtype_flag(5, x, z) & 7] || "plains", old = MC < 22;   // 1.16: 지형·섞기 방식·상자 난수 번호가 다름
+    pcs = asm(seed, x >> 4, z >> 4, { startPool: "village/" + ty + "/town_centers", y: 0, heightFn: old ? (a, b) => ex.rp_height(a, b) : (a, b) => ex.wg_height(a, b), projectStart: true, maxDepth: 6, maxDist: 80, hack: true, fastutil: old }); salt = old ? 40011 : VSALT[ty]; }
+  if (!pcs) return [];
+  if (!jigLines.nb) jigLines.nb = ex.malloc(128);
+  const seqs = {}, used = {}, out = [];
+  for (const c of piecesChests(D, pcs)) {
+    const cx = c.x >> 4, cz = c.z >> 4, k = cx + "," + cz;
+    if (!seqs[k]) seqs[k] = rdq(ex.salt_longs(cx * 16, cz * 16, salt, st === 13 ? 16 : 64)).trim().split(" ");
+    used[k] = used[k] || 0;
+    const ls = BigInt.asUintN(64, BigInt(seqs[k][used[k]++]));
+    if (!c.table) continue;
+    const tb = c.table.replace("minecraft:", "");
+    // 같은 청크 앞쪽에 지형 장식 조각이 있으면 이 상자는 확실하지 않아서 뺌
+    if (st === 5 && pcs.slice(0, c.piece).some(q => q.el.t === "f" && (q.pos[0] >> 4) === cx && (q.pos[2] >> 4) === cz)) continue;
+    out.push("C|" + tb + "|" + c.x + "|" + c.z);
+    if (st === 13) out.push(rdq(ex.loot_seed(tb === "chests/ancient_city_ice_box" ? 1 : 0, Number(ls & 0xffffffffn), Number(ls >> 32n))).trim());
+    else { new Uint8Array(ex.memory.buffer, jigLines.nb, 128).set(new TextEncoder().encode(c.table + "\0")); out.push(rdq(ex.loot_named(jigLines.nb, Number(ls & 0xffffffffn), Number(ls >> 32n))).trim()); }
+  }
+  return out.join(String.fromCharCode(10)).split(String.fromCharCode(10));
+}
+function lootList(lo, hi, cx, cz, R) {
+  ex.set_seed_dim(lo, hi, MC, 0);
+  const key = lo + ":" + hi + ":" + R; let list = lootCache.get(key);
+  if (!list) {   // 한 시드에서 여러 아이템 조건을 걸어도 상자 계산은 한 번만
+    list = [];
+    for (const st of LOOT_OW.concat(cfg.jig ? Object.keys(cfg.jig).map(Number) : [])) {
+      ex.set_seed_dim(lo, hi, MC, 0);
+      const n = ex.structs_rect(st, cx - R, cz - R, cx + R, cz + R, 512); if (n <= 0) continue;
+      const a = I32().slice(ex.rect_ptr() >> 2, (ex.rect_ptr() >> 2) + n * 4);
+      for (let i = 0; i < n; i++) {
+        const x = a[i * 4], z = a[i * 4 + 2], d = Math.hypot(x - cx, z - cz); if (d > R) continue;
+        if (st === 13 || st === 25 || st === 5) { ex.set_seed_dim(lo, hi, MC, 0); const L = jigLines(st, lo, hi, x, z); if (L) list.push({ st, x, z, d, lines: L }); continue; }
+        const q = ex.loot_struct(st, x, z, 12), u = new Uint8Array(ex.memory.buffer, q); let k = 0; while (u[k]) k++;
+        list.push({ st, x, z, d, lines: new TextDecoder().decode(u.slice(0, k)).split(String.fromCharCode(10)) });
+      }
+    }
+    if (lootCache.size > 4) lootCache.clear(); lootCache.set(key, list);
+  }
+  return list;
+}
+function lootNear(lo, hi, cx, cz, R, pat) {
+  const list = lootList(lo, hi, cx, cz, R);
+  let best = null;
+  for (const it of list) if ((!best || it.d < best.d) && it.lines.some(l => lootMatch(l, pat))) best = { x: it.x, z: it.z, d: Math.round(it.d) };
+  return best;
+}
+function extNear(st, lo, hi, cx, cz, R) {
+  if (st === 205) { ex.set_seed_dim(lo, hi, MC, 0); const d = ex.slime_near(R, cx, cz); if (d < 0) return null; const o = ex.out_ptr() >> 2, m = I32(); return { x: m[o + 90], z: m[o + 91], d }; }
+  if ([15, 17, 204, 100].includes(st)) { ex.set_seed_dim(lo, hi, MC, 0); return nearRect(st, cx, cz, R); }
+  // 엔드 유적은 스폰에서 최소 1280칸 떨어져 생기니 반경을 1500칸으로 넓혀서 찾음
+  if (st === 27 || st === 101) { ex.set_seed_dim(lo, hi, MC, 0); const d = ex.sh_near(Math.max(R, 1500), cx, cz, st === 101 ? 1 : 0); if (d < 0) return null; const o = ex.out_ptr() >> 2, m = I32(); return { x: m[o + 90], z: m[o + 91], d }; }
+  if ([18, 19, 12, 20, 102].includes(st)) { ex.set_seed_dim(lo, hi, MC, -1); return nearRect(st, Math.floor(cx / 8), Math.floor(cz / 8), R); }
+  if ([21, 121, 22].includes(st)) {
+    ex.set_seed_dim(lo, hi, MC, 1);
+    ex.end_gate1(); const q = ex.out_ptr() >> 2, m = I32(), gx = m[q + 90], gz = m[q + 91];   // 첫 번째 드래곤 관문으로 나가는 곳
+    return nearRect(st, gx, gz, R);
+  }
+  if (st === 201 || st === 202 || st === 203) {
+    ex.set_seed_dim(lo, hi, MC, 0);
+    return nearTiles(cx, cz, R, (tx, tz) => { const n = ex.features_tile(tx, tz), a = new Int32Array(ex.memory.buffer, ex.feat_ptr(), n * 4), r = [];
+      for (let i = 0; i < n * 4; i += 4) if ((a[i + 3] & 15) === st - 200) r.push([a[i], a[i + 2]]); return r; });
+  }
+  if (st >= 320) { const sb = cfg.subs[st - 320]; ex.set_seed_dim(lo, hi, MC, 0);
+    return nearRect(sb.st, cx, cz, R, sb.f === "basement" ? (f => (f & 1) === 1) : sb.f === "zombie" ? (f => (f & 8) === 8) : (f => (f & 7) === sb.f)); }
+  if (st >= 300) return lootNear(lo, hi, cx, cz, R, cfg.lootItems[st - 300]);
+  if (st === 200) {   // 큰 동굴 입구만
+    ex.set_seed_dim(lo, hi, MC, 0);
+    return nearTiles(cx, cz, R, (tx, tz) => { const o = entrTile(tx, tz), r = [];
+      for (let i = 0; i < o.length; i += 4) { const f = o[i + 3], dep = f & 255, n = (f >> 8) & 4095; if (n >= 20 || dep >= 45) r.push([o[i], o[i + 2]]); } return r; });
+  }
+  return null;
+}
+// 스피드런 조건: 가벼운 것(네더 요새)부터, 하나라도 안 맞으면 바로 탈락
+function srCheck(lo, hi, cx, cz) {
+  const s = cfg.sr, cols = [], chests = []; let fo = null;
+  if (s.fo || s.ba) {
+    ex.set_seed_dim(lo, hi, MC, -1);
+    const nx = Math.floor(cx / 8), nz = Math.floor(cz / 8);
+    if (s.ba) {   // 보루 잔해 조건이 있으면: 반경 안 요새 중 보루가 가까이 있는 것
+      const n = ex.structs_rect(18, nx - (s.fo || 1000), nz - (s.fo || 1000), nx + (s.fo || 1000), nz + (s.fo || 1000), 256); if (n <= 0) return null;
+      const a = I32().slice(ex.rect_ptr() >> 2, (ex.rect_ptr() >> 2) + n * 4), fl = [];
+      for (let i = 0; i < n; i++) { const d = Math.hypot(a[i*4] - nx, a[i*4+2] - nz); if (d <= (s.fo || 1000)) fl.push({ x: a[i*4], z: a[i*4+2], d: Math.round(d) }); }
+      fl.sort((p, q) => p.d - q.d); let ba = null;
+      for (const f of fl) { const b = nearRect(19, f.x, f.z, s.ba); if (b) { fo = f; ba = b; break; } }
+      if (!ba) return null;
+      cols.push(fo, ba);
+    } else { fo = nearRect(18, nx, nz, s.fo); if (!fo) return null; cols.push(fo); }
+  }
+  if (s.sh) {
+    ex.set_seed_dim(lo, hi, MC, 0); const d = ex.sh_near(s.sh, cx, cz, 0); if (d < 0) return null;
+    const o = ex.out_ptr() >> 2, m = I32(); cols.unshift({ x: m[o + 90], z: m[o + 91], d });
+  }
+  if (s.rp) {   // 폐허가 된 차원문 틀: (필요한 흑요석 - 그 차원문 상자 흑요석)이 가장 적은 것
+    const list = lootList(lo, hi, cx, cz, s.itR); let best = null;
+    ex.set_seed_dim(lo, hi, MC, 0);
+    for (const L of list) { if (L.st !== 11) continue;
+      const need = ex.rp_frame(L.x, L.z); if (need < 0 || need >= 99) continue;
+      const o = I32(), q = ex.out_ptr() >> 2, y = o[q + 100], cry = o[q + 104], vp = o[q + 101], risk = o[q + 113];
+      if (s.rpW && vp === 4) continue;   // 물 밑 차원문 빼기
+      let ob = 0; for (const l of L.lines) { const f = l.split("|"); if (f[0] === "I" && f[1].replace("minecraft:", "") === "obsidian") ob += +f[2] || 1; }
+      const left = Math.max(0, need - ob);
+      if (left <= s.rpN && (!best || left < best.left || (left === best.left && L.d < best.d))) best = { x: L.x, z: L.z, d: Math.round(L.d), left, need, ob, cry, y, risk, L };
+    }
+    if (!best) return null;
+    cols.push({ x: best.x, z: best.z, d: best.d, t: (best.left ? best.left + ' fehlen' : 'Kann entzündet werden') + ' <span class="sub">(' + best.d + ' Blöcke, der Rahmen braucht ' + best.need + '' + (best.cry ? ' · weinender Obsidian ' + best.cry : '') + ', Truhen-Obsidian ' + best.ob + (best.risk ? ', bis zu ' + best.risk + ' weitere können verloren gehen' : '') + ')</span>' });
+    chests.push([11, best.x, best.z]);
+  }
+  if (s.items.length) {
+    const list = lootList(lo, hi, cx, cz, s.itR), used = new Set();
+    for (const it of s.items) {
+      let cnt = 0, far = 0, nst = 0;
+      for (const L of list) { let c = 0; for (const l of L.lines) { const f = l.split("|"); if (f[0] === "I" && f[1].replace("minecraft:", "") === it.k) c += +f[2] || 1; }
+        if (c) { cnt += c; nst++; far = Math.max(far, L.d); used.add(L); } }
+      if (cnt < it.n) return null;
+      cols.push({ x: 0, z: 0, d: Math.round(far), t: cnt + ' <span class="sub">(Bauwerke ' + nst + ', am weitesten ' + Math.round(far) + ' Blöcke)</span>' });
+    }
+    for (const L of used) chests.push([L.st, L.x, L.z]);
+  }
+  return { cols, chests };
+}
+const rnd = new Uint32Array(2);
+function checkOne(lo, hi) {
+  const n = cfg.ids.length, ns = cfg.sids.length;
+  // 스피드런: 네더 요새가 원점 근처에 없으면 스폰 계산 전에 바로 탈락 (스폰은 원점에서 멀어야 수백 칸이라 네더로는 수십 칸)
+  if (cfg.sr && cfg.sr.fo && !cfg.sr.ba) { ex.set_seed_dim(lo, hi, MC, -1); if (!nearRect(18, Math.floor(cfg.cx / 8), Math.floor(cfg.cz / 8), cfg.sr.fo + (cfg.spawn ? 64 : 0))) return; }
+  if (ex.test_seed(lo, hi, MC, n, cfg.R, cfg.step, cfg.cx, cfg.cz, cfg.spawn, cfg.fast, ns)) {
+    let cx = cfg.cx, cz = cfg.cz;
+    if (cfg.xs.length) {
+      if (cfg.spawn) { ex.spawn_xz(); const o = ex.out_ptr() >> 2; cx = I32()[o + 80]; cz = I32()[o + 81]; }
+      const xr = {}; let ok = true;
+      for (const st of cfg.xs) { const b = extNear(st, lo, hi, cx, cz, cfg.R); if (!b) { ok = false; break; } xr[st] = b; }
+      if (!ok) return;
+      ex.set_seed(lo, hi, MC);
+      cfg.xres = xr;
+    }
+    let srr = null;
+    if (cfg.sr) {
+      let sx = cfg.cx, sz = cfg.cz;
+      if (cfg.spawn) { ex.set_seed(lo, hi, MC); ex.spawn_xz(); const o = ex.out_ptr() >> 2; sx = I32()[o + 80]; sz = I32()[o + 81]; }
+      srr = srCheck(lo, hi, sx, sz); if (!srr) return;
+      ex.set_seed(lo, hi, MC);
+    }
+    ex.nearest(n, cfg.R, Math.max(8, cfg.step >> 1), cfg.cx, cfg.cz, cfg.spawn, ns);
+    const o = ex.out_ptr() >> 2; const m = I32();
+    const base = Array.from(m.slice(o, o + (n + ns) * 3)), out = base.slice(0, n * 3);
+    // 검사는 빠른 스폰 추정으로, 결과는 정확한 스폰으로 다시 재서, 반경 경계에서 어긋나면(-1) 뺌
+    { let miss = false; for (let q = 0; q < n + ns; q++) if (base[q * 3 + 2] < 0) miss = true; if (miss) return; }
+    // 열 순서는 고른 순서(cfg.order) 그대로: 기본 구조물은 nearest 결과, 확장 조건은 위에서 찾은 값
+    let k = 0; for (const st of cfg.order) { if (cfg.xs.includes(st)) { const b = cfg.xres[st]; out.push(b.x, b.z, b.d); } else { out.push(base[(n + k) * 3], base[(n + k) * 3 + 1], base[(n + k) * 3 + 2]); k++; } }
+    postMessage({ type: "hit", lo, hi, out, center: [m[o + 80], m[o + 81]], sr: srr });
+  }
+}
+function loop() {
+  if (!running) return;
+  let checked = 0;
+  const t0 = performance.now();
+  while (performance.now() - t0 < 120) {
+    let lo, hi;
+    if (cfg.mode === "random") { crypto.getRandomValues(rnd); lo = rnd[0]; hi = rnd[1]; }
+    else { const s = BigInt.asUintN(64, cursor); lo = Number(s & 0xffffffffn); hi = Number(s >> 32n); cursor += BigInt(cfg.stride) * cfg.dirN; }
+    checked++;
+    checkOne(lo, hi);
+  }
+  postMessage({ type: "progress", checked });
+  setTimeout(loop, 0);
+}`;
+const workerURL = URL.createObjectURL(new Blob([workerSrc, "\n", typeof JIG_SRC === "string" ? JIG_SRC : ""], { type: "text/javascript" }));
+
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString("ko-KR");
+const seedStr = (lo, hi) => BigInt.asIntN(64, (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0)).toString();
+function parseSeed(text) {
+  const t = String(text).trim();
+  if (/^-?\d+$/.test(t)) { try { const b = BigInt(t); if (b >= -(2n ** 63n) && b < 2n ** 63n) return BigInt.asUintN(64, b); } catch (e) {} }
+  if (!t) return 0n;
+  let h = 0; for (let i = 0; i < t.length; i++) h = (Math.imul(31, h) + t.charCodeAt(i)) | 0; // Java String.hashCode
+  return BigInt.asUintN(64, BigInt(h));
+}
+const split = u => [Number(u & 0xffffffffn), Number(u >> 32n)];
+
+/* ---------------- tabs ---------------- */
+function showTab(which) {
+  const map = which === "map";
+  const was = $("viewMap").hidden ? "search" : "map";
+  if (was !== which) {   // 지도 → 찾기는 오른쪽에서, 찾기 → 지도는 왼쪽에서 밀려 들어옴
+    const cls = map ? "inL" : "inR";
+    [$(map ? "viewMap" : "viewSearch"), document.querySelector(`.hdesc[data-for="${which}"]`)].forEach(el => { el.classList.remove("inR", "inL"); void el.offsetWidth; el.classList.add(cls); el.addEventListener("animationend", () => el.classList.remove(cls), { once: true }); });
+  }
+  document.querySelectorAll(".hdesc").forEach(p => p.hidden = p.dataset.for !== which);
+  document.querySelector(".hseed").hidden = !map;   // 시드 입력은 지도에서만 (찾기는 버전만)
+  $("tabSearch").setAttribute("aria-selected", map ? "false" : "true");
+  $("tabMap").setAttribute("aria-selected", map ? "true" : "false");
+  $("viewSearch").hidden = map; $("viewMap").hidden = !map;
+  if (map) { if (!mapState.loaded) openMapSeed($("mapSeed").value); else resizeMap(); }
+}
+$("tabSearch").addEventListener("click", () => showTab("search"));
+$("tabMap").addEventListener("click", () => showTab("map"));
+
+/* ---------------- search: chips ---------------- */
+let selected = [], selS = [];
+var renderChips = function () {
+  const el = $("chips"); el.innerHTML = ""; let lastG = "";
+  const gord = [...new Set(BIOMES.map(b => b.g))];
+  const blist = BIOMES.slice().sort((a, b) => gord.indexOf(a.g) - gord.indexOf(b.g) || a.name.localeCompare(b.name, "ko"));
+  const bOk = b => !(b.id >= 0 && b.id < 256) || typeof mainEx === "undefined" || !mainEx || !mainEx.biome_ok || mainEx.biome_ok(b.id);
+  for (const b of blist) {
+    if (!bOk(b)) continue;   // 고른 버전에 없는 바이옴
+    if (b.g !== lastG) { lastG = b.g; const h = document.createElement("div"); h.className = "grp"; h.textContent = b.g; el.appendChild(h); }
+    const c = document.createElement("button"); c.type = "button"; c.className = "chip"; c.title = b.en || "";
+    c.setAttribute("aria-pressed", selected.includes(b.id) ? "true" : "false");
+    c.innerHTML = `<span class="sw" style="background:${colorOf(b)}"></span>${b.name}`;
+    c.addEventListener("click", () => { if (running) return; if (selected.includes(b.id)) selected = selected.filter(x => x !== b.id); else if (selected.length < 8) selected.push(b.id); renderChips(); });
+    el.appendChild(c);
+  }
+  const s = $("schips"); s.innerHTML = "";
+  const snm = st => SEARCH_NAME[st.id] || st.name;
+  let lastSG = "";
+  for (const st of SEARCH_STRUCTS.slice().sort((a, b) => SEARCH_GROUPS.indexOf(SEARCH_GROUP(a.id)) - SEARCH_GROUPS.indexOf(SEARCH_GROUP(b.id)) || snm(a).localeCompare(snm(b), "ko"))) {
+    if (!verOK(st.id)) continue;   // 고른 버전에 없는 구조물
+    const g = SEARCH_GROUP(st.id);
+    if (g !== lastSG) { lastSG = g; const h = document.createElement("div"); h.className = "grp"; h.textContent = g; s.appendChild(h); }
+    const c = document.createElement("button"); c.type = "button"; c.className = "chip";
+    c.setAttribute("aria-pressed", selS.includes(st.id) ? "true" : "false");
+    if (SLOW_ST.has(st.id)) c.title = "Aufwendig zu berechnen. Nur dies zu wählen macht die Suche viel langsamer. Mit anderen Bedingungen zusammen ist es kein Problem, weil es nur für Seeds läuft, die diese bestehen.";
+    c.innerHTML = `${iconTag(st.id, 16)}${snm(st)}${SLOW_ST.has(st.id) ? ' <span class="tag">Langsam</span>' : ""}`;
+    c.addEventListener("click", () => { if (running) return; if (selS.includes(st.id)) selS = selS.filter(x => x !== st.id); else if (selS.length < 8) selS.push(st.id); renderChips(); });
+    s.appendChild(c);
+  }
+  $("bCount").textContent = `${selected.length}/8`; $("sCount").textContent = `${selS.length}/8`;
+}
+// 시드 찾기에서 고른 것·설정 기억
+const SEARCH_KEYS = ["radius", "target", "center", "cx", "cz", "mode", "start", "fast"];
+function saveSearchSet() { try { const o = { selected, selS }; for (const k of SEARCH_KEYS) { const el = $(k); o[k] = el.type === "checkbox" ? el.checked : el.value; } localStorage.setItem("searchSet2", JSON.stringify(o)); } catch (e) {} }
+function rangeHint() { $("rangeHint").textContent = `Prüft alle 32 Blöcke im Umkreis von ${$("radius").value || 500} Blöcken um den Bezugspunkt und nutzt so viele Prozessorkerne wie möglich, bis ${$("target").value || 10} passende Seeds gefunden sind.`; }
+try { const o = JSON.parse(localStorage.getItem("searchSet2") || "null");
+  if (o) { if (Array.isArray(o.selected)) selected = o.selected.filter(id => BIOMES.some(b => b.id === id)); if (Array.isArray(o.selS)) selS = o.selS.filter(id => SEARCH_STRUCTS.some(st => st.id === id));
+    for (const k of SEARCH_KEYS) if (o[k] !== undefined) { const el = $(k); if (el.type === "checkbox") el.checked = !!o[k]; else el.value = o[k]; }
+    $("cx").disabled = $("cz").disabled = $("center").value !== "coord"; if (typeof searchFieldVis === "function") searchFieldVis(); } } catch (e) {}
+for (const k of SEARCH_KEYS) $(k).addEventListener("change", () => { if (k === "radius") $("radius").value = Math.max(50, Math.min(5000, +$("radius").value || 500)); if (k === "target") $("target").value = Math.max(1, Math.min(200, Math.round(+$("target").value || 10))); rangeHint(); saveSearchSet(); });
+rangeHint();
+const _renderChips0 = renderChips; renderChips = function () { _renderChips0(); saveSearchSet(); };
+renderChips();
+$("bNone").addEventListener("click", () => { if (running) return; selected = []; renderChips(); });
+$("sNone").addEventListener("click", () => { if (running) return; selS = []; renderChips(); });
+
+// ---------- 스피드런 조건 ----------
+const SR_ITEMS = [ { k: "flint_and_steel", n: 1, on: 1 }, { k: "obsidian", n: 2, on: 1 }, { k: "flint", n: 1 }, { k: "fire_charge", n: 1 }, { k: "iron_ingot", n: 3 }, { k: "gold_ingot", n: 5 } ];
+function srItemName(k) { return (typeof koItem === "function" && koItem(k)) || k; }
+$("srItems").innerHTML = SR_ITEMS.map((it, i) => `<div class="srrow"><label><input type="checkbox" id="srI${i}"${it.on ? " checked" : ""}> ${srItemName(it.k)}</label><span><input type="number" id="srN${i}" min="1" max="64" value="${it.n}"> oder mehr</span></div>`).join("");
+const SR_KEYS = ["srOn", "srSh", "srShR", "srFo", "srFoR", "srBa", "srBaR", "srRp", "srRpN", "srRpW", "srItR", ...SR_ITEMS.flatMap((it, i) => ["srI" + i, "srN" + i])];
+function srSync() {
+  $("srBox").hidden = !$("srOn").checked;
+  const bOK = verOK(19); $("srBaRow").hidden = $("srBaHint").hidden = !bOK;
+  const lOK = (typeof MCV === "undefined" || MCV >= 16) && !(typeof ED !== "undefined" && ED);   // 1.13 전·베드락은 상자 아이템 계산 없음
+  document.querySelectorAll("#srItems, #srBox .srrow.items, #srItHint").forEach(e => e.hidden = !lOK);
+  if ($("srItRow")) $("srItRow").hidden = !lOK;
+  const rOK = (typeof MCV === "undefined" || MCV === 19 || MCV >= 22) && !(typeof ED !== "undefined" && ED);
+  $("srRpRow").hidden = $("srRpHint").hidden = $("srRpWRow").hidden = !rOK;
+  document.querySelectorAll("#srBox .srrow").forEach(r => { const c = r.querySelector("input[type=checkbox]"); if (c) r.classList.toggle("off", !c.checked); });
+  try { const o = {}; for (const k of SR_KEYS) { const el = $(k); o[k] = el.type === "checkbox" ? el.checked : el.value; } localStorage.setItem("srSet", JSON.stringify(o)); } catch (e) {}
+}
+try { const o = JSON.parse(localStorage.getItem("srSet") || "null"); if (o) for (const k of SR_KEYS) if (o[k] !== undefined && $(k)) { const el = $(k); if (el.type === "checkbox") el.checked = !!o[k]; else el.value = o[k]; } } catch (e) {}
+for (const k of SR_KEYS) $(k).addEventListener("change", srSync);
+srSync();
+function srConfig() {
+  if (!$("srOn").checked) return null;
+  const num = (id, lo, hi, d) => Math.max(lo, Math.min(hi, Math.round(+$(id).value || d)));
+  const sr = { sh: $("srSh").checked ? num("srShR", 1300, 3000, 1700) : 0, fo: $("srFo").checked ? num("srFoR", 16, 1000, 150) : 0,
+    ba: verOK(19) && $("srBa").checked ? num("srBaR", 16, 1000, 150) : 0, itR: num("srItR", 50, 1000, 300),
+    rp: (MCV === 19 || MCV >= 22) && !ED && $("srRp").checked ? 1 : 0, rpN: num("srRpN", 0, 20, 0), rpW: $("srRpW").checked ? 1 : 0,
+    items: MCV < 16 || ED ? [] : SR_ITEMS.map((it, i) => ({ k: it.k, n: num("srN" + i, 1, 999, it.n), on: $("srI" + i).checked })).filter(it => it.on) };
+  if (!sr.sh && !sr.fo && !sr.ba && !sr.rp && !sr.items.length) return null;
+  return sr;
+}
+function srCols(sr) {
+  const c = [];
+  if (sr.sh) c.push({ kind: "s", id: 27, name: "Festung", sr: "sh" });
+  if (sr.fo || sr.ba) c.push({ kind: "s", id: 18, name: "Netherfestung (Netherkoordinaten)", dim: -1, sr: "fo", nw: 1 });
+  if (sr.ba) c.push({ kind: "s", id: 19, name: "Bastionsruine (ab Festung)", dim: -1, sr: "ba", nw: 1 });
+  if (sr.rp) c.push({ kind: "s", id: 11, name: "Rahmen eines Portalruins", sr: "rp", nw: 1 });
+  for (const it of sr.items) c.push({ kind: "i", id: it.k, name: `${srItemName(it.k)} ${it.n}+`, sr: "it", nw: 1 });
+  return c;
+}
+
+/* ---------------- search: run ---------------- */
+let running = false, workers = [], results = [], cols = [], checkedTotal = 0, t0 = 0, target = 10, selIndex = -1;
+function setState(on, text) { $("state").classList.toggle("on", on); $("stateText").textContent = text; }
+function colDefs(bids, sids) { return [...bids.map(id => ({ kind: "b", ...BIOMES.find(b => b.id === id) })), ...sids.map(id => ({ kind: "s", ...SBY[id], name: SEARCH_NAME[id] || SBY[id].name }))]; }
+function colSwatch(c) { if (c.kind === "i") return `<span class="sw" style="background:#e08a2c"></span>`; return c.kind === "s" ? iconTag(c.id, 16) : `<span class="sw" style="background:${colorOf(c)}"></span>`; }
+
+function renderTable() {
+  const t = $("results");
+  if (!results.length) { t.innerHTML = `<tr><td class="empty">Noch keine Seeds gefunden. Wähle Bedingungen und starte eine Suche.</td></tr>`; return; }
+  const bySeed = $("resSort").value !== "dist";
+  const sorted = results.map((r, i) => ({ r, i })).sort((a, b) => bySeed ? (a.r.example - b.r.example) || (BigInt(a.r.seed) < BigInt(b.r.seed) ? -1 : BigInt(a.r.seed) > BigInt(b.r.seed) ? 1 : 0) : a.r.worst - b.r.worst);
+  const hc = results[results.length - 1].cols;
+  let h = `<thead><tr><th></th><th>Seed</th><th>Bezugspunkt</th>${hc.map(c => `<th>${c.name}</th>`).join("")}<th>Am weitesten</th></tr></thead><tbody>`;
+  for (const { r, i } of sorted) {
+    h += `<tr class="row${i === selIndex ? " sel" : ""}" data-i="${i}">`+`<td class="act"><button class="mini" type="button" data-copy="${r.seed}">Kopieren</button> <button class="mini" type="button" data-map="${i}">Karte</button> <button class="mini" type="button" data-save="${i}">${isSaved(r.seed) ? "Gespeichert" : "Speichern"}</button></td><td><span class="seed">${r.seed}</span>${r.example ? '<span class="tag">Beispiel</span>' : ""}</td><td class="num">${r.spawn ? "Spawn " : ""}(${r.center[0]}, ${r.center[1]})</td>`;
+    r.pts.forEach(p => { h += `<td class="num">${p.t ? p.t : p.d < 0 ? "-" : `${fmt(p.d)} Blöcke <span class="sub">(${p.x}, ${p.z})</span>`}</td>`; });
+    h += `<td class="num">${fmt(r.worst)} Blöcke</td></tr>`;
+  }
+  t.innerHTML = h + "</tbody>";
+}
+/* 검색이 끝나면 표의 맨 위 시드를 골라 미리보기에 띄우고 표를 맨 위로 */
+function selectTopResult() {
+  const row = $("results").querySelector("tr.row"); if (!row) return;
+  const i = +row.dataset.i; if (i !== selIndex) { selIndex = i; renderTable(); drawPreview(results[i]); }
+  const w = $("results").closest(".tablewrap"); if (w) { w.scrollTop = 0; w.scrollLeft = 0; }
+}
+// 찾은 시드 저장 (이 브라우저에 남음)
+function loadSaved() { try { return JSON.parse(localStorage.getItem("savedSeeds") || "[]"); } catch (e) { return []; } }
+function storeSaved(a) { try { localStorage.setItem("savedSeeds", JSON.stringify(a)); } catch (e) {} }
+function isSaved(seed) { return loadSaved().some(v => v.seed === String(seed)); }
+function renderSaved() {
+  const a = loadSaved(), t = $("savedSeeds"); $("savedCount").textContent = a.length ? `${a.length}` : "";
+  if (!a.length) { t.innerHTML = `<tr><td class="empty">Drücke bei einem Ergebnis „Speichern“, um es hier zu sammeln. Es bleibt auch, wenn du die Seite neu öffnest.</td></tr>`; return; }
+  t.innerHTML = `<thead><tr><th>Seed</th><th>Bedingungen</th><th>Gespeichert am</th><th></th></tr></thead><tbody>` + a.map((v, i) => `<tr><td><span class="seed">${v.seed}</span></td><td>${(v.what || "").replace(/[<&]/g, "")}</td><td class="num">${v.when || ""}</td><td><button class="mini" type="button" data-scopy="${i}">Kopieren</button> <button class="mini" type="button" data-smap="${i}">Karte</button> <button class="mini" type="button" data-sdel="${i}">Löschen</button></td></tr>`).join("") + "</tbody>";
+}
+$("savedSeeds").addEventListener("click", e => {
+  const a = loadSaved(), b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.scopy !== undefined) navigator.clipboard.writeText(a[+b.dataset.scopy].seed).then(() => { b.textContent = "Kopiert"; setTimeout(() => b.textContent = "Kopieren", 1200); }).catch(() => {});
+  if (b.dataset.smap !== undefined) { const sd = a[+b.dataset.smap].seed; $("mapSeed").value = sd; showTab("map"); openMapSeed(sd); }
+  if (b.dataset.sdel !== undefined) { a.splice(+b.dataset.sdel, 1); storeSaved(a); renderSaved(); renderTable(); }
+});
+renderSaved();
+$("results").addEventListener("click", (e) => {
+  const sv = e.target.closest("[data-save]");
+  if (sv) { e.stopPropagation(); const r = results[+sv.dataset.save], a = loadSaved(), k = a.findIndex(v => v.seed === String(r.seed));
+    if (k >= 0) a.splice(k, 1); else { const d = new Date(); a.unshift({ seed: String(r.seed), what: (r.cols || []).map(c => c.name).join(", "), when: `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}` }); }
+    storeSaved(a); renderSaved(); renderTable(); return; }
+  const c = e.target.closest("[data-copy]");
+  if (c) { e.stopPropagation(); navigator.clipboard.writeText(c.dataset.copy).then(() => { c.textContent = "Kopiert"; setTimeout(() => c.textContent = "Kopieren", 1200); }).catch(() => { c.textContent = "Selbst kopieren"; }); return; }
+  const mp = e.target.closest("[data-map]");
+  if (mp) { e.stopPropagation(); const r = results[+mp.dataset.map]; openResultMap(r); return; }
+  const row = e.target.closest("tr.row");
+  if (row) { selIndex = +row.dataset.i; renderTable(); drawPreview(results[selIndex]); }
+});
+/* 결과를 큰 지도로: 시드 찾기는 오버월드 조건이라 항상 오버월드로, 보기는 결과 창에서 고른 지도/지형 */
+async function openResultMap(r) {
+  $("mapSeed").value = r.seed; showTab("map");
+  if (v3.on) set3D(false);
+  if (mapState.dim !== 0) setDim(0);
+  const vm = $("resView").value; if (viewMode !== vm) setViewMode(vm);
+  await openMapSeed(r.seed);
+}
+try { const v = localStorage.getItem("resView"); if (v === "flat" || v === "shade") $("resView").value = v; const s = localStorage.getItem("resSort"); if (s === "seed" || s === "dist") $("resSort").value = s; } catch (e) {}
+$("resView").addEventListener("change", e => { try { localStorage.setItem("resView", e.target.value); } catch (er) {} });
+$("resSort").addEventListener("change", e => { try { localStorage.setItem("resSort", e.target.value); } catch (er) {} renderTable(); });
+$("pvOpen").addEventListener("click", async () => { const r = results[selIndex]; if (!r) return; await openResultMap(r);
+  if (PV.r === r) { mapState.cx = PV.cx; mapState.cz = PV.cz; mapState.bpp = clampB(Math.max(1, PV.span / Math.max(300, viewRect().W))); scheduleDraw(); } });   // 미리보기에서 보던 곳을 그대로 큰 지도로
+
+function addResult(lo, hi, out, cfg, example, center, cdefs, sr) {
+  const nb = cdefs.filter(c => !c.sr).length;
+  const pts = cdefs.map((c, k) => k < nb ? ({ x: out[k*3], z: out[k*3+1], d: out[k*3+2] }) : (sr && sr.cols[k - nb]) || { d: -1 });
+  const r = { lo, hi, seed: seedStr(lo, hi), pts, worst: Math.max(0, ...pts.filter((p, k) => !cdefs[k].nw).map(p => p.d)), chests: sr ? sr.chests : [], cfg, cols: cdefs, example: !!example, center: center || [cfg.cx, cfg.cz], spawn: !!cfg.spawn };
+  results.push(r);
+  $("found").textContent = fmt(results.filter(x => !x.example).length);
+  if (selIndex < 0 || results[selIndex].example) { selIndex = results.length - 1; drawPreview(r); }
+  renderTable();
+}
+
+// 미리보기: 작은 지도처럼 끌기·확대 가능, 바이옴 이름은 마우스를 올리거나 누르면 보임
+const PV = { r: null, cx: 0, cz: 0, span: 0 };
+let pvSize = 1; try { pvSize = +localStorage.getItem("pvSize") || 1; } catch (e) {}
+function biomeName(id) { const b = BIOMES.find(v => v.id === id); return b ? b.name : (typeof KO !== "undefined" && BIOME_EN && KO.b[BIOME_EN[id]]) || "Unbekanntes Biom"; }
+var BIOME_EN = null;
+// 미리보기 바이옴 계산은 지도 워커들에게 줄 단위로 나눠 맡기고, 다 오면 그림 (화면이 멈추지 않게)
+let pvJob = null;
+function drawPreview(r, keepView) {
+  if (!r || !mainEx) return;
+  if (!keepView || PV.r !== r) { PV.r = r; PV.cx = r.center[0]; PV.cz = r.center[1]; PV.span = r.cfg.R * 2.3; }
+  const N = $("preview").width, M = Math.min(N, 200), cx = PV.cx, cz = PV.cz, span = PV.span, per = span / M;
+  const job = { req: (pvJob ? pvJob.req : 0) + 1, r, cx, cz, span, M, ids: new Int32Array(M * M), left: 0 };
+  if (pvJob && pvJob.left > 0) { pvJob.next = job; return; }   // 계산 중이면 끝난 뒤 마지막 요청만 이어서
+  pvStart(job);
+}
+function pvStart(job) {
+  pvJob = job;
+  ensureMapWorkers().then(() => {
+    if (pvJob !== job) return;
+    const nw = mapWorkers.length, rows = Math.ceil(job.M / nw), per = job.span / job.M;
+    job.left = 0;
+    for (let k = 0; k < nw; k++) { const j0 = k * rows, j1 = Math.min(job.M, j0 + rows); if (j0 >= j1) continue; job.left++;
+      mapWorkers[k].postMessage({ type: "pv", req: job.req, lo: job.r.lo, hi: job.r.hi, mc: MCV, M: job.M, j0, j1, x0: job.cx - job.span / 2, z0: job.cz - job.span / 2, per }); }
+  });
+}
+function pvGot(d) {
+  const job = pvJob; if (!job || d.req !== job.req) return;
+  job.ids.set(d.ids, d.j0 * job.M);
+  if (--job.left > 0) return;
+  paintPreview(job);
+  if (job.next) { const n = job.next; job.next = null; n.req = job.req + 1; pvStart(n); }
+}
+function paintPreview(job) {
+  const r = job.r; if (!r) return;
+  const cv = $("preview"), ctx = cv.getContext("2d"), N = cv.width;
+  const R = r.cfg.R, cx = job.cx, cz = job.cz, span = job.span, M = job.M;
+  const off = drawPreview.off || (drawPreview.off = document.createElement("canvas")); off.width = off.height = M;
+  const octx = off.getContext("2d"), img = octx.createImageData(M, M), cnt = new Map();
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+    const b = job.ids[j * M + i];
+    cnt.set(b, (cnt.get(b) || 0) + 1);
+    const hex = COLORS[b] || "888888"; const k = (j * M + i) * 4;
+    img.data[k] = parseInt(hex.slice(0, 2), 16); img.data[k+1] = parseInt(hex.slice(2, 4), 16); img.data[k+2] = parseInt(hex.slice(4, 6), 16); img.data[k+3] = 255;
+  }
+  octx.putImageData(img, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(off, 0, 0, N, N);
+  const pp = span / N, toPx = (x, z) => [(x - (cx - span / 2)) / pp, (z - (cz - span / 2)) / pp];
+  const [ox, oz] = toPx(r.center[0], r.center[1]);
+  ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.arc(ox, oz, R / pp, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = "#fff"; ctx.beginPath(); ctx.moveTo(ox - 6, oz); ctx.lineTo(ox + 6, oz); ctx.moveTo(ox, oz - 6); ctx.lineTo(ox, oz + 6); ctx.stroke();
+  r.pts.forEach((p, k) => {
+    const c = r.cols[k]; if (p.d < 0 || c.kind === "i" || (c.kind === "s" && c.dim)) return; const [px, py] = toPx(p.x, p.z);
+    ctx.lineWidth = 2; ctx.strokeStyle = "#111";
+    if (c.kind === "s") { ctx.imageSmoothingEnabled = false; ctx.drawImage(ICONS[c.id], Math.round(px - 9), Math.round(py - 9), 18, 18); }
+    else { ctx.fillStyle = colorOf(c); ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  });
+  for (const [st, x, z] of r.chests || []) { const [px, py] = toPx(x, z); if (ICONS[st]) ctx.drawImage(ICONS[st], Math.round(px - 9), Math.round(py - 9), 18, 18); }
+  $("pvTitle").textContent = `Vorschau · Seed ${r.seed}`;
+  $("legend").innerHTML = r.cols.map((c, k) => `<div>${colSwatch(c)}${c.name}: ${r.pts[k].t ? r.pts[k].t.replace(/<[^>]+>/g, "") : r.pts[k].d < 0 ? "-" : `${fmt(r.pts[k].d)} Blöcke, (${r.pts[k].x}, ${r.pts[k].z})`}</div>`).join("")
+    + `<div style="color:var(--muted)">Sichtbarer Bereich: etwa ${fmt(Math.round(span))} Blöcke breit · Mitte (${Math.round(cx)}, ${Math.round(cz)})</div>`;
+  const tot = M * M, list = [...cnt.entries()].sort((a, c) => c[1] - a[1]).filter(([, n]) => n / tot >= 0.005);
+  $("pvBiomes").innerHTML = `<div class="hint" style="width:100%">Sichtbare Biome</div>` + list.map(([b, n]) => `<span><i style="background:#${COLORS[b] || "888888"}"></i>${biomeName(b)} ${Math.round(n / tot * 100) || "<1"}%</span>`).join("");
+}
+{ // 미리보기 조작: 끌기 옮기기, 휠·두 손가락 확대, 마우스 올리면(누르면) 바이옴 이름
+  const cv = $("preview"), pts = new Map(); let drag = null, pinch = null, moved = false, raf = 0;
+  const redraw = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; drawPreview(PV.r, true); }); };
+  const world = (e) => { const b = cv.getBoundingClientRect(); return [PV.cx - PV.span / 2 + (e.clientX - b.left) / b.width * PV.span, PV.cz - PV.span / 2 + (e.clientY - b.top) / b.height * PV.span]; };
+  const tip = (e) => { if (!PV.r) return; const [x, z] = world(e); mainEx.set_seed(PV.r.lo, PV.r.hi, mainEx.mc_wd()); const b = mainEx.biome_at(Math.round(x), Math.round(z), 256);
+    const t = $("pvTip"); t.hidden = false; t.textContent = `${biomeName(b)} · X ${Math.round(x)}, Z ${Math.round(z)}`; };
+  const zoom = (f) => { PV.span = Math.max(64, Math.min(40000, PV.span * f)); redraw(); };
+  let pvMulti = false;
+  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = false; if (pts.size >= 2) pvMulti = true;
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); drag = null; } else drag = [e.clientX, e.clientY]; });
+  cv.addEventListener("pointermove", e => {
+    if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d > 0) zoom(pinch / d); pinch = d; moved = true; return; }
+    if (drag && PV.r) { const bx = cv.getBoundingClientRect(), dx = e.clientX - drag[0], dy = e.clientY - drag[1];
+      if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+      if (moved) { PV.cx -= dx / bx.width * PV.span; PV.cz -= dy / bx.height * PV.span; drag = [e.clientX, e.clientY]; redraw(); } return; }
+    if (e.pointerType === "mouse") tip(e);
+  });
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) { if (!moved && !pvMulti) tip(e); drag = null; pvMulti = false; } };
+  cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+  cv.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") $("pvTip").hidden = true; });
+  cv.addEventListener("wheel", e => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.2 : 1 / 1.2); }, { passive: false });
+  $("pvIn").onclick = () => zoom(1 / 1.4); $("pvOut").onclick = () => zoom(1.4); $("pvReset").onclick = () => { if (PV.r) drawPreview(PV.r); };
+  const setSize = f => { pvSize = f; document.documentElement.style.setProperty("--pvs", f); const n = Math.round(320 * f); cv.width = cv.height = n;
+    document.querySelectorAll("[data-pvs]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.pvs === f ? "true" : "false")); try { localStorage.setItem("pvSize", f); } catch (e) {} if (PV.r) drawPreview(PV.r, true); };
+  document.querySelectorAll("[data-pvs]").forEach(b => b.onclick = () => setSize(+b.dataset.pvs));
+  setSize(pvSize);
+}
+
+async function start() {
+  const sr = srConfig();
+  if (!selected.length && !selS.length && !sr) { setState(false, "Wähle mindestens eine Biom-, Bauwerks- oder Speedrun-Bedingung."); return; }
+  await ready;
+  const cdefs = colDefs(selected, selS).concat(sr ? srCols(sr) : []);
+  const bcols = cdefs.filter(c => c.kind === "b");
+  const cfg = {
+    ids: bcols.map(c => c.id), ys: bcols.map(c => c.y), sids: selS.filter(id => !EXT_SET.has(id)), order: selS.slice(),
+    xs: EXT_ORDER.filter(id => selS.includes(id)), lootItems: LOOT_ITEMS, subs: SUB_SEARCH,
+    R: Math.max(64, Math.min(5000, +$("radius").value || 500)), step: +$("step").value,
+    cx: Math.round(+$("cx").value || 0), cz: Math.round(+$("cz").value || 0),
+    spawn: $("center").value === "spawn" ? 1 : 0, fast: $("fast").checked ? 1500 : 0,
+    mode: $("mode").value === "random" ? "random" : "seq", dir: $("mode").value === "down" || $("mode").value === "big" ? -1 : 1, start: seedStart(), mcv: MCV, ed: ED, sr,
+  };
+  // 상자 아이템 조건이 있으면 조립식 구조물(고대 도시·시련의 방·마을) 상자도 계산 (지금은 최신 버전 데이터만 있음)
+  const needLoot = selS.some(id => id >= 300 && id < 320) || (sr && (sr.items.length || sr.rp));
+  if (needLoot && MCV === LATEST && typeof AC_DATA !== "undefined") {
+    setState(true, "Lade Bauwerksteil-Daten…");
+    const [tv, tt] = await Promise.all([jigsawData("village"), jigsawData("trial_chambers")]);
+    cfg.jig = { 13: AC_DATA, 25: tt.d, 5: tv.d };
+  } else if (needLoot && MCV === 19) {   // 1.16.1: 마을만 (그 버전 설계도)
+    setState(true, "Lade Bauwerksteil-Daten…");
+    cfg.jig = { 5: (await jigsawData("village_1_16")).d };
+  }
+  target = Math.max(1, Math.min(200, +$("target").value || 10));
+  const nW = Math.max(1, Math.min(32, +$("threads").value || 4)); cfg.stride = nW;
+  results = []; selIndex = -1; checkedTotal = 0; t0 = performance.now();
+  $("checked").textContent = "0"; $("found").textContent = "0"; $("rate").textContent = "0"; renderTable();
+  running = true; $("go").disabled = true; $("stop").disabled = false;
+  setState(true, "Suche…");
+  workers = [];
+  window.__lastCfg = cfg; gpuRunId++;
+  const useG = gpuUsable(cfg) && await gpuInit() && GPUS.ok; cfg.gpu = !!useG; t0All = performance.now();
+  if (useG) setState(true, "Suche… (mit Grafikkarte" + (GPUS.name ? ": " + GPUS.name : "") + ")");
+  let readyN = 0;
+  for (let i = 0; i < nW; i++) {
+    const w = new Worker(workerURL); workers.push(w);
+    w.onmessage = (ev) => {
+      const d = ev.data;
+      if (d.type === "ready") { w.postMessage({ type: "run", cfg, index: i }); if (cfg.gpu && ++readyN === nW) gpuRun(cfg, nW).catch(() => { GPUS.ok = false; if (running) stop("Die Grafikkarte hatte ein Problem, die Suche wurde gestoppt. Schalte die Grafikkartensuche aus und versuche es erneut."); }); }
+      else if (d.type === "progress" && !cfg.gpu) {
+        checkedTotal += d.checked; $("checked").textContent = fmt(checkedTotal);
+        $("rate").textContent = fmt(Math.round(checkedTotal / Math.max((performance.now() - t0) / 1000, .001)));
+      } else if (d.type === "hit" && running) {
+        addResult(d.lo, d.hi, d.out, cfg, false, d.center, cdefs, d.sr);
+        if (results.length >= target) stop("Gestoppt, genug Seeds gefunden.");
+      }
+    };
+    w.postMessage({ type: "init", module: wasmModule });
+  }
+}
+
+/* ---------------- GPU 검색 ----------------
+ * 그래픽카드가 시드 묶음을 먼저 훑어(스폰·기후 1차·실제 바이옴) 통과한 것만 CPU 일꾼에게 넘기고,
+ * CPU가 지금과 똑같이 정확히 확인함 (그래서 결과는 언제나 정확). 그래픽카드가 없거나 안 되면 예전 방식 */
+const GPUS = { ok: null, dev: null, pipe: null, name: "" };
+function gpuInit() { if (!GPUS.init) GPUS.init = gpuInit0(); return GPUS.init; }   // 미리 준비와 검색 시작이 겹쳐도 한 번만
+async function gpuInit0() {
+  try {
+    if (!navigator.gpu || GPU_WGSL.length < 100) throw new Error("no webgpu");
+    const ad = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" }); if (!ad) throw new Error("no adapter");
+    const info = ad.info || {}; GPUS.name = [info.vendor, info.architecture].filter(Boolean).join(" ");
+    if (/swiftshader|llvmpipe/i.test(GPUS.name + (info.description || "")) && !window.__gpuSoft) throw new Error("software");
+    GPUS.dev = await ad.requestDevice();
+    GPUS.dev.lost.then(info => { GPUS.ok = false; GPUS.init = null; window.__gpuLost = info && info.message; });
+    GPUS.dev.onuncapturederror = ev => { window.__gpuErr = (window.__gpuErr || "") + ev.error.message + "\n"; };
+    const mod = GPUS.dev.createShaderModule({ code: GPU_WGSL });
+    const ci = await mod.getCompilationInfo(); if (ci.messages.some(m => m.type === "error")) throw new Error("wgsl");
+    GPUS.pipe = await GPUS.dev.createComputePipelineAsync({ layout: "auto", compute: { module: mod, entryPoint: "main" } });
+    GPUS.ok = true;
+  } catch (e) { GPUS.ok = false; }
+  return GPUS.ok;
+}
+function gpuUsable(cfg) { return $("useGpu").checked && cfg.ids.length >= 1 && cfg.ids.length <= 8 && mainEx && mainEx.gpu_mode(MCV, ED) > 0; }
+let t0All = 0;
+/* 그래픽카드 준비: 조건(바이옴·범위·빠른 검색)을 버퍼에 올리고 계산 묶음을 만듦 */
+function gpuPrep(cfg) {
+  const ex = mainEx, dev = GPUS.dev;
+  ex.set_mcv(MCV); ex.set_ed(ED);
+  const n = cfg.ids.length; { const m = new Int32Array(ex.memory.buffer), ip = ex.ids_ptr() >> 2; cfg.ids.forEach((v, i) => m[ip + i] = v); }
+  const C = new Uint32Array(64);
+  const tn = ex.gpu_tree(MCV); const tree = new Int32Array(ex.memory.buffer, ex.gpu_buf(), tn).slice();
+  const sn = ex.gpu_spline(); const spl = new Float32Array(ex.memory.buffer, ex.gpu_buf(), sn * 38).slice(); const root = new Int32Array(ex.memory.buffer, ex.gpu_buf() + sn * 38 * 4, 1)[0];
+  const masks = new Uint32Array(8 * 8); cfg.ids.forEach((id, i) => { ex.gpu_mask(id); masks.set(new Uint32Array(ex.memory.buffer, ex.gpu_buf(), 8), i * 8); });
+  // 빠른 검색 범위 (CPU prefilter와 같음)
+  const rng = new Float32Array(6 * 9 * 2), box = new Float32Array(6 * 9 * 2).map((_, q) => q & 1 ? 1e18 : -1e18), need = new Uint32Array(6), IMIN = -2147483648, IMAX = 2147483647;
+  ex.prefilter_info(MCV, n); { const o = new Int32Array(ex.memory.buffer, ex.out_ptr(), 128).slice();
+    for (let i = 0; i < n; i++) { const has = o[i * 13], L = o.slice(i * 13 + 1, i * 13 + 13);
+      for (let p = 0; p < 6; p++) { if (has && (L[2 * p] !== IMIN || L[2 * p + 1] !== IMAX)) need[p] |= 1 << i;
+        rng[(p * 9 + i) * 2] = L[2 * p] === IMIN ? -1e18 : L[2 * p] - (cfg.fast || 0); rng[(p * 9 + i) * 2 + 1] = L[2 * p + 1] === IMAX ? 1e18 : L[2 * p + 1] + (cfg.fast || 0);
+        // 지점마다 미리 거르는 범위: 빠른 검색일 때만 (같은 여유), 아니면 거르지 않음
+        const on = cfg.fast && has, TM = 200; box[(p * 9 + i) * 2] = on && L[2 * p] !== IMIN ? L[2 * p] - TM : -1e18; box[(p * 9 + i) * 2 + 1] = on && L[2 * p + 1] !== IMAX ? L[2 * p + 1] + TM : 1e18; } } }
+  const ylist = []; const yidx = cfg.ys.map(y => { let k = ylist.indexOf(y); if (k < 0 && ylist.length < 4) { ylist.push(y); k = ylist.length - 1; } return k < 0 ? 0 : k; });
+  C[4] = n; C[5] = cfg.R; C[6] = cfg.step; C[7] = cfg.cx >>> 0; C[8] = cfg.cz >>> 0; C[9] = cfg.spawn ? ex.gpu_mode(MCV, ED) : 0; C[10] = cfg.fast ? 1 : 0;
+  C[11] = ylist.length; ylist.forEach((y, k) => C[12 + k] = y >>> 0); yidx.forEach((k, i) => C[16 + i] = k);
+  for (let p = 0; p < 6; p++) C[24 + p] = need[p];
+  C[30] = root; C[31] = tree[0]; C[32] = tree[1]; for (let i = 0; i < 8; i++) C[33 + i] = tree[3 + i]; C[41] = tree[11];
+  const CAP = 8192, MCAP = 1 << 18; C[42] = CAP;
+  const mk = d => { const b = dev.createBuffer({ size: Math.max(16, d.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); dev.queue.writeBuffer(b, 0, d); return b; };
+  const cBuf = mk(C), outBuf = dev.createBuffer({ size: (1 + CAP * 2) * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+  const rdBuf = dev.createBuffer({ size: (1 + CAP * 2) * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+  const all = [cBuf, mk(rng), mk(tree.slice(12)), mk(spl), mk(masks), outBuf, null, null, null, mk(box)];
+  const bg = dev.createBindGroup({ layout: GPUS.pipe.getBindGroupLayout(0), entries: [0, 1, 2, 3, 4, 5, 9].map(i => ({ binding: i, resource: { buffer: all[i] } })) });
+  return { ex, dev, C, CAP, MCAP, cBuf, outBuf, rdBuf, bg };
+}
+/* 시드 묶음 하나를 그래픽카드로 거름 → [통과 개수, lo0, hi0, lo1, hi1, …] */
+async function gpuScan(P, lo, hi, B) {
+  const { dev, C, CAP, cBuf, outBuf, rdBuf, bg } = P;
+  C[0] = lo; C[1] = hi; C[2] = B; dev.queue.writeBuffer(cBuf, 0, C, 0, 4); dev.queue.writeBuffer(outBuf, 0, new Uint32Array(1));
+  const e = dev.createCommandEncoder(); const pa = e.beginComputePass();
+  pa.setPipeline(GPUS.pipe); pa.setBindGroup(0, bg); pa.dispatchWorkgroups(Math.min(B, 65535), Math.ceil(B / 65535)); pa.end();   // 시드 하나 = 작업 묶음 하나
+  e.copyBufferToBuffer(outBuf, 0, rdBuf, 0, (1 + CAP * 2) * 4); dev.queue.submit([e.finish()]);
+  await rdBuf.mapAsync(GPUMapMode.READ); const r = new Uint32Array(rdBuf.getMappedRange().slice(0)); rdBuf.unmap();
+  return r;
+}
+let gpuRunId = 0;
+async function gpuRun(cfg, nW) {
+  window.__gpuRuns = (window.__gpuRuns || 0) + 1;
+  const myRun = ++gpuRunId;   // 멈췄다 바로 다시 찾을 때, 예전 그래픽카드 반복이 새 검색에 끼어들지 않게
+  const P = gpuPrep(cfg), { dev, CAP, MCAP } = P;
+  t0All = performance.now(); checkedTotal = 0;   // 준비가 끝난 뒤부터 속도를 잼
+  let B = GPUS.lastB || 512, cursor = BigInt(cfg.start); const pend = new Array(workers.length).fill(0), zero = new Uint32Array(1), rnd = new Uint32Array(2);
+  workers.forEach((w, i) => w.addEventListener("message", ev => { if (ev.data.type === "listdone") pend[i]--; }));
+  while (running && GPUS.ok && myRun === gpuRunId) {
+    let lo, hi;
+    if (cfg.mode === "random") { crypto.getRandomValues(rnd); lo = rnd[0]; hi = rnd[1]; }
+    else if ((cfg.dir || 1) < 0) { const s = BigInt.asUintN(64, cursor - BigInt(B) + 1n); lo = Number(s & 0xffffffffn); hi = Number(s >> 32n); cursor -= BigInt(B); }   // 내려가기: 묶음 [cursor-B+1, cursor]
+    else { const s = BigInt.asUintN(64, cursor); lo = Number(s & 0xffffffffn); hi = Number(s >> 32n); cursor += BigInt(B); }
+    const t0 = performance.now();
+    const r = await gpuScan(P, lo, hi, B);
+    const ms = performance.now() - t0, cnt = Math.min(r[0], CAP);
+    if (window.__gpuStat) window.__gpuStat.push([B, r[0], Math.round(ms)]);
+    GPUS.last = `Paket ${fmt(B)}, ${Math.round(ms)}ms`; GPUS.lastB = B;
+    if (!running || myRun !== gpuRunId) break;
+    if (r[0] > CAP) {   // 통과한 시드가 담을 칸보다 많으면 넘친 시드를 잃음 → 같은 자리를 더 작은 묶음으로 다시
+      if (cfg.mode !== "random") cursor += (cfg.dir || 1) < 0 ? BigInt(B) : -BigInt(B);
+      B = Math.max(64, Math.floor(B * CAP * 0.5 / r[0] / 64) * 64); continue;
+    }
+    // 통과한 시드를 CPU 일꾼에게 나눠 줌 (일꾼이 밀리면 잠깐 기다림)
+    for (let k = 0; k < cnt; k += 16) {
+      while (running && Math.min(...pend) > 8) await new Promise(res => setTimeout(res, 5));
+      let best = 0; for (let j = 1; j < pend.length; j++) if (pend[j] < pend[best]) best = j;
+      pend[best]++; workers[best].postMessage({ type: "list", seeds: r.slice(1 + k * 2, 1 + Math.min(cnt, k + 16) * 2) });
+    }
+    checkedTotal += B; $("checked").textContent = fmt(checkedTotal);
+    $("rate").textContent = fmt(Math.round(checkedTotal / Math.max((performance.now() - t0All) / 1000, .001)));
+    setState(true, "Suche… (Grafikkarte: " + GPUS.last + ")");
+    B = Math.max(window.__gpuMinB || 64, Math.min(window.__gpuMaxB || MCAP, Math.round(B * Math.min(2, Math.max(.5, 50 / Math.max(ms, 1))) / 64) * 64));
+    if (r[0] > CAP * 0.5) B = Math.max(64, Math.min(B, Math.floor(B * CAP * 0.5 / r[0] / 64) * 64));   // 통과가 많으면 다음 묶음을 줄여서 넘치지 않게
+    await new Promise(res => setTimeout(res, 4));   // 묶음 사이에 그래픽카드를 잠깐 쉬게 해서 화면·입력이 버벅이지 않게
+  }
+}
+function stop(msg) {
+  running = false; workers.forEach(w => { w.postMessage({ type: "stop" }); w.terminate(); }); workers = [];
+  if (typeof pump === "function" && mapWorkers.length) pump();   // 멈춘 지도 계산 다시
+  $("go").disabled = false; $("stop").disabled = true;
+  setState(false, msg || "Gestoppt.");
+  selectTopResult();
+  if (results.length && ($("mode").value === "small" || $("mode").value === "down")) {   // 다음 검색은 이어서
+    const ss = results.map(r => BigInt(r.seed));
+    if ($("mode").value === "small") $("start").value = (ss.reduce((m, s) => s > m ? s : m, ss[0]) + 1n).toString();
+    else $("start").value = (ss.reduce((m, s) => s < m ? s : m, ss[0]) - 1n).toString();
+  }
+}
+/* 시작 시드: 64비트 정수로 (음수 가능). 큰 숫자부터면 가장 큰 시드에서 */
+function seedStart() {
+  if ($("mode").value === "big") return "9223372036854775807";
+  let v; try { v = BigInt(String($("start").value).trim() || "0"); } catch (e) { v = 0n; }
+  if (v > 9223372036854775807n) v = 9223372036854775807n; if (v < -9223372036854775808n) v = -9223372036854775808n;
+  return v.toString();
+}
+function searchFieldVis() { const on = $("center").value === "coord"; $("cx").disabled = !on; $("cz").disabled = !on; $("centerXZ").hidden = !on; $("startF").hidden = $("mode").value !== "small" && $("mode").value !== "down"; }
+$("center").addEventListener("change", searchFieldVis); $("mode").addEventListener("change", searchFieldVis); searchFieldVis();
+$("go").addEventListener("click", start);
+/* 그래픽카드 검증: 같은 조건을 일반(CPU) / 그래픽카드 / 그래픽카드+빠른 / 빠른 으로 각각 찾아서 시드가 같은지 비교 */
+const GC_CASES = [
+  { n: "Kirschberghain", b: ["Kirschberghain"], r: 300, k: 40 },
+  { n: "Mangrovensumpf + Wald", b: ["Mangrovensumpf", "Wald"], r: 500, k: 12 },
+  { n: "Blasser Garten + Mangrovensumpf", b: ["Blasser Garten", "Mangrovensumpf"], r: 300, k: 5 },
+  { n: "Pilzland", b: ["Pilzland"], r: 500, k: 5 },
+  { n: "Üppige Höhlen + Wüste", b: ["Üppige Höhlen", "Wüste"], r: 400, k: 8 },
+  { n: "Vereiste Gipfel + Dschungel + Ozean", b: ["Vereiste Gipfel", "Dschungel", "Ozean"], r: 600, k: 5 },
+];
+async function gcRunOne(c, gpu, fast) {
+  $("bNone").click();
+  for (const ch of document.querySelectorAll("#chips .chip")) if (c.b.includes(ch.textContent.trim())) ch.click();
+  $("useGpu").checked = gpu; $("fast").checked = fast; $("radius").value = c.r; $("target").value = c.k; $("mode").value = "small"; $("start").value = 0; $("center").value = "spawn";
+  const g0 = window.__gpuRuns || 0, t0 = performance.now();
+  $("go").click();
+  /* 검색 시작 준비(데이터 받기·그래픽카드 준비)가 끝나 실제로 돌기 시작할 때까지 기다린 뒤, 끝날 때까지 기다림 */
+  for (let i = 0; i < 600 && !running; i++) await new Promise(r => setTimeout(r, 50));
+  while (running) await new Promise(r => setTimeout(r, 200));
+  return { seeds: results.map(r => BigInt(r.seed)).sort((a, b) => (a < b ? -1 : 1)), ms: performance.now() - t0, used: (window.__gpuRuns || 0) > g0 };
+}
+/* 그래픽카드가 거른 시드 목록 (0 ~ maxSeed 전부) */
+async function gpuPassSet(cfg, maxSeed) {
+  const P = gpuPrep(cfg), out = new Set(); let cur = 0n, B = Math.min(4096, Math.ceil((Number(maxSeed) + 1) / 64) * 64);
+  while (cur <= maxSeed) {
+    const r = await gpuScan(P, Number(cur & 0xffffffffn), Number(cur >> 32n), B);
+    if (r[0] > P.CAP) { B = Math.max(64, B >> 1); continue; }   // 통과가 너무 많으면 묶음을 줄여서 다시
+    for (let k = 0; k < r[0]; k++) out.add(((BigInt(r[2 + k * 2]) << 32n) | BigInt(r[1 + k * 2])).toString());
+    cur += BigInt(B);
+  }
+  return out;
+}
+/* CPU 빠른 검색 판정 (일꾼과 같은 함수) */
+function cpuFastPass(cfg, s) {
+  const ex = mainEx; ex.set_mcv(MCV); ex.set_ed(ED); const MCw = ex.mc_wd();
+  const m = new Int32Array(ex.memory.buffer), ip = ex.ids_ptr() >> 2, yp = ex.ys_ptr() >> 2, sp = ex.sids_ptr() >> 2;
+  cfg.ids.forEach((v, i) => { m[ip + i] = v; m[yp + i] = cfg.ys[i]; }); cfg.sids.forEach((v, i) => { m[sp + i] = v; });
+  return !!ex.test_seed(Number(s & 0xffffffffn), Number(s >> 32n), MCw, cfg.ids.length, cfg.R, cfg.step, cfg.cx, cfg.cz, cfg.spawn, 1500, cfg.sids.length);
+}
+$("gpuCheck").addEventListener("click", async () => {
+  if (running) return;
+  const box = document.createElement("div"); box.className = "gcbox";
+  box.innerHTML = '<div class="gcin"><h3>Grafikkarten-Prüfung</h3><p class="hint">Findet für jede Bedingung die richtigen Seeds mit der normalen Suche und prüft, ob Grafikkarte und Schnellsuche alle davon durchlassen. Bitte während der Prüfung nichts anderes anklicken.</p><table class="gct"><thead><tr><th>Bedingung</th><th>Richtig (normale Suche)</th><th>Grafikkarte</th><th>GPU + schnell</th><th>Schnell</th></tr></thead><tbody></tbody></table><p class="gcsum"></p><button type="button" class="mini gccp">Ergebnisse kopieren</button> <button type="button" class="mini gcx">Schließen</button></div>';
+  document.body.appendChild(box); box.querySelector(".gcx").onclick = () => { if (!running) box.remove(); };
+  box.querySelector(".gccp").onclick = () => { const txt = [...box.querySelectorAll("tr")].map(r => [...r.children].map(c => c.innerText.replace(/\n/g, " ")).join(" | ")).join("\n") + "\n" + box.querySelector(".gcsum").innerText; navigator.clipboard && navigator.clipboard.writeText(txt).then(() => { box.querySelector(".gccp").textContent = "Kopiert"; }); };
+  const tb = box.querySelector("tbody"); let all = true, gpuOk = false;
+  const sec = ms => (ms / 1000).toFixed(1) + "Kerze";
+  const verdict = (S, miss, extra) => miss.length ? `❌ Verpasst ${miss.length}<br><span class="hint">${miss.slice(0, 12).join(", ")}${miss.length > 12 ? " …" : ""}</span>` : `✅ Nichts verpasst${extra ? `<br><span class="hint">${extra}</span>` : ""}`;
+  for (const c of GC_CASES) {
+    const tr = document.createElement("tr"); tr.innerHTML = `<td>${c.n}<br><span class="hint">Radius ${c.r}</span></td><td>…</td><td></td><td></td><td></td>`; tb.appendChild(tr);
+    const base = await gcRunOne(c, false, false), cfg = window.__lastCfg;
+    const S = base.seeds; if (!S.length || !cfg) { tr.children[1].textContent = "Keine richtigen Seeds gefunden"; continue; }
+    const maxS = S[S.length - 1];
+    tr.children[1].innerHTML = `${S.length}<br><span class="hint">0 ~ ${maxS} · ${sec(base.ms)}</span>`;
+    for (const [i, fast] of [[2, 0], [3, 1500]]) {
+      tr.children[i].textContent = "…";
+      const cg = Object.assign({}, cfg, { fast });
+      if (!(await gpuInit()) || !GPUS.ok || !(mainEx.gpu_mode(MCV, ED) > 0) || cg.ids.length < 1 || cg.ids.length > 8) { tr.children[i].textContent = "Grafikkarte nicht verfügbar"; continue; }
+      const t1 = performance.now(), pass = await gpuPassSet(cg, maxS); gpuOk = true;
+      const miss = S.filter(s => !pass.has(s.toString())).map(String); if (miss.length) all = false;
+      tr.children[i].innerHTML = verdict(S, miss, `Bestanden ${pass.size} / ${fmt(Number(maxS) + 1)} · ${sec(performance.now() - t1)}`);
+    }
+    const missF = S.filter(s => !cpuFastPass(cfg, s)).map(String); if (missF.length) all = false;
+    tr.children[4].innerHTML = verdict(S, missF, "");
+    await new Promise(r => setTimeout(r, 0));
+  }
+  box.querySelector(".gcsum").innerHTML = (all ? "✅ Kein richtiger Seed wurde verpasst." : "❌ Einige Seeds wurden verpasst. Bitte melde sie mit „Ergebnisse kopieren“.") + (gpuOk ? "" : "<br>⚠️ Dieser Computer oder Browser kann die Grafikkarte nicht nutzen, die Grafikkartenspalte wurde nicht geprüft.");
+});
+// 도움말 ?: 컴퓨터는 마우스를 올리면, 휴대폰은 눌러야 보임. 접기 상태는 기억
+const qtip = document.createElement("div"); qtip.id = "qtip"; qtip.setAttribute("role", "tooltip"); document.body.appendChild(qtip);
+let qOn = null;
+const hoverPC = matchMedia("(hover: hover) and (pointer: fine)");
+function qShow(q) {
+  const tb = q.querySelector(".tipbox"); if (!tb) return;
+  if (qOn && qOn !== q) qOn.classList.remove("open");
+  qOn = q; q.classList.add("open"); qtip.innerHTML = tb.innerHTML; qtip.classList.add("on");
+  const r = q.getBoundingClientRect(), w = qtip.offsetWidth, h = qtip.offsetHeight;
+  let x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8), y = r.bottom + 8;
+  if (y + h > innerHeight - 8) y = Math.max(8, r.top - h - 8);
+  qtip.style.left = x + "px"; qtip.style.top = y + "px";
+}
+function qHide() { if (qOn) qOn.classList.remove("open"); qOn = null; qtip.classList.remove("on"); }
+document.addEventListener("mouseover", e => { if (!hoverPC.matches) return; const q = e.target.closest(".qm"); if (q) qShow(q); });
+document.addEventListener("mouseout", e => { if (!hoverPC.matches) return; const q = e.target.closest(".qm"); if (q && !q.contains(e.relatedTarget)) qHide(); });
+document.addEventListener("click", e => {
+  const q = e.target.closest(".qm");
+  if (q) { e.preventDefault(); e.stopPropagation(); if (!hoverPC.matches) { if (qOn === q) qHide(); else qShow(q); } return; }   // 접기 제목 안의 ?를 눌러도 접히지 않게
+  if (!hoverPC.matches) qHide();
+}, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape") qHide(); });
+document.addEventListener("focusin", e => { const q = e.target.closest && e.target.closest(".qm"); if (q && hoverPC.matches) qShow(q); });
+document.addEventListener("focusout", e => { if (e.target.closest && e.target.closest(".qm")) qHide(); });
+addEventListener("scroll", qHide, true); addEventListener("resize", qHide);
+document.querySelectorAll("details.fold[id]").forEach(d => {
+  try { const v = localStorage.getItem("fold2:" + d.id); if (v !== null) d.open = v === "1"; } catch (e) {}
+  d.addEventListener("toggle", () => { try { localStorage.setItem("fold2:" + d.id, d.open ? "1" : "0"); } catch (e) {} });
+});
+
+if (navigator.gpu) { $("gpuRow").hidden = false;
+  // 그래픽카드 준비(셰이더 번역)는 몇 초 걸려서, 페이지가 뜬 뒤 미리 해 둠 → 검색을 누르면 바로 시작
+  const warm = () => { if ($("useGpu").checked) gpuInit(); };
+  if ("requestIdleCallback" in window) requestIdleCallback(() => setTimeout(warm, 1500)); else setTimeout(warm, 3000);
+  $("useGpu").addEventListener("change", warm); }
+$("stop").addEventListener("click", () => stop());
+
+/* ---------------- map ---------------- */
+// 축소했을 때 계산량이 큰(흔한) 구조물은 숨김: 블록/픽셀이 이 값보다 크면 표시 안 함
+const MAXBPP = { 16: 8, 213: 4, 204: 4, 205: 4, 210: 16, 211: 16, 212: 8, 201: 2, 202: 2, 203: 4, 200: 3, 15: 8, 17: 2, 100: 4, 101: 1e9, 18: 32, 19: 32, 12: 16, 20: 2, 102: 16, 21: 32, 121: 64, 22: 16, 6: 12, 7: 12, 14: 6, 11: 12, 24: 24, 26: 24, 3: 32, 4: 32, 1: 32, 2: 32, 10: 32, 5: 48, 25: 48, 13: 64, 8: 128, 9: 256, 27: 1e9 };
+const STILE = 2048;
+
+// 다녀온 구조물: 시드별로 브라우저에 저장 (저장이 막혀 있으면 이번 방문 동안만 기억)
+const VISITED = {};
+function visitedSet() {
+  const k = mapState.seed; if (VISITED[k]) return VISITED[k];
+  let arr = []; try { arr = JSON.parse(localStorage.getItem("visited:" + k) || "[]"); } catch (e) {}
+  return (VISITED[k] = new Set(arr));
+}
+/* 평면도 상자 "털었음": 시드·판(자바/베드락)별로 상자 좌표 저장 */
+const LOOTED = {};
+function lootedSet() {
+  const k = (ED ? "b:" : "j:") + mapState.seed; if (LOOTED[k]) return LOOTED[k];
+  let arr = []; try { arr = JSON.parse(localStorage.getItem("looted:" + k) || "[]"); } catch (e) {}
+  return (LOOTED[k] = new Set(arr));
+}
+const chestKey = c => `${c.x},${c.y},${c.z}`;
+function setLooted(c, on) {
+  const s = lootedSet(), k = chestKey(c); if (on) s.add(k); else s.delete(k);
+  try { localStorage.setItem("looted:" + (ED ? "b:" : "j:") + mapState.seed, JSON.stringify([...s])); } catch (e) {}
+}
+function setVisited(key, on) {
+  const s = visitedSet(); if (on) s.add(key); else s.delete(key);
+  try { localStorage.setItem("visited:" + mapState.seed, JSON.stringify([...s])); } catch (e) {}
+}
+const mapState = { loaded: false, lo: 0, hi: 0, seed: "", cx: 0, cz: 0, bpp: 4, spawn: [0, 0], show: new Set([206, 207]), dim: 0, globals: {}, cave: false, caveY: 0, req: 0, tiles: new Map(), queue: [], inflight: 0, gen: 0, sc: new Map(), squeue: [], sinflight: 0, strongholds: null };
+const big = $("bigmap"), bctx = big.getContext("2d");
+let mapWorkers = [], mapReady, hoverEx = null;
+function ensureMapWorkers() {
+  if (mapReady) return mapReady;
+  mapReady = ready.then(async () => {
+    { const w = wasiImports(); hoverEx = w.bind((await WebAssembly.instantiate(wasmModule, w.imp)).exports); hoverEx.set_mcv(MCV); hoverEx.set_ed(ED); }
+    await Promise.all(Array.from({ length: Math.max(2, Math.min(6, (navigator.hardwareConcurrency || 4) - 1)) }, () => new Promise(res => {
+      const w = new Worker(workerURL); w.busy = 0;
+      w.onmessage = (ev) => onMapMsg(w, ev.data, res);
+      w.postMessage({ type: "init", module: wasmModule }); w.postMessage({ type: "mcv", v: MCV, ed: ED }); mapWorkers.push(w);
+    })));
+  });
+  return mapReady;
+}
+function onMapMsg(w, d, res) {
+  if (d.type === "ready") { res(); return; }
+  if (d.type === "endc") { w.busy = Math.max(0, w.busy - 4); pump(); if (d.req === mapState.endcReq) { const a = d.a; mapState.endc = { spikes: [...Array(10)].map((_, i) => a.slice(i * 5, i * 5 + 5)), portalY: a[50], gates: [...Array(20)].map((_, i) => [...a.slice(51 + i * 4, 55 + i * 4), a[131 + i]]) }; scheduleDraw(); } return; }
+  if (d.type === "pv") { pvGot(d); return; }
+  if (d.type === "v3d") {
+    if (d.parts) {   // 나눠 받은 줄들을 모아서 다 오면 그림
+      const P = v3.parts; if (!P || P.req !== d.req) return;
+      const M = d.n + 1; P.ids.set(d.ids, d.r0 * M); P.hs.set(d.hs, d.r0 * M);
+      if (++P.got === d.parts) { v3.parts = null; build3D({ ids: P.ids, hs: P.hs, n: d.n, s: d.s, x0: d.x0, z0: d.z0 }); }
+      return;
+    }
+    if (d.req === v3.req) build3D(d); else if (d.req === -v3.creq) buildSurf(d); return; }
+  if (d.type === "v3c") { if (d.req === v3.creq) gotCave(d); return; }
+  if (d.type === "tile") {
+    w.busy--; mapState.inflight--;
+    const t = mapState.tiles.get(d.key); if (!t) { pump(); return; }
+    const cv = document.createElement("canvas"); cv.width = 64; cv.height = 64;
+    const c2 = cv.getContext("2d"); const img = c2.createImageData(64, 64);
+    const hs = d.hs, sc = t.s || 4;
+    for (let i = 0; i < 4096; i++) {
+      const rgb = tileRGB(d.ids[i]); let r = rgb[0], g = rgb[1], b = rgb[2];
+      if (hs) {
+        // 지형 음영: 북서쪽에서 빛이 온다고 보고 경사에 따라 밝기 조절 (물 밑은 약하게)
+        const x = i & 63, z = i >> 6, h0 = hs[z * 65 + x];
+        const dx = hs[z * 65 + x + 1] - h0, dz = hs[(z + 1) * 65 + x] - h0;
+        if (mapState.dim === 1 && d.ids[i] === -2) { /* 허공은 그대로 */ } else {
+        let k = -(dx + dz) / sc * (sc <= 4 ? 2.2 : sc <= 16 ? 1.4 : 1.0) * (mapState.dim === 1 ? 1.6 : 1); if (h0 < 62 && mapState.dim !== 1) k *= 0.35;
+        k = Math.max(-0.42, Math.min(0.32, k));
+        const f = 1 + k; r = Math.min(255, r * f); g = Math.min(255, g * f); b = Math.min(255, b * f); }
+      }
+      img.data[i*4] = r; img.data[i*4+1] = g; img.data[i*4+2] = b; img.data[i*4+3] = 255;
+    }
+    c2.putImageData(img, 0, 0); t.canvas = cv; t.state = 2;
+    scheduleDraw(); pump();
+  } else if (d.type === "structs") {
+    w.busy--; mapState.sinflight--;
+    if (d.req === mapState.req) {
+      for (const st in d.out) {
+        if (GLOBAL_ST.has(+st)) { mapState.globals[st] = d.out[st] || []; continue; }
+        mapState.sc.set(`${st}:${d.tx}:${d.tz}`, d.out[st] || []);
+      }
+      scheduleDraw();
+    }
+    pump();
+  } else if (d.type === "feat") {
+    w.busy--; mapState.sinflight--;
+    if (d.req === mapState.req) { mapState.sc.set(`f:${d.tx}:${d.tz}`, d.out); scheduleDraw(); }
+    pump();
+  } else if (d.type === "entr") {
+    w.busy--; mapState.sinflight--;
+    if (d.req === mapState.req) { mapState.sc.set(`e:${d.tx}:${d.tz}`, d.out); scheduleDraw(); }
+    pump();
+  } else if (d.type === "near") {
+    if (d.req !== mapState.req) return;
+    const ids = STRUCTS.filter(s => !s.map).map(s => s.id);
+    mapState.nearRows = ids.map((id, k) => ({ id, x: d.out[k*3], z: d.out[k*3+1], dist: d.out[k*3+2] })).filter(r => r.dist >= 0);
+    renderNear();
+  } else if (d.type === "near2") {
+    if (d.req !== mapState.req) return;
+    mapState.nearRows = (mapState.nearRows || []).concat(d.rows); if (--mapState.near2left <= 0) mapState.near2done = true;
+    renderNear();
+  }
+}
+const CAVE_COL = { [-15]: "3d7fd6", [-14]: "e8641e", [-10]: "4a4950", [-11]: "34333a", [-12]: "2d5a96", [-13]: "a9c6dc", 175: "7fd451", 174: "c4884e", 183: "1f8f9e", 187: "e0cf45" };
+// 게임 색: 위에서 내려다봤을 때 실제로 보이는 색 (풀·나뭇잎 바이옴 색조, 모래, 눈, 물 색)
+const GAME_COLORS = {
+  0: "3f76e4", 24: "3a6bd0", 44: "43d5ee", 47: "3cc2dc", 45: "45adf2", 48: "3e9ddf", 46: "3d57d6", 49: "374fc2", 10: "a7c2f6", 50: "9db8ef", 7: "3f76e4", 11: "b3cbf8",
+  1: "91bd59", 129: "91bd59", 2: "dbd3a0", 130: "dbd3a0", 3: "8ab689", 131: "8f9a8c", 162: "8f9a8c", 34: "5e8f55", 4: "59ae30", 132: "6cbe48", 27: "6ba941", 155: "64a33c",
+  29: "3f6b25", 5: "619961", 30: "d9e6e2", 32: "5d8a56", 160: "5a8752", 6: "6a7039", 184: "7aa12a", 21: "30bb0b", 23: "40b915", 168: "2fb40a", 35: "bfb755", 36: "b0a84e",
+  163: "aaa24b", 37: "c0692c", 165: "b5562b", 38: "8f7a3c", 12: "f4f8f8", 140: "b4cdf8", 26: "eef1e4", 16: "dbd3a0", 25: "8a8a8a", 14: "7b6d73", 177: "83bb6d", 178: "dbe6e3",
+  179: "f4f9f9", 180: "eef3f6", 181: "c3d6f4", 182: "8d8d8d", 185: "f1bcd3", 186: "a7aba1", 188: "6aa84a",
+  8: "6f2b2b", 170: "54412f", 171: "8a1e1e", 172: "167e86", 173: "4a4a50",
+  9: "dcdca0", 40: "dcdca0", 41: "dcdca0", 42: "dcdca0", 43: "dcdca0"
+};
+const RGB_CACHE = new Map();   // 바이옴 번호 -> [r,g,b] (색 문자열을 칸마다 해석하지 않게)
+function tileRGB(id) { const k = mapState.palette + ":" + MCV + ":" + ED + ":" + id; let c = RGB_CACHE.get(k); if (!c) { const hex = tileColor(id); c = [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)]; RGB_CACHE.set(k, c); } return c; }
+function tileColor(id) {
+  if (id >= 5000) return CAVE_COL[id - 5000] || "ece6d6"; // 일반 동굴은 밝은 베이지
+  if (id <= -10) return CAVE_COL[id];
+  if (id === -3) return "4a2e2e";
+  if (id === -4) return "3a3550";   // 베드락 엔드 바깥: 섬 모양 모름   // 베드락 네더: 바이옴 모름
+  if (mapState.palette === "game" && GAME_COLORS[id]) return GAME_COLORS[id];
+  return COLORS[id] || "222222";
+}
+// 크게 확대하면(1픽셀 ≤ 1칸) 바이옴을 블록 단위(게임처럼 경계를 흐트러뜨린 1:1)로 그림. 엔드·동굴 단면은 4칸 단위까지
+// 1.18+ 오버월드·네더는 2배 간격(4·8·16·32·64·128·256)으로 바꿔서 축소할 때 화질이 덜 툭툭 떨어지게. 옛 버전·엔드·동굴 단면은 4배 간격
+function fineScales() { return !caveOn() && (mapState.dim === 1 || (mainEx && mainEx.gpu_mode(MCV, 0) > 0)); }   // 엔드는 섬 모양을 칸마다 직접 계산해서 어느 단위든 됨
+function scaleFor(bpp) {
+  if (bpp <= 1 && !caveOn()) return 1;
+  if (fineScales()) { for (const s of [4, 8, 16, 32, 64, 128]) if (bpp <= s) return s; return 256; }
+  return bpp <= 4 ? 4 : bpp <= 16 ? 16 : bpp <= 64 ? 64 : 256;
+}
+function tileKey(s, tx, tz) { return `${mapState.gen}:${mapState.palette === "game" ? "g" : "k"}:${caveOn() && s <= 16 ? 'c' + mapState.caveY : 'b' + (mapState.shade && mapState.dim !== -1 ? 'h' : '')}:${s}:${tx}:${tz}`; }
+function caveOn() { return mapState.cave && mapState.dim === 0; }
+function pump() {
+  // 시드 찾기 중에는 컴퓨터 힘을 검색에 몰아줌: 지도가 안 보이면 지도 계산을 멈추고, 보이면 한 번에 하나씩만
+  const searching = running && workers.length, mapShown = $("bigmap").offsetParent !== null;
+  if (searching && !mapShown) return;
+  const cap = searching ? 1 : mapWorkers.length * 2;
+  // 구조물 아이콘이 지도 칸이 다 그려질 때까지 기다리지 않게: 구조물 일이 있으면 자리를 하나(또는 1/4) 먼저 내줌
+  const sres = searching ? 0 : Math.max(1, cap >> 2);
+  while (mapState.queue.length && mapState.inflight + mapState.sinflight < cap - (mapState.squeue.length && mapState.sinflight < sres ? sres - mapState.sinflight : 0)) {
+    const job = mapState.queue.shift(); const t = mapState.tiles.get(job.key);
+    if (!t || t.state !== 0) continue;
+    const w = mapWorkers.reduce((a, b) => (a.busy <= b.busy ? a : b));
+    t.state = 1; w.busy++; mapState.inflight++;
+    w.postMessage({ type: "tile", key: job.key, s: job.s, tx: job.tx, tz: job.tz, lo: mapState.lo, hi: mapState.hi, dim: mapState.dim, cave: job.cave, shade: mapState.shade && !job.cave });
+  }
+  while (mapState.squeue.length && mapState.inflight + mapState.sinflight < cap) {
+    const job = mapState.squeue.shift();
+    if (job.feat) {
+      if (mapState.sc.has(`f:${job.tx}:${job.tz}`)) continue;
+      mapState.sc.set(`f:${job.tx}:${job.tz}`, null);
+      const w = mapWorkers.reduce((a, b) => (a.busy <= b.busy ? a : b)); w.busy++; mapState.sinflight++;
+      w.postMessage({ type: "feat", req: mapState.req, lo: mapState.lo, hi: mapState.hi, tx: job.tx, tz: job.tz });
+      continue;
+    }
+    if (job.entr) {
+      if (mapState.sc.has(`e:${job.tx}:${job.tz}`)) continue;
+      mapState.sc.set(`e:${job.tx}:${job.tz}`, null);
+      const w = mapWorkers.reduce((a, b) => (a.busy <= b.busy ? a : b)); w.busy++; mapState.sinflight++;
+      w.postMessage({ type: "entr", req: mapState.req, lo: mapState.lo, hi: mapState.hi, tx: job.tx, tz: job.tz });
+      continue;
+    }
+    const glob = job.global;
+    const types = glob ? job.types : job.types.filter(st => !mapState.sc.has(`${st}:${job.tx}:${job.tz}`));
+    if (!types.length) continue;
+    if (!glob) types.forEach(st => mapState.sc.set(`${st}:${job.tx}:${job.tz}`, null));
+    const w = mapWorkers.reduce((a, b) => (a.busy <= b.busy ? a : b)); w.busy++; mapState.sinflight++;
+    w.postMessage({ type: "structs", req: mapState.req, lo: mapState.lo, hi: mapState.hi, dim: mapState.dim, types, tx: job.tx, tz: job.tz,
+      x0: glob ? -1e8 : job.tx * STILE, z0: glob ? -1e8 : job.tz * STILE, x1: glob ? 1e8 : job.tx * STILE + STILE - 1, z1: glob ? 1e8 : job.tz * STILE + STILE - 1 });
+  }
+}
+function resizeMap() {
+  const r = $("stage").getBoundingClientRect(); const dpr = Math.min(2, window.devicePixelRatio || 1);
+  big.width = Math.max(1, Math.round(r.width * dpr)); big.height = Math.max(1, Math.round(r.height * dpr)); big.dpr = dpr;
+  scheduleDraw(); if (typeof v3 !== "undefined" && v3.on) draw3D();
+}
+window.addEventListener("resize", () => { if (!$("viewMap").hidden) resizeMap(); });
+let drawPending = false;
+/* 지도 쪽에서 가운데가 바뀌면(이동·가까운 구조물·검색 결과 등) 3D도 그 자리로 */
+function v3caveUnit() { return v3.caveOn ? 4 : (v3.data ? v3.data.s : 4); }
+let sync3DT = 0;
+function sync3D() {
+  if (typeof v3 === "undefined" || !v3 || !v3.on || !v3.c0) return;
+  const u = v3caveUnit(), x = v3.c0[0] + (v3.tx || 0) * u, z = v3.c0[1] + (v3.tz || 0) * u;
+  if (Math.hypot(mapState.cx - x, mapState.cz - z) < 4) return;
+  clearTimeout(sync3DT); sync3DT = setTimeout(() => { if (!v3.on) return; v3.c0 = [mapState.cx, mapState.cz]; v3.tx = v3.tz = 0; if (v3.caveOn) reqCave3D(); else req3D(); }, 120);
+}
+function scheduleDraw() { sync3D(); if (drawPending) return; drawPending = true; requestAnimationFrame(() => { drawPending = false; drawMap(); }); }
+function viewRect() { const W = big.width / (big.dpr || 1), H = big.height / (big.dpr || 1); const b = mapState.bpp; return { x0: mapState.cx - W / 2 * b, z0: mapState.cz - H / 2 * b, x1: mapState.cx + W / 2 * b, z1: mapState.cz + H / 2 * b, W, H }; }
+function wantStructs(v) {
+  const inDim = st => SBY[st] && SBY[st].dim === mapState.dim;
+  const visibleTypes = [...mapState.show].filter(st => st !== 200 && st !== 205 && st !== 206 && st !== 207 && st !== 208 && inDim(st) && !GLOBAL_ST.has(st) && mapState.bpp <= (MAXBPP[st] || 64));
+  if (mapState.show.has(200) && mapState.dim === 0 && mapState.bpp <= MAXBPP[200]) {
+    const ex0 = Math.floor(v.x0 / 256), ex1 = Math.floor(v.x1 / 256), ez0 = Math.floor(v.z0 / 256), ez1 = Math.floor(v.z1 / 256), ej = [];
+    for (let tz = ez0; tz <= ez1; tz++) for (let tx = ex0; tx <= ex1; tx++) if (!mapState.sc.has(`e:${tx}:${tz}`)) ej.push({ entr: true, types: [200], tx, tz, d: Math.hypot((tx + .5) * 256 - mapState.cx, (tz + .5) * 256 - mapState.cz) });
+    ej.sort((a, b) => a.d - b.d); mapState.squeue = mapState.squeue.filter(j => !j.entr || j.keep).concat(ej);
+  }
+  if ((mapState.show.has(201) || mapState.show.has(202) || mapState.show.has(203)) && mapState.dim === 0 && mapState.bpp <= ((mapState.show.has(203) && !mapState.show.has(201) && !mapState.show.has(202)) ? 4 : 2)) {
+    const ex0 = Math.floor(v.x0 / 256), ex1 = Math.floor(v.x1 / 256), ez0 = Math.floor(v.z0 / 256), ez1 = Math.floor(v.z1 / 256), fj = [];
+    for (let tz = ez0; tz <= ez1; tz++) for (let tx = ex0; tx <= ex1; tx++) if (!mapState.sc.has(`f:${tx}:${tz}`)) fj.push({ feat: true, types: [201], tx, tz, d: Math.hypot((tx + .5) * 256 - mapState.cx, (tz + .5) * 256 - mapState.cz) });
+    fj.sort((a, b) => a.d - b.d); mapState.squeue = mapState.squeue.filter(j => !j.feat || j.keep).concat(fj);
+  }
+  for (const st of mapState.show) if (GLOBAL_ST.has(st) && inDim(st) && !mapState.sc.has("g" + st)) { mapState.sc.set("g" + st, 1); mapState.squeue.unshift({ types: [st], tx: 0, tz: 0, global: true }); }
+  if (!visibleTypes.length) return;
+  const tx0 = Math.floor(v.x0 / STILE), tx1 = Math.floor(v.x1 / STILE), tz0 = Math.floor(v.z0 / STILE), tz1 = Math.floor(v.z1 / STILE);
+  if ((tx1 - tx0 + 1) * (tz1 - tz0 + 1) > 600) return;
+  const jobs = [];
+  for (let tz = tz0 - 1; tz <= tz1 + 1; tz++) for (let tx = tx0 - 1; tx <= tx1 + 1; tx++) {
+    const types = visibleTypes.filter(st => !mapState.sc.has(`${st}:${tx}:${tz}`));
+    if (types.length) jobs.push({ types, tx, tz, d: Math.hypot((tx + .5) * STILE - mapState.cx, (tz + .5) * STILE - mapState.cz) });
+  }
+  if (jobs.length) { jobs.sort((a, b) => a.d - b.d); mapState.squeue = jobs.concat(mapState.squeue.filter(j => j.global || j.keep)); }
+}
+function drawMap() {
+  if (!mapState.loaded) return;
+  const dpr = big.dpr || 1; bctx.setTransform(dpr, 0, 0, dpr, 0, 0); bctx.imageSmoothingEnabled = false;
+  const v = viewRect(); const b = mapState.bpp; const s = scaleFor(b); const tb = 64 * s;
+  bctx.fillStyle = "#0b0f0d"; bctx.fillRect(0, 0, v.W, v.H);
+  const tx0 = Math.floor(v.x0 / tb), tx1 = Math.floor(v.x1 / tb), tz0 = Math.floor(v.z0 / tb), tz1 = Math.floor(v.z1 / tb);
+  const want = [];
+  for (let tz = tz0; tz <= tz1; tz++) for (let tx = tx0; tx <= tx1; tx++) {
+    const key = tileKey(s, tx, tz); let t = mapState.tiles.get(key);
+    const sx = (tx * tb - v.x0) / b, sy = (tz * tb - v.z0) / b, sw = tb / b;
+    if (!t) { t = { state: 0, s }; mapState.tiles.set(key, t); want.push({ key, s, tx, tz, cave: caveOn() && s <= 16 ? mapState.caveY : undefined, d: Math.hypot((tx + .5) * tb - mapState.cx, (tz + .5) * tb - mapState.cz) }); }
+    if (t.state === 2) bctx.drawImage(t.canvas, sx, sy, sw + 0.5, sw + 0.5);
+    else drawFallback(tx * tb, tz * tb, tb, v, b, s);
+  }
+  // 빠른 밑그림: 한 단계 거친 타일(4배 넓음)을 먼저 받아서 화면 전체를 금방 채우고, 그 위에 자세한 타일을 가운데부터 채움
+  if (s < 256 && !(caveOn() && s <= 16)) { const cs = Math.min(256, s * 4), ctb = 64 * cs;
+    for (let tz = Math.floor(v.z0 / ctb); tz <= Math.floor(v.z1 / ctb); tz++) for (let tx = Math.floor(v.x0 / ctb); tx <= Math.floor(v.x1 / ctb); tx++) {
+      const key = tileKey(cs, tx, tz); if (mapState.tiles.has(key)) continue; mapState.tiles.set(key, { state: 0, s: cs });
+      want.push({ key, s: cs, tx, tz, coarse: true, d: Math.hypot((tx + .5) * ctb - mapState.cx, (tz + .5) * ctb - mapState.cz) }); } }
+  if (want.length || mapState.queue.length) {
+    const all = want.concat(mapState.queue), seen = new Set(), cx = mapState.cx, cz = mapState.cz;
+    mapState.queue = all.filter(j => { if (seen.has(j.key)) return false; seen.add(j.key); const t = mapState.tiles.get(j.key); return t && t.state === 0; });
+    for (const j of mapState.queue) { const tb2 = 64 * j.s; j.d = (j.coarse ? -1e12 : j.s === s ? 0 : 1e12) + Math.hypot((j.tx + .5) * tb2 - cx, (j.tz + .5) * tb2 - cz); }
+    mapState.queue.sort((a, c) => a.d - c.d);
+  }
+  wantStructs(v); pump();
+  // 타일 저장 한도: 화면에 보이는 타일은 절대 지우지 않고, 화면에서 먼 것부터 지움 (넓은 화면에서 움직일 때마다 다시 불러오던 문제)
+  { const vis = (tx1 - tx0 + 1) * (tz1 - tz0 + 1), cap = Math.max(3000, vis * 3);
+    if (mapState.tiles.size > cap) {
+      const cur = `:${s}:`, cand = [];
+      for (const [k, t] of mapState.tiles) { if (t.state !== 2) continue; const f = k.split(":"), ts = +f[3], tx = +f[4], tz = +f[5];
+        if (ts === s && tx >= tx0 && tx <= tx1 && tz >= tz0 && tz <= tz1) continue;   // 지금 보이는 것
+        if (ts === s * 4 && tx >= Math.floor(tx0 / 4) && tx <= Math.floor(tx1 / 4) && tz >= Math.floor(tz0 / 4) && tz <= Math.floor(tz1 / 4)) continue;   // 지금 보이는 밑그림 (지우면 다시 받느라 계속 계산하게 됨)
+        const d = ts !== s ? 1e12 : Math.hypot((tx + .5) * tb - mapState.cx, (tz + .5) * tb - mapState.cz); cand.push([d, k]); }
+      cand.sort((a, c) => c[0] - a[0]);
+      for (const [, k] of cand) { if (mapState.tiles.size <= cap * 2 / 3) break; mapState.tiles.delete(k); }
+    } }
+  bctx.strokeStyle = "rgba(255,255,255,.18)"; bctx.lineWidth = 1;
+  const ox = (0 - v.x0) / b, oz = (0 - v.z0) / b;
+  bctx.beginPath(); bctx.moveTo(ox, 0); bctx.lineTo(ox, v.H); bctx.moveTo(0, oz); bctx.lineTo(v.W, oz); bctx.stroke();
+  // 월드 파일로 불러온 범위 (점선)
+  { const sc = mapState.scan && mapState.scan[mapState.dim];
+    if (sc && sc.regions.length) {
+      bctx.save(); bctx.setLineDash([4, 4]); bctx.strokeStyle = "rgba(47,158,85,.9)"; bctx.lineWidth = 1.5;
+      for (const [rx, rz] of sc.regions) { const px = (rx * 512 - v.x0) / b, pz = (rz * 512 - v.z0) / b; if (px > v.W || pz > v.H || px + 512 / b < 0 || pz + 512 / b < 0) continue; bctx.strokeRect(px, pz, 512 / b, 512 / b); }
+      bctx.restore();
+    } }
+  // grid lines: chunk (16 blocks) when zoomed in, region (512 blocks) otherwise
+  const gridLines = (step, style) => {
+    bctx.beginPath();
+    for (let x = Math.ceil(v.x0 / step) * step; x <= v.x1; x += step) { const p = Math.round((x - v.x0) / b) + 0.5; bctx.moveTo(p, 0); bctx.lineTo(p, v.H); }
+    for (let z = Math.ceil(v.z0 / step) * step; z <= v.z1; z += step) { const p = Math.round((z - v.z0) / b) + 0.5; bctx.moveTo(0, p); bctx.lineTo(v.W, p); }
+    bctx.strokeStyle = style; bctx.lineWidth = 1; bctx.stroke();
+  };
+  const cpx = 16 / b, rpx = 512 / b;
+  if (cpx >= 10) gridLines(16, `rgba(255,255,255,${Math.min(0.32, 0.12 + (cpx - 10) / 14 * 0.2)})`);
+  else if (rpx >= 20) gridLines(512, "rgba(255,255,255,0.28)");
+  if (cpx >= 10) gridLines(512, "rgba(255,255,255,0.45)");   // 확대했을 때도 512칸 선은 진하게
+  // 0, 0 축은 조금 더 진하게
+  bctx.beginPath(); bctx.moveTo(Math.round(ox) + 0.5, 0); bctx.lineTo(Math.round(ox) + 0.5, v.H); bctx.moveTo(0, Math.round(oz) + 0.5); bctx.lineTo(v.W, Math.round(oz) + 0.5);
+  bctx.strokeStyle = "rgba(255,255,255,0.5)"; bctx.lineWidth = 1; bctx.stroke();
+  // structures (cached per 2048-block tile, so panning never makes them blink)
+  mapState.hits = [];
+  const iconPx = mapState.iconPx;
+  const sx0 = Math.floor(v.x0 / STILE) - 1, sx1 = Math.floor(v.x1 / STILE) + 1, sz0 = Math.floor(v.z0 / STILE) - 1, sz1 = Math.floor(v.z1 / STILE) + 1;
+  const hidden = []; const visited = visitedSet();
+  if (mapState.show.has(205) && mapState.dim === 0) {
+    if (b > MAXBPP[205]) hidden.push("Schleimchunk");
+    else {
+      bctx.fillStyle = "rgba(80,210,70,0.42)";
+      for (let cz = Math.floor(v.z0 / 16); cz <= Math.floor(v.z1 / 16); cz++) for (let cx = Math.floor(v.x0 / 16); cx <= Math.floor(v.x1 / 16); cx++)
+        if (isSlime(cx, cz)) bctx.fillRect((cx * 16 - v.x0) / b, (cz * 16 - v.z0) / b, 16 / b, 16 / b);
+    }
+  }
+  // 아이콘 겹침 순서: 흔한 구조물을 먼저(뒤에) 그리고 드문 구조물을 나중(앞)에 그림. 생성 간격·빈도·바이옴 제한으로 매긴 대략적 순위
+  const RARE = [204, 202, 203, 210, 211, 212, 15, 17, 200, 201, 100, 101, 102, 14, 7, 6, 20, 25, 5, 11, 12, 26, 1, 3, 4, 2, 24, 8, 10, 22, 19, 18, 13, 21, 121, 9, 27, 207, 208];
+  const rank = st => { const i = RARE.indexOf(st); return i < 0 ? RARE.length / 2 : i; };
+  for (const st of [...mapState.show].sort((a, c) => rank(a) - rank(c))) {
+    const img = ICONS[st]; const name = SNAME[st];
+    if (!SBY[st] || (SBY[st].dim !== mapState.dim && !SBY[st].anyDim)) continue;
+    const size = iconPx;
+    const put = (x, y, z, flag) => {
+      const px = (x - v.x0) / b, py = (z - v.z0) / b;
+      if (px < -20 || py < -20 || px > v.W + 20 || py > v.H + 20) return;
+      const vis = visited.has(`${st}:${x}:${z}`);
+      const im = st === 201 ? ICONS["201_" + ([0, 1, 1, 3][(flag >> 4) & 3])] : st === 210 ? ICONS[MOB_ICON[flag] || 210]
+        : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 5 ? villageIcon(flag) : st === 26 ? campIcon(x, z) : st === 200 ? ICONS[`200_${caveTier(flag)}_${(flag >> 20) & 7}`] : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
+      { const S = size * 18 / 16; bctx.globalAlpha = vis ? 0.35 : 1; bctx.drawImage(im, Math.round(px - S / 2), Math.round(py - S / 2), S, S); bctx.globalAlpha = 1; }
+      mapState.hits.push({ px, py, r: size / 2 + 2, label: `${name} (${x}, ${z})${vis ? " · besucht" : ""}`, st, x, y, z, flag, img: im });
+    };
+    if (st >= 210 && st <= 212) {
+      const sc = mapState.scan && mapState.scan[mapState.dim]; if (!sc) continue;
+      if (b > MAXBPP[st]) { hidden.push(name); continue; }
+      const arr = st === 210 ? sc.spawners : st === 211 ? sc.lavaSky : sc.lavaIn;
+      for (const e of arr) if (e[0] >= v.x0 - 40 && e[0] <= v.x1 + 40 && e[2] >= v.z0 - 40 && e[2] <= v.z1 + 40) put(e[0], e[1], e[2], e[3]);
+      continue;
+    }
+    if (st === 205 || st === 206 || st === 207 || st === 208) continue;
+    if (st === 204) {
+      if (b > MAXBPP[st]) { hidden.push(name); continue; }
+      bctx.lineCap = "round"; bctx.lineJoin = "round";
+      for (let tz = sz0; tz <= sz1; tz++) for (let tx = sx0; tx <= sx1; tx++) {
+        const arr = mapState.sc.get(`204:${tx}:${tz}`); if (!arr) continue;
+        for (let i = 0; i + 27 < arr.length; i += 28) {
+          const pts = []; for (let k = 1; k <= 6; k++) pts.push([arr[i + k * 4], arr[i + k * 4 + 1], arr[i + k * 4 + 2]]);
+          bctx.beginPath(); pts.forEach((q, k) => { const X = (q[0] - v.x0) / b, Y = (q[2] - v.z0) / b; k ? bctx.lineTo(X, Y) : bctx.moveTo(X, Y); });
+          bctx.strokeStyle = "rgba(255,255,255,0.55)"; bctx.lineWidth = Math.max(4, 9 / b); bctx.stroke();
+          bctx.strokeStyle = "rgba(25,18,14,0.85)"; bctx.lineWidth = Math.max(2, 6 / b); bctx.stroke();
+          const n0 = mapState.hits.length;
+          put(arr[i], arr[i + 1], arr[i + 2], arr[i + 3]);
+          if (mapState.hits.length > n0) mapState.hits[mapState.hits.length - 1].path = pts;
+        }
+      }
+      continue;
+    }
+    if (st === 201 || st === 202 || st === 203) {
+      if (b > MAXBPP[st]) { hidden.push(name); continue; }
+      for (let tz = Math.floor(v.z0 / 256) - 1; tz <= Math.floor(v.z1 / 256) + 1; tz++) for (let tx = Math.floor(v.x0 / 256) - 1; tx <= Math.floor(v.x1 / 256) + 1; tx++) {
+        const a = mapState.sc.get(`f:${tx}:${tz}`); if (!a) continue;
+        for (let i = 0; i < a.length; i += 4) { const kind = a[i + 3] & 15; if (kind === st - 200) put(a[i], a[i + 1], a[i + 2], a[i + 3]); }
+      }
+      continue;
+    }
+    if (st === 200) {
+      if (b > MAXBPP[200]) { hidden.push(name); continue; }
+      for (let tz = Math.floor(v.z0 / 256) - 1; tz <= Math.floor(v.z1 / 256) + 1; tz++) for (let tx = Math.floor(v.x0 / 256) - 1; tx <= Math.floor(v.x1 / 256) + 1; tx++) {
+        const a = mapState.sc.get(`e:${tx}:${tz}`); if (!a) continue;
+        for (let i = 0; i < a.length; i += 4) put(a[i], a[i + 1], a[i + 2], a[i + 3]);
+      }
+      continue;
+    }
+    if (GLOBAL_ST.has(st)) { const a = mapState.globals[st] || []; for (let i = 0; i < a.length; i += 4) put(a[i], a[i + 1], a[i + 2], a[i + 3]); continue; }
+    if (b > (MAXBPP[st] || 64)) { hidden.push(name); continue; }
+    for (let tz = sz0; tz <= sz1; tz++) for (let tx = sx0; tx <= sx1; tx++) {
+      const arr = mapState.sc.get(`${st}:${tx}:${tz}`); if (!arr) continue;
+      for (let i = 0; i < arr.length; i += 4) put(arr[i], arr[i + 1], arr[i + 2], arr[i + 3]);
+    }
+  }
+  $("hiddenNote").textContent = hidden.length ? `Zum Anzeigen vergrößern: ${hidden.join(", ")}` : "";
+  $("caveHint").style.color = "var(--warn, #b45309)";
+  $("caveHint").textContent = caveOn() && s > 16 ? "Weiter vergrößern, um den Höhlenschnitt zu sehen (bis 1:16)." : "";
+  // spawn
+  if (mapState.dim === 0 && mapState.show.has(206)) {
+    const spx = (mapState.spawn[0] - v.x0) / b, spy = (mapState.spawn[1] - v.z0) / b, S = iconPx * 18 / 16;
+    bctx.drawImage(ICONS.spawn, Math.round(spx - S / 2), Math.round(spy - S / 2), S, S);
+    mapState.hits.push({ px: spx, py: spy, r: S / 2, label: `Spawn (${mapState.spawn[0]}, ${mapState.spawn[1]})`, st: 206, x: mapState.spawn[0], z: mapState.spawn[1], img: ICONS.spawn });
+  }
+  if (mapState.dim === 1 && mapState.endc) drawEndCenter(v, b, iconPx);
+  drawBm(v, b);
+  { // 좌표 눈금 (구조물 아이콘보다 위에 그려서 가려지지 않게): 512의 배수 (멀리서는 1024, 2048 … 로 성기게). 위쪽에 X, 왼쪽에 Z
+    let st = 512; while (st / b < 70) st *= 2;
+    bctx.save(); bctx.font = "11px ui-monospace, Menlo, monospace"; bctx.textBaseline = "middle";
+    const lab = (t, x, y, al) => { bctx.textAlign = al; const w = bctx.measureText(t).width; const lx = al === "center" ? x - w / 2 : x;
+      bctx.fillStyle = "rgba(12,16,14,.72)"; bctx.fillRect(lx - 3, y - 8, w + 6, 16); bctx.fillStyle = "#e8eee9"; bctx.fillText(t, x, y); };
+    for (let x = Math.ceil(v.x0 / st) * st; x <= v.x1; x += st) { const p = (x - v.x0) / b; if (p < 30 || p > v.W - 60) continue; lab(String(x), p, 12, "center"); }
+    for (let z = Math.ceil(v.z0 / st) * st; z <= v.z1; z += st) { const p = (z - v.z0) / b; if (p < 30 || p > v.H - 46) continue; lab(String(z), 4, p, "left"); }
+    // 원점 표시
+    if (ox > -20 && oz > -20 && ox < v.W + 20 && oz < v.H + 20) {
+      bctx.beginPath(); bctx.arc(ox, oz, 3, 0, Math.PI * 2); bctx.fillStyle = "#fff"; bctx.fill(); bctx.lineWidth = 1.5; bctx.strokeStyle = "#111"; bctx.stroke();
+      lab("0, 0", ox + 7, oz + 11, "left");
+    }
+    bctx.restore();
+  }
+  if (mapState.hovKey) {   // 마우스가 가까이 간 아이콘: 조금 키우고 흰 테두리
+    const h = (mapState.hits || []).find(h => h.st + ":" + h.x + ":" + h.z === mapState.hovKey);
+    if (h && h.img) {   // 아이콘만 키우고, 아이콘 모양을 따라 흰(#ffffff) 테두리
+      const S = Math.round(Math.max(h.r * 2, 14) * 1.35), x = Math.round(h.px - S / 2), y = Math.round(h.py - S / 2);
+      const W = h.img._wh || (h.img._wh = {}); let sil = W[S];
+      if (!sil) { sil = document.createElement("canvas"); sil.width = sil.height = S; const g = sil.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(h.img, 0, 0, S, S); g.globalCompositeOperation = "source-in"; g.fillStyle = "#ffffff"; g.fillRect(0, 0, S, S); W[S] = sil; }
+      bctx.save(); bctx.imageSmoothingEnabled = false;
+      for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [-2, -2], [2, -2], [-2, 2], [2, 2]]) bctx.drawImage(sil, x + dx, y + dy);
+      bctx.drawImage(h.img, x, y, S, S); bctx.restore(); }
+  }
+  if (mapState.pin && mapState.pin.d === mapState.dim) {   // 누른 지점 / 이동한 지점 표시
+    const px = (mapState.pin.x + 0.5 - v.x0) / b, py = (mapState.pin.z + 0.5 - v.z0) / b;
+    drawTack(bctx, px, py, mapState.pin.t);
+  }
+  const nice = [16, 32, 64, 128, 256, 512, 1000, 2000, 5000, 10000, 20000, 50000]; let len = nice[0];
+  for (const n of nice) if (n / b <= 140) len = n;
+  bctx.fillStyle = "rgba(12,16,14,.78)"; bctx.fillRect(v.W - len / b - 22, v.H - 30, len / b + 12, 20);
+  bctx.fillStyle = "#e8eee9"; bctx.fillRect(v.W - len / b - 16, v.H - 16, len / b, 3);
+  bctx.font = "11px " + getComputedStyle(document.body).fontFamily; bctx.textAlign = "right"; bctx.fillText(`${fmt(len)} Blöcke`, v.W - 16, v.H - 21);
+}
+function drawFallback(wx, wz, tb, v, b, s) {
+  for (const cs of [4, 8, 16, 32, 64, 128, 256]) {
+    if (cs <= s) continue; if (caveOn() && s <= 16 && cs > 16) break; const ctb = 64 * cs;
+    const t = mapState.tiles.get(tileKey(cs, Math.floor(wx / ctb), Math.floor(wz / ctb)));
+    if (t && t.state === 2) {
+      const ox = (wx - Math.floor(wx / ctb) * ctb) / cs, oz = (wz - Math.floor(wz / ctb) * ctb) / cs, w = tb / cs;
+      bctx.drawImage(t.canvas, ox, oz, w, w, (wx - v.x0) / b, (wz - v.z0) / b, tb / b + 0.5, tb / b + 0.5); return;
+    }
+  }
+}
+const DIM_NAME = { 0: "Oberwelt", "-1": "Nether", 1: "Das Ende" };
+function resetDimCaches() {
+  mapState.gen++; mapState.req++; if (v3.on) setTimeout(() => v3.caveOn ? reqCave3D() : req3D(), 50);
+  mapState.tiles.clear(); mapState.queue = []; mapState.sc.clear(); mapState.squeue = []; mapState.globals = {};
+  mapState.nearRows = []; mapState.near2done = false;
+}
+// 지금 차원의 중심 기준으로 가까운 구조물 목록을 다시 계산
+function requestNear() {
+  const d = mapState.dim, w = mapWorkers[mapWorkers.length - 1];
+  const extra = STRUCTS.filter(s => s.dim === d && s.map && !GLOBAL_ST.has(s.id) && s.id < 200).map(s => s.id);
+  const c = d === 0 ? mapState.spawn : d === -1 ? [Math.round(mapState.spawn[0] / 8), Math.round(mapState.spawn[1] / 8)] : [0, 0];
+  mapState.nearCenter = c;
+  $("nearTitle").textContent = d === 0 ? "Bauwerke nahe dem Spawn" : d === -1 ? "Bauwerke nahe dem Nether-Spawn (÷8)" : "Bauwerke nahe der Hauptinsel (0, 0)";
+  $("nearList").innerHTML = `<span class="hint">Berechne…</span>`;
+  if (d === 0) w.postMessage({ type: "near", req: mapState.req, lo: mapState.lo, hi: mapState.hi, R: 6000, types: STRUCTS.filter(s => !s.map).map(s => s.id) });   // 기본 구조물만 (wasm 쪽 칸이 16개뿐)
+  const R = d === 1 ? 3000 : 1500, small = extra.filter(st => st === 22), rest = extra.filter(st => st !== 22);
+  mapState.near2left = (rest.length ? 1 : 0) + (small.length ? 1 : 0);
+  if (rest.length) w.postMessage({ type: "near2", req: mapState.req, lo: mapState.lo, hi: mapState.hi, dim: d, cx: c[0], cz: c[1], R, types: rest });
+  if (small.length) w.postMessage({ type: "near2", req: mapState.req, lo: mapState.lo, hi: mapState.hi, dim: d, cx: c[0], cz: c[1], R: 1500, types: small });
+  if (!mapState.near2left) mapState.near2done = true;
+}
+async function openMapSeed(text) {
+  lastSeedText = String(text).trim();
+  closePop(); mapState.pin = null;
+  await ensureMapWorkers();
+  const u = parseSeed(text); const [lo, hi] = split(u);
+  mapState.lo = lo; mapState.hi = hi; mapState.seed = seedStr(lo, hi);
+  resetDimCaches();
+  hoverEx.set_seed(lo, hi, hoverEx.mc_wd()); hoverEx.spawn_xz();
+  const o = hoverEx.out_ptr() >> 2; const m = new Int32Array(hoverEx.memory.buffer);
+  mapState.spawn = [m[o + 80], m[o + 81]];
+  // 엔드 중앙 섬: 기둥 10개, 출구 포털, 드래곤 관문 20개와 연결된 바깥 관문
+  // 엔드 중앙 섬 계산은 오래 걸려서(베드락은 몇 초) 일꾼에게 맡기고, 끝나면 그림 (그동안 화면이 멈추지 않게)
+  mapState.endc = null; mapState.endcReq = (mapState.endcReq || 0) + 1;
+  { const w = mapWorkers[mapWorkers.length - 1]; w.busy = (w.busy || 0) + 4; w.postMessage({ type: "endc", req: mapState.endcReq, lo, hi }); }   // 바쁜 일꾼으로 표시해서 타일은 다른 일꾼이 먼저 받음
+  if (mapState.dim !== 0) hoverEx.set_seed_dim(lo, hi, hoverEx.mc_wd(), mapState.dim);
+  const home = homeOf(mapState.dim); mapState.cx = home[0]; mapState.cz = home[1]; mapState.bpp = mapState.dim === 1 ? 8 : 4; mapState.loaded = true;
+  const isNum = /^-?\d+$/.test(String(text).trim());
+  $("mapMsg").textContent = isNum ? "" : `Text-Seed "${String(text).trim()}" wurde in den Zahlen-Seed ${mapState.seed} umgewandelt.`;
+  requestNear();
+  loadScan();
+  renderBm();
+  resizeMap();
+}
+function homeOf(d) { return d === 0 ? mapState.spawn : d === -1 ? [Math.round(mapState.spawn[0] / 8), Math.round(mapState.spawn[1] / 8)] : [0, 0]; }
+function setDim(d) {
+  if (d === mapState.dim) return;
+  closePop(); clearPin(); if (d !== 0 && v3.on) set3D(false);
+  const prev = mapState.dim;
+  // 오버월드 ↔ 네더는 좌표를 8배로 맞춰서 같은 곳을 보여 줌
+  if (prev === 0 && d === -1) { mapState.cx /= 8; mapState.cz /= 8; }
+  else if (prev === -1 && d === 0) { mapState.cx *= 8; mapState.cz *= 8; }
+  else { const h = homeOf(d); mapState.cx = h[0]; mapState.cz = h[1]; mapState.bpp = d === 1 ? 8 : 4; }
+  mapState.dim = d; applyDimView();
+  document.querySelectorAll("#dimSeg button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.dim === d ? "true" : "false"));
+  $("caveBox").hidden = d !== 0; $("scanBox").hidden = true;   /* 월드 파일 읽기: 쓸 일이 적어서 숨김 (코드는 남겨 둠) */ $("dragonBox").hidden = d !== 1;
+  scanSummary();
+  renderMapChips();
+  if (!mapState.loaded) return;
+  resetDimCaches();
+  hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), d);
+  requestNear();
+  scheduleDraw();
+}
+document.querySelectorAll("#dimSeg button").forEach(b => b.addEventListener("click", () => setDim(+b.dataset.dim)));
+function renderNear() {
+  const visited = visitedSet(), c = mapState.nearCenter || [0, 0];
+  const rows = (mapState.nearRows || []).filter(r => SBY[r.id] && SBY[r.id].dim === mapState.dim).sort((a, b) => a.dist - b.dist);
+  const R = mapState.dim === 0 ? "6,000" : mapState.dim === 1 ? "3,000" : "1,500";
+  $("nearList").innerHTML = rows.length ? rows.map(r => `<button type="button" data-x="${r.x}" data-z="${r.z}"${visited.has(`${r.id}:${r.x}:${r.z}`) ? ' style="opacity:.45"' : ''}>${iconTag(r.id, 16)}<span>${SBY[r.id].name} <span class="d">(${r.x}, ${r.z})</span></span><span class="d">${fmt(r.dist)} Blöcke</span></button>`).join("") + (mapState.near2done ? "" : `<span class="hint">Berechne weiter…</span>`) : `<span class="hint">${mapState.near2done ? `${R} Blöcke.` : "Berechne…"}</span>`;
+}
+$("nearList").addEventListener("click", (e) => { const bt = e.target.closest("button[data-x]"); if (!bt) return; mapState.cx = +bt.dataset.x; mapState.cz = +bt.dataset.z; mapState.bpp = Math.min(mapState.bpp, 2); scheduleDraw(); });
+// 칩 묶음: [제목, [[칩 이름(없으면 구조물 이름), 대표 id, 같이 켜고 끌 id들...], ...]]
+const CHIP_LAYOUT = [
+  ["Bauwerke", [[null, 5], [null, 9], [null, 8], [null, 7], [null, 6], [null, 14], [null, 2], [null, 1], [null, 3], [null, 4], [null, 10], [null, 11], [null, 24], [null, 26], [null, 16], [null, 206],
+    [null, 18], [null, 19], [null, 12], [null, 20], [null, 21], [null, 121], [null, 22], [null, 207], [null, 208]]],
+  ["Unterirdisch", [[null, 13], [null, 25], [null, 27], [null, 200], ["Verlies / Spawner", 201, 100, 101], [null, 102], ["Lavasee", 202, 203], [null, 15], [null, 17], [null, 213]]],
+  ["Gelände", [[null, 204], [null, 205]]],
+];
+function renderMapChips() {
+  const el = $("mchips"); el.innerHTML = "";
+  const ow = mapState.dim === 0; // 네더·엔드는 몇 개 안 되니 묶음 제목 없이, 월드 파일 칩도 빼고
+  for (const [title, items] of CHIP_LAYOUT) {
+    if (!ow && title.startsWith("Weltdatei")) continue;
+    const vis = items.map(it => ({ name: it[0], ids: it.slice(1).filter(id => SBY[id] && (SBY[id].dim === mapState.dim || SBY[id].anyDim) && verOK(id)) })).filter(it => it.ids.length);
+    const nm = it => it.name || SBY[it.ids[0]].name;
+    vis.sort((a, b) => (b.ids[0] === 206) - (a.ids[0] === 206) || nm(a).localeCompare(nm(b), "ko"));
+    if (!vis.length) continue;
+    if (ow) { const h = document.createElement("div"); h.className = "cgrp-h"; h.textContent = title; el.appendChild(h); }
+    for (const it of vis) {
+      const on = it.ids.every(id => mapState.show.has(id));
+      const c = document.createElement("button"); c.type = "button"; c.className = "chip";
+      c.setAttribute("aria-pressed", on ? "true" : "false");
+      c.innerHTML = `${iconTag(it.ids[0], 16)}${it.name || SBY[it.ids[0]].name}`;
+      c.addEventListener("click", () => { for (const id of it.ids) on ? mapState.show.delete(id) : mapState.show.add(id); saveShow(); renderMapChips(); scheduleDraw(); });
+      el.appendChild(c);
+    }
+  }
+}
+renderMapChips();
+function saveShow() { try { localStorage.setItem("showSet2", JSON.stringify([...mapState.show])); } catch (e) {} }
+try { const t = localStorage.getItem("showSet2"); if (t) { const a = JSON.parse(t); if (Array.isArray(a)) { mapState.show = new Set(a.filter(Number.isFinite)); renderMapChips(); } } } catch (e) {}
+$("mAll").addEventListener("click", () => { for (const st of STRUCTS) if (st.dim === mapState.dim || st.anyDim) mapState.show.add(st.id); saveShow(); renderMapChips(); scheduleDraw(); });
+$("mNone").addEventListener("click", () => { for (const st of STRUCTS) if (st.dim === mapState.dim || st.anyDim) mapState.show.delete(st.id); saveShow(); renderMapChips(); scheduleDraw(); });
+// 시드를 입력하면 잠깐(0.5초) 멈춘 뒤 자동으로 지도를 다시 계산. 엔터는 바로
+var seedTimer = 0, lastSeedText = null;
+function autoOpenSeed(now) {
+  clearTimeout(seedTimer);
+  const go = () => { const t = $("mapSeed").value.trim(); if (!t || t === lastSeedText) return; lastSeedText = t; if ($("viewMap").hidden) showTab("map"); openMapSeed(t); };
+  if (now) go(); else seedTimer = setTimeout(go, 500);
+}
+$("mapSeed").addEventListener("input", () => autoOpenSeed(false));
+// 무작위 시드: 자바 시드 범위(부호 있는 64비트) 전체에서 고름
+$("mapRand").addEventListener("click", () => {
+  const r = new Uint32Array(2); crypto.getRandomValues(r);
+  const v = BigInt.asIntN(64, (BigInt(r[1]) << 32n) | BigInt(r[0])).toString();
+  $("mapSeed").value = v; if ($("viewMap").hidden) showTab("map"); openMapSeed(v);
+});
+// 지도 전체 화면
+function setMapFull(on) { document.body.classList.toggle("mapfull", on); $("zfull").textContent = on ? "✕" : "⛶"; $("zfull").title = on ? "Vollbild beenden (Esc)" : "Karte im Vollbild (Esc zum Beenden)"; resizeMap(); }
+$("zfull").addEventListener("click", () => setMapFull(!document.body.classList.contains("mapfull")));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("mapfull")) setMapFull(false); });
+/* ---------------- 월드 파일(.mca) 읽기 ---------------- */
+const scanSrc = "// \uc6d4\ub4dc region(.mca) \ud30c\uc77c \uc77d\uae30: \uc0dd\uc131\uae30(\ubab9 \uc885\ub958), \ud558\ub298\uc5d0 \ub4dc\ub7ec\ub09c \uc6a9\uc554 \uc6d0\ucc9c, \ub545\uc18d \uc6a9\uc554 \uc6d0\ucc9c\uc744 \ubf51\uc74c\nconst td = new TextDecoder();\nasync function inflate(bytes, kind) {\n  const fmt = kind === 1 ? \"gzip\" : \"deflate\";\n  const ds = new DecompressionStream(fmt);\n  const out = new Response(new Blob([bytes]).stream().pipeThrough(ds));\n  return new Uint8Array(await out.arrayBuffer());\n}\n// \ucd5c\uc18c NBT \ud30c\uc11c: \uae34 \ubc30\uc5f4\uc740 \ubcf5\uc0ac\ud558\uc9c0 \uc54a\uace0 \uc704\uce58\ub9cc \uae30\uc5b5\nfunction parseNBT(u8) {\n  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); let p = 0;\n  const str = () => { const n = dv.getUint16(p); p += 2; const s = td.decode(u8.subarray(p, p + n)); p += n; return s; };\n  function payload(t) {\n    switch (t) {\n      case 1: return dv.getInt8(p++);\n      case 2: { const v = dv.getInt16(p); p += 2; return v; }\n      case 3: { const v = dv.getInt32(p); p += 4; return v; }\n      case 4: { p += 8; return 0; }\n      case 5: { const v = dv.getFloat32(p); p += 4; return v; }\n      case 6: { const v = dv.getFloat64(p); p += 8; return v; }\n      case 7: { const n = dv.getInt32(p); p += 4; p += n; return null; }\n      case 8: return str();\n      case 9: { const et = dv.getUint8(p++); const n = dv.getInt32(p); p += 4; const a = new Array(Math.max(0, n)); for (let i = 0; i < n; i++) a[i] = payload(et); return a; }\n      case 10: { const o = {}; for (;;) { const tt = dv.getUint8(p++); if (tt === 0) break; const k = str(); o[k] = payload(tt); } return o; }\n      case 11: { const n = dv.getInt32(p); p += 4; const a = new Int32Array(n); for (let i = 0; i < n; i++) a[i] = dv.getInt32(p + i * 4); p += n * 4; return a; }\n      case 12: { const n = dv.getInt32(p); p += 4; const r = { dv, off: p, n }; p += n * 8; return r; }\n    }\n    throw new Error(\"bad tag \" + t);\n  }\n  const t = dv.getUint8(p++); str(); return payload(t);\n}\n// \ubb36\uc778 \uc815\uc218 \ubc30\uc5f4(long \ubc30\uc5f4, \uce78\uc774 long \uacbd\uacc4\ub97c \ub118\uc9c0 \uc54a\ub294 1.16+ \ubc29\uc2dd)\uc5d0\uc11c i\ubc88\uc9f8 \uac12\nfunction packed(la, bits, i) {\n  const vpl = Math.floor(64 / bits), li = Math.floor(i / vpl), off = (i % vpl) * bits;\n  const hi = la.dv.getUint32(la.off + li * 8), lo = la.dv.getUint32(la.off + li * 8 + 4), mask = bits >= 32 ? 0xffffffff : (1 << bits) - 1;\n  if (off + bits <= 32) return (lo >>> off) & mask;\n  if (off >= 32) return (hi >>> (off - 32)) & mask;\n  return ((lo >>> off) | (hi << (32 - off))) & mask;\n}\nfunction scanChunk(root, dim, out) {\n  const lvl = root.Level || root; // \uc61b \ud615\uc2dd \ub300\ube44\n  const cx = lvl.xPos, cz = lvl.zPos; if (cx === undefined) return;\n  const status = lvl.Status || \"\"; if (status && !/full|features|light|spawn|heightmaps/.test(status)) return;\n  out.chunks++; out.cl.push(cx, cz);\n  const minX = cx * 16, minZ = cz * 16;\n  for (const be of (lvl.block_entities || [])) {\n    if (be.id === \"minecraft:mob_spawner\") {\n      const sd = be.SpawnData && (be.SpawnData.entity || be.SpawnData); const mob = sd && sd.id ? String(sd.id).replace(\"minecraft:\", \"\") : \"?\";\n      out.spawners.push([be.x, be.y, be.z, mob]);\n    }\n  }\n  // \ud558\ub298\uc5d0 \ub4dc\ub7ec\ub0ac\ub294\uc9c0: MOTION_BLOCKING \ub192\uc774\ub9f5 (\uc6a9\uc554\ub3c4 \ub9c9\ub294 \ube14\ub85d\uc774\ub77c \ub9e8 \uc704\uac00 \uc6a9\uc554\uc774\uba74 \ub192\uc774 = \uc6a9\uc554y+1)\n  const hm = lvl.Heightmaps && (lvl.Heightmaps.MOTION_BLOCKING || lvl.Heightmaps.WORLD_SURFACE);\n  const minY = dim === 0 ? -64 : 0, hbits = dim === 0 ? 9 : 8;\n  for (const sec of (lvl.sections || [])) {\n    const bs = sec.block_states; if (!bs || !bs.palette) continue;\n    const pal = bs.palette, lavaIdx = [];\n    // 26.x \ud314\ub808\ud2b8\ub294 \ubb38\uc790\uc5f4 \"minecraft:stone\"(\uae30\ubcf8 \uc0c1\ud0dc), {\"\": \u2026}, {id, properties} \uac00 \uc11e\uc77c \uc218 \uc788\uc74c. \uc608\uc804\uc740 {Name, Properties}\n    pal.forEach((e, i) => { const nm = typeof e === \"string\" ? e : (e.Name || e.id || e[\"\"]), pr = typeof e === \"string\" ? null : (e.Properties || e.properties); if (nm === \"minecraft:lava\" && (!pr || String(pr.level) === \"0\")) lavaIdx.push(i); });\n    if (!lavaIdx.length) continue;\n    const sy = sec.Y * 16;\n    if (pal.length === 1 || !bs.data) { // \uc139\uc158 \uc804\uccb4\uac00 \uc6a9\uc554\n      for (let k = 0; k < 4096; k++) add(k);\n      continue;\n    }\n    const bits = Math.max(4, Math.ceil(Math.log2(pal.length))), set = new Set(lavaIdx);\n    for (let k = 0; k < 4096; k++) if (set.has(packed(bs.data, bits, k))) add(k);\n    function add(k) {\n      const x = k & 15, z = (k >> 4) & 15, y = sy + (k >> 8);\n      let top = null; if (hm) top = packed(hm, hbits, z * 16 + x) + minY - 1;\n      const exposed = top !== null && top === y;\n      if (y <= (dim === 0 ? -54 : 32)) return; // \uae4a\uc740 \uacf3 \uc6a9\uc554 \ubc14\ub2e4(\ub300\uc218\uce35)\u00b7\ub124\ub354 \uc6a9\uc554 \ubc14\ub2e4\ub294 \uc81c\uc678\n      (exposed ? out.lavaSky : out.lavaIn).push(minX + x, y, minZ + z);\n    }\n  }\n}\n// \uc774\uc5b4\uc9c4 \uc6a9\uc554 \uc6d0\ucc9c\ub07c\ub9ac \ubb36\uc5b4\uc11c \ub369\uc5b4\ub9ac \ud558\ub098\ub85c\nfunction cluster(flat, minN) {\n  const n = flat.length / 3, key = new Map(), par = new Int32Array(n);\n  for (let i = 0; i < n; i++) { par[i] = i; key.set(flat[i*3] + \",\" + flat[i*3+1] + \",\" + flat[i*3+2], i); }\n  const f = a => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };\n  for (let i = 0; i < n; i++) {\n    const x = flat[i*3], y = flat[i*3+1], z = flat[i*3+2];\n    for (const [dx, dy, dz] of [[1,0,0],[0,0,1],[0,1,0],[1,0,1],[1,0,-1]]) {\n      const j = key.get((x+dx) + \",\" + (y+dy) + \",\" + (z+dz)); if (j !== undefined) { const a = f(i), b = f(j); if (a !== b) par[a] = b; }\n    }\n  }\n  const g = new Map();\n  for (let i = 0; i < n; i++) { const r = f(i); let c = g.get(r); if (!c) g.set(r, c = { n: 0, sx: 0, sz: 0, top: -999 }); c.n++; c.sx += flat[i*3]; c.sz += flat[i*3+2]; c.top = Math.max(c.top, flat[i*3+1]); }\n  const res = []; for (const c of g.values()) if (c.n >= minN) res.push([Math.round(c.sx / c.n), c.top, Math.round(c.sz / c.n), c.n]);\n  return res;\n}\nonmessage = async (ev) => {\n  const { files, dim } = ev.data;\n  const out = { chunks: 0, cl: [], spawners: [], lavaSky: [], lavaIn: [], regions: [], errors: 0 };\n  let done = 0;\n  for (const file of files) {\n    const m = /r\\.(-?\\d+)\\.(-?\\d+)\\.mca$/.exec(file.name); if (!m) { done++; continue; }\n    out.regions.push([+m[1], +m[2]]);\n    const buf = new Uint8Array(await file.arrayBuffer()); if (buf.length < 8192) { done++; continue; }\n    const dv = new DataView(buf.buffer);\n    for (let i = 0; i < 1024; i++) {\n      const loc = dv.getUint32(i * 4), off = (loc >>> 8) * 4096; if (!off) continue;\n      try {\n        const len = dv.getUint32(off), kind = buf[off + 4];\n        if (kind !== 1 && kind !== 2) { out.errors++; continue; } // LZ4\u00b7\uc678\ubd80 \ud30c\uc77c\uc740 \uac74\ub108\ub700\n        const raw = await inflate(buf.subarray(off + 5, off + 4 + len), kind);\n        scanChunk(parseNBT(raw), dim, out);\n      } catch (e) { out.errors++; }\n    }\n    done++; postMessage({ type: \"progress\", done, total: files.length, chunks: out.chunks });\n  }\n  const sky = cluster(out.lavaSky, 1), under = cluster(out.lavaIn, 1);\n  postMessage({ type: \"done\", dim, chunks: out.chunks, cl: out.cl, regions: out.regions, errors: out.errors, spawners: out.spawners,\n    lavaSky: sky, lavaIn: under.filter(c => c[3] >= 12) });\n};\n";
+const scanURL = URL.createObjectURL(new Blob([scanSrc], { type: "text/javascript" }));
+function scanKey(dim) { return `scan:${mapState.seed}:${dim}`; }
+function loadScan() {
+  mapState.scan = {};
+  for (const d of [0, -1, 1]) { try { const t = localStorage.getItem(scanKey(d)); if (t) mapState.scan[d] = JSON.parse(t); } catch (e) {} }
+  scanSummary();
+}
+function saveScan(d) { try { localStorage.setItem(scanKey(d), JSON.stringify(mapState.scan[d])); } catch (e) {} }
+function scanSummary(extra) {
+  const sc = mapState.scan && mapState.scan[mapState.dim];
+  $("scanDimName").textContent = DIM_NAME[mapState.dim];
+  if (!sc) { $("scanMsg").textContent = extra || ""; return; }
+  const by = {}; for (const s of sc.spawners) by[s[3]] = (by[s[3]] || 0) + 1;
+  const list = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${MOB_KO[m] || m} ${n}`).join(", ");
+  $("scanMsg").textContent = `Geladene Chunks ${fmt(sc.chunks)} · Spawner ${sc.spawners.length}${list ? " (" + list + ")" : ""} · offene Lava ${sc.lavaSky.length} · unterirdische Lava ${sc.lavaIn.length}` + (extra ? "\n" + extra : "");
+}
+async function runScan(fileList) {
+  const files = [...fileList].filter(f => /r\.-?\d+\.-?\d+\.mca$/.test(f.name));
+  if (!files.length) { $("scanMsg").textContent = "Keine r.X.Z.mca-Dateien gefunden. Bitte den region-Ordner im Weltordner wählen."; return; }
+  if (!mapState.loaded) await openMapSeed($("mapSeed").value);
+  const dim = mapState.dim, nw = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
+  const parts = Array.from({ length: nw }, () => []); files.forEach((f, i) => parts[i % nw].push(f));
+  let done = 0; const res = { chunks: 0, cl: [], spawners: [], lavaSky: [], lavaIn: [], regions: [], errors: 0 };
+  $("scanMsg").textContent = `Lese… 0 / ${files.length}`;
+  await Promise.all(parts.filter(p => p.length).map(p => new Promise(ok => {
+    const w = new Worker(scanURL);
+    w.onmessage = (ev) => {
+      const d = ev.data;
+      if (d.type === "progress") { done++; $("scanMsg").textContent = `Lese… ${done} / ${files.length}`; }
+      else if (d.type === "done") { res.chunks += d.chunks; res.cl.push(...d.cl); res.errors += d.errors; res.spawners.push(...d.spawners); res.lavaSky.push(...d.lavaSky); res.lavaIn.push(...d.lavaIn); res.regions.push(...d.regions); w.terminate(); ok(); }
+    };
+    w.onerror = () => { w.terminate(); ok(); };
+    w.postMessage({ files: p, dim });
+  })));
+  const prev = mapState.scan[dim];
+  if (prev) { // 같은 차원에 더 불러오면 합치기 (같은 region은 새 결과로)
+    const keep = (e) => !res.regions.some(([rx, rz]) => Math.floor(e[0] / 512) === rx && Math.floor(e[2] / 512) === rz);
+    res.spawners.push(...prev.spawners.filter(keep)); res.lavaSky.push(...prev.lavaSky.filter(keep)); res.lavaIn.push(...prev.lavaIn.filter(keep));
+    for (const r of prev.regions) if (!res.regions.some(q => q[0] === r[0] && q[1] === r[1])) res.regions.push(r);
+    for (let i = 0; i < (prev.cl || []).length; i += 2) if (!res.regions.some(([rx, rz]) => Math.floor(prev.cl[i] / 32) === rx && Math.floor(prev.cl[i + 1] / 32) === rz)) res.cl.push(prev.cl[i], prev.cl[i + 1]);
+    res.chunks = res.cl.length / 2;
+  }
+  mapState.scan[dim] = res; saveScan(dim);
+  for (const id of [210, 211]) mapState.show.add(id);
+  saveShow(); renderMapChips(); scheduleDraw();
+  scanSummary(res.errors ? `Unlesbare Chunks ${res.errors} (andere Kompression usw.) übersprungen.` : "");
+}
+// 불러온 범위 안에서 계산 예측(던전·용암 호수)과 실제를 맞대어 보기
+async function compareScan() {
+  const sc = mapState.scan && mapState.scan[0];
+  if (mapState.dim !== 0 || !sc) { scanSummary("Bitte zuerst die region-Dateien der Oberwelt laden."); return; }
+  const tiles = []; for (const [rx, rz] of sc.regions) for (let a = 0; a < 2; a++) for (let c = 0; c < 2; c++) tiles.push([rx * 2 + a, rz * 2 + c]);
+  for (const [tx, tz] of tiles) if (!mapState.sc.has(`f:${tx}:${tz}`)) mapState.squeue.unshift({ feat: true, keep: true, types: [201], tx, tz, d: 0 });
+  pump();
+  for (;;) {
+    const left = tiles.filter(([tx, tz]) => !mapState.sc.get(`f:${tx}:${tz}`)).length;
+    scanSummary(`Berechne… verbleibende Abschnitte ${left} / ${tiles.length}`);
+    if (!left) break; await new Promise(r => setTimeout(r, 400)); pump();
+  }
+  const pred = { 1: [], 2: [], 3: [] }, loaded = new Set();
+  for (let i = 0; i < (sc.cl || []).length; i += 2) loaded.add(sc.cl[i] + "," + sc.cl[i + 1]);
+  for (const [tx, tz] of tiles) { const a = mapState.sc.get(`f:${tx}:${tz}`); for (let i = 0; i < a.length; i += 4) { const k = a[i + 3] & 15; if (pred[k] && loaded.has((a[i] >> 4) + "," + (a[i + 2] >> 4))) pred[k].push([a[i], a[i + 1], a[i + 2], a[i + 3]]); } }
+  const dun = sc.spawners.filter(s => s[3] === "zombie" || s[3] === "skeleton" || s[3] === "spider");
+  const MOBS = ["skeleton", "zombie", "zombie", "spider"];
+  let dm = 0, mm = 0;
+  for (const p of pred[1]) { const a = dun.find(s => s[0] === p[0] && s[2] === p[2] && Math.abs(s[1] - p[1]) <= 1); if (a) { dm++; if (MOBS[(p[3] >> 4) & 3] === a[3]) mm++; } }
+  const inBox = (c, p, y0, y1) => c[0] >= p[0] - 1 && c[0] <= p[0] + 16 && c[2] >= p[2] - 1 && c[2] <= p[2] + 16 && c[1] >= y0 && c[1] <= y1;
+  const sm = pred[3].filter(p => sc.lavaSky.some(c => inBox(c, p, p[1] - 6, p[1] + 1))).length;
+  const um = pred[2].filter(p => sc.lavaIn.some(c => inBox(c, p, p[1] - 6, p[1] + 1)) || sc.lavaSky.some(c => inBox(c, p, p[1] - 6, p[1] + 1))).length;
+  const pct = (a, b) => b ? `${Math.round(a / b * 100)}%` : "-";
+  scanSummary(`[Vorhersage vs. echt] Verliese: von ${dun.length} echten richtig vorhergesagt ${dm} (${pct(dm, dun.length)}), von ${pred[1].length} vorhergesagten echt ${pct(dm, pred[1].length)}, Mobart stimmt ${mm}/${dm}\nLavaseen an der Oberfläche: von ${pred[3].length} vorhergesagten echt ${sm} (${pct(sm, pred[3].length)})\nUnterirdische Lavaseen: von ${pred[2].length} vorhergesagten echt ${um} (${pct(um, pred[2].length)})`);
+}
+$("scanCmp").addEventListener("click", compareScan);
+$("scanFiles").addEventListener("change", (e) => runScan(e.target.files));
+$("scanDir").addEventListener("change", (e) => runScan(e.target.files));
+$("scanClear").addEventListener("click", () => { if (!mapState.scan) return; delete mapState.scan[mapState.dim]; try { localStorage.removeItem(scanKey(mapState.dim)); } catch (e) {} scheduleDraw(); scanSummary(); });
+let caveTimer = 0;
+// 기다리던 타일 요청을 버리고, 아직 안 만든 타일 자리도 지워서 다음 그리기 때 새로 요청되게
+function dropQueue() { for (const j of mapState.queue) { const t = mapState.tiles.get(j.key); if (t && t.state === 0) mapState.tiles.delete(j.key); } mapState.queue = []; }
+function setCaveY(y, fromNum) {
+  y = Math.max(-64, Math.min(319, Math.round(+y || 0)));
+  if (!fromNum) $("caveYn").value = y; $("caveY").value = Math.min(200, y);
+  mapState.caveY = y; clearTimeout(caveTimer);
+  caveTimer = setTimeout(() => { if (caveOn()) { dropQueue(); scheduleDraw(); } }, 120);
+}
+$("caveOn").addEventListener("change", (e) => { mapState.cave = e.target.checked; dropQueue(); scheduleDraw(); });
+$("caveY").addEventListener("input", (e) => setCaveY(e.target.value));
+// 드래곤 처치 횟수: 처음엔 1번 관문만, 막대로 늘리면 그 횟수만큼 관문과 연결을 보여 줌
+mapState.dragonN = 1; try { const v = +localStorage.getItem("dragonN"); if (v >= 1 && v <= 20) mapState.dragonN = v; } catch (e) {}
+const setDragonN = (v) => { mapState.dragonN = v; $("dragonN").value = v; $("dragonNN").textContent = v; $("dragonNN2").textContent = v; try { localStorage.setItem("dragonN", v); } catch (e) {} scheduleDraw(); };
+setDragonN(mapState.dragonN);
+$("dragonN").addEventListener("input", (e) => setDragonN(+e.target.value));
+// 보기 방식: 지도(평면) / 지형(음영) / 3D — 브라우저에 기억
+mapState.shade = false; var viewMode = "flat"; try { const vm = localStorage.getItem("viewMode2"); if (vm === "flat" || vm === "shade") viewMode = vm; } catch (e) {}   // 기본: 지도 (예전 저장값 "viewMode"는 안 씀 → 모두 한 번 새 기본값)
+// 차원마다 보기: 오버월드 = 지도(기본)·지형·3D, 네더 = 지도만(지형 계산이 없어서 줄 자체를 숨김), 엔드 = 지도(기본, 바이옴 색 섬)·지형(섬 높이 음영)
+var endView = "flat"; try { if (localStorage.getItem("endView2") === "shade") endView = "shade"; } catch (e) {}
+function applyDimView() {
+  const d = mapState.dim, tok = typeof terrainOK === "function" ? terrainOK() : true;
+  $("viewRow").hidden = d === -1;
+  $("caveBox").hidden = d !== 0;   // 동굴 단면은 오버월드만
+  const b3 = $("viewSeg").querySelector('[data-v="3d"]'), bs = $("viewSeg").querySelector('[data-v="shade"]');
+  b3.hidden = d !== 0 || !tok; bs.hidden = d === 0 ? !tok : false;
+  const vm = d === 1 ? endView : d === -1 ? "flat" : (tok ? viewMode : "flat");
+  for (const b of $("viewSeg").children) b.setAttribute("aria-pressed", String(b.dataset.v === vm));
+  const sh = vm === "shade"; if (sh !== mapState.shade) { mapState.shade = sh; dropQueue(); }
+  palIcons(); document.querySelector(".mtool").dataset.dim = d; document.body.dataset.dim = d;   // 차원 색 (테이프·구조물 칩·드래그 바)
+  if (typeof fitToolbar === "function") fitToolbar();
+}
+// 색 버튼 아이콘: 지금 차원의 대표 바이옴 4개를 지도 색 / 게임 속 실제 색으로 (2×2 칸)
+const PAL_ICON_BIOMES = { 0: [1, 4, 0, 2], "-1": [8, 171, 172, 170], 1: [9, 42, 40, 43] };
+function palIcons() {
+  const ids = PAL_ICON_BIOMES[mapState.dim] || PAL_ICON_BIOMES[0];
+  for (const b of $("palSeg").children) {
+    if (!b.dataset.pal) continue;
+    const col = id => "#" + ((b.dataset.pal === "game" && GAME_COLORS[id]) || COLORS[id] || "888888");
+    const sq = ids.map((id, i) => `<rect x="${i % 2 ? 8.5 : 1.5}" y="${i < 2 ? 1.5 : 8.5}" width="6" height="6" rx="1.2" fill="${col(id)}" stroke="rgba(0,0,0,.45)" stroke-width=".7"/>`).join("");
+    const old = b.querySelector("svg"); const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("aria-hidden", "true"); s.innerHTML = sq;
+    if (old) old.replaceWith(s); else b.prepend(s);
+  }
+}
+function setViewMode(vm) {
+  if (vm === "3d" && mapState.dim !== 0) return;
+  if (mapState.dim === 1) { endView = vm; try { localStorage.setItem("endView2", vm); } catch (e) {} applyDimView(); scheduleDraw(); return; }
+  for (const b of $("viewSeg").children) b.setAttribute("aria-pressed", String(b.dataset.v === vm));
+  if (vm === "3d") { set3D(true); return; }
+  viewMode = vm; try { localStorage.setItem("viewMode2", vm); } catch (e) {}
+  const sh = vm === "shade"; if (sh !== mapState.shade) { mapState.shade = sh; dropQueue(); }
+  if (v3.on) set3D(false); else scheduleDraw();
+}
+// 아이콘 크기: 모든 아이콘 같은 크기, 브라우저에 기억
+mapState.iconPx = 24; try { const v = +localStorage.getItem("iconPx"); if (v >= 12 && v <= 48) mapState.iconPx = v; } catch (e) {}
+function iconPxLabel() { $("iconPxN").textContent = mapState.iconPx; $("iconPxD").innerHTML = mapState.iconPx === 24 ? '<span class="dtag">Standard</span>' : '<button type="button" class="dtag dbtn" id="iconPxReset">Auf Standard zurücksetzen</button>'; const r = $("iconPxReset"); if (r) r.onclick = ev => { ev.preventDefault(); $("iconPx").value = 24; $("iconPx").dispatchEvent(new Event("input")); }; }
+$("iconPx").value = mapState.iconPx; iconPxLabel();
+$("iconPx").addEventListener("input", (e) => { mapState.iconPx = +e.target.value; iconPxLabel(); try { localStorage.setItem("iconPx", mapState.iconPx); } catch (er) {} scheduleDraw(); });
+$("caveYn").addEventListener("change", (e) => setCaveY(e.target.value, true));
+$("mapSeed").addEventListener("keydown", (e) => { if (e.key === "Enter") autoOpenSeed(true); });
+const clampB = x => Math.max(0.25, Math.min(512, x));
+function zoomAt(f, px, py) {
+  closePop();
+  const v = viewRect(); const wx = v.x0 + px * mapState.bpp, wz = v.z0 + py * mapState.bpp;
+  const nb = clampB(mapState.bpp * f);
+  mapState.cx = wx - (px - v.W / 2) * nb; mapState.cz = wz - (py - v.H / 2) * nb; mapState.bpp = nb;
+  scheduleDraw();
+}
+big.addEventListener("wheel", (e) => { e.preventDefault(); closePop(); const r = big.getBoundingClientRect(); zoomAt(e.deltaY > 0 ? 1.25 : 0.8, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+// ---------- 바이옴 색 선택
+mapState.palette = "chunk"; try { if (localStorage.getItem("palette") === "game") mapState.palette = "game"; } catch (e) {}
+function setPalette(pl) {
+  mapState.palette = pl; try { localStorage.setItem("palette", pl); } catch (e) {}
+  for (const b of $("palSeg").children) b.setAttribute("aria-pressed", String(b.dataset.pal === pl));
+  dropQueue(); scheduleDraw(); if (v3.on && v3.data) build3D(v3.data);
+}
+for (const b of $("palSeg").children) b.setAttribute("aria-pressed", String(b.dataset.pal === mapState.palette));
+$("palSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setPalette(b.dataset.pal); });
+// ---------- 3D 보기 (WebGL, 지금 보던 곳 가운데를 중심으로 지형을 입체로)
+var v3 = { on: false, req: 0, creq: 0, caveOn: false, gl: null, yaw: 0.7, pitch: 0.8, dist: 1.25, data: null, n: 0, tx: 0, tz: 0 };
+function hex3(h) { return [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255]; }
+function initGL() {
+  const gl = $("gl3d").getContext("webgl", { antialias: true }); if (!gl) return null;
+  v3.u32 = !!gl.getExtension("OES_element_index_uint");   // 점이 65,536개를 넘는 넓은 3D용
+  const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec3 p;attribute vec3 c;attribute vec3 n;uniform mat4 M;varying vec3 vc;varying float vl;void main(){gl_Position=M*vec4(p,1.0);vec3 L=normalize(vec3(-0.6,1.0,-0.5));vl=0.42+0.58*max(dot(normalize(n),L),0.0);vc=c;}"));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, "precision mediump float;uniform float A;varying vec3 vc;varying float vl;void main(){gl_FragColor=vec4(vc*vl,A);}"));
+  gl.linkProgram(pr); gl.useProgram(pr);
+  v3.loc = { p: gl.getAttribLocation(pr, "p"), c: gl.getAttribLocation(pr, "c"), n: gl.getAttribLocation(pr, "n"), M: gl.getUniformLocation(pr, "M"), A: gl.getUniformLocation(pr, "A") };
+  v3.cb = { p: gl.createBuffer(), c: gl.createBuffer(), n: gl.createBuffer() };
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  v3.bp = gl.createBuffer(); v3.bc = gl.createBuffer(); v3.bn = gl.createBuffer(); v3.bi = gl.createBuffer();
+  gl.enable(gl.DEPTH_TEST); return gl;
+}
+const VEX = 1.4; // 높이 과장
+function build3D(d) {
+  v3.data = d; v3.tx = 0; v3.tz = 0; v3.c0 = v3.pendC; const N = d.n, M = N + 1, s = d.s, sea = 62.5;
+  const P = new Float32Array(M * M * 3), C = new Float32Array(M * M * 3), Nn = new Float32Array(M * M * 3);
+  const Y = (h) => (Math.max(h, sea) - 64) / s * VEX;
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+    const k = j * M + i, h = d.hs[k];
+    P[k * 3] = i - N / 2; P[k * 3 + 1] = Y(h); P[k * 3 + 2] = j - N / 2;
+    let col = hex3(tileColor(d.ids[k]));
+    if (h < sea) { const w = hex3(GAME_COLORS[d.ids[k]] && [0,24,44,47,45,48,46,49,10,50,7,11].includes(d.ids[k]) ? GAME_COLORS[d.ids[k]] : "3f76e4"); const f = Math.max(0.55, 1 - (sea - h) / 60); col = [w[0] * f, w[1] * f, w[2] * f]; }
+    C[k * 3] = col[0]; C[k * 3 + 1] = col[1]; C[k * 3 + 2] = col[2];
+    const hx = Y(d.hs[j * M + Math.min(N, i + 1)]) - Y(d.hs[j * M + Math.max(0, i - 1)]), hz = Y(d.hs[Math.min(N, j + 1) * M + i]) - Y(d.hs[Math.max(0, j - 1) * M + i]);
+    Nn[k * 3] = -hx / 2; Nn[k * 3 + 1] = 1; Nn[k * 3 + 2] = -hz / 2;
+  }
+  const I = M * M > 65535 ? new Uint32Array(N * N * 6) : new Uint16Array(N * N * 6); let t = 0; v3.itype = I instanceof Uint32Array;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * M + i, b = a + 1, c = a + M, e = c + 1; I.set([a, c, b, b, c, e], t); t += 6; }
+  const gl = v3.gl;
+  for (const [buf, arr] of [[v3.bp, P], [v3.bc, C], [v3.bn, Nn]]) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); }
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, v3.bi); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I, gl.STATIC_DRAW); v3.count = t; v3.n = N;
+  $("v3dNote").textContent = `Mitte X ${d.x0 + N * s / 2}, Z ${d.z0 + N * s / 2} · ${N * s} Blöcke · Ziehen: drehen · Rechtsziehen (Shift) oder zwei Finger: verschieben · Mausrad oder Spreizen: näher/weiter`;
+  draw3D();
+}
+function mat4mul(a, b) { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let v = 0; for (let k = 0; k < 4; k++) v += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = v; } return o; }
+function camMatrix(W, H) {
+  const N = (v3.caveOn ? 64 : v3.n) || 200, r = N * v3.dist, cy = Math.cos(v3.yaw), sy = Math.sin(v3.yaw), cp = Math.cos(v3.pitch), sp = Math.sin(v3.pitch);
+  const T = [v3.tx || 0, 0, v3.tz || 0];
+  const eye = [T[0] + r * cp * sy, r * sp, T[2] + r * cp * cy];
+  const f = [-(eye[0] - T[0]) / r, -eye[1] / r, -(eye[2] - T[2]) / r]; const up = [0, 1, 0];
+  let sx = [f[1] * up[2] - f[2] * up[1], f[2] * up[0] - f[0] * up[2], f[0] * up[1] - f[1] * up[0]]; const sl = Math.hypot(...sx); sx = sx.map(v => v / sl);
+  const u = [sx[1] * f[2] - sx[2] * f[1], sx[2] * f[0] - sx[0] * f[2], sx[0] * f[1] - sx[1] * f[0]];
+  const V = new Float32Array([sx[0], u[0], -f[0], 0, sx[1], u[1], -f[1], 0, sx[2], u[2], -f[2], 0, -(sx[0] * eye[0] + sx[1] * eye[1] + sx[2] * eye[2]), -(u[0] * eye[0] + u[1] * eye[1] + u[2] * eye[2]), f[0] * eye[0] + f[1] * eye[1] + f[2] * eye[2], 1]);
+  const fov = 0.9, near = r * 0.05, far = r * 4, tf = 1 / Math.tan(fov / 2), asp = W / H;
+  const Pm = new Float32Array([tf / asp, 0, 0, 0, 0, tf, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0]);
+  return mat4mul(Pm, V);
+}
+function draw3D() {
+  if (!v3.on || !v3.gl) return;
+  const gl = v3.gl, cv = $("gl3d"), r = $("stage").getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  const W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; $("ov3d").width = W; $("ov3d").height = H; }
+  gl.viewport(0, 0, W, H); gl.clearColor(0.55, 0.72, 0.9, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  if (!v3.count && !v3.caveOn) return;
+  const Mx = camMatrix(W, H); gl.uniformMatrix4fv(v3.loc.M, false, Mx);
+  const bind = (b) => { for (const [buf, loc] of [[b.p, v3.loc.p], [b.c, v3.loc.c], [b.n, v3.loc.n]]) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0); } };
+  if (v3.caveOn) {
+    // 동굴: 빈 곳만 덩어리로, 그 위에 지표를 반투명하게
+    if (v3.ccount) { gl.uniform1f(v3.loc.A, 1); gl.depthMask(true); bind(v3.cb); gl.drawArrays(gl.TRIANGLES, 0, v3.ccount); }
+    if (v3.scount) { gl.uniform1f(v3.loc.A, 0.22); gl.depthMask(false); bind(v3.sb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, v3.sb.i); gl.drawElements(gl.TRIANGLES, v3.scount, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); }
+    $("ov3d").getContext("2d").clearRect(0, 0, W, H); return;
+  }
+  gl.uniform1f(v3.loc.A, 1); bind({ p: v3.bp, c: v3.bc, n: v3.bn }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, v3.bi);
+  gl.drawElements(gl.TRIANGLES, v3.count, v3.itype ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
+  // 구조물 아이콘을 지형 위에 띄움 (2D 지도에서 계산된 것 중 이 범위 안)
+  const o = $("ov3d").getContext("2d"); o.clearRect(0, 0, W, H); o.imageSmoothingEnabled = false;
+  const d = v3.data; if (!d) return; const N = d.n, M = N + 1, S = mapState.iconPx * dpr;
+  const pts = [];
+  for (const h of mapState.hits) {
+    const i = (h.x - d.x0) / d.s, j = (h.z - d.z0) / d.s; if (i < 0 || j < 0 || i > N || j > N) continue;
+    const hh = d.hs[Math.round(j) * M + Math.round(i)], y = (Math.max(hh, 62.5) - 64) / d.s * VEX;
+    const X = i - N / 2, Z = j - N / 2;
+    const cx = Mx[0] * X + Mx[4] * y + Mx[8] * Z + Mx[12], cy = Mx[1] * X + Mx[5] * y + Mx[9] * Z + Mx[13], cw = Mx[3] * X + Mx[7] * y + Mx[11] * Z + Mx[15];
+    if (cw <= 0) continue; pts.push([(cx / cw * 0.5 + 0.5) * W, (1 - (cy / cw * 0.5 + 0.5)) * H, cw, h]);
+  }
+  pts.sort((a, b) => b[2] - a[2]);
+  for (const [px, py, , h] of pts) { const im = h.img || ICONS[h.st]; if (im) o.drawImage(im, px - S / 2, py - S, S * 18 / 16, S * 18 / 16); }
+}
+function req3D() {
+  if (!mapWorkers.length) return;
+  // 넓게: 큰 번호 묶음을 쓸 수 있으면 한 변 448점(4칸 단위면 약 1,800칸), 아니면 224점. 계산은 일꾼들이 줄을 나눠 맡음
+  const b = mapState.bpp, s = b <= 6 ? 4 : b <= 24 ? 16 : 64, N = v3.u32 ? 448 : 224, M = N + 1;
+  const x0 = Math.round((mapState.cx - N * s / 2) / s) * s, z0 = Math.round((mapState.cz - N * s / 2) / s) * s;
+  v3.req++; v3.pendC = [mapState.cx, mapState.cz]; $("v3dNote").textContent = "Berechne 3D-Gelände…"; draw3D();
+  const K = Math.max(1, Math.min(mapWorkers.length, 6)), per = Math.ceil(M / K);
+  v3.parts = { req: v3.req, got: 0, ids: new Int32Array(M * M), hs: new Float32Array(M * M) };
+  let parts = 0; for (let r0 = 0; r0 < M; r0 += per) parts++;
+  for (let k = 0, r0 = 0; r0 < M; k++, r0 += per)
+    mapWorkers[k % mapWorkers.length].postMessage({ type: "v3d", req: v3.req, lo: mapState.lo, hi: mapState.hi, n: N, s, x0, z0, r0, r1: Math.min(M, r0 + per), parts });
+}
+// ---------- 3D 동굴: 가운데 256×256칸, 2칸 단위(블록 보간), 빈 곳(동굴·물·용암)만 그림
+const CAVE3_COL = { 175: "7fd451", 174: "c4884e", 183: "1f8f9e", 187: "e0cf45" };
+function reqCave3D() {
+  const R = 2, W = 256 / R, x0 = Math.round(mapState.cx / 4) * 4 - 128, z0 = Math.round(mapState.cz / 4) * 4 - 128, y0 = -64;
+  const ny = Math.ceil(264 / R); // -64 ~ 200
+  v3.creq++; v3.pendC = [mapState.cx, mapState.cz]; v3.cparts = []; v3.cgot = 0; v3.cmeta = { W, R, x0, z0, y0, ny }; v3.ccount = 0;
+  $("v3dNote").textContent = "Berechne 3D-Höhlen… (dauert ein paar Sekunden)"; draw3D();
+  // 층을 작은 묶음으로 나눠 일꾼들에게 돌아가며 맡김 (일꾼 하나가 한 번에 72층까지)
+  const nw = Math.max(1, Math.min(6, mapWorkers.length)), per = Math.min(24, Math.ceil(ny / nw));
+  v3.cneed = 0;
+  for (let k0 = 0, w = 0; k0 < ny; k0 += per, w++) { const n = Math.min(per, ny - k0); v3.cneed++;
+    mapWorkers[w % nw].postMessage({ type: "v3c", req: v3.creq, part: w, lo: mapState.lo, hi: mapState.hi, x0, z0, res: R, y0, k0, ny: n }); }
+  mapWorkers[0].postMessage({ type: "v3d", req: -v3.creq, lo: mapState.lo, hi: mapState.hi, n: 64, s: 4, x0, z0 });
+}
+function gotCave(d) { v3.cparts.push(d); if (v3.cparts.length === v3.cneed) buildCave(); }
+function buildCave() {
+  const { W, R, x0, z0, y0, ny } = v3.cmeta, V = new Int16Array(W * W * ny);
+  for (const p of v3.cparts) V.set(p.out, p.k0 * W * W);
+  const at = (i, j, k) => (i < 0 || j < 0 || k < 0 || i >= W || j >= W || k >= ny) ? -1 : V[(k * W + j) * W + i];
+  // 면 수를 먼저 세고 한 번에 채움 (칸이 잘아져서 면이 많음)
+  const FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+  let nf = 0, empty = 0;
+  for (let k = 0; k < ny; k++) for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    const v = V[(k * W + j) * W + i]; if (v === 0 || v === 1) continue; empty++;
+    for (const [dx, dy, dz] of FACES) if (at(i + dx, j + dz, k + dy) === 0) nf++;
+  }
+  const P = new Float32Array(nf * 18), C = new Float32Array(nf * 18), Nn = new Float32Array(nf * 18);
+  const s = R / 4, cy = (k) => (y0 + k * R - 64) / 4; // 화면 단위: 4칸 = 1
+  let o = 0; const q = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], AB = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  for (let k = 0; k < ny; k++) for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    const v = V[(k * W + j) * W + i]; if (v === 0 || v === 1) continue;
+    const col = hex3(v === 2 ? "3d7fd6" : v === 3 ? "ff7a1a" : (CAVE3_COL[v - 10] || (y0 + k * R < 0 ? "b9b2a6" : "e6dfcf")));
+    const X = (i - W / 2) * s, Z = (j - W / 2) * s, Y = cy(k);
+    for (const [dx, dy, dz] of FACES) {
+      if (at(i + dx, j + dz, k + dy) !== 0) continue; // 돌과 맞닿은 면만
+      for (let n = 0; n < 4; n++) { const a = AB[n][0] * s, b = AB[n][1] * s, Q = q[n];
+        if (dx) { Q[0] = X + (dx > 0 ? s : 0); Q[1] = Y + a; Q[2] = Z + b; }
+        else if (dy) { Q[0] = X + a; Q[1] = Y + (dy > 0 ? s : 0); Q[2] = Z + b; }
+        else { Q[0] = X + a; Q[1] = Y + b; Q[2] = Z + (dz > 0 ? s : 0); } }
+      for (const t of [0, 1, 2, 0, 2, 3]) { P[o] = q[t][0]; P[o + 1] = q[t][1]; P[o + 2] = q[t][2]; C[o] = col[0]; C[o + 1] = col[1]; C[o + 2] = col[2]; Nn[o] = dx; Nn[o + 1] = dy; Nn[o + 2] = dz; o += 3; }
+    }
+  }
+  const gl = v3.gl;
+  for (const [buf, arr] of [[v3.cb.p, P], [v3.cb.c, C], [v3.cb.n, Nn]]) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); }
+  v3.ccount = o / 3; v3.tx = 0; v3.tz = 0; v3.c0 = v3.pendC;
+  $("v3dNote").textContent = `Höhlen · Mitte X ${x0 + 128}, Z ${z0 + 128} · 256 Blöcke · ${R}-Block-Zellen · frei ${empty.toLocaleString()} Blöcke · Rechtsziehen zum Verschieben`;
+  draw3D();
+}
+function buildSurf(d) {
+  // 동굴 위에 덮을 반투명 지표 (4칸 단위)
+  const N = d.n, M = N + 1, P = new Float32Array(M * M * 3), C = new Float32Array(M * M * 3), Nn = new Float32Array(M * M * 3);
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k = j * M + i; P[k * 3] = i - N / 2; P[k * 3 + 1] = (d.hs[k] - 64) / 4; P[k * 3 + 2] = j - N / 2; const c = hex3(tileColor(d.ids[k])); C.set(c, k * 3); Nn[k * 3 + 1] = 1; }
+  const I = M * M > 65535 ? new Uint32Array(N * N * 6) : new Uint16Array(N * N * 6); let t = 0; v3.itype = I instanceof Uint32Array;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * M + i, b = a + 1, c = a + M, e = c + 1; I.set([a, c, b, b, c, e], t); t += 6; }
+  const gl = v3.gl; v3.sb = v3.sb || { p: gl.createBuffer(), c: gl.createBuffer(), n: gl.createBuffer(), i: gl.createBuffer() };
+  for (const [buf, arr] of [[v3.sb.p, P], [v3.sb.c, C], [v3.sb.n, Nn]]) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); }
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, v3.sb.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I, gl.STATIC_DRAW); v3.scount = t; draw3D();
+}
+function setCave3D(on) {
+  v3.caveOn = on; $("zcave").setAttribute("aria-pressed", String(on)); $("zcave").title = on ? "Oberflächengelände zeigen" : "Unterirdische Höhlen zeigen";
+  v3.dist = on ? 1.1 : 1.25;
+  if (on) reqCave3D(); else { req3D(); }
+}
+function set3D(on) {
+  if (on && mapState.dim !== 0) on = false;
+  v3.on = on;
+  for (const b of $("viewSeg").children) b.setAttribute("aria-pressed", String(on ? b.dataset.v === "3d" : b.dataset.v === viewMode));
+  $("gl3d").hidden = !on; $("ov3d").hidden = !on; $("v3dNote").hidden = !on; $("zcave").hidden = !on; if (!on) { v3.caveOn = false; $("zcave").setAttribute("aria-pressed", "false"); } $("bigmap").style.visibility = on ? "hidden" : ""; $("cursorInfo").style.visibility = on ? "hidden" : "";
+  if (on) { if (!v3.gl) v3.gl = initGL(); if (!v3.gl) { $("v3dNote").textContent = "Dieser Browser kann kein 3D (WebGL)."; return; } req3D(); }
+  else scheduleDraw();
+}
+$("zcave").addEventListener("click", () => setCave3D(!v3.caveOn));
+$("viewSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setViewMode(b.dataset.v); });
+setViewMode(viewMode);
+(() => {
+  const cv = $("gl3d"); let drag = null;
+  // 왼쪽 끌기: 돌리기 / 오른쪽 끌기·Shift+끌기: 옮기기 (놓으면 그 자리를 중심으로 다시 계산)
+  let pan = false;
+  cv.addEventListener("contextmenu", (e) => e.preventDefault());
+  // 손가락 두 개: 벌리고 오므리면 가까이·멀리, 같이 끌면 옮기기 (휴대폰)
+  const pts = new Map(); let pinch = null;
+  const two = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; };
+  cv.addEventListener("pointerdown", (e) => {
+    cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2) { pinch = two(); drag = null; pan = true; return; }
+    drag = [e.clientX, e.clientY]; pan = e.button === 2 || e.shiftKey; cv.style.cursor = pan ? "move" : "grabbing"; });
+  cv.addEventListener("pointermove", (e) => {
+    if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2 && pinch) {
+      const t = two(); if (t.d > 0 && pinch.d > 0) v3.dist = Math.max(0.35, Math.min(3, v3.dist * pinch.d / t.d));
+      const dx = t.m[0] - pinch.m[0], dy = t.m[1] - pinch.m[1], k = (v3.n || 200) * v3.dist / 500, cy = Math.cos(v3.yaw), sy = Math.sin(v3.yaw);
+      v3.tx -= (dx * cy + dy * sy) * k; v3.tz -= (-dx * sy + dy * cy) * k; pinch = t; draw3D(); return; }
+    if (!drag) return; const dx = e.clientX - drag[0], dy = e.clientY - drag[1]; drag = [e.clientX, e.clientY];
+    if (pan) { const k = (v3.n || 200) * v3.dist / 500, cy = Math.cos(v3.yaw), sy = Math.sin(v3.yaw);
+      v3.tx -= (dx * cy + dy * sy) * k; v3.tz -= (-dx * sy + dy * cy) * k; }
+    else { v3.yaw -= dx * 0.008; v3.pitch = Math.max(0.12, Math.min(1.5, v3.pitch + dy * 0.006)); }
+    draw3D();
+  });
+  const up = (e) => {
+    pts.delete(e.pointerId);
+    if (pts.size === 1) { pinch = null; const [p] = [...pts.values()]; drag = [p[0], p[1]]; return; }   // 한 손가락 남으면 이어서 돌리기는 하지 않고 옮기기 유지
+    if (pts.size > 0) return;
+    pinch = null; drag = null; cv.style.cursor = "grab";
+    if (pan && v3.c0) {
+      // 3D에서 옮긴 만큼 지도 가운데도 같이 옮김 (조금만 옮겨도), 많이 옮기면 새로 계산
+      const u = v3caveUnit(); mapState.cx = v3.c0[0] + v3.tx * u; mapState.cz = v3.c0[1] + v3.tz * u;
+      if (Math.hypot(v3.tx, v3.tz) > 2) { if (v3.caveOn) reqCave3D(); else req3D(); }
+      scheduleDraw();
+    }
+    pan = false;
+  };
+  cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+  cv.addEventListener("wheel", (e) => { e.preventDefault(); v3.dist = Math.max(0.35, Math.min(3, v3.dist * (e.deltaY > 0 ? 1.12 : 1 / 1.12))); draw3D(); }, { passive: false });
+})();
+$("zin").addEventListener("click", () => { if (v3.on) { v3.dist = Math.max(0.35, v3.dist / 1.25); draw3D(); return; } const v = viewRect(); zoomAt(0.5, v.W / 2, v.H / 2); });
+$("zout").addEventListener("click", () => { if (v3.on) { v3.dist = Math.min(3, v3.dist * 1.25); draw3D(); return; } const v = viewRect(); zoomAt(2, v.W / 2, v.H / 2); });
+$("zhome").addEventListener("click", () => { if (v3.on) { v3.yaw = 0.7; v3.pitch = 0.8; v3.dist = 1.25; draw3D(); return; } const h = homeOf(mapState.dim); mapState.cx = h[0]; mapState.cz = h[1]; mapState.bpp = mapState.dim === 1 ? 8 : 4; scheduleDraw(); });
+
+// 손가락/마우스 조작: 손가락 수가 바뀔 때마다 기준점을 다시 잡아서, 확대 뒤 손을 떼도 지도가 튀지 않게 함
+const pointers = new Map(); let gesture = null;
+function reanchor() {
+  const pts = [...pointers.values()]; const r = big.getBoundingClientRect();
+  if (pts.length === 1) gesture = { type: "pan", x: pts[0].x, y: pts[0].y, cx: mapState.cx, cz: mapState.cz, moved: 0 };
+  else if (pts.length >= 2) {
+    const [a, c] = pts; const mx = (a.x + c.x) / 2 - r.left, my = (a.y + c.y) / 2 - r.top; const v = viewRect();
+    gesture = { type: "pinch", d0: Math.max(1, Math.hypot(a.x - c.x, a.y - c.y)), bpp: mapState.bpp, wx: v.x0 + mx * mapState.bpp, wz: v.z0 + my * mapState.bpp };
+  } else gesture = null;
+}
+let popWasOpen = false;
+let multiTouch = false;   // 두 손가락이 한 번이라도 닿았으면 그 동작이 끝날 때까지 누르기(점 찍기)로 치지 않음
+big.addEventListener("pointerdown", (e) => { popWasOpen = $("pop").style.display === "block"; closePop(); big.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pointers.size >= 2) multiTouch = true; reanchor(); big.classList.add("drag"); });
+big.addEventListener("pointermove", (e) => {
+  const r = big.getBoundingClientRect(); const px = e.clientX - r.left, py = e.clientY - r.top;
+  if (pointers.has(e.pointerId)) {
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pts = [...pointers.values()];
+    if (gesture && gesture.type === "pinch" && pts.length >= 2) {
+      const [a, c] = pts; const d = Math.max(1, Math.hypot(a.x - c.x, a.y - c.y));
+      const mx = (a.x + c.x) / 2 - r.left, my = (a.y + c.y) / 2 - r.top; const v = viewRect();
+      const nb = clampB(gesture.bpp * gesture.d0 / d); mapState.bpp = nb;
+      mapState.cx = gesture.wx - (mx - v.W / 2) * nb; mapState.cz = gesture.wz - (my - v.H / 2) * nb; scheduleDraw();
+    } else if (gesture && gesture.type === "pan") {
+      gesture.moved = Math.max(gesture.moved, Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y));
+      mapState.cx = gesture.cx - (e.clientX - gesture.x) * mapState.bpp; mapState.cz = gesture.cz - (e.clientY - gesture.y) * mapState.bpp; scheduleDraw();
+    }
+  }
+  if (e.pointerType === "mouse") showInfoAt(px, py, !pointers.size);
+});
+function findHit(px, py) {
+  let best = null, bd = 1e9;
+  for (const h of mapState.hits || []) { const d = Math.hypot(h.px - px, h.py - py); if (d <= h.r && d <= bd) { bd = d; best = h; } }
+  return best;
+}
+// 구조물 높이: 계산된 값이 있으면 그 값, 고정 높이가 있는 건 그 값, 나머지는 지표면 근사
+const NOY = -32768;
+// 슬라임 청크 (자바): Random(seed + x²·0x4c1906 + x·0x5ac0db + z²·0x4307a7 + z·0x5f24f ^ 0x3ad8025f).nextInt(10) == 0
+const slimeCache = new Map();
+function isSlime(cx, cz) {
+  if (ED && hoverEx) return hoverEx.slime_bedrock(cx, cz) === 1;   // 베드락은 시드와 상관없는 공식
+  const rx = cx >> 5, rz = cz >> 5, key = `${mapState.lo}:${mapState.hi}:${rx}:${rz}`;
+  let a = slimeCache.get(key);
+  if (!a) {
+    a = new Uint8Array(1024); const seed = BigInt.asIntN(64, (BigInt(mapState.hi >>> 0) << 32n) | BigInt(mapState.lo >>> 0)), M = (1n << 48n) - 1n;
+    for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) {
+      const x = rx * 32 + i, z = rz * 32 + j;
+      const v = BigInt.asUintN(64, seed + BigInt(Math.imul(Math.imul(x, x), 0x4c1906)) + BigInt(Math.imul(x, 0x5ac0db)) + BigInt(Math.imul(z, z)) * 0x4307a7n + BigInt(Math.imul(z, 0x5f24f))) ^ 0x3ad8025fn;
+      let s = (v ^ 0x5DEECE66Dn) & M, r, val;
+      do { s = (s * 0x5DEECE66Dn + 0xBn) & M; r = Number(s >> 17n); val = r % 10; } while (r - val + 9 >= 2 ** 31);
+      a[j * 32 + i] = val === 0 ? 1 : 0;
+    }
+    if (slimeCache.size > 4000) slimeCache.clear();
+    slimeCache.set(key, a);
+  }
+  return a[(cz & 31) * 32 + (cx & 31)] === 1;
+}
+function structY(hit) {
+  const { st, x, z, y } = hit;
+  if (st === 200) return { y, note: "Oberfläche am Eingang" };
+  if (st === 210) return { y, note: "Spawner" };
+  if (st === 211 || st === 212) return { y, note: "Oberkante der Lava" };
+  if (st === 201) return { y, note: "Spawnerhöhe" };
+  if (st === 202) return { y, note: "" };
+  if (st === 203) return { y, note: "" };
+  if (st === 204) return { y, note: "Tiefster Boden" };
+  if (st === 13) return { y: -51, note: "" };
+  if (st === 25) return { y: -30, note: "Etwa -40 bis -20" };
+  if (st === 27 || st === 101) return { y: null, note: "Unterirdisch, Höhe nicht berechnet" };
+  if (st === 17) return MCV >= 22 || ED ? { y, note: "Etwa in der Mitte (±4 Blöcke)" } : { y: null, note: "Zwischen -58 und 30" };
+  if (st === 19) return { y: null, note: "Etwa 33" };
+  if (st === 20) return { y, note: "Unterkante des Fossils" };
+  if (st === 213) return { y, note: "Ungefähr, Unterkante des Fossils" };
+  if (st === 201) return '<br><span class="d">Verliese in Bedrock: 94 % der markierten Stellen sind echt, 82 % der echten Verliese werden gefunden (mit 318 Verliesen einer Welt geprüft).</span>';
+  if (st === 207) return '<br><span class="d">Lage und Höhe der Obsidiansäulen wurden mit einer Bedrock-Welt geprüft.</span>';
+  if (st === 208) return { y: 75, note: "Fest" };
+  if (st === 209) return { y, note: "Ungefähr" };
+  if (st === 12) return { y: null, note: "Nicht berechnet" };
+  if (y !== undefined && y !== NOY) return { y, note: st === 18 || st === 102 || st === 15 || st === 100 ? "Ungefähr" : "Ungefähr" };
+  if (mapState.dim !== 0 || !hoverEx) return { y: null, note: "" };
+  if (!terrainOK()) {   // 1.18 전: 1.16은 그 버전 지형으로, 더 옛날은 높이 계산 안 함
+    if (MCV !== 19) return { y: null, note: "Höhe für diese Version nicht berechnet" };
+    if (st === 11) { hoverEx.set_seed(mapState.lo, mapState.hi, MCV); const r = rpInfo(hoverEx, x, z); if (r) return { y: r.y, note: "Unterkante des Portals" }; }
+    const h = hoverEx.rp_height(x, z) - 1; return { y: st === 14 ? h - 1 : h, note: "Ungefähr" };
+  }
+  if (st === 11) { hoverEx.set_seed(mapState.lo, mapState.hi, MCV); const r = rpInfo(hoverEx, x, z); if (r) return { y: r.y, note: "Unterkante des Portals" }; }
+  const h = hoverEx.height_at(x, z);
+  if (st === 14) return { y: h - 1, note: "Ungefähr" };
+  return { y: h, note: "Ungefähr" };
+}
+const UNDER = { 175: "Üppige Höhlen", 174: "Tropfsteinhöhlen", 183: "Tiefes Dunkel", 187: "Schwefelhöhlen" };
+const CAVE_KIND = ["Normale Höhle", "Tropfsteinhöhlen", "Üppige Höhlen", "Tiefes Dunkel", "Schwefelhöhlen"];
+// 입구 크기: 0 작음, 1 중간, 2 큼 (넓이 칸 수 n은 4×4칸 단위, 깊이 dep)
+function caveTier(flag) { const dep = flag & 255, n = (flag >> 8) & 4095; return n >= 20 || dep >= 45 ? 2 : n >= 8 || dep >= 30 ? 1 : 0; }
+function entrTxt(hit) {
+  if (hit.st !== 200) return "";
+  const dep = hit.flag & 255, n = (hit.flag >> 8) & 4095, kind = (hit.flag >> 20) & 7;
+  const found = [];
+  if (hoverEx) for (let y = hit.y - 8; y >= -60; y -= 4) { const b = hoverEx.biome_at(hit.x, hit.z, y); if (UNDER[b] && !found.some(f => f.b === b)) found.push({ b, y }); }
+  const under = found.length ? found.map(f => `${UNDER[f.b]}(Y ${f.y}aufwärts)`).join(", ") : "Normale Höhle";
+  return `<br><span class="d">${["Kleiner", "Mittlerer", "Großer"][caveTier(hit.flag)]} Eingang · ${CAVE_KIND[kind]}</span><br><span class="d">Tiefe  ${dep} Blöcke oder mehr · Fläche etwa ${n * 16} Blöcke²</span><br><span class="d">Darunter: ${under}</span><br><button type="button" class="cv" data-y="${hit.y - dep}">Schnitt in dieser Tiefe zeigen</button>`;
+}
+const MOB_NAME = ["Skelett", "Zombie", "Zombie", "Spinne"];
+const MOB_ICON = { zombie: "201_1", husk: "201_1", drowned: "201_1", skeleton: "201_0", stray: "201_0", spider: "201_3", cave_spider: 100, silverfish: 101, blaze: 102 };
+const MOB_KO = { zombie: "Zombie", husk: "Wüstenzombie", drowned: "Ertrunkener", skeleton: "Skelett", stray: "Eiswanderer", spider: "Spinne", cave_spider: "Höhlenspinne", silverfish: "Silberfischchen", blaze: "Lohe", magma_cube: "Magmawürfel" };
+const VILLAGE_KO = ["Ebene", "Wüste", "Savanne", "Taiga", "Verschneit"];
+const SHIP_KO = (i) => {
+  if (i > 19) return "Unbekannt";
+  const k = i % 10, deg = i >= 10;
+  const shape = k === 0 ? "Schiff mit Mast" : ["", "Kopfüber liegendes Schiff", "Kopfüber liegendes Schiff", "Kopfüber liegendes Schiff", "Seitlich liegendes Schiff", "Seitlich liegendes Schiff", "Seitlich liegendes Schiff", "Aufrechtes Schiff", "Aufrechtes Schiff", "Aufrechtes Schiff"][k];
+  const part = k === 0 ? "" : ["", "Ganz", "Vordere Hälfte", "Hintere Hälfte"][((k - 1) % 3) + 1];
+  return shape + (part ? " · " + part : "") + (deg ? " · beschädigt" : "");
+};
+function subTxt(hit) {
+  if (hit.st === 5) return `<br><span class="d">${VILLAGE_KO[hit.flag & 7] || "?"} (Dorf)${hit.flag & 8 ? " · <b>Verlassenes Dorf</b> (Zombiedorfbewohner statt Dorfbewohner)" : ""}</span>`;
+  if (hit.st === 4) return `<br><span class="d">${hit.flag & 1 ? "<b>Mit Keller</b> · Braustand, Truhe (goldener Apfel) und ein eingesperrter Zombiedorfbewohner und Dorfbewohner" : "Ohne Keller"}</span>`;
+  if (hit.st === 7) { const n = hit.flag & 31; const chests = n > 19 ? "" : "Truhen " + [3, 3, 2, 2, 3, 1, 2, 3, 1, 2][n % 10] + "";
+    const WP = ["Eiche & Fichte", "Tropenbaum & Fichte", "Schwarzeiche & Tropenbaum", "Schwarzeiche & Fichte", "Fichte & Eiche", "Fichte & Tropenbaum", "Fichte & Schwarzeiche", "Eiche & Birke", "Fichte & Akazie"];
+    const wood = ED && hit.flag >= 256 ? " · Holz: " + WP[(hit.flag >> 8) & 15] : "";
+    return `<br><span class="d">${SHIP_KO(n)}${hit.flag & 32 ? " · Schiff am Strand" : ""}${ED ? (chests ? " · Truhenplätze " + chests.replace("Truhen ", "") + " (von Vorrats- und Schatztruhen bleibt nur die Hälfte)" : "") : (chests ? " · " + chests : "")}${wood}</span>`; }
+  return "";
+}
+// 자바·베드락 공용 정보 글: 판마다 다른 건 (1) 그 정보가 그 판에서 계산되는지(flagOK) (2) 정확도 설명(자바는 J(...), 베드락은 edNote)뿐
+const J = s => ED ? "" : s;
+const JAVA_ONLY_FLAG = new Set([12, 20]);   // 난파선 종류·폐허 차원문 모양·마른 가스트: 자바 계산만 있음 (마을 종류·이글루 지하실·보루 종류는 베드락도 계산)
+function flagOK(st) { return !ED || !JAVA_ONLY_FLAG.has(st); }
+function infoTxt(hit) { return cityTxt(hit) + shipTxt(hit) + entrTxt(hit) + featTxt(hit) + rpTxt(hit) + (ED ? edNote(hit.st, hit) : hit.st === 17 && !ED && MCV >= 22 ? '<br><span class="conf likely">Wahrscheinlich</span><br><span class="d">Geoden, die das Spiel wegen Höhlen, Wasser oder Lava nicht erzeugt, sind ausgeblendet. 157 von 158 Geoden einer echten Java-Welt stimmten.</span>' : ""); }
+function featTxt(hit) {
+  if (!flagOK(hit.st)) return "";
+  const st0 = subTxt(hit); if (st0) return st0;
+  if (hit.st === 207) {
+    const k = hit.flag >> 12;
+    if (k === 2) return `<br><span class="d">Das Ausgangsportal, das sich öffnet, wenn der Drache stirbt. Es bildet eine Grundgesteinsschale, auf der Mittelsäule liegt das Drachenei.</span><br><span class="d">Die Höhe ist ungefähr, nach der mittleren Oberfläche.</span>`;
+    if (k === 3) return `<br><span class="d">Die 5×5-Obsidianplattform, auf der du beim ersten Betreten des Ends landest (Y 48, in jedem Seed an derselben Stelle). Der Raum darüber wird bei jedem Betreten freigeräumt.</span>`;
+    return `<br><span class="d">Obsidiansäule · Spitze Y  ${hit.y} · Radius ${hit.flag >> 4}${hit.flag & 1 ? " · der Kristall oben ist eingesperrt (mit dem Bogen nicht zu treffen)" : ""}</span><br><span class="d">Oben steht ein Enderkristall.</span>${J(`<br><span class="conf sure">Fast sicher</span><br><span class="d">Alle 10 stimmten mit einem echten End überein, samt Höhen und Käfigen.</span>`)}`;
+  }
+  if (hit.st === 208 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `<br><span class="d">Portal nach Drachensieg Nr.  ${hit.flag + 1}. Die Höhe ist immer Y 75.</span><br><span class="d">Führt zur äußeren Insel bei ${g[2]}, ${g[4] > -9999 ? g[4] : '?'}, ${g[3]}  (dort entsteht ein Rückportal).</span>`; }
+  if (hit.st === 209 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `<br><span class="d">Hier kommst du aus dem Portal der Hauptinsel an ${hit.flag + 1} (${g[0]}, 75, ${g[1]}).</span><br><span class="d">${g[4] > -9999 ? 'Das Rückportal entsteht 10 Blöcke über dem höchsten Boden in der Nähe.' : 'Im Umkreis von 16 Blöcken gibt es keinen Boden; beim Betreten baut das Spiel eine kleine Insel und setzt das Portal darauf (Höhe nicht berechnet).'}</span>`; }
+  if (hit.st === 11 || hit.st === 12) {
+    const f = hit.flag, env = ["Mittel", "Wüste", "Dschungel", "Sumpf", "Berge", "Ozean", "Nether"][f & 15];
+    const kind = (f & 32) ? `Riesenportal (Form ${f >> 8})` : `Normale Größe (Form ${f >> 8})`;
+    const where = (f & 16) ? ((f & 15) === 4 ? "In einem Berg" : "Unter der Erde vergraben") : (f & 15) === 5 ? "Meeresboden" : (f & 15) === 6 ? "Nether" : "An der Oberfläche";
+    const conf = ED ? `<br><span class="d">Bedrock: Größe und Verschüttung stimmten bei 4 Portalruinen einer echten Welt. Die Formnummern sind noch nicht geprüft.</span>` : MCV === LATEST ? `<br><span class="conf sure">Fast sicher</span><br><span class="d">Größe, Form, Art und Verschüttung stimmten bei 98 Portalruinen einer echten Welt.</span>`
+      : MCV === 19 ? `<br><span class="conf sure">Fast sicher</span><br><span class="d">Form, Drehung und Höhe stimmten bei 8 Portalruinen einer echten 1.16.1-Welt.</span>` : "";
+    return `<br><span class="d">${kind} · ${env} · ${where}</span>${conf}`;
+  }
+  if (hit.st === 20) return hit.flag & 1
+    ? `<br><span class="d">Ausgetrockneter Ghast: ${hit.x + ((hit.flag >> 4) & 15)}, ${hit.y}, ${hit.z + ((hit.flag >> 8) & 15)}</span><br><span class="conf sure">Fast sicher</span><br><span class="d">Im Vergleich mit einem echten Nether wurden alle 778 ausgetrockneten Ghasts an der richtigen Stelle gefunden, 5 waren falsch. In Wasser gelegt wird daraus ein Ghastling.</span>`
+    : `<br><span class="d">Kein ausgetrockneter Ghast</span>`;
+  if (hit.st === 204) {
+    const len = (hit.flag >> 4) & 4095, hi = ((hit.flag >> 16) & 0xffff) - 64, p = hit.path || [];
+    const ends = p.length ? `<br><span class="d">Ein Ende ${p[0][0]}, ${p[0][2]} · anderes Ende ${p[5][0]}, ${p[5][2]}</span>` : "";
+    return `<br><span class="d">Länge etwa ${len} Blöcke · Höhe Y ${hit.y} ~ ${hi}</span>${ends}${J(`<br><span class="conf likely">Wahrscheinlich</span><br><span class="d">Im Vergleich mit echten Weltdateien waren 375 von 377 vorhergesagten Wegpunkten tatsächlich ausgehöhlt.</span>`)}<br><span class="d">Unter dem Meer oder im Grundwasser kann es mit Wasser oder Lava gefüllt sein.</span>`;
+  }
+  if (hit.st === 19) return `<br><span class="d">Art: ${["Wohnquartier", "Hoglinställe", "Schatzraum (Lava und Truhen in der Mitte)", "Brücke"][hit.flag & 3]}</span>`;
+  if (hit.st === 213) return `<br><span class="d">${["Wirbelsäule", "Wirbelsäule", "Wirbelsäule", "Wirbelsäule", "Schädel", "Schädel", "Schädel", "Schädel"][hit.flag & 7]}-Fossil ${(hit.flag & 7) % 4 + 1} · ${hit.flag & 8 ? "Tiefes Fossil: hat  <b>Diamanterz</b> statt Kohle" : "Kann Kohleerz haben"}</span><br><span class="d">15–24 Blöcke tief vergraben. Entsteht nicht, wenn sich die Stelle zu sehr mit Höhlen oder Wasser überschneidet.</span>`;
+  if (hit.st === 16) return '<br><span class="d">Bürste den seltsamen Sand im Brunnen ab, um Archäologie-Gegenstände zu bekommen.</span>';
+  if (hit.st === 210) {
+    const mob = hit.flag, where = { zombie: "Verlies", skeleton: "Verlies", spider: "Verlies", cave_spider: "Verlassene Mine", silverfish: "Festung (Portalraum)", blaze: "Netherfestung" }[mob];
+    return `<br><span class="d">${MOB_KO[mob] || mob}-Spawner${where ? " · " + where : ""}</span><br><span class="conf sure">Bestätigt (Weltdatei)</span>`;
+  }
+  if (hit.st === 211 || hit.st === 212) return `<br><span class="d">Lavaquelle ${hit.flag} Blöcke${hit.st === 211 ? " · unter freiem Himmel" : " · unterirdisch"}</span><br><span class="conf sure">Bestätigt (Weltdatei)</span>`;
+  if (hit.st === 201) {
+    const mob = (hit.flag >> 4) & 3, open = hit.flag >> 8;
+    return `<br><span class="d">${MOB_NAME[mob]}-Spawner (geschätzt) · Wandlöcher ${open}</span>${J(`<br><span class="conf likely">Wahrscheinlich</span><br><span class="d">Im Vergleich mit echten Weltdateien gab es etwa 96 % der vorhergesagten Verliese, und etwa 90 % der echten Verliese wurden gefunden. Die Mobart stimmte zu etwa 91 %.</span>`)}`;
+  }
+  if (hit.st === 202) return `<br><span class="d">Vergrabener Lavasee</span>${J(`<br><span class="conf likely">Wahrscheinlich vorhanden</span><br><span class="d">Etwa 93 % stimmten mit echten Weltdateien</span>`)}<br><span class="d">Grabe nicht senkrecht nach unten.</span>`;
+  if (hit.st === 203) return `<br><span class="d">Offene Lavapfütze an der Oberfläche</span>${J(`<br><span class="conf likely">Wahrscheinlich vorhanden</span><br><span class="d">Im Vergleich mit echten Weltdateien stimmten 12 von 13.</span>`)}`;
+  return "";
+}
+function drawEndCenter(v, b, iconPx) {
+  const E = mapState.endc, S = iconPx * 18 / 16, X = x => (x - v.x0) / b, Z = z => (z - v.z0) / b;
+  const icon = (img, x, z, hit) => { const px = X(x), py = Z(z); if (px < -S || py < -S || px > v.W + S || py > v.H + S) return; bctx.drawImage(img, Math.round(px - S / 2), Math.round(py - S / 2), S, S); mapState.hits.push(Object.assign({ px, py, r: S / 2, img, x, z }, hit)); };
+  if (mapState.show.has(208)) {
+    // 드래곤을 잡을 때마다 생기는 관문(1~20번)과 이어지는 바깥 관문
+    bctx.save(); bctx.setLineDash([6, 5]); bctx.lineWidth = 1.5; bctx.strokeStyle = "rgba(200,170,255,.75)";
+    const gates = E.gates.slice(0, mapState.dragonN || 1);
+    for (const g of gates) { bctx.beginPath(); bctx.moveTo(X(g[0]), Z(g[1])); bctx.lineTo(X(g[2]), Z(g[3])); bctx.stroke(); }
+    bctx.restore();
+    gates.forEach((g, i) => {
+      icon(ICONS[22], g[0], g[1], { st: 208, y: 75, flag: i, label: `Drachenportal ${i + 1} (${g[0]}, ${g[1]}) → (${g[2]}, ${g[3]})${ED ? ' (ungefähr)' : ''}` });
+      icon(ICONS[22], g[2], g[3], { st: 209, y: g[4] > -9999 ? g[4] : null, flag: i, label: `${i + 1}. Portal führt hierher (${g[2]}, ${g[3]})` });
+      if (b <= 2) { bctx.font = "bold 11px sans-serif"; bctx.fillStyle = "#fff"; bctx.strokeStyle = "#000"; bctx.lineWidth = 3; bctx.textAlign = "center"; const t = String(i + 1); bctx.strokeText(t, X(g[0]), Z(g[1]) - S / 2 - 2); bctx.fillText(t, X(g[0]), Z(g[1]) - S / 2 - 2); }
+    });
+  }
+  if (mapState.show.has(207)) {
+    for (const sp of E.spikes) icon(sp[4] ? ICONS.spc : ICONS.sp, sp[0], sp[1], { st: 207, y: sp[3], flag: (sp[2] << 4) | (sp[4] ? 1 : 0), label: `Höhe der Obsidiansäule ${sp[3]}${sp[4] ? " · im Käfig" : ""}` });
+    icon(ICONS.ep, 0, 0, { st: 207, y: E.portalY, flag: 2 << 12, label: "Ausgangsportal (0, 0)" });
+    icon(ICONS.op, 100, 0, { st: 207, y: 48, flag: 3 << 12, label: "Obsidianplattform (100, 0)" });
+  }
+}
+function cityTxt(hit) {
+  if (hit.st !== 21 && hit.st !== 121) return "";
+  const c = (hit.flag >>> 24) & 3, n = (hit.flag >>> 26) * 4;
+  return `<br><span class="d">${["Kleine Siedlung mit einem Gebäude", "Mittlere Siedlung (einige Brücken)", "Große Siedlung (mehrere Türme)", "Sehr große Siedlung"][c]} · etwa ${n}</span>`;
+}
+function shipTxt(hit) {
+  if (hit.st !== 121 || !hit.flag) return "";
+  const dz = (hit.flag & 511) - 256, dx = ((hit.flag >> 9) & 511) - 256, by = hit.y + ((hit.flag >> 18) & 63) * 2 - 8;
+  return `<br><span class="d">Nahe dem Endschiff: X ${hit.x + dx}, Y etwa ${by}~${by + 23}, Z ${hit.z + dz}</span><br><span class="d">Die Elytren hängen in einem Rahmen an der Wand des Schatzraums hinten im Schiff. Die Höhe ist ungefähr und kann um 1–3 Blöcke abweichen.</span>`;
+}
+/* ---------- 즐겨찾기·이동·차원문 연결 ---------- */
+const DIMN = { 0: "Oberwelt", "-1": "Nether", 1: "Das Ende" };
+function bmLoad() { try { const a = JSON.parse(localStorage.getItem("bm:" + mapState.seed) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function bmSave(a) { try { localStorage.setItem("bm:" + mapState.seed, JSON.stringify(a)); } catch (e) {} renderBm(); scheduleDraw(); }
+function goTo(x, z, d, name) {
+  if (d !== undefined && d !== mapState.dim) setDim(d);
+  mapState.cx = x; mapState.cz = z; mapState.bpp = Math.min(mapState.bpp, 2); closePop(); scheduleDraw();
+  if (!v3.on) { const v = viewRect(); openPointPop(x, z, v.W / 2, v.H / 2, name); }   // 이동한 곳(지도 가운데)의 좌표 창
+}
+function linkTxt(x, z) {   // 오버월드 ↔ 네더 같은 자리 (차원문 연결 기준)
+  if (mapState.dim === 0) return `<br><span class="d">Im Nether: X ${Math.floor(x / 8)}, Z ${Math.floor(z / 8)}</span>`;
+  if (mapState.dim === -1) return `<br><span class="d">In der Oberwelt: X ${x * 8}, Z ${z * 8}</span>`;
+  return "";
+}
+function renderBm() {
+  const el = $("bmList"); if (!el) return; const a = bmLoad();
+  if (!a.length) { el.innerHTML = '<span class="hint">Noch keine gespeicherten Orte.</span>'; return; }
+  el.innerHTML = a.map((b, i) => `<div class="bmi"><span class="n">★ ${b.n.replace(/[<&]/g, c => c === "<" ? "&lt;" : "&amp;")}</span><span class="c">${DIMN[b.d]} ${b.x}, ${b.z}</span><button type="button" class="mini" data-go="${i}">Hin</button><button type="button" class="mini" data-del="${i}" aria-label="Löschen">×</button></div>`).join("");
+}
+$("bmList").addEventListener("click", (e) => {
+  const g = e.target.closest("[data-go]"), dl = e.target.closest("[data-del]"), a = bmLoad();
+  if (g) { const b = a[+g.dataset.go]; goTo(b.x, b.z, b.d, b.n); }
+  if (dl) { a.splice(+dl.dataset.del, 1); bmSave(a); }
+});
+$("goBtn").addEventListener("click", () => { const x = Math.round(+$("goX").value), z = Math.round(+$("goZ").value); if (!Number.isFinite(x) || !Number.isFinite(z) || $("goX").value === "" || $("goZ").value === "") return; goRecentAdd(x, z); goTo(x, z); });
+/* 이동: 최근 좌표 기억 (최근 6개, 마지막 좌표는 칸에 미리 채움) */
+function goRecentLoad() { try { const a = JSON.parse(localStorage.getItem("goRecent") || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function goRecentAdd(x, z) { const a = goRecentLoad().filter(p => p[0] !== x || p[1] !== z); a.unshift([x, z]); try { localStorage.setItem("goRecent", JSON.stringify(a.slice(0, 6))); } catch (e) {} goRecentRender(); }
+function goRecentRender() {
+  const a = goRecentLoad(), el = $("goRecent"); if (!el) return;
+  el.innerHTML = a.length ? '<span class="hint">Zuletzt</span>' + a.map(([x, z]) => `<button type="button" class="gochip" data-x="${x}" data-z="${z}">${x}, ${z}</button>`).join("") : "";
+}
+$("goRecent").addEventListener("click", e => { const b = e.target.closest(".gochip"); if (!b) return; const x = +b.dataset.x, z = +b.dataset.z; $("goX").value = x; $("goZ").value = z; goRecentAdd(x, z); goTo(x, z); });
+{ const a = goRecentLoad(); if (a.length) { $("goX").value = a[0][0]; $("goZ").value = a[0][1]; } goRecentRender(); }
+/* 이동 칸: 1씩 올리고 내리는 화살표·휠·위아래 키 없앰 */
+for (const id of ["goX", "goZ"]) { const el = $(id);
+  el.addEventListener("wheel", e => { if (document.activeElement === el) e.preventDefault(); }, { passive: false });
+  el.addEventListener("keydown", e => { if (e.key === "ArrowUp" || e.key === "ArrowDown") e.preventDefault(); }); }
+for (const id of ["goX", "goZ"]) $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") $("goBtn").click(); });
+function bmRowHtml(name) { return `<div class="bmrow"><input class="bmn" type="text" maxlength="30" placeholder="Name" value="${name.replace(/"/g, "")}"><button type="button" class="bma">★ Speichern</button></div>`; }
+function wireBm(pop, x, z) {
+  const btn = pop.querySelector(".bma"); if (!btn) return;
+  btn.onclick = () => { const n = pop.querySelector(".bmn").value.trim() || `${x}, ${z}`; const a = bmLoad(); a.push({ n, d: mapState.dim, x, z }); bmSave(a); btn.textContent = "Gespeichert"; btn.disabled = true; };
+}
+function drawBm(v, b) {
+  const a = bmLoad(); mapState.memoHits = []; if (!a.length) return;
+  bctx.save();
+  for (const [mi, m] of a.entries()) {
+    let x = m.x, z = m.z, ghost = false;
+    if (m.d !== mapState.dim) {
+      if (m.d === 0 && mapState.dim === -1) { x = Math.floor(m.x / 8); z = Math.floor(m.z / 8); ghost = true; }
+      else if (m.d === -1 && mapState.dim === 0) { x = m.x * 8; z = m.z * 8; ghost = true; }
+      else continue;
+    }
+    const px = (x - v.x0) / b, py = (z - v.z0) / b; if (px < -40 || py < -20 || px > v.W + 200 || py > v.H + 20) continue;
+    bctx.globalAlpha = ghost ? 0.65 : 1;
+    const mw = drawMemo(bctx, px, py, m.n + (ghost ? ` (${DIMN[m.d]})` : ""));
+    if (!ghost) mapState.memoHits.push({ x0: px - mw / 2 - 4, x1: px + mw / 2 + 4, y0: py - 16, y1: py + 24, i: mi, px, py });
+  }
+  bctx.restore();
+}
+/* 저장한 곳 메모지를 누르면: 이름 고치기 · 좌표 복사 · 지우기 */
+function openMemoPop(i, px, py) {
+  const a = bmLoad(), m = a[i]; if (!m) return;
+  const pop = $("pop"); popHit = { st: -2 };
+  pop.innerHTML = `<button type="button" class="x" aria-label="Schließen">×</button>
+    <div class="hd">📝 Gespeicherter Ort</div>
+    <div class="co">X ${m.x}<br>Z ${m.z}${m.d !== 0 ? `<br><span class="d">${DIMN[m.d]}</span>` : ""}${m.d === mapState.dim ? linkTxt(m.x, m.z) : ""}</div>
+    <div class="bmrow"><input class="bmn" type="text" maxlength="30" value="${String(m.n).replace(/"/g, "&quot;")}" aria-label="Name"><button type="button" class="bmsave">Umbenennen</button></div>
+    <div class="row"><button type="button" class="cp">Koordinaten kopieren</button><button type="button" class="bmdel">Leeren</button></div>`;
+  pop.querySelector(".x").onclick = closePop;
+  const inp = pop.querySelector(".bmn"), save = () => { const b = bmLoad(); if (!b[i]) return; const v = inp.value.trim(); if (!v) return; b[i].n = v; bmSave(b); closePop(); };
+  pop.querySelector(".bmsave").onclick = save; inp.addEventListener("keydown", e => { if (e.key === "Enter") save(); });
+  pop.querySelector(".cp").onclick = () => { navigator.clipboard && navigator.clipboard.writeText(`${m.x} ${m.z}`); pop.querySelector(".cp").textContent = "Kopiert"; };
+  pop.querySelector(".bmdel").onclick = () => { const b = bmLoad(); b.splice(i, 1); bmSave(b); closePop(); };
+  placePop(pop, px, py);
+}
+function openPointPop(wx, wz, px, py, name) {
+  const pop = $("pop"); popHit = { st: -1 };
+  mapState.pin = { x: wx, z: wz, d: mapState.dim, t: performance.now() }; scheduleDraw();
+  const nm = name ? String(name).replace(/[<&]/g, c => c === "<" ? "&lt;" : "&amp;") : "";
+  pop.innerHTML = `<button type="button" class="x" aria-label="Schließen">×</button>
+    <div class="hd">${nm ? "★ " + nm : DIMN[mapState.dim] + "-Punkt"}</div>
+    <div class="co">X ${wx}<br>Z ${wz}${linkTxt(wx, wz)}</div>${name ? "" : bmRowHtml("")}`;
+  pop.querySelector(".x").onclick = closePop; wireBm(pop, wx, wz);
+  placePop(pop, px, py);
+}
+function placePop(pop, px, py) {
+  pop.style.display = "block";
+  const W = big.clientWidth, H = big.clientHeight, pw = pop.offsetWidth, ph = pop.offsetHeight;
+  let lx = px + 14, ly = py - ph / 2;
+  if (lx + pw > W - 6) lx = px - pw - 14;
+  lx = Math.max(6, lx); ly = Math.max(6, Math.min(H - ph - 6, ly));
+  pop.style.left = lx + "px"; pop.style.top = ly + "px";
+}
+const LOOT_KO = {
+abandoned_camp_map:"Verlassenes-Lager-Karte",activator_rail:"Aktivierungsschiene",ancient_debris:"Antiker Schrott",apple:"Apfel",arrow:"Pfeil",bamboo:"Bambus",beetroot_seeds:"Rote-Bete-Samen",bell:"Glocke",bone:"Knochen",bone_block:"Knochenblock",book:"Buch",bow:"Bogen",bowl:"Schüssel",bread:"Brot",bucket:"Eimer",bundle:"Bündel",buried_ancient_city_map:"Antike-Stätten-Karte",buried_mineshaft_map:"Minenkarte",buried_trial_chambers_map:"Prüfungskammernkarte",carrot:"Karotte",chain:"Kette",chest:"Truhe",clock:"Uhr",coal:"Kohle",coast_armor_trim_smithing_template:"Küsten-Rüstungsbesatz",cobweb:"Spinnennetz",compass:"Kompass",cooked_cod:"Gebratener Kabeljau",cooked_porkchop:"Gebratenes Schweinefleisch",cooked_salmon:"Gebratener Lachs",copper_axe:"Kupferaxt",copper_boots:"Kupferstiefel",copper_chestplate:"Kupferharnisch",copper_horse_armor:"Kupferner Rossharnisch",copper_ingot:"Kupferbarren",copper_leggings:"Kupferbeinschutz",copper_nautilus_armor:"Kupferner Nautiluspanzer",copper_spear:"Kupferspeer",copper_sword:"Kupferschwert",crossbow:"Armbrust",crying_obsidian:"Weinender Obsidian",dark_oak_log:"Schwarzeichenstamm",desert_pyramid_map:"Wüstentempelkarte",detector_rail:"Sensorschiene",diamond:"Diamant",diamond_boots:"Diamantstiefel",diamond_chestplate:"Diamantharnisch",diamond_helmet:"Diamanthelm",diamond_horse_armor:"Diamantener Rossharnisch",diamond_leggings:"Diamantbeinschutz",diamond_nautilus_armor:"Diamantener Nautiluspanzer",diamond_pickaxe:"Diamantspitzhacke",diamond_shovel:"Diamantschaufel",diamond_spear:"Diamantspeer",diamond_sword:"Diamantschwert",dune_armor_trim_smithing_template:"Dünen-Rüstungsbesatz",emerald:"Smaragd",enchanted_golden_apple:"Verzauberter goldener Apfel",ender_pearl:"Enderperle",experience_bottle:"Erfahrungsfläschchen",eye_armor_trim_smithing_template:"Augen-Rüstungsbesatz",feather:"Feder",fire_charge:"Feuerkugel",fishing_rod:"Angel",flint:"Feuerstein",flint_and_steel:"Feuerzeug",gilded_blackstone:"Golddurchzogener Schwarzstein",glass_bottle:"Glasflasche",glistering_melon_slice:"Glitzernde Melonenscheibe",glow_berries:"Leuchtbeeren",goat_horn:"Bockshorn",gold_block:"Goldblock",gold_ingot:"Goldbarren",gold_nugget:"Goldklumpen",golden_apple:"Goldener Apfel",golden_axe:"Goldaxt",golden_boots:"Goldstiefel",golden_carrot:"Goldene Karotte",golden_chestplate:"Goldharnisch",golden_helmet:"Goldhelm",golden_hoe:"Goldhacke",golden_horse_armor:"Goldener Rossharnisch",golden_leggings:"Goldbeinschutz",golden_nautilus_armor:"Goldener Nautiluspanzer",golden_pickaxe:"Goldspitzhacke",golden_shovel:"Goldschaufel",golden_sword:"Goldschwert",gunpowder:"Schwarzpulver",heart_of_the_sea:"Herz des Meeres",iron_axe:"Eisenaxt",iron_block:"Eisenblock",iron_boots:"Eisenstiefel",iron_chain:"Eisenkette",iron_chestplate:"Eisenharnisch",iron_helmet:"Eisenhelm",iron_horse_armor:"Eiserner Rossharnisch",iron_ingot:"Eisenbarren",iron_leggings:"Eisenbeinschutz",iron_nautilus_armor:"Eiserner Nautiluspanzer",iron_nugget:"Eisenklumpen",iron_pickaxe:"Eisenspitzhacke",iron_shovel:"Eisenschaufel",iron_spear:"Eisenspeer",iron_sword:"Eisenschwert",jungle_pyramid_map:"Dschungeltempelkarte",lapis_lazuli:"Lapislazuli",lead:"Leine",leather:"Leder",leather_boots:"Lederstiefel",leather_chestplate:"Lederjacke",leather_helmet:"Lederkappe",leather_leggings:"Lederhose",light_weighted_pressure_plate:"Feinwägeplatte",lodestone:"Leitstein",magma_cream:"Magmacreme",map:"Karte",melon_seeds:"Melonenkerne",moss_block:"Moosblock",music_disc_bounce:"Schallplatte (Bounce)",music_disc_otherside:"Schallplatte (otherside)",music_disc_pigstep:"Schallplatte (Pigstep)",name_tag:"Namensschild",nether_wart:"Netherwarze",netherite_scrap:"Netheritplatten",netherite_upgrade_smithing_template:"Netheritaufwertung",obsidian:"Obsidian",paper:"Papier",piglin_banner_pattern:"Bannervorlage (Schnauze)",poisonous_potato:"Giftige Kartoffel",potato:"Kartoffel",potion:"Trank",powered_rail:"Antriebsschiene",prismarine_crystals:"Prismarinkristalle",pumpkin:"Kürbis",pumpkin_seeds:"Kürbiskerne",rabbit_hide:"Kaninchenfell",rail:"Schiene",redstone:"Redstone-Staub",rib_armor_trim_smithing_template:"Rippen-Rüstungsbesatz",rotten_flesh:"Verrottetes Fleisch",saddle:"Sattel",sand:"Sand",sentry_armor_trim_smithing_template:"Wachen-Rüstungsbesatz",shears:"Schere",snout_armor_trim_smithing_template:"Schnauzen-Rüstungsbesatz",spectral_arrow:"Spektralpfeil",spider_eye:"Spinnenauge",spire_armor_trim_smithing_template:"Turmspitzen-Rüstungsbesatz",spyglass:"Fernrohr",stone_axe:"Steinaxt",straw_bed:"Strohbett",string:"Faden",suspicious_stew:"Seltsame Suppe",tnt:"TNT",torch:"Fackel",tripwire_hook:"Haken",warm_ocean_ruins_map:"Ozeanmonumentkarte",wheat:"Weizen",white_candle:"Weiße Kerze",white_cushion:"Weißes Kissen",wild_armor_trim_smithing_template:"Wildnis-Rüstungsbesatz",wooden_axe:"Holzaxt",woodland_mansion_map:"Waldanwesenkarte",enchanted_book:"Verzaubertes Buch",crimson_fungus:"Karmesinpilz",crimson_nylium:"Karmesin-Nezel",crimson_roots:"Karmesinwurzeln",glowstone:"Leuchtstein",netherite_ingot:"Netheritbarren",quartz:"Netherquarz",soul_sand:"Seelensand",acacia_planks:"Akazienholzbretter",acacia_sapling:"Akaziensetzling",bamboo_hanging_sign:"Bambushängeschild",bamboo_planks:"Bambusbretter",barrel:"Fass",beef:"Rohes Rindfleisch",beetroot_soup:"Borschtsch",black_wool:"Schwarze Wolle",blue_ice:"Blaueis",bolt_armor_trim_smithing_template:"Bolzen-Rüstungsbesatz",bone_meal:"Knochenmehl",brown_wool:"Braune Wolle",cactus:"Kaktus",cake:"Kuchen",clay_ball:"Tonklumpen",cod:"Roher Kabeljau",dandelion:"Löwenzahn",dead_bush:"Toter Busch",diamond_axe:"Diamantaxt",diamond_block:"Diamantblock",egg:"Ei",emerald_block:"Smaragdblock",fern:"Farn",flow_armor_trim_smithing_template:"Fluss-Rüstungsbesatz",flow_banner_pattern:"Bannervorlage (Fluss)",flower_pot:"Blumentopf",furnace:"Ofen",gray_wool:"Graue Wolle",green_dye:"Grüner Farbstoff",guster_banner_pattern:"Bannervorlage (Windstoßer)",heavy_core:"Schwerer Kern",honey_bottle:"Honigflasche",honeycomb:"Honigwabe",large_fern:"Großer Farn",light_gray_wool:"Hellgraue Wolle",lingering_potion:"Verweiltrank",milk_bucket:"Milcheimer",music_disc_creator:"Schallplatte (Creator)",music_disc_creator_music_box:"Schallplatte (Creator (Spieluhr))",music_disc_precipice:"Schallplatte (Precipice)",mutton:"Rohes Hammelfleisch",oak_sapling:"Eichensetzling",ominous_bottle:"Unheilvolle Flasche",poppy:"Mohn",porkchop:"Rohes Schweinefleisch",pumpkin_pie:"Kürbiskuchen",salmon:"Roher Lachs",scaffolding:"Gerüst",shield:"Schild",short_grass:"Gras",smooth_stone:"Glatter Stein",snow_block:"Schneeblock",splash_potion:"Wurftrank",spruce_log:"Fichtenstamm",spruce_sapling:"Fichtensetzling",spruce_sign:"Fichtenholzschild",stick:"Stock",stone:"Stein",stone_bricks:"Steinziegel",stone_pickaxe:"Steinspitzhacke",sweet_berries:"Süßbeeren",tall_grass:"Hohes Gras",tipped_arrow:"Getränkter Pfeil",trial_key:"Prüfungsschlüssel",trident:"Dreizack",tuff:"Tuffstein",water_bucket:"Wassereimer",wheat_seeds:"Weizenkörner",white_wool:"Weiße Wolle",wind_charge:"Windkugel",yellow_dye:"Gelber Farbstoff",amethyst_shard:"Amethystscherbe",baked_potato:"Ofenkartoffel",candle:"Kerze",diamond_hoe:"Diamanthacke",disc_fragment_5:"Plattenbruchstück (5)",echo_shard:"Echoscherbe",music_disc_13:"Schallplatte (13)",music_disc_cat:"Schallplatte (cat)",packed_ice:"Packeis",sculk:"Sculk",sculk_catalyst:"Sculk-Katalysator",sculk_sensor:"Sculk-Sensor",silence_armor_trim_smithing_template:"Stille-Rüstungsbesatz",snowball:"Schneeball",soul_torch:"Seelenfackel",ward_armor_trim_smithing_template:"Warthof-Rüstungsbesatz",golden_spear:"Goldspeer",netherite_spear:"Netheritspeer"};
+// 게임 한국어판 공식 이름 (KO는 빌드할 때 언어 파일에서 넣음). 없으면 예전 이름표
+function koItem(id) {
+  const K = typeof KO !== "undefined" ? KO : null;
+  if (K) {
+    const t = /^(.*)_armor_trim_smithing_template$/.exec(id);
+    if (t && K.i[id]) return `${K.i[id]} (${K.t[t[1]] || t[1]})`;
+    if (id === "netherite_upgrade_smithing_template" && K.i[id]) return `${K.i[id]} (Netheritaufwertung)`;
+    if (/^(music_disc_|disc_fragment_)/.test(id) && K.i[id]) return K.d[id] ? `${K.i[id]} (${K.d[id]})` : K.i[id];
+    if (K.i[id]) return K.i[id];
+  }
+  return LOOT_KO[id] || id;
+}
+const ENCH_ALIAS = { curse_of_vanishing: "vanishing_curse", curse_of_binding: "binding_curse" };
+function koEnch(k) { const K = typeof KO !== "undefined" ? KO : null; return (K && (K.e[k] || K.e[ENCH_ALIAS[k]])) || ENCH_KO[k] || k; }
+const ENCH_KO = {protection:"Schutz",fire_protection:"Feuerschutz",blast_protection:"Explosionsschutz",projectile_protection:"Schussschutz",respiration:"Atmung",aqua_affinity:"Wasseraffinität",thorns:"Dornen",swift_sneak:"Huschen",feather_falling:"Federfall",depth_strider:"Wasserläufer",frost_walker:"Eisläufer",soul_speed:"Seelenläufer",sharpness:"Schärfe",smite:"Bann",bane_of_arthropods:"Nemesis der Gliederfüßer",knockback:"Rückstoß",fire_aspect:"Verbrennung",looting:"Plünderung",sweeping_edge:"Schwungkraft",efficiency:"Effizienz",silk_touch:"Behutsamkeit",fortune:"Glück",luck_of_the_sea:"Glück des Meeres",lure:"Köder",power:"Stärke",punch:"Schlag",flame:"Flamme",infinity:"Unendlichkeit",quick_charge:"Schnellladen",multishot:"Mehrfachschuss",piercing:"Durchschuss",impaling:"Harpune",riptide:"Sog",loyalty:"Treue",channeling:"Entladung",density:"Dichte",breach:"Durchbruch",wind_burst:"Windstoß",mending:"Reparatur",unbreaking:"Haltbarkeit",curse_of_vanishing:"Fluch des Verschwindens",curse_of_binding:"Fluch der Bindung",lunge:"Ausfallschritt"};
+const TABLE_KO = {"chests/desert_pyramid":"Schatztruhe","chests/jungle_temple":"Schatztruhe","chests/jungle_temple_dispenser":"Pfeilwerfer","chests/igloo_chest":"Kellertruhe","chests/shipwreck_treasure":"Schatztruhe","chests/shipwreck_supply":"Vorratstruhe","chests/shipwreck_map":"Kartentruhe","chests/pillager_outpost":"Truhe","chests/ruined_portal":"Truhe","chests/buried_treasure":"Schatztruhe","chests/abandoned_mineshaft":"Lorenentruhe","chests/nether_bridge":"Truhe","chests/bastion_bridge":"Brückentruhe","chests/bastion_other":"Truhe","chests/bastion_treasure":"Schatztruhe","chests/bastion_hoglin_stable":"Stalltruhe","chests/end_city_treasure":"Schatztruhe","chests/stronghold_corridor":"Gangtruhe","chests/stronghold_crossing":"Kreuzungstruhe","chests/stronghold_library":"Bibliothekstruhe","chests/abandoned_camp_common_chest":"Truhe","chests/ancient_city":"Truhe","chests/ancient_city_ice_box":"Eiskammertruhe","chests/trial_chambers/supply":"Vorratstruhe","chests/trial_chambers/corridor":"Gangfass","chests/trial_chambers/entrance":"Eingangstruhe","chests/trial_chambers/intersection":"Kreuzungstruhe","chests/trial_chambers/intersection_barrel":"Kreuzungsfass","chests/trial_chambers/reward":"Belohnungstruhe","pots/trial_chambers/corridor":"Verzierter Krug","dispensers/trial_chambers/chamber":"Werfer","dispensers/trial_chambers/corridor":"Gangwerfer","chests/village/village_armorer":"Truhe des Panzermachers","chests/village/village_butcher":"Truhe des Fleischers","chests/village/village_cartographer":"Truhe des Kartografen","chests/village/village_desert_house":"Haustruhe","chests/village/village_fisher":"Truhe des Fischers","chests/village/village_fletcher":"Truhe des Pfeilmachers","chests/village/village_mason":"Truhe des Steinmetzes","chests/village/village_plains_house":"Haustruhe","chests/village/village_savanna_house":"Haustruhe","chests/village/village_shepherd":"Truhe des Schäfers","chests/village/village_snowy_house":"Haustruhe","chests/village/village_taiga_house":"Haustruhe","chests/village/village_tannery":"Truhe des Gerbers","chests/village/village_temple":"Tempeltruhe","chests/village/village_toolsmith":"Truhe des Werkzeugschmieds","chests/village/village_weaponsmith":"Truhe des Waffenschmieds","chests/abandoned_camp_secret_chest":"Geheimtruhe","barrels/abandoned_camp_barrel":"Fass"};
+const EFFECT_KO = { speed: "Schnelligkeit", slowness: "Langsamkeit", haste: "Eile", strength: "Stärke", instant_health: "Direktheilung", instant_damage: "Direktschaden", jump_boost: "Sprungkraft", nausea: "Übelkeit", regeneration: "Regeneration", resistance: "Resistenz", fire_resistance: "Feuerresistenz", water_breathing: "Unterwasseratmung", invisibility: "Unsichtbarkeit", blindness: "Blindheit", night_vision: "Nachtsicht", hunger: "Hunger", weakness: "Schwäche", poison: "Vergiftung", wither: "Verdorrung", saturation: "Sättigung", slow_falling: "Sanfter Fall", luck: "Glück", darkness: "Dunkelheit" };
+const MAP_TARGET = { desert_pyramid_map: 1, jungle_pyramid_map: 2, woodland_mansion_map: 9, warm_ocean_ruins_map: 6, buried_ancient_city_map: 13, buried_mineshaft_map: 15, buried_trial_chambers_map: 25, abandoned_camp_map: 26 };
+function mapTargetTxt(st, cx, cz) {   // 탐험 지도가 가리키는 곳: 상자 위치에서 가장 가까운 그 구조물
+  const R = st === 9 ? 6000 : st === 14 ? 800 : 2400;
+  const n = hoverEx.structs_rect(st, cx - R, cz - R, cx + R, cz + R, 2048); if (n <= 0) return "";
+  const a = new Int32Array(hoverEx.memory.buffer, hoverEx.rect_ptr(), n * 4); let b = null;
+  for (let i = 0; i < n; i++) { const d = Math.hypot(a[i * 4] - cx, a[i * 4 + 2] - cz); if (d < 48) continue; /* 자기 자신(같은 캠프 등)은 빼기 */ if (!b || d < b[2]) b = [a[i * 4], a[i * 4 + 2], d]; }
+  return b ? ` <span class="d">→ ${SNAME[st]} ${b[0]}, ${b[1]}</span>` : "";
+}
+const ROMAN = ["", "I", "II", "III", "IV", "V"];
+const ONE_LV = new Set(["mending", "silk_touch", "infinity", "aqua_affinity", "channeling", "flame", "multishot", "curse_of_vanishing", "curse_of_binding"]);
+// 상자 내용물: 시드로 정해지는 구조물 상자의 루트를 계산 (xpple/cubiomes 루트 라이브러리)
+// 고대 도시: 조각을 직접 조립해서 상자 위치를 찾고, 청크마다 장식 난수(소금 70000)를 조각 순서대로 나눠 줌
+function ancientCityLoot(x, z, rdq) {
+  if (typeof makeAssembler === "undefined") return "";
+  const asm = ancientCityLoot.asm || (ancientCityLoot.asm = makeAssembler(AC_DATA));
+  const seed = (BigInt(mapState.hi >>> 0) << 32n) | BigInt(mapState.lo >>> 0);
+  const pcs = asm(BigInt.asIntN(64, seed), x >> 4, z >> 4, { startPool: "ancient_city/city_center", startJigsaw: "minecraft:city_anchor", y: -27, maxDepth: 7, maxDist: 116 });
+  if (!pcs) return "";
+  lastPieces = pcs;
+  const seqs = {}, used = {}, out = [];
+  for (const c of piecesChests(AC_DATA, pcs)) {
+    const cx = c.x >> 4, cz = c.z >> 4, k = cx + "," + cz;
+    if (!seqs[k]) seqs[k] = rdq(hoverEx.salt_longs(cx * 16, cz * 16, 70000, 16)).trim().split(" ");
+    used[k] = used[k] || 0;
+    const ls = BigInt.asUintN(64, BigInt(seqs[k][used[k]++]));
+    const tb = c.table.replace("minecraft:", ""), ti = tb === "chests/ancient_city_ice_box" ? 1 : 0;
+    out.push(`C|${tb}|${c.x}|${c.z}|0|0|0|0|${c.y}`);
+    out.push(rdq(hoverEx.loot_seed(ti, Number(ls & 0xffffffffn), Number(ls >> 32n))).trim());
+  }
+  return out.join("\n");
+}
+// 마을·시련의 방: 조각 데이터를 받아 와서 조립 → 상자마다 청크 장식 난수
+const jigsawCache = {};
+function jigsawData(name) {
+  if (!jigsawCache[name]) jigsawCache[name] = fetch("../jigsaw/" + name + ".json").then(r => r.json()).then(d => ({ d, asm: makeAssembler(d) }));
+  return jigsawCache[name];
+}
+function jigsawLoot(st, D, x, z, rdq) {
+  const seed = BigInt.asIntN(64, (BigInt(mapState.hi >>> 0) << 32n) | BigInt(mapState.lo >>> 0));
+  const VT = ["plains", "desert", "savanna", "taiga", "snowy"], VSALT = { desert: 40039, plains: 40040, savanna: 40041, snowy: 40042, taiga: 40043 };
+  let pcs, salt;
+  if (st === 19) { const old = MCV < 22;   // 1.16: 섞기 방식·상자 난수 번호(40012)가 다름
+    // 1.16.1은 시작 조각을 먼저 뽑고 회전, 그 뒤 난수 한 번 더, 깊이 20 (월드 보루 5개 조각 535개 전부 일치)
+    pcs = D.asm(seed, x >> 4, z >> 4, old ? { startPool: "bastion/starts", y: 33, maxDepth: 20, maxDist: 80, minY: 0, maxY: 255, fastutil: true, elFirst: true, startSkip: 1 }
+                                        : { startPool: "bastion/starts", y: 33, maxDepth: 6, maxDist: 80, minY: 0, maxY: 255 }); salt = old ? 40012 : 40018; }
+  else if (st === 25) { pcs = D.asm(seed, x >> 4, z >> 4, { startPool: "trial_chambers/chamber/end", yMin: -40, yMax: -20, maxDepth: 20, maxDist: 116, pad: [10, 10], aliases: D.d.A }); salt = 30004; }
+  else {
+    const ty = VT[hoverEx.subtype_flag(5, x, z) & 7] || "plains", old = MCV < 22;
+    pcs = D.asm(seed, x >> 4, z >> 4, { startPool: `village/${ty}/town_centers`, y: 0, heightFn: old ? (a, b) => hoverEx.rp_height(a, b) : (a, b) => hoverEx.wg_height(a, b), projectStart: true, maxDepth: 6, maxDist: 80, hack: true, fastutil: old });
+    salt = old ? 40011 : VSALT[ty];
+  }
+  if (!pcs) return "";
+  lastPieces = pcs;
+  if (!jigsawLoot.nb) jigsawLoot.nb = hoverEx.malloc(128);
+  const nb = jigsawLoot.nb;
+  const seqs = {}, used = {}, out = [];
+  for (const c of piecesChests(D.d, pcs)) {
+    const cx = c.x >> 4, cz = c.z >> 4, k = cx + "," + cz;
+    if (!seqs[k]) seqs[k] = rdq(hoverEx.salt_longs(cx * 16, cz * 16, salt, 64)).trim().split(" ");
+    used[k] = used[k] || 0;
+    const ls = BigInt.asUintN(64, BigInt(seqs[k][used[k]++]));
+    if (!c.table) continue;
+    const unsure = pcs.slice(0, c.piece).some(q => q.el.t === "f" && (q.pos[0] >> 4) === cx && (q.pos[2] >> 4) === cz);
+    new Uint8Array(hoverEx.memory.buffer, nb, 128).set(new TextEncoder().encode(c.table + "\0"));
+    out.push(`C|${c.table}|${c.x}|${c.z}|0|${unsure ? "u" : "0"}|0|0|${c.y}`);
+    out.push(rdq(hoverEx.loot_named(nb, Number(ls & 0xffffffffn), Number(ls >> 32n))).trim());
+  }
+  return out.join("\n");
+}
+const LOOT_ST = new Set([5, 25, 13, 1, 2, 4, 7, 10, 11, 12, 14, 15, 18, 19, 21, 121, 26, 27]);
+let lastPieces = null;
+const PLAN_ST = new Set([5, 13, 25, 27, 19, 21, 121, 18]);
+const BED_PLAN = new Set([27, 18, 21, 121]);
+// 평면도·상자 버튼을 보여 줄지: 자바·베드락 공용 판단 (판마다 되는 구조물만 다름)
+function planOK(st) { return PLAN_ST.has(st) && (ED ? BED_PLAN.has(st) && MCV >= 0 : MCV === LATEST); }
+function lootOK(st) { return LOOT_ST.has(st) && MCV >= 16 && !ED && !(st === 12 && MCV < 22) && (MCV === LATEST || ![13, 5, 25].includes(st) || (st === 5 && MCV === 19)); }   // 베드락: 베드락 조각 배치로 그리는 평면도
+async function lootChests(st, x, z) {
+  if (typeof ED !== "undefined" && ED) return [];   // 베드락 상자 내용물은 아직 없음
+  hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
+  const rdq = q => { const u = new Uint8Array(hoverEx.memory.buffer, q); let n = 0; while (u[n]) n++; return new TextDecoder().decode(u.slice(0, n)); };
+  let txt;
+  if (st === 13) txt = ancientCityLoot(x, z, rdq);
+  else if (st === 19 && MCV === 19) { const d = await jigsawData("bastion_1_16"); hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); txt = jigsawLoot(19, d, x, z, rdq); }
+  else if (st === 5 && MCV === 19) { const d = await jigsawData("village_1_16"); hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); txt = jigsawLoot(5, d, x, z, rdq); }
+  else if ((st === 5 || st === 25 || st === 19) && MCV === LATEST) { const d = await jigsawData(st === 5 ? "village" : st === 19 ? "bastion" : "trial_chambers"); hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); txt = jigsawLoot(st, d, x, z, rdq); }
+  else txt = rdq(hoverEx.loot_struct(st === 121 ? 21 : st, x, z, 60));
+  const chests = [];
+  for (const l of txt.split("\n")) {
+    const f = l.split("|");
+    if (f[0] === "C") chests.push({ t: f[1], x: +f[2], z: +f[3], y: f[8], u: f[5] === "u", items: new Map() });
+    else if (f[0] === "I" && chests.length) {
+      const id = f[1].replace("minecraft:", ""), cnt = +f[2];
+      const ench = f[3] ? f[3].split(",").map(e => { const [k, lv] = e.split(":"); return koEnch(k) + (ONE_LV.has(k) ? "" : " " + (ROMAN[+lv] || lv)); }) : [];
+      let name = koItem(id); if (id === "book" && ench.length) name = koItem("enchanted_book");
+      let extra = "";
+      if (f[4]) { const [en, dur] = f[4].replace("minecraft:", "").split(":"); const sec = Math.round(+dur / 20);
+        extra = ` (${(typeof KO !== "undefined" && KO.f[en]) || EFFECT_KO[en] || en}${+dur > 1 ? ` ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}` : ""})`; }
+      const cur = chests[chests.length - 1];
+      let tgt = 0;
+      if (MAP_TARGET[id]) tgt = MAP_TARGET[id];
+      else if (id === "map" && cur.t === "chests/shipwreck_map" && !cur.items.size) { tgt = 14; name = "Schatzkarte"; }   // 난파선 지도 상자의 첫 지도 = 묻힌 보물 지도
+      if (tgt) { try { extra += mapTargetTxt(tgt, cur.x, cur.z); } catch (e) {} }
+      const key = name + (ench.length ? " (" + ench.join(", ") + ")" : "") + extra;
+      const m = chests[chests.length - 1].items; m.set(key, (m.get(key) || 0) + cnt);
+      (cur.rar || (cur.rar = new Map())).set(key, itemRarity(id, ench.length > 0));
+    }
+  }
+  // 나란히 붙은 상자 두 칸은 게임에서 큰 상자 하나로 열려서 하나로 합침 (내용물도 합침)
+  const isCh = c => /^chests\//.test(c.t) && !/barrel/.test(c.t) && c.y !== undefined;
+  for (let i = 0; i < chests.length; i++) { const a = chests[i]; if (!isCh(a) || a.big) continue;
+    for (let j = i + 1; j < chests.length; j++) { const b = chests[j];
+      if (!isCh(b) || b.big || +b.y !== +a.y || Math.abs(b.x - a.x) + Math.abs(b.z - a.z) !== 1) continue;
+      a.big = true; a.x2 = b.x; a.z2 = b.z; if (b.u) a.u = true; if (b.t !== a.t) a.t2 = b.t;
+      for (const [k, v] of b.items) a.items.set(k, (a.items.get(k) || 0) + v);
+      chests.splice(j, 1); break; } }
+  return chests;
+}
+const escH = t => t.replace(/[<&]/g, c => c === "<" ? "&lt;" : "&amp;");
+/* 아이템 희귀도 (자바 1.21 이후 기준): 0 보통(흰색) 1 고급(노랑) 2 희귀(하늘) 3 영웅(분홍)
+ * 인챈트된 도구·갑옷은 한 단계 올라감 (보통·고급 → 희귀, 희귀 → 영웅). 인챈트된 책은 고급 */
+const RARITY = (() => { const m = {};
+  for (const k of ["enchanted_book", "experience_bottle", "heart_of_the_sea", "nether_star", "totem_of_undying", "nautilus_shell", "skeleton_skull", "wither_skeleton_skull", "zombie_head", "creeper_head", "piglin_head", "player_head",
+    "skull_banner_pattern", "creeper_banner_pattern", "piglin_banner_pattern", "globe_banner_pattern", "netherite_upgrade_smithing_template", "coast_armor_trim_smithing_template", "dune_armor_trim_smithing_template",
+    "wild_armor_trim_smithing_template", "sentry_armor_trim_smithing_template", "snout_armor_trim_smithing_template", "rib_armor_trim_smithing_template", "tide_armor_trim_smithing_template", "wayfinder_armor_trim_smithing_template",
+    "raiser_armor_trim_smithing_template", "shaper_armor_trim_smithing_template", "host_armor_trim_smithing_template", "bolt_armor_trim_smithing_template", "flow_armor_trim_smithing_template", "trial_key", "ominous_trial_key",
+    "music_disc_13", "music_disc_cat", "music_disc_blocks", "music_disc_chirp", "music_disc_far", "music_disc_mall", "music_disc_mellohi", "music_disc_stal", "music_disc_strad", "music_disc_ward", "music_disc_11", "music_disc_wait",
+    "music_disc_5", "music_disc_relic", "music_disc_precipice", "music_disc_creator_music_box", "music_disc_otherside", "flow_banner_pattern", "guster_banner_pattern", "disc_fragment_5"]) m[k] = 1;
+  for (const k of ["golden_apple", "enchanted_golden_apple", "beacon", "conduit", "end_crystal", "trident", "dragon_head", "ward_armor_trim_smithing_template", "eye_armor_trim_smithing_template", "vex_armor_trim_smithing_template",
+    "spire_armor_trim_smithing_template", "music_disc_pigstep", "music_disc_creator", "mojang_banner_pattern"]) m[k] = 2;
+  for (const k of ["elytra", "silence_armor_trim_smithing_template", "heavy_core", "dragon_egg", "mace"]) m[k] = 3;
+  return m; })();
+function itemRarity(id, enchanted) { const r = RARITY[id] || 0; if (!enchanted || id === "book" || id === "enchanted_book") return id === "book" && enchanted ? 1 : r; return r >= 2 ? 3 : 2; }
+function chestHtml(c) {
+  let r = `<div class="lc"><b>${c.big ? "Große " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b> <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2} (Doppeltruhe)` : ""}${c.u ? " · kann falsch sein" : ""}</span><ul>`;
+  for (const [k, v] of c.items) { const rr = c.rar && c.rar.get(k) || 0; r += `<li${rr ? ` class="rar${rr}"` : ""}>${k.includes('<span class="d">→') ? k : escH(k)}${v > 1 ? ` <span class="d">×${v}</span>` : ""}</li>`; }
+  return r + (c.items.size ? "" : `<li class="d">Leer</li>`) + `</ul></div>`;
+}
+async function lootHtml(st, x, z) {
+  const chests = await lootChests(st, x, z);
+  if (!chests.length) return `<div class="loot"><span class="d">${st === 4 ? "Dieses Iglu hat keinen Keller und daher keine Truhe." : "Keine berechenbaren Truhen."}</span></div>`;
+  let h = `<div class="loot">`;
+  const one = chestHtml;
+  const minor = c => /^(pots|dispensers)\//.test(c.t);   // 시련의 방 항아리·발사기는 접어 둠
+  chests.filter(c => !minor(c)).forEach(c => h += one(c));
+  const mn = chests.filter(minor);
+  if (mn.length) h += `<details><summary class="d">Verzierte Krüge & Werfer ${mn.length}</summary>${mn.map(one).join("")}</details>`;
+  if (st === 27) h += `<p class="d">Einige Festungstruhen können falsch sein.</p>`;
+  if (st === 15) h += `<p class="d">Lorenentruhen in Minen ändern sich mit dem Gelände drumherum, etwa Höhlen und Wasser, darum stimmten bei Tests mit echten Welten nur etwa 3 von 4.</p>`;
+  if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "Antike Stätte" : "Prüfungskammern"} Truhen ${chests.length} (Koordinaten x, y, z). Bereits geöffnete oder zerstörte Truhen können abweichen.</p>`;
+  if (st === 5) h += `<p class="d">Dorftruhen  ${chests.length} (Koordinaten x, y, z). Dörfer folgen der Bodenhöhe, an steilen Hängen können Lage oder Inhalt falsch sein. Auch Truhen in Chunks, in denen zuerst Bäume oder Blumen gesetzt wurden, können falsch sein.</p>`;
+  return h + `</div>`;
+}
+// 평면도: 조립한 조각을 위에서 내려다본 배치도로 그리고, 상자를 누르면 내용물
+const PLAN = { on: false };
+// 평면도 방 이름 (자바·베드락 공용: 두 판 모두 같은 조각 이름을 씀)
+const PLAN_LABEL = { NeMT: "Lohe", SHPR: "Endportal" };
+function planLabel(p) { const n = p.el && p.el.l || ""; if (PLAN_LABEL[n]) return PLAN_LABEL[n]; if (p._st === 21 && /ship/.test(n)) return "Endschiff"; return ""; }
+function planColor(st, p) {
+  if (st === 18) { const n = p.el.l; return n === "NeCSR" ? "#3f7a4a" : n === "NeMT" ? "#d0772c" : /NeSC[LR]T/.test(n) ? "#c9a227" : /^NeSC|NeCCS|NeCTB|NeCE/.test(n) ? "#5a4646" : "#7a2e2e"; }
+  if (st === 19) { const n = p.el.l || ""; return /treasure/.test(n) ? "#d4a13a" : /hoglin_stable/.test(n) ? "#9a5a3a" : /bridge/.test(n) ? "#6b6f78" : /units/.test(n) ? "#7a4a8a" : "#5d636b"; }
+  if (st === 21) { const n = p.el.l || ""; return /ship/.test(n) ? "#c9a227" : /bridge/.test(n) ? "#6b6f78" : /tower|fat_tower/.test(n) ? "#9b6bb0" : "#7a4a8a"; }
+  if (st === 27) { const n = p.el.l; return n === "SHPR" ? "#2fa37a" : n === "SHLi" ? "#8a5a2b" : n === "SHCC" ? "#c9a227" : n === "SHPH" ? "#b0563f" : n === "SHRC" ? "#4a6fa5" : /SHSD|SHSSD/.test(n) ? "#7a7f86" : "#5d636b"; }
+  if (st === 15) return "#c08a4a";
+  const n = p.el.t === "s" ? p.el.l : p.el.t === "l" ? (p.el.e[0].l || "") : "";
+  if (st === 13) return /city_center\/walls|\/walls\//.test(n) ? "#4a5560" : /city_center/.test(n) ? "#7b5cc4" : /entrance/.test(n) ? "#9a7b4f" : "#2f8f8a";
+  if (st === 25) return /spawner/.test(n) ? "#d04a4a" : /chamber|chambers\/chamber/.test(n) ? "#c97b3a" : /intersection/.test(n) ? "#4f9a5b" : /hallway|corridor/.test(n) ? "#5a6f8a" : /reward|vault/.test(n) ? "#d4b13a" : "#6b7680";
+  return /streets|terminators/.test(n) ? "#8a7a5a" : /town_centers/.test(n) ? "#d4a13a" : /houses/.test(n) ? "#a0613a" : "#6b7680";
+}
+const PLAN_NAME = { 18: "Netherfestung", 13: "Antike Stätte", 25: "Prüfungskammern", 5: "Dorf", 15: "Verlassene Mine", 27: "Festung", 19: "Bastionsruine", 21: "Endsiedlung" };
+function chestColor(t) { return /pots\//.test(t) ? "#e58fb0" : /dispensers\//.test(t) ? "#9aa3ab" : /barrel/.test(t) ? "#b07a3a" : "#ffd54a"; }
+const PLAN_TN = { 13: "ancient_city", 25: "trial_chambers", 5: "village", 19: "bastion", 21: "end_city" };
+// 조각만 조립 (상자 계산 없이) — 겹침 판단용
+async function planPieces(st, x, z) {
+  const seed = BigInt.asIntN(64, (BigInt(mapState.hi >>> 0) << 32n) | BigInt(mapState.lo >>> 0));
+  if (st === 13) { const asm = ancientCityLoot.asm || (ancientCityLoot.asm = makeAssembler(AC_DATA)); return asm(seed, x >> 4, z >> 4, { startPool: "ancient_city/city_center", startJigsaw: "minecraft:city_anchor", y: -27, maxDepth: 7, maxDist: 116 }) || []; }
+  const D = await jigsawData(PLAN_TN[st]);
+  hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
+  if (st === 25) return D.asm(seed, x >> 4, z >> 4, { startPool: "trial_chambers/chamber/end", yMin: -40, yMax: -20, maxDepth: 20, maxDist: 116, pad: [10, 10], aliases: D.d.A }) || [];
+  const ty = ["plains", "desert", "savanna", "taiga", "snowy"][hoverEx.subtype_flag(5, x, z) & 7] || "plains";
+  return D.asm(seed, x >> 4, z >> 4, { startPool: `village/${ty}/town_centers`, y: 0, heightFn: (a, b) => hoverEx.wg_height(a, b), projectStart: true, maxDepth: 6, maxDist: 80, hack: true }) || [];
+}
+// 땅 다듬기가 닿는 범위: 고정 조각은 상자 둘레 12칸, 연결 지점은 둘레 12칸
+function beardZones(pcs) {
+  const z = [];
+  for (const p of pcs) {
+    if (p.el.pr !== "t") z.push([p.bb[0] - 12, p.bb[1] - 12, p.bb[2] - 12, p.bb[3] + 12, p.bb[4] + 12, p.bb[5] + 12]);
+    for (const j of p.jn || []) z.push([j[0] - 12, j[1] - 12, j[2] - 12, j[0] + 12, j[1] + 12, j[2] + 12]);
+  }
+  return z;
+}
+function zonesMeet(A, B) {
+  for (const a of A) for (const b of B) if (a[0] <= b[3] && b[0] <= a[3] && a[1] <= b[4] && b[1] <= a[4] && a[2] <= b[5] && b[2] <= a[5]) return true;
+  return false;
+}
+// 폐광: 땅을 다듬지 않아서, 통로·방 상자가 다른 구조물 공간에 닿으면(파낸 범위 포함) 이어진 것으로 봄
+const MS_KO = ["Gang", "Kreuzung", "Raum", "Treppe"];
+function mineMembers(x0, z0, x1, z1) {
+  hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
+  const q = hoverEx.mine_boxes(x0, z0, x1, z1) >> 2, I = new Int32Array(hoverEx.memory.buffer);
+  const out = []; let o = q + 1;
+  for (let k = 0; k < I[q]; k++) {
+    const mx = I[o], mz = I[o + 1], n = I[o + 2]; o += 3; const pcs = [];
+    for (let i = 0; i < n; i++, o += 7) pcs.push({ el: { t: "m", l: "mineshaft/" + ["corridor", "crossing", "room", "stairs"][I[o]] , ms: I[o] }, bb: [I[o + 1], I[o + 2], I[o + 3], I[o + 4], I[o + 5], I[o + 6]], pos: [I[o + 1], I[o + 2], I[o + 3]], rot: 0, depth: i, pr: "r" });
+    out.push({ x: mx, z: mz, pcs });
+  }
+  return out;
+}
+const SPACE_M = { 13: 4, 25: 1, 5: 1, 15: 1 };   // 공간이 이어졌다고 볼 거리: 고대 도시는 둘레를 파내서 4칸
+function spaceMeet(a, b) {
+  const m = (SPACE_M[a.st] || 1) + (SPACE_M[b.st] || 1);
+  for (const p of a.pcs) { if (p.el.t === "f") continue; const A = p.bb;
+    for (const q of b.pcs) { if (q.el.t === "f") continue; const B = q.bb;
+      if (A[0] - m <= B[3] && B[0] <= A[3] + m && A[1] - m <= B[4] && B[1] <= A[4] + m && A[2] - m <= B[5] && B[2] <= A[5] + m) return true; } }
+  return false;
+}
+// 조각 조립식이 아닌 구조물(엔드 유적 등): 게임 코드가 쌓는 조각 상자 목록을 wasm에서 받음
+const SH_KO = { SHSD: "Treppe abwärts", SH5C: "Fünfwegekreuzung", SHS: "Gerader Gang", SHRT: "Rechtskurve", SHLT: "Linkskurve", SHCC: "Truhengang", SHLi: "Bibliothek", SHPR: "Portalraum", SHSSD: "Gerade Treppe", SHFC: "Sackgasse", SHPH: "Gefängniszelle", SHRC: "Raumkreuzung" };
+function structPieces(st, x, z) {
+  hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
+  if (ED && (st === 21 || st === 121)) {   // 베드락 엔드 도시: 조각 상자를 세계 좌표로 바로 받음
+    const q = hoverEx.pieces_struct(21, x, z), u = new Uint8Array(hoverEx.memory.buffer, q); let k = 0; while (u[k]) k++;
+    return new TextDecoder().decode(u.slice(0, k)).split("\n").filter(l => l.startsWith("P|")).map((l, i) => { const f = l.split("|").map((v, j) => j > 1 ? +v : v);
+      return { el: { t: "s", l: "end_city/" + f[1] }, bb: [f[2], f[3], f[4], f[5], f[6], f[7]], rot: f[8], kind: f[9], pos: [f[10], f[11], f[12]], depth: i, pr: "r" }; });
+  }
+  if (st === 21) {   // 엔드 도시: 조각 높이는 0부터라 도시 높이를 더하고, 가로는 한 칸씩 당김 (월드 대조로 맞춤)
+    let y0 = 60; const n = hoverEx.structs_rect(21, x - 8, z - 8, x + 8, z + 8, 4); if (n > 0) y0 = new Int32Array(hoverEx.memory.buffer, hoverEx.rect_ptr(), 4)[1];
+    const q = hoverEx.pieces_struct(21, x, z), u = new Uint8Array(hoverEx.memory.buffer, q); let k = 0; while (u[k]) k++;
+    return new TextDecoder().decode(u.slice(0, k)).split("\n").filter(l => l.startsWith("P|")).map((l, i) => { const f = l.split("|").map((v, j) => j > 1 ? +v : v);
+      return { el: { t: "s", l: "end_city/" + f[1] }, bb: [f[2] - 1, f[3] + y0, f[4] - 1, f[5] - 1, f[6] + y0, f[7] - 1], rot: f[8], kind: f[9], pos: [f[10] - 1, f[11] + y0, f[12] - 1], depth: i, pr: "r" }; });
+  }
+  const q = hoverEx.pieces_struct(st, x, z), u = new Uint8Array(hoverEx.memory.buffer, q); let n = 0; while (u[n]) n++;
+  return new TextDecoder().decode(u.slice(0, n)).split("\n").filter(l => l.startsWith("P|")).map((l, i) => { const f = l.split("|");
+    return { el: { t: "b", l: f[1] }, bb: f.slice(2, 8).map(Number), rot: +f[8], kind: +f[9], pos: f.slice(10, 13).map(Number), depth: i, pr: "r" }; });
+}
+const NONJIG = new Set([27, 21, 18]);
+const NE_KO = { NeStart: "Brückenkreuzung (Start)", NeBS: "Brücke", NeBCr: "Brückenkreuzung", NeRC: "Raum auf der Brücke", NeSR: "Brückentreppenraum", NeCE: "Burgeingang", NeSC: "Burggang", NeSCSC: "Burggangkreuzung", NeCSR: "Netherwarzenraum", NeCCS: "Burggangtreppe", NeCTB: "Balkongang", NeSCLT: "Burggang Linkskurve", NeSCRT: "Burggang Rechtskurve", NeMT: "Lohenspawnerraum", NeBEF: "Brückenende" };
+async function planGroup(st, x, z) {
+  const ch0 = await lootChests(st, x, z), p0 = NONJIG.has(st) ? structPieces(st, x, z) : (lastPieces || []);
+  const ctr = pcs => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const p of pcs) { a = Math.min(a, p.bb[0]); b = Math.max(b, p.bb[3]); c = Math.min(c, p.bb[2]); d = Math.max(d, p.bb[5]); } return [a, b, c, d]; };
+  const mk = (t, x, z, pcs, ch) => { const e = ctr(pcs); return { st: t, x, z, pcs, ch, zones: beardZones(pcs), env: e, cx: (e[0] + e[1]) / 2, cz: (e[2] + e[3]) / 2 }; };
+  const members = [mk(st, x, z, p0, ch0)], seen = new Set([st + ":" + x + ":" + z]);
+  for (let qi = 0; qi < members.length && members.length < 8 && mapState.dim === 0 && !ED; qi++) {   // 겹침 찾기는 오버월드만
+    const m = members[qi];
+    for (const t of [13, 25, 5]) {
+      const R = t === 5 ? 110 : 150, e = m.env;
+      hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
+      const n = hoverEx.structs_rect(t, e[0] - R, e[2] - R, e[1] + R, e[3] + R, 64); if (n <= 0) continue;
+      const a = new Int32Array(hoverEx.memory.buffer, hoverEx.rect_ptr(), n * 4).slice();
+      for (let i = 0; i < n && members.length < 8; i++) {
+        const cx = a[i * 4], cz = a[i * 4 + 2], key = t + ":" + cx + ":" + cz;
+        if (seen.has(key)) continue; seen.add(key);
+        const pcs = await planPieces(t, cx, cz); if (!pcs.length) continue;
+        if (m.st === 15 ? !spaceMeet({ st: t, pcs }, m) : !zonesMeet(m.zones, beardZones(pcs))) continue;
+        const ch = await lootChests(t, cx, cz);
+        members.push(mk(t, cx, cz, lastPieces || pcs, ch));
+      }
+    }
+    // 폐광: 공간이 닿으면
+    const e = m.env;
+    for (const ms of mineMembers(e[0] - 160, e[2] - 160, e[1] + 160, e[3] + 160)) {
+      if (members.length >= 8) break;
+      const key = "15:" + ms.x + ":" + ms.z; if (seen.has(key)) continue;
+      if (!spaceMeet({ st: m.st, pcs: m.pcs }, { st: 15, pcs: ms.pcs })) continue;
+      seen.add(key);
+      let ch = []; try { ch = await lootChests(15, ms.x, ms.z); } catch (er) {}
+      members.push(mk(15, ms.x, ms.z, ms.pcs, ch));
+    }
+  }
+  return members;
+}
+async function openPlan(st, x, z) {
+  if (st === 121) st = 21;   // 배가 있는 엔드 도시
+  let box = $("planBox");
+  if (!box) {
+    box = document.createElement("div"); box.id = "planBox";
+    box.innerHTML = `<div class="ph"><b class="pt"></b><span class="d pc"></span><span class="sp"></span><button type="button" class="px" aria-label="Schließen">✕</button></div>
+      <div class="ptool">
+        <div class="tg"><span class="tl">Ebene</span><input type="range" class="py"><span class="pyv"></span></div>
+        <div class="tg"><span class="tl">Ansicht</span><label class="pchip" title="Luftbild von oben. Bastionen werden je Art in einer Höhe geschnitten, in der Truhen und Lava gut sichtbar sind"><input type="checkbox" class="pall" checked>Gesamtansicht</label><label class="pchip"><input type="checkbox" class="pter">Umliegendes Gelände</label><label class="pchip"><input type="checkbox" class="pol">Teilumrisse</label><label class="pchip"><input type="checkbox" class="pic">Truhensymbole</label><label class="pchip"><input type="checkbox" class="plb">Raumnamen</label><label class="pchip pgrpc"><input type="checkbox" class="pgrp">Bauwerke in der Nähe</label></div>
+      </div>
+      <div class="pb"><div class="cv"><canvas></canvas><div class="tip"></div><div class="cpop" hidden></div><div class="zbox"><button type="button" class="pz" data-z="1.4" aria-label="Vergrößern">＋</button><button type="button" class="pz" data-z="0.7" aria-label="Verkleinern">－</button><button type="button" class="pfit" aria-label="Gesamtansicht">⤢</button></div></div>
+        <div class="pi">
+          <section class="psec pdet" hidden><h4><span class="pdt"></span><button type="button" class="pdx" aria-label="Schließen">✕</button></h4><div class="pdb"></div></section>
+          <section class="psec"><h4>Bauwerke</h4><div class="pml"></div></section>
+          <section class="psec"><h4>Farblegende</h4><div class="lg"></div></section>
+          <details class="psec phelp"><summary>Hilfe</summary><p>Klicke auf einen Truhenpunkt für den Inhalt. Schalte „Teilumrisse“ ein und klicke auf ein Teil für seine Infos. Norden (-Z) ist oben.</p><p>„Gesamtansicht“ ist ein Luftbild von oben. Nur Bastionen werden je Art eigens in einer Höhe geschnitten, in der Truhen, Lava und Goldblöcke gut sichtbar sind. Wählst du mit dem Regler eine Ebene, geht die „Gesamtansicht“ aus und alle Teile werden in derselben Höhe geschnitten.</p><p>Eine Ebene zu wählen entfernt die Blöcke darüber. Zufällig zerstörte Blöcke und Verzierungen wie Bäume fehlen.</p><p>Umliegendes Gelände: bei unterirdischen Bauwerken ein Schnitt in der gewählten Höhe (Stein, Höhlen, Wasser, Lava), bei Dörfern der Boden von oben. Wie das Bauwerk Gelände abträgt oder auffüllt (Geländeanpassung im Spiel), ist berücksichtigt.</p><p>Wo sich Bauwerke überlagern, wird das obere halbdurchsichtig gezeichnet, damit das untere sichtbar ist.</p></details>
+        </div></div>`;
+    document.body.appendChild(box);
+    box.querySelector(".px").onclick = () => { box.classList.remove("on"); PLAN.on = false; };
+    box.querySelectorAll(".pz").forEach(b => b.onclick = () => { PLAN.s *= +b.dataset.z; drawPlan(); });
+    box.querySelector(".pfit").onclick = () => { PLAN.s = 0; PLAN.cx = PLAN.box[0] + PLAN.ext[0] / 2; PLAN.cz = PLAN.box[1] + PLAN.ext[1] / 2; drawPlan(); };
+    box.querySelector(".pdx").onclick = () => planDetail(null);
+    box.querySelector(".pgrp").onchange = e => { const all = PLAN.allMembers || []; PLAN.showSet = new Set(e.target.checked ? all.map((m, i) => i) : [0]); try { localStorage.setItem("planGrp", e.target.checked ? "1" : "0"); } catch (x) {} planDetail(null); planSetup(); };
+    box.querySelector(".py").oninput = () => { box.querySelector(".pall").checked = false; drawPlan(); };
+    box.querySelector(".pall").onchange = drawPlan; box.querySelector(".pol").onchange = drawPlan; box.querySelector(".pic").checked = localStorage.getItem("planIcon") === "1"; box.querySelector(".plb").checked = localStorage.getItem("planLbl") !== "0"; box.querySelector(".plb").onchange = e => { try { localStorage.setItem("planLbl", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pter").checked = localStorage.getItem("planTerr") === "1"; box.querySelector(".pter").onchange = e => { try { localStorage.setItem("planTerr", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pic").onchange = e => { try { localStorage.setItem("planIcon", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); };
+    const cv = box.querySelector("canvas"), pts = new Map();
+    let drag = null, moved = false, pinch = 0;
+    let planMulti = false, pmid = null;
+    cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); drag = [e.offsetX, e.offsetY]; moved = false; if (pts.size >= 2) planMulti = true; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+    cv.addEventListener("pointermove", e => {
+      if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.offsetX, e.offsetY]);
+      if (pts.size >= 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        if (pinch && pmid) { const { w, h } = planView(), s0 = PLAN.s, s1 = s0 * d / pinch;   // 두 손가락 가운데를 기준으로 확대·축소하고, 가운데가 움직인 만큼 이동
+          const wx = PLAN.cx + (pmid[0] - w / 2) / s0, wz = PLAN.cz + (pmid[1] - h / 2) / s0;
+          PLAN.s = s1; PLAN.cx = wx - (m[0] - w / 2) / s1; PLAN.cz = wz - (m[1] - h / 2) / s1; drawPlan(); }
+        pinch = d; pmid = m; moved = true; return; }
+      if (planMulti) return;   // 두 손가락으로 조작한 뒤 남은 한 손가락은 이동하지 않음 (손을 다 뗄 때까지)
+      if (drag && pts.size === 1) { const dx = e.offsetX - drag[0], dy = e.offsetY - drag[1]; if (Math.abs(dx) + Math.abs(dy) > 3) moved = true; if (moved) { const cp = box.querySelector(".cpop"); if (!cp.hidden) { cp.hidden = true; PLAN.multi = null; } PLAN.cx -= dx / PLAN.s; PLAN.cz -= dy / PLAN.s; drag = [e.offsetX, e.offsetY]; drawPlan(); } return; }
+      planHover(e.offsetX, e.offsetY);
+    });
+    const up = e => { pts.delete(e.pointerId); if (pts.size < 2) { pinch = 0; pmid = null; } if (drag && !moved && !planMulti && pts.size === 0) planClick(e.offsetX, e.offsetY); if (!pts.size) { drag = null; planMulti = false; } };
+    cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+    cv.addEventListener("wheel", e => { e.preventDefault(); PLAN.s *= e.deltaY < 0 ? 1.2 : 1 / 1.2; drawPlan(); }, { passive: false });
+    cv.addEventListener("contextmenu", e => e.preventDefault());
+    window.addEventListener("resize", () => PLAN.on && drawPlan());
+  }
+  box.classList.add("on"); PLAN.on = true;
+  box.querySelector(".pt").textContent = (PLAN_NAME[st] || "") + " – Grundriss";
+  PLAN.titleBase = PLAN_NAME[st] || "";
+  box.querySelector(".pc").textContent = "Berechne…";
+  planDetail(null); box.querySelector(".pml").innerHTML = ""; box.querySelector(".lg").innerHTML = "";
+  // 땅 다듬기 범위가 겹치는 구조물을 묶어서 함께 그림 (같은 종류·다른 종류 모두, 최대 6개)
+  let members;
+  try { members = await planGroup(st, x, z); } catch (e) { box.querySelector(".pc").textContent = "Bei der Berechnung ist etwas schiefgegangen."; return; }
+  PLAN.allMembers = members; PLAN.st0 = st;
+  { let sub = "";   // 구조물 세부 종류를 제목에 (예: 보루 잔해 - 다리)
+    if (st === 19) sub = BASTION_KO[bastionType(members[0].pcs)] || "";
+    else if (st === 5) { const f = hoverEx.subtype_flag(5, x, z); sub = (VILLAGE_KO[f & 7] || "") + " (Dorf)" + (f & 8 ? " (verlassen)" : ""); }
+    else if (st === 21) sub = members[0].pcs.some(p => /ship/.test(p.el.l || "")) ? "Mit Endschiff" : "Ohne Endschiff";
+    box.querySelector(".pt").textContent = (PLAN_NAME[st] || "") + (sub ? " - " + sub : "") + " – Grundriss"; }
+  box.querySelector(".pter").parentNode.style.display = st === 27 || mapState.dim !== 0 ? "none" : "";   // 주변 지형은 오버월드만
+  box.querySelector(".pgrpc").style.display = members.length > 1 ? "" : "none";
+  PLAN.showSet = new Set([0]); if (localStorage.getItem("planGrp") === "1") members.forEach((m, i) => PLAN.showSet.add(i));
+  PLAN.tsize = {}; PLAN.topsBy = {};
+  for (const t of new Set(members.map(m => m.st))) {
+    const tn = PLAN_TN[t]; if (!tn) continue;
+    Object.assign(PLAN.tsize, Object.fromEntries(Object.entries((t === 13 ? AC_DATA : (await jigsawData(tn)).d).T).map(([k, v]) => [k, v.s])));
+    try { PLAN.topsBy[t] = await topsData(tn); } catch (e) {}
+  }
+  planSetup();
+}
+// 겹친 구조물을 같이 그릴지(체크 칸)에 따라 그릴 조각·상자를 정함. 땅 다듬기는 항상 겹친 구조물 모두 반영
+function planSetup() {
+  const box = $("planBox"), st = PLAN.st0, all = PLAN.allMembers;
+  const members = all.filter((m, i) => PLAN.showSet.has(i));
+  box.querySelector(".pgrp").checked = all.length > 1 && PLAN.showSet.size === all.length;
+  PLAN.rkey = null;
+  PLAN.beardFull = all.flatMap((m, i) => m.pcs.map(p => { p._st = m.st; return p; }));
+  const full = [], chests = [];
+  members.forEach(m => { const i = all.indexOf(m); for (const p of m.pcs) { p._st = m.st; p._m = i; full.push(p); } for (const c of m.ch) { c._m = i; chests.push(c); } });
+  // 주민·동물 같은 1칸짜리 조각은 빼고 (생성기는 남김)
+  const pcs = full.filter(p => p.el.t !== "f" && ((p.bb[3] - p.bb[0] + 1) * (p.bb[5] - p.bb[2] + 1) > 2 || /spawner/.test(p.el.l || "")));
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const p of pcs) { x0 = Math.min(x0, p.bb[0]); x1 = Math.max(x1, p.bb[3]); z0 = Math.min(z0, p.bb[2]); z1 = Math.max(z1, p.bb[5]); y0 = Math.min(y0, p.bb[1]); y1 = Math.max(y1, p.bb[4]); }
+  PLAN.tops = PLAN.topsBy[st] || null;
+  for (const p of full) if (p.el.t !== "f") { x0 = Math.min(x0, p.bb[0]); x1 = Math.max(x1, p.bb[3]); z0 = Math.min(z0, p.bb[2]); z1 = Math.max(z1, p.bb[5]); }
+  const MG = 32; x0 -= MG; z0 -= MG; x1 += MG; z1 += MG;   // 주변 지형용 여유
+  PLAN.all = full.filter(p => p.el.t !== "f"); PLAN.full = full; PLAN.members = members; PLAN.box = [x0, z0]; PLAN.terr = {}; PLAN.surf = null;
+  Object.assign(PLAN, { st, pcs, chests: chests.map(c => { let y = c.y !== undefined ? +c.y : 0;
+    if (c.y === undefined && members[c._m]) { const q = members[c._m].pcs.filter(q => c.x >= q.bb[0] && c.x <= q.bb[3] && c.z >= q.bb[2] && c.z <= q.bb[5]).sort((a, b) => (a.bb[3] - a.bb[0]) * (a.bb[5] - a.bb[2]) - (b.bb[3] - b.bb[0]) * (b.bb[5] - b.bb[2]))[0]; if (q) y = q.bb[1] + (members[c._m].st === 15 ? 0 : 1); }   // 폐광 수레 상자 높이는 통로 바닥, 엔드 유적은 바닥 위
+    return { ...c, y }; }), cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, s: 0, sel: -1, hov: -1, selPiece: null, ext: [x1 - x0 + 1, z1 - z0 + 1] });
+  const mainPcs = pcs.filter(p => p._m === 0);
+  { const hst = {}; for (const p of mainPcs) { const a = (p.bb[3] - p.bb[0] + 1) * (p.bb[5] - p.bb[2] + 1); hst[p.bb[1]] = (hst[p.bb[1]] || 0) + a; }
+    PLAN.repY = +Object.entries(hst).sort((a, b) => b[1] - a[1])[0][0] + 2; }   // 바닥이 가장 넓은 높이 + 2 (벽을 자르는 높이)
+  if (st === 13 && PLAN.tops) {   // 고대 도시: 1층 바닥(위에서 보이는 면이 가장 많은 높이) 위, 발 높이에서 자름
+    const hs = {};
+    for (const p of PLAN.all) if (p._m === 0 && p.el.t === "s") { const a = PLAN.tops.get(p.el.l); for (let i = 1; i < a.length; i += 5) { const yy = a[i] + p.pos[1]; hs[yy] = (hs[yy] || 0) + 1; } }
+    const top = Object.entries(hs).sort((a, b) => b[1] - a[1])[0]; if (top) PLAN.repY = +top[0] + 1;
+  }
+  PLAN.members = all;
+  { const cnt = {}; for (const m of all.slice(1)) cnt[m.st] = (cnt[m.st] || 0) + 1;
+    PLAN.groupTxt = Object.entries(cnt).map(([t, n]) => `${PLAN_NAME[t]} ${n}`).join(", ");
+    const main = c => c.ch.filter(q => !/^(pots|dispensers)\//.test(q.t)).length;
+    box.querySelector(".pml").innerHTML = (st === 27 ? `<p class="d">Die Lage der Festungsräume (X, Z) ist genau, die Höhe (Y) kann aber um einige Blöcke abweichen, darum wird das umliegende Gelände nicht gezeichnet.</p>` : "") + (all.length > 1 ? `<p class="d">Bauwerke, deren Räume verbunden sind oder deren Geländeanpassung sich überschneidet. Anhaken, um sie zusammen zu zeichnen.</p>` : "") +
+      all.map((m, i) => `<label class="mrow"><input type="checkbox" data-m="${i}"${PLAN.showSet.has(i) ? " checked" : ""}${i === 0 ? " disabled" : ""}><span><a href="#" data-g="${i}">${PLAN_NAME[m.st]}</a>${i === 0 ? ' <span class="d">Ausgewählt</span>' : ""}<br><span class="d">${m.x}, ${m.z} · Truhen ${main(m)}</span></span></label>`).join("");
+    box.querySelectorAll(".pml input[data-m]").forEach(el => el.onchange = () => { const i = +el.dataset.m; el.checked ? PLAN.showSet.add(i) : PLAN.showSet.delete(i); try { localStorage.setItem("planGrp", PLAN.showSet.size > 1 ? "1" : "0"); } catch (x) {} planDetail(null); planSetup(); });
+    box.querySelectorAll(".pml a[data-g]").forEach(el => el.onclick = ev => { ev.preventDefault(); const m = all[+el.dataset.g]; PLAN.cx = m.cx; PLAN.cz = m.cz; drawPlan(); });
+  }
+  const yr = box.querySelector(".py"); yr.min = y0; yr.max = y1; yr.value = st === 13 ? PLAN.repY : Math.round((y0 + y1) / 2); box.querySelector(".pall").checked = true;
+  const main = PLAN.chests.filter(c => !/^(pots|dispensers)\//.test(c.t)).length;
+  box.querySelector(".pc").textContent = `Truhen ${main}${PLAN.chests.length > main ? ` (+ Krüge und Werfer ${PLAN.chests.length - main})` : ""}` + (PLAN.groupTxt ? ` · verbundene Bauwerke ${all.length - 1}` : "");
+  const LG = { 18: [["#7a2e2e", "Brücke"], ["#5a4646", "Burggang"], ["#c9a227", "Gebogener Gang (kann Truhen haben)"], ["#3f7a4a", "Netherwarzenraum"], ["#c0263a", "Netherwarze"], ["#d0772c", "Lohenspawnerraum"]], 19: [["#d4a13a", "Schatzraum"], ["#9a5a3a", "Ställe"], ["#7a4a8a", "Wohnquartier"], ["#6b6f78", "Brücke"]], 21: [["#7a4a8a", "Ebene"], ["#9b6bb0", "Turm"], ["#6b6f78", "Brücke"], ["#c9a227", "Endschiff"]], 27: [["#2fa37a", "Portalraum"], ["#8a5a2b", "Bibliothek"], ["#c9a227", "Truhengang"], ["#4a6fa5", "Raumkreuzung"], ["#b0563f", "Gefängniszelle"], ["#5d636b", "Gang"]], 13: [["#7b5cc4", "Stadtzentrum"], ["#2f8f8a", "Gebäude"], ["#4a5560", "Mauer"], ["#9a7b4f", "Eingang"]], 25: [["#c97b3a", "Raum"], ["#5a6f8a", "Gang"], ["#4f9a5b", "Kreuzung"], ["#d4b13a", "Belohnung"], ["#d04a4a", "Spawner"]], 5: [["#d4a13a", "Dorfzentrum"], ["#a0613a", "Gebäude"], ["#8a7a5a", "P"]] };
+  const types = [...new Set(members.map(m => m.st))], lg = types.flatMap(t => t === 15 ? [["#9a7444", "Verlassene Mine"]] : (LG[t] || []).map(([c, n]) => [c, types.length > 1 ? `${PLAN_NAME[t]} ${n}` : n]));
+  box.querySelector(".lg").innerHTML = lg.map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`).join("") + `<span><i style="background:#ffd54a;border-radius:50%"></i>Truhe</span><span><i style="background:#b07a3a;border-radius:50%"></i>Fass</span>` + (types.includes(25) ? `<span><i style="background:#e58fb0;border-radius:50%"></i>Krug</span><span><i style="background:#9aa3ab;border-radius:50%"></i>Werfer</span>` : "");
+  drawPlan();
+}
+// 항공샷: 템플릿마다 위에서 보이는 블록(위가 빈 블록)을 받아 와서, 조각 위치·회전대로 깔고 높이로 음영
+const DYE = { white: "#e9ecec", orange: "#f07613", magenta: "#bd44b3", light_blue: "#3aafd9", yellow: "#f8c527", lime: "#70b919", pink: "#ed8dac", gray: "#3e4447", light_gray: "#8e8e86", cyan: "#158991", purple: "#792aac", blue: "#35399d", brown: "#724728", green: "#546d1b", red: "#a12722", black: "#141519" };
+const WOOD = { oak: "#a2824e", spruce: "#6b4f2e", dark_oak: "#4a321b", acacia: "#ad5d32", jungle: "#9c6e4a", birch: "#c8b77a", mangrove: "#773934", cherry: "#e2b2a8", bamboo: "#c4b04f" };
+function blockColor(n) {
+  const dye = Object.keys(DYE).sort((a, b) => b.length - a.length).find(d => n.startsWith(d + "_"));
+  if (dye && /wool|carpet|bed|terracotta|candle|banner|concrete|glass/.test(n)) return DYE[dye];
+  const wd = Object.keys(WOOD).sort((a, b) => b.length - a.length).find(w => n.includes(w + "_"));
+  if (/leaves/.test(n)) return "#3f7f2f";
+  if (wd) return /log|wood/.test(n) && !/stripped/.test(n) ? shadeHex(WOOD[wd], 0.75) : WOOD[wd];
+  const R = [[/gilded_blackstone/, "#5a4526"], [/gold_block/, "#e6c23c"], [/blackstone/, "#35303a"], [/nether_wart_block/, "#7a1a1a"], [/crimson|warped/, "#6b2a3a"], [/soul_sand|soul_soil/, "#4e3b2e"], [/purpur/, "#a77ba7"], [/end_stone/, "#dbde9e"], [/end_rod/, "#f2ece0"], [/obsidian/, "#1b1426"], [/shulker/, "#8e5b8e"], [/dragon_head|banner/, "#6b2a6b"],
+    [/sculk/, "#15606a"], [/soul_(fire|lantern|torch)/, "#5fd3d7"], [/lantern|torch|lamp|campfire|glowstone|shroomlight/, "#f0c060"], [/reinforced_deepslate/, "#5a6160"],
+    [/deepslate_tile/, "#55555e"], [/deepslate_brick/, "#64646d"], [/chiseled_deepslate/, "#6e6e77"], [/deepslate/, "#6a6a73"], [/basalt/, "#55565a"],
+    [/oxidized/, "#4fa58c"], [/copper/, "#c06a45"], [/vault|trial_spawner/, "#3c4448"], [/tuff/, "#6c6d66"],
+    [/mossy|moss/, "#5f7a4a"], [/stone_brick/, "#7a7a7a"], [/smooth_stone/, "#9a9a9a"], [/cobble/, "#6f6f6f"], [/andesite/, "#8a8b8b"], [/diorite/, "#c8c8c4"], [/granite/, "#9a6b55"], [/stone|stonecutter|grindstone/, "#7d7d7d"],
+    [/sandstone|sand/, "#d8cc95"], [/terracotta/, "#985f45"], [/bricks/, "#965a46"], [/grass_block/, "#6aa84f"], [/short_grass|tall_grass|fern|vine|sapling|wheat|stem|flower|poppy|dandelion|dead_bush|cactus/, "#5d9a3c"],
+    [/dirt_path/, "#94793e"], [/farmland/, "#6e4b2a"], [/dirt|clay|podzol/, "#8b6a46"], [/water/, "#3f76e4"], [/lava|magma/, "#e0611c"], [/packed_ice|blue_ice/, "#7aa6f0"], [/ice/, "#a5c3f5"], [/snow/, "#f4f8f8"],
+    [/hay/, "#c9a52d"], [/pumpkin/, "#d98a1a"], [/melon/, "#7fae2a"], [/glass/, "#bcd9e0"], [/iron|chain|anvil|cauldron/, "#a7a7a7"], [/bookshelf|lectern|barrel|chest|crafting|cartography|fletching|smithing|loom|composter|note_block/, "#8f6b3f"],
+    [/furnace|smoker|dispenser|dropper|hopper|piston|observer/, "#6a6a6a"], [/redstone|repeater|comparator|lever/, "#b02a1a"], [/bone/, "#e3dcc0"], [/cobweb/, "#dddddd"], [/pot/, "#9a5b3e"], [/bell/, "#e0b533"]];
+  for (const [re, c] of R) if (re.test(n)) return c;
+  return "#8a8a8a";
+}
+function shadeHex(h, f) { const v = parseInt(h.slice(1), 16); return "#" + [16, 8, 0].map(k => Math.min(255, Math.round(((v >> k) & 255) * f)).toString(16).padStart(2, "0")).join(""); }
+const topsCache = {};
+function topsData(name) {
+  if (!topsCache[name]) topsCache[name] = fetch("../jigsaw/" + name + "_tops.json").then(r => r.json()).then(d => {
+    const col = d.B.map(b => { const v = parseInt(blockColor(b).slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; }), T = {};
+    return { col, names: d.B, get(t) {   // 템플릿 → Int16Array [x, y, z, 블록, ...]
+      if (T[t]) return T[t]; const r = d.R[t], sz = (PLAN.tsize[t] || [1, 1, 1])[2], out = [];
+      if (r) for (const c of r.split(";")) { const [k, v] = c.split(":"), xz = +k, a = v.split(","); for (let i = 0; i < a.length; i += 3) out.push(Math.floor(xz / sz), +a[i], xz % sz, +a[i + 1], +a[i + 2]); }
+      return T[t] = Int16Array.from(out); } };   // [x, 맨 위 y, z, 블록, 아래로 이어진 칸 수] × n
+  });
+  return topsCache[name];
+}
+// "자동" 층: 조각마다 상자·용암·금 블록 같은 볼거리가 가장 많이 보이는 높이에서 자름 (같으면 높은 쪽)
+const CUT_W = [[/^(chest|trapped_chest|barrel)$/, 40], [/spawner|vault/, 20], [/^gold_block$/, 5], [/gilded/, 3], [/^lava$/, 2], [/magma/, 1], [/decorated_pot/, 3]];
+function pieceCut(p, tp) {
+  if (p._cut !== undefined) return p._cut;
+  const els = p.el.t === "l" ? p.el.e : [p.el];
+  const cols = new Map(); let lo = 1e9, hi = -1e9;
+  for (const el of els) { if (el.t !== "s") continue; const a = tp.get(el.l);
+    for (let i = 0; i < a.length; i += 5) { const k = a[i] * 4096 + a[i + 2], y = a[i + 1];
+      const n = tp.names[a[i + 3]] || ""; let w = 0; for (const [re, v] of CUT_W) if (re.test(n)) { w = v; break; }
+      if (!cols.has(k)) cols.set(k, []); cols.get(k).push([y, w]); lo = Math.min(lo, y); hi = Math.max(hi, y); } }
+  let best = hi, bs = 0;
+  if (cols.size) { for (const v of cols.values()) v.sort((a, b) => b[0] - a[0]);
+    for (let c = hi; c >= lo; c--) { let sc = 0; for (const v of cols.values()) { const t = v.find(e => e[0] <= c); if (t) sc += t[1]; } if (sc > bs) { bs = sc; best = c; } } }
+  p._score = bs / Math.max(1, (p.bb[3] - p.bb[0] + 1) * (p.bb[5] - p.bb[2] + 1));   // 넓이당 볼거리 (겹친 조각 중 누구를 보여 줄지)
+  return p._cut = (bs > 0 ? best : hi) + p.pos[1];
+}
+// 보루 잔해 "자동" 높이: 종류마다 정한 규칙 (사용자가 정해 준 기준)
+const BASTION_KO = { units: "Wohnquartier", hoglin_stable: "Hoglinställe", treasure: "Schatzraum", bridge: "Brücke" };
+function bastionType(pcs) { const n = (pcs.find(p => p.el.t === "s") || {}).el; const m = n && /bastion\/(units|hoglin_stable|treasure|bridge)/.exec(n.l); return m ? m[1] : ""; }
+function bastionCuts(m, tp) {
+  if (m._bcut) return; m._bcut = true;
+  const ty = bastionType(m.pcs), P = PLAN;
+  const chestsIn = ps => P.chests.filter(c => ps.some(p => c.x >= p.bb[0] && c.x <= p.bb[3] && c.z >= p.bb[2] && c.z <= p.bb[5] && c.y >= p.bb[1] && c.y <= p.bb[4])).map(c => c.y);
+  const mode = (ys, preferHigh) => { const cnt = {}; for (const y of ys) cnt[y] = (cnt[y] || 0) + 1; let best = null, bc = 0;
+    for (const [y, c] of Object.entries(cnt)) if (c > bc || (c === bc && (preferHigh ? +y > best : +y < best))) { bc = c; best = +y; } return best; };
+  const setAll = (ps, y) => { for (const p of ps) { p._cut = y === null ? p.bb[4] : y; p._score = 0; } };
+  const pcs = m.pcs.filter(p => p.el.t === "s" || p.el.t === "l");
+  if (ty === "treasure" || ty === "units") {
+    const isC = p => ty === "treasure" ? /treasure\/(bases|brains|roofs\/center_roof)/.test(p.el.l || "") : /units\/center_pieces/.test(p.el.l || "");
+    const center = pcs.filter(isC), side = pcs.filter(p => !isC(p));
+    const cy = chestsIn(center); setAll(center, ty === "treasure" ? 37 : cy.length ? Math.max(...cy) : null);   // 가운데 건물: 보물 방은 Y 37 고정, 주거 구역은 내려가다 처음 만나는 상자 높이
+    if (ty === "treasure") for (const p of side) { const ys = chestsIn([p]); p._cut = ys.length ? Math.min(...ys) : p.bb[4]; p._score = ys.length ? 1 : 0; }   // 옆 건물: 올라가다 처음 만나는 상자 높이
+    else setAll(side, mode(chestsIn(side), false));   // 주거 구역 옆 건물: 올라가며 상자가 가장 많은 높이
+  } else if (ty === "hoglin_stable") setAll(pcs, mode(chestsIn(pcs), true));   // 마구간: 내려가며 상자가 가장 많은 높이
+  else if (ty === "bridge") {   // 다리: 내려가며 용암이 가장 많이 보이는 높이
+    const cols = new Map(); let lo = 1e9, hi = -1e9;
+    for (const p of pcs) for (const el of (p.el.t === "l" ? p.el.e : [p.el])) { if (el.t !== "s") continue; const a = tp.get(el.l);
+      for (let i = 0; i < a.length; i += 5) { const r = p.rot, q = r === 0 ? [a[i], a[i + 2]] : r === 1 ? [-a[i + 2], a[i]] : r === 2 ? [-a[i], -a[i + 2]] : [a[i + 2], -a[i]];
+        const k = (q[0] + p.pos[0]) * 65536 + (q[1] + p.pos[2]), y = a[i + 1] + p.pos[1], lava = (tp.names[a[i + 3]] || "") === "lava";
+        if (!cols.has(k)) cols.set(k, []); cols.get(k).push([y, lava]); lo = Math.min(lo, y); hi = Math.max(hi, y); } }
+    for (const v of cols.values()) v.sort((x, z) => z[0] - x[0]);
+    let best = hi, bs = -1; for (let c = hi; c >= lo; c--) { let sc = 0; for (const v of cols.values()) { const t = v.find(e => e[0] <= c); if (t && t[1]) sc++; } if (sc > bs) { bs = sc; best = c; } }
+    setAll(pcs, best);
+  }
+}
+function planRaster() {
+  const P = PLAN; if (!P.tops && !Object.keys(P.topsBy || {}).length) return null;
+  const fy = planFloor(), key = fy === null ? "all" : fy;
+  if (P.rkey === key) return P.raster;
+  const [x0, z0] = [P.box[0], P.box[1]], W = P.ext[0], H = P.ext[1];
+  const hy = new Int16Array(W * H).fill(-32768), cb = new Int16Array(W * H).fill(-1), cbT = new Array(W * H), cm = new Int8Array(W * H).fill(-1);
+  // 겹친 구조물: 다른 구조물 중 가장 높은 블록도 기억해서, 위에 있는 구조물을 반투명하게 겹쳐 그림
+  const hy2 = new Int16Array(W * H).fill(-32768), cb2 = new Int16Array(W * H).fill(-1), cbT2 = new Array(W * H), cm2 = new Int8Array(W * H).fill(-1);
+  const MSC = { col: [[154, 116, 68], [154, 116, 68], [107, 90, 69], [154, 116, 68]] };   // 폐광: 통로·교차로·방·계단
+  const cpri = new Float32Array(W * H).fill(-1), cutK = new Uint8Array(W * H);
+  // 같은 구조물 안에서 조각이 겹치면: "자동"일 땐 넓이당 볼거리가 많은 조각이 이김 (지붕·윗층이 상자를 가리지 않게), 같으면 높은 블록
+  const setB = (k, Y, b, tp, m) => {
+    const pri = P.curPri || 0;
+    if (cm[k] === m || cm[k] < 0) { if (pri > cpri[k] || (pri === cpri[k] && Y >= hy[k])) { hy[k] = Y; cb[k] = b; cbT[k] = tp; cm[k] = m; cpri[k] = pri; } return; }
+    if (Y >= hy[k]) { if (hy[k] > hy2[k] || cm2[k] === m) { hy2[k] = hy[k]; cb2[k] = cb[k]; cbT2[k] = cbT[k]; cm2[k] = cm[k]; } hy[k] = Y; cb[k] = b; cbT[k] = tp; cm[k] = m; }
+    else if (Y >= hy2[k] || cm2[k] < 0) { hy2[k] = Y; cb2[k] = b; cbT2[k] = tp; cm2[k] = m; }
+  };
+  const put = (el, pos, r) => {
+    if (el.t === "l") { el.e.forEach(e => put(e, pos, r)); return; }
+    if (el.t !== "s") return;
+    const tp = P.topsBy[P.curSt] || P.tops; if (!tp) return; const a = tp.get(el.l);
+    const cut = fy !== null ? fy : P.curCut;
+    for (let i = 0; i < a.length; i += 5) {
+      const q = r === 0 ? [a[i], a[i + 2]] : r === 1 ? [-a[i + 2], a[i]] : r === 2 ? [-a[i], -a[i + 2]] : [a[i + 2], -a[i]];
+      const X = q[0] + pos[0] - x0, Z = q[1] + pos[2] - z0; let Y = a[i + 1] + pos[1];
+      if (X < 0 || Z < 0 || X >= W || Z >= H) continue;
+      if (Y > cut) { if (Y - a[i + 4] + 1 > cut) continue; Y = cut; cutK[Z * W + X] = 1; }   // 자르는 높이를 지나는 기둥·벽은 잘린 단면으로
+      setB(Z * W + X, Y, a[i + 3], tp, P.curM);
+    }
+  };
+  for (const p of P.all) {
+    P.curSt = p._st; P.curM = p._m || 0;
+    if (p._st === 15) {   // 폐광 조각은 바닥 높이에 나무색 칸으로
+      const Y = p.bb[1]; if (fy !== null && Y > fy) continue;
+      P.curPri = 0; for (let z = p.bb[2]; z <= p.bb[5]; z++) for (let x = p.bb[0]; x <= p.bb[3]; x++) { const X = x - x0, Z = z - z0; if (X >= 0 && Z >= 0 && X < W && Z < H) setB(Z * W + X, Y, p.el.ms, MSC, P.curM); }
+      continue;
+    }
+    { // "전체 보기": 보루 잔해만 종류별 규칙 높이로 자르고, 나머지 구조물은 그대로 위에서 본 항공샷
+      const tp = P.topsBy[p._st] || P.tops, bas = fy === null && tp && p._st === 19;
+      if (bas) bastionCuts(P.members[p._m], tp);
+      P.curCut = bas ? pieceCut(p, tp) : 1e9; P.curPri = bas ? p._score || 0 : 0; }
+    put(p.el, p.pos, p.rot);
+  }
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const g = cv.getContext("2d"), im = g.createImageData(W, H), d = im.data;
+  let lo = 32767, hi = -32768; for (let k = 0; k < W * H; k++) if (cb[k] >= 0) { lo = Math.min(lo, hy[k]); hi = Math.max(hi, hy[k]); }
+  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+    const k = z * W + x; if (cb[k] < 0) continue;
+    const c = cbT[k].col[cb[k]], n = z > 0 && cb[k - W] >= 0 ? hy[k - W] : hy[k];
+    let f = hy[k] > n ? 1.08 : hy[k] < n ? 0.72 : 0.9;           // 지도처럼 북쪽 이웃보다 높으면 밝게
+    f *= 0.7 + 0.3 * (hi > lo ? (hy[k] - lo) / (hi - lo) : 1);     // 낮은 곳은 어둡게
+    if (cutK[k] && hy[k] >= (fy !== null ? fy : -1e9)) f *= 0.82;   // 잘린 단면은 살짝 어둡게
+    let r = c[0] * f, gg = c[1] * f, bl = c[2] * f;
+    if (cb2[k] >= 0) { const c2 = cbT2[k].col[cb2[k]], f2 = 0.7 + 0.3 * (hi > lo ? (hy2[k] - lo) / (hi - lo) : 1), A = 0.3;   // 위 구조물 30%, 아래 구조물 70%
+      r = r * A + c2[0] * f2 * (1 - A); gg = gg * A + c2[1] * f2 * (1 - A); bl = bl * A + c2[2] * f2 * (1 - A); }
+    d[k * 4] = Math.min(255, r); d[k * 4 + 1] = Math.min(255, gg); d[k * 4 + 2] = Math.min(255, bl); d[k * 4 + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  P.rkey = key; P.raster = cv; return cv;
+}
+// 주변 지형: 땅속 구조물은 높이 Y의 단면(돌·동굴·물·용암), 마을은 지표면을 위에서 본 모습
+function biomeGround(id) {
+  const b = (BIOMES.find(v => v.id === id) || {}).en || "";
+  if (/badlands/.test(b)) return [181, 101, 43];
+  if (/desert|beach/.test(b) && !/snowy/.test(b)) return [216, 204, 149];
+  if (/snowy|frozen|ice|grove|jagged|slopes/.test(b)) return [236, 242, 244];
+  if (/stony|peaks|gravelly/.test(b)) return [125, 125, 125];
+  if (/swamp/.test(b)) return [76, 101, 56];
+  if (/jungle/.test(b)) return [70, 150, 40];
+  if (/savanna/.test(b)) return [150, 160, 80];
+  if (/mushroom/.test(b)) return [150, 120, 140];
+  return [106, 168, 79];
+}
+// 게임처럼 구조물이 주변 땅을 다듬은 결과를 반영 (마을 beard_thin, 고대 도시 beard_box, 시련의 방 encapsulate)
+function planBeard(on) {
+  if (!on || mapState.dim !== 0) { hoverEx.beard_set(0, 0, 0, 0, 0); return; }
+  const P = PLAN, TY = { 5: 2, 13: 3, 25: 4 }, rig = [], jn = [];
+  for (const p of P.beardFull || P.full) { if (p._st === 15) continue; if (p.el.pr !== "t") rig.push(p.bb[0], p.bb[1], p.bb[2], p.bb[3], p.bb[4], p.bb[5], p.gld || 1, TY[p._st]); for (const j of p.jn || []) jn.push(...j); }
+  const a = hoverEx.malloc(rig.length * 4 + 4), b = hoverEx.malloc(jn.length * 4 + 4);
+  new Int32Array(hoverEx.memory.buffer, a, rig.length).set(rig); new Int32Array(hoverEx.memory.buffer, b, jn.length).set(jn);
+  hoverEx.beard_set(a, rig.length / 8, b, jn.length / 3, 0); hoverEx.free(a); hoverEx.free(b);
+}
+function planTerrain() {
+  const P = PLAN; if (P.st0 === 27 || mapState.dim !== 0) return null;   // 엔드 유적은 높이를 정확히 몰라서 지형 단면을 그리지 않음
+  if (P.st === 5 ? P.surf : P.terr[planFloor() === null ? P.repY : planFloor()]) return P.st === 5 ? P.surf : P.terr[planFloor() === null ? P.repY : planFloor()];
+  hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
+  planBeard(true);
+  try { return planTerrain2(); } finally { planBeard(false); }
+}
+function planTerrain2() {
+  const P = PLAN, W = P.ext[0], H = P.ext[1], [x0, z0] = P.box;
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const g = cv.getContext("2d"), im = g.createImageData(W, H), d = im.data;
+  if (P.st === 5) {
+    if (P.surf) return P.surf;
+    const hp = hoverEx.malloc(W * H * 2), wp = hoverEx.malloc(W * H);
+    hoverEx.surf_area(x0, z0, W, H, hp, wp);
+    const hy = new Int16Array(hoverEx.memory.buffer, hp, W * H).slice(), wt = new Uint8Array(hoverEx.memory.buffer, wp, W * H).slice();
+    hoverEx.free(hp); hoverEx.free(wp);
+    const bio = {};
+    let lo = 1e9, hi = -1e9; for (const v of hy) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+      const k = z * W + x, bk = (x >> 2) + "," + (z >> 2);
+      if (bio[bk] === undefined) bio[bk] = biomeGround(hoverEx.biome_at(x0 + x, z0 + z, hy[k]));
+      const c = wt[k] ? [63, 118, 228] : bio[bk], n = z > 0 ? hy[k - W] : hy[k];
+      let f = wt[k] ? 1 : hy[k] > n ? 1.08 : hy[k] < n ? 0.74 : 0.9; f *= 0.75 + 0.25 * (hi > lo ? (hy[k] - lo) / (hi - lo) : 1);
+      d[k * 4] = Math.min(255, c[0] * f); d[k * 4 + 1] = Math.min(255, c[1] * f); d[k * 4 + 2] = Math.min(255, c[2] * f); d[k * 4 + 3] = 255;
+    }
+    g.putImageData(im, 0, 0); return P.surf = cv;
+  }
+  const fy = planFloor(), y = fy === null ? P.repY : fy;
+  if (P.terr[y]) return P.terr[y];
+  const bp = hoverEx.malloc(W * H);
+  hoverEx.slice_area(x0, z0, W, H, y, bp);
+  const u = new Uint8Array(hoverEx.memory.buffer, bp, W * H).slice(); hoverEx.free(bp);
+  const rock = y < 0 ? [58, 50, 44] : [96, 88, 78], C = [rock, [14, 17, 20], [47, 95, 191], [208, 84, 28]];
+  for (let k = 0; k < W * H; k++) { const c = C[u[k]]; d[k * 4] = c[0]; d[k * 4 + 1] = c[1]; d[k * 4 + 2] = c[2]; d[k * 4 + 3] = 255; }
+  g.putImageData(im, 0, 0); return P.terr[y] = cv;
+}
+function planView() {
+  const cv = $("planBox").querySelector("canvas"), w = cv.clientWidth, h = cv.clientHeight;
+  if (!PLAN.s) PLAN.s = Math.min(w / (PLAN.ext[0] + 8), h / (PLAN.ext[1] + 8));
+  return { cv, w, h, sx: X => (X - PLAN.cx) * PLAN.s + w / 2, sz: Z => (Z - PLAN.cz) * PLAN.s + h / 2 };
+}
+function planFloor() { const b = $("planBox"); return b.querySelector(".pall").checked ? null : +b.querySelector(".py").value; }
+function drawPlan() {
+  planLootCount();
+  if (!PLAN.on || !PLAN.pcs) return;
+  const { cv, w, h, sx, sz } = planView(), dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const fy = planFloor(); $("planBox").querySelector(".pyv").textContent = fy === null ? "" : "Y " + fy;
+  const on = p => fy === null || (p.bb[1] <= fy && p.bb[4] >= fy);
+  const ras = planRaster(), outline = $("planBox").querySelector(".pol").checked;
+  if ($("planBox").querySelector(".pter").checked) {
+    let t = null; try { t = planTerrain(); } catch (e) {}
+    if (t) { g.imageSmoothingEnabled = false; g.drawImage(t, sx(PLAN.box[0]), sz(PLAN.box[1]), PLAN.ext[0] * PLAN.s, PLAN.ext[1] * PLAN.s); }
+    if (PLAN.st !== 5 && PLAN.st0 !== 27 && mapState.dim === 0) $("planBox").querySelector(".pyv").textContent = "Geländeschnitt Y " + (fy === null ? PLAN.repY : fy);
+  }
+  for (const p of [...PLAN.pcs].filter(p => p._st === 27 || p._st === 18).sort((a, b) => a.bb[1] - b.bb[1])) {   // 엔드 유적·네더 요새: 블록 그림이 없어서 방 종류별 색 칸
+    const a = sx(p.bb[0]), b2 = sz(p.bb[2]), ww = (p.bb[3] - p.bb[0] + 1) * PLAN.s, hh = (p.bb[5] - p.bb[2] + 1) * PLAN.s;
+    g.globalAlpha = on(p) ? 0.85 : 0.15; g.fillStyle = planColor(27, p); g.fillRect(a, b2, ww, hh);
+    g.globalAlpha = on(p) ? 0.9 : 0.15; g.strokeStyle = "#0b0f12"; g.lineWidth = 1; g.strokeRect(a + .5, b2 + .5, ww - 1, hh - 1);
+    if (p.el.l === "NeCSR" && (fy === null || (fy >= p.bb[1] + 4 && fy <= p.bb[4]))) {   // 네더 사마귀 밭: 계단 밑 영혼 모래 위 (월드 대조로 확인한 자리)
+      const odd = p.rot & 1, LX = odd ? [4, 5, 6, 7, 8] : [3, 4, 8, 9], LZ = odd ? [3, 4, 8, 9] : [4, 5, 6, 7, 8];
+      g.globalAlpha = 1; g.fillStyle = "#c0263a";
+      for (const lx of LX) for (const lz of LZ) g.fillRect(sx(p.bb[0] + lx), sz(p.bb[2] + lz), Math.max(2, PLAN.s - 0.5), Math.max(2, PLAN.s - 0.5));
+    }
+  }
+  g.globalAlpha = 1;
+  if (ras) { g.imageSmoothingEnabled = false; g.drawImage(ras, sx(PLAN.box[0]), sz(PLAN.box[1]), PLAN.ext[0] * PLAN.s, PLAN.ext[1] * PLAN.s); }
+  const order = ras && !outline ? [] : [...PLAN.pcs].sort((a, b) => (on(a) - on(b)) || (a.bb[1] - b.bb[1]));
+  for (const p of order) {
+    if (ras) { if (!on(p)) continue; g.globalAlpha = 0.8; g.strokeStyle = planColor(p._st, p); g.lineWidth = 1.5; g.strokeRect(sx(p.bb[0]) + .5, sz(p.bb[2]) + .5, (p.bb[3] - p.bb[0] + 1) * PLAN.s - 1, (p.bb[5] - p.bb[2] + 1) * PLAN.s - 1); continue; }
+    const a = sx(p.bb[0]), b = sz(p.bb[2]), ww = (p.bb[3] - p.bb[0] + 1) * PLAN.s, hh = (p.bb[5] - p.bb[2] + 1) * PLAN.s;
+    const street = p._st === 5 && /streets|terminators/.test(p.el.l || "");
+    g.globalAlpha = on(p) ? (fy === null ? (street ? 0.3 : 0.55) : 0.9) : 0.12;
+    g.fillStyle = planColor(p._st, p); g.fillRect(a, b, ww, hh);
+    g.globalAlpha = on(p) ? 0.9 : 0.15; g.strokeStyle = "#0b0f12"; g.lineWidth = 1; g.strokeRect(a + .5, b + .5, ww - 1, hh - 1);
+  }
+  g.globalAlpha = 1;
+  if ($("planBox").querySelector(".plb").checked) for (const p of PLAN.pcs) {   // 방 이름: 자바·베드락 같은 표(PLAN_LABEL)에서 꺼내 씀. 모든 칸을 다 그린 뒤 맨 위에
+    const s = planLabel(p); if (!s || !on(p)) continue;
+    const ww = (p.bb[3] - p.bb[0] + 1) * PLAN.s, hh = (p.bb[5] - p.bb[2] + 1) * PLAN.s, x = sx(p.bb[0]) + ww / 2, y = sz(p.bb[2]) + hh / 2;
+    // 글자 크기는 방 칸에 맞춤: 가로의 85%, 세로의 40%를 넘지 않고, 너무 작아지면 안 씀
+    g.font = "bold 100px sans-serif"; const k = Math.min(ww * 0.85 / g.measureText(s).width * 100, hh * 0.4, 28); if (k < 7) continue;
+    g.font = `bold ${k}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,.85)"; g.lineWidth = Math.max(2, k / 4); g.strokeText(s, x, y); g.fillStyle = "#fff"; g.fillText(s, x, y); g.textBaseline = "alphabetic"; }
+  if (PLAN.selPiece && outline) { const p = PLAN.selPiece; g.globalAlpha = 1; g.lineWidth = 3; g.strokeStyle = "#fff"; g.strokeRect(sx(p.bb[0]) + 1, sz(p.bb[2]) + 1, (p.bb[3] - p.bb[0] + 1) * PLAN.s - 2, (p.bb[5] - p.bb[2] + 1) * PLAN.s - 2); }
+  const r = Math.max(3, Math.min(7, PLAN.s * 0.6)), icon = $("planBox").querySelector(".pic").checked, looted = lootedSet();
+  const draw = (c, i) => {
+    const vis = fy === null || Math.abs(c.y - fy) <= 4;
+    const px = sx((c.big ? (c.x + c.x2) / 2 : c.x) + 0.5), pz = sz((c.big ? (c.z + c.z2) / 2 : c.z) + 0.5), hot = i === PLAN.hov, sel = i === PLAN.sel;
+    const vert = c.big && c.x === c.x2, done = looted.has(chestKey(c));   // 큰 상자: 실제로 붙은 방향(남북이면 세로)
+    g.globalAlpha = (vis ? 1 : 0.2) * (done && !hot && !sel ? 0.45 : 1);
+    if (icon && /^chests\//.test(c.t) && !/barrel/.test(c.t)) {   // 상자 아이콘: 나무 상자 + 금색 걸쇠
+      const k = Math.max(12, Math.min(20, PLAN.s * 1.2)) * (hot ? 1.6 : sel ? 1.3 : 1), kw = c.big && !vert ? k * 1.8 : k, kh = vert ? k * 1.8 : k, a = px - kw / 2, b = pz - kh / 2;   // 큰 상자는 붙은 방향으로 길게
+      g.fillStyle = "#8b5a2b"; g.fillRect(a, b, kw, kh);
+      g.fillStyle = "#6b4220"; g.fillRect(a, b + kh * 0.42, kw, kh * 0.08);
+      g.fillStyle = "#f2c94c"; g.fillRect(px - k * 0.1, b + kh * 0.32, k * 0.2, k * 0.26);
+      g.lineWidth = hot || sel ? 2 : 1; g.strokeStyle = hot || sel ? "#fff" : "#2a1a0c"; g.strokeRect(a + .5, b + .5, kw - 1, kh - 1);
+    } else {
+      // 큰 상자: 두 칸 자리를 잇는 알약 모양 (원이 찌그러진 타원으로 보이지 않게). 두 칸이 거의 겹쳐 보이면 그냥 원
+      const rr = hot ? r * 1.9 + 2 : sel ? r + 3 : r; g.beginPath();
+      const hx = c.big ? (sx(c.x2 + .5) - sx(c.x + .5)) / 2 : 0, hz = c.big ? (sz(c.z2 + .5) - sz(c.z + .5)) / 2 : 0;
+      if (c.big && Math.hypot(hx, hz) > rr * 0.6) { g.lineCap = "round"; g.lineWidth = rr * 2 + 2.4; g.strokeStyle = hot || sel ? "#fff" : "#000"; g.moveTo(px - hx, pz - hz); g.lineTo(px + hx, pz + hz); g.stroke();
+        g.beginPath(); g.lineWidth = rr * 2; g.strokeStyle = chestColor(c.t); g.moveTo(px - hx, pz - hz); g.lineTo(px + hx, pz + hz); g.stroke(); g.lineCap = "butt"; }
+      else { g.arc(px, pz, rr, 0, 7); g.fillStyle = chestColor(c.t); g.fill(); g.lineWidth = hot || sel ? 2.5 : 1.2; g.strokeStyle = hot || sel ? "#fff" : "#000"; g.stroke(); }
+    }
+    if (done) {   // 털었음: 초록 체크
+      g.globalAlpha = vis ? 1 : 0.3; const q = Math.max(5, r * 0.9); g.beginPath(); g.moveTo(px - q, pz); g.lineTo(px - q * 0.3, pz + q * 0.7); g.lineTo(px + q, pz - q * 0.8);
+      g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = 4.5; g.strokeStyle = "#fff"; g.stroke(); g.lineWidth = 2.5; g.strokeStyle = "#2f9e44"; g.stroke(); g.lineCap = "butt"; g.lineJoin = "miter";
+    }
+  };
+  PLAN.chests.forEach((c, i) => { if (i !== PLAN.hov && i !== PLAN.sel) draw(c, i); });
+  { const st = new Map(); PLAN.chests.forEach(c => { const k = c.x + "," + c.z; st.set(k, (st.get(k) || 0) + 1); });   // 같은 자리에 위아래로 쌓인 상자 수
+    g.font = "bold 10px sans-serif"; g.textAlign = "center";
+    for (const [k, n] of st) if (n > 1) { const [x, z] = k.split(",").map(Number), bx = sx(x + .5) + 8, by = sz(z + .5) - 8;
+      g.globalAlpha = 1; g.beginPath(); g.arc(bx, by, 7, 0, 7); g.fillStyle = "#e5484d"; g.fill(); g.fillStyle = "#fff"; g.fillText(String(n), bx, by + 3.5); } }
+  if (PLAN.multi) for (const k of PLAN.multi) { const c = PLAN.chests[k]; g.globalAlpha = 1; g.lineWidth = 2; g.strokeStyle = "#fff"; g.beginPath(); g.arc(sx((c.big ? (c.x + c.x2) / 2 : c.x) + .5), sz((c.big ? (c.z + c.z2) / 2 : c.z) + .5), r + 4, 0, 7); g.stroke(); }
+  if (PLAN.sel >= 0) draw(PLAN.chests[PLAN.sel], PLAN.sel);
+  if (PLAN.hov >= 0 && PLAN.hov !== PLAN.sel) draw(PLAN.chests[PLAN.hov], PLAN.hov);
+  g.globalAlpha = 1;
+  g.fillStyle = "#e8eee9"; g.font = "bold 13px sans-serif"; g.textAlign = "center"; g.fillText("N", w - 22, 22);
+  g.beginPath(); g.moveTo(w - 22, 28); g.lineTo(w - 27, 40); g.lineTo(w - 17, 40); g.closePath(); g.fill();
+  // 축척: 16블록(청크 하나)
+  const L = 16 * PLAN.s; g.fillRect(12, 14, L, 2); g.textAlign = "left"; g.font = "11px sans-serif"; g.fillText("16 Blöcke", 12 + L + 6, 19);
+}
+// 누른 자리 근처의 상자들 (높이와 상관없이 전부, 가까운 순)
+function planHits(px, py) {
+  const { sx, sz } = planView(), r = Math.max(14, PLAN.s * 1.2), out = [];
+  PLAN.chests.forEach((c, i) => { const d = Math.hypot(sx((c.big ? (c.x + c.x2) / 2 : c.x) + .5) - px, sz((c.big ? (c.z + c.z2) / 2 : c.z) + .5) - py); if (d < r) out.push([d, i]); });
+  return out.sort((a, b) => a[0] - b[0]).map(v => v[1]);
+}
+function planHit(px, py) { const h = planHits(px, py); return h.length ? h[0] : -1; }
+function planHover(px, py) {
+  const tip = $("planBox").querySelector(".tip"), i = planHit(px, py);
+  if (i !== PLAN.hov) { PLAN.hov = i; $("planBox").querySelector("canvas").style.cursor = i >= 0 ? "pointer" : "grab"; drawPlan(); }
+  if (i >= 0) { const c = PLAN.chests[i], n = planHits(px, py).length; tip.textContent = n > 1 ? `Truhen ${n} übereinander · klicken zum Auswählen` : `${c.big ? "Große " : ""}${TABLE_KO[c.t] || c.t} · ${c.x}, ${c.y}, ${c.z}`; return; }
+  const X = Math.floor((px - planView().w / 2) / PLAN.s + PLAN.cx), Z = Math.floor((py - planView().h / 2) / PLAN.s + PLAN.cz), fy = planFloor();
+  const p = PLAN.pcs.filter(p => X >= p.bb[0] && X <= p.bb[3] && Z >= p.bb[2] && Z <= p.bb[5] && (fy === null || (p.bb[1] <= fy && p.bb[4] >= fy))).pop();
+  tip.textContent = `X ${X}, Z ${Z}` + (p ? ` · ${(p.el.l || (p.el.e && p.el.e[0].l) || "").split("/").slice(-2).join("/")} (Y ${p.bb[1]}~${p.bb[4]})` : "");
+}
+// 조각 이름을 대충 한국어로 (원래 이름도 같이 보여 줌)
+const PIECE_KO = [["city_center", "Stadtzentrum"], ["barracks", "Baracke"], ["sauna", "Sauna"], ["ice_box", "Eiskammer"], ["tall_ruin", "Hohe Ruine"], ["small_statue", "Kleine Statue"], ["large_ruin", "Große Ruine"], ["medium_ruin", "Mittlere Ruine"], ["small_ruin", "Kleine Ruine"], ["camp", "Lager"], ["entrance", "Eingang"], ["walls", "Mauer"], ["wall", "Mauer"],
+  ["corridor", "Gang"], ["chamber", "Kampfkammer"], ["intersection", "Kreuzung"], ["reward", "Belohnungsraum"], ["spawner", "Spawner"], ["decor", "Verzierung"], ["atrium", "Atrium"], ["hallway", "Gang"], ["dispenser", "Werfer"], ["chests", "Truhe"], ["addon", "Anbau"], ["assembly", "Montage"], ["eruption", "Eruption"], ["slanted", "Rampe"], ["pedestal", "Sockel"], ["ominous", "Unheilvoll"],
+  ["meeting_point", "Dorfzentrum"], ["fountain", "Brunnen"], ["animal_pen", "Tiergehege"], ["armorer", "Haus des Panzermachers"], ["butcher", "Fleischerei"], ["cartographer", "Haus des Kartografen"], ["fisher", "Haus des Fischers"], ["fletcher", "Haus des Pfeilmachers"], ["library", "Bibliothek"], ["mason", "Haus des Steinmetzes"], ["shepherd", "Haus des Schäfers"], ["tannery", "Gerberei"], ["temple", "Tempel"], ["tool_smith", "Haus des Werkzeugschmieds"], ["weaponsmith", "Haus des Waffenschmieds"], ["weapon_smith", "Haus des Waffenschmieds"], ["stable", "Ställe"], ["farm", "Feld"], ["house", "Haus"], ["hut", "Hütte"],
+  ["straight", "Gerade Straße"], ["crossroad", "Kreuzung"], ["corner", "Eckstraße"], ["turn", "Abbiegende Straße"], ["terminator", "Straßenende"], ["lamp", "Laterne"], ["streets", "P"]];
+function pieceName(p) {
+  if (p._st === 18) return { ko: NE_KO[p.el.l] || p.el.l, raw: p.el.l };
+  if (p._st === 27) return { ko: SH_KO[p.el.l] || p.el.l, raw: p.el.l };
+  if (p._st === 15) return { ko: "Mine: " + MS_KO[p.el.ms], raw: p.el.l };
+  const n = p.el.t === "s" ? p.el.l : p.el.t === "l" ? p.el.e.map(e => e.l || "").find(Boolean) || "" : "";
+  const last = n.split("/").pop(), size = /small/.test(last) ? "Klein " : /medium/.test(last) ? "Mittel " : /big|large/.test(last) ? "Große " : "";
+  const hit = PIECE_KO.find(([k]) => last.includes(k)) || PIECE_KO.find(([k]) => n.includes(k));
+  const num = (last.match(/_(\d+)$/) || [])[1];
+  return { ko: hit ? size + hit[1] + (num ? " " + num : "") : last, raw: n };
+}
+function pieceAt(px, py) {
+  const v = planView(), X = Math.floor((px - v.w / 2) / PLAN.s + PLAN.cx), Z = Math.floor((py - v.h / 2) / PLAN.s + PLAN.cz), fy = planFloor();
+  const c = PLAN.pcs.filter(p => X >= p.bb[0] && X <= p.bb[3] && Z >= p.bb[2] && Z <= p.bb[5] && (fy === null || (p.bb[1] <= fy && p.bb[4] >= fy)));
+  c.sort((a, b) => (a.bb[3] - a.bb[0] + 1) * (a.bb[5] - a.bb[2] + 1) - (b.bb[3] - b.bb[0] + 1) * (b.bb[5] - b.bb[2] + 1));   // 겹치면 작은 조각 먼저
+  return c[0] || null;
+}
+function pieceHtml(p) {
+  const nm = pieceName(p), b = p.bb, W = b[3] - b[0] + 1, D = b[5] - b[2] + 1, H = b[4] - b[1] + 1;
+  const inside = PLAN.chests.map((c, i) => [c, i]).filter(([c]) => c.x >= b[0] && c.x <= b[3] && c.z >= b[2] && c.z <= b[5] && c.y >= b[1] && c.y <= b[4]);
+  const cnt = {}; for (const [c] of inside) { const k = /pots\//.test(c.t) ? "Verzierter Krug" : /dispensers\//.test(c.t) ? "Werfer" : /barrel/.test(c.t) ? "Fass" : "Truhe"; cnt[k] = (cnt[k] || 0) + 1; }
+  const ROT = ["Keine", "Im Uhrzeigersinn 90°", "180°", "Gegen den Uhrzeigersinn 90°"];
+  const grp = PLAN.members && PLAN.members.length > 1;
+  const sub = PLAN.full.filter(q => q !== p && q.el.t !== "f" && q.bb[0] >= b[0] && q.bb[3] <= b[3] && q.bb[2] >= b[2] && q.bb[5] <= b[5] && q.bb[1] >= b[1] && q.bb[4] <= b[4]).length;
+  const row = (k, v) => `<tr><td class="d">${k}</td><td>${v}</td></tr>`;
+  return `<div class="pcinfo"><b>${escH(nm.ko)}</b><br><span class="d">${escH(nm.raw)}</span>
+    <table>${grp ? row("Bauwerke", `${p._m + 1}. ${PLAN_NAME[p._st]}`) : ""}
+    ${row("Größe", `B ${W} × L ${D} × H ${H} Blöcke`)}
+    ${row("Höhe", `Y ${b[1]} ~ ${b[4]}`)}
+    ${row("Bereich", `X ${b[0]} ~ ${b[3]}<br>Z ${b[2]} ~ ${b[5]}`)}
+    ${row("Drehung", ROT[p.rot] || "-")}
+    ${row("Geländeanpassung", p.el.pr === "t" ? "Folgt dem Boden" : "Starr (behält seine Form)")}
+    ${row("Bauschritt", `${p.depth} (0 = Startteil)`)}
+    ${sub ? row("Kleine Teile darin", sub + "") : ""}
+    ${row("Behälter", Object.keys(cnt).length ? Object.entries(cnt).map(([k, v]) => `${k} ${v}`).join(", ") : "Keine")}</table>
+    ${inside.length ? `<ul class="pcl">${inside.map(([c, i]) => `<li><a href="#" data-c="${i}">${escH(TABLE_KO[c.t] || c.t)}</a> <span class="d">${c.x}, ${c.y}, ${c.z}</span></li>`).join("")}</ul>` : ""}</div>`;
+}
+// 오른쪽 칸의 "선택한 것" (상자·조각). null이면 닫기
+function planDetail(title, html) {
+  const b = $("planBox"); if (!b) return; const sec = b.querySelector(".pdet");
+  if (!title) { const cp = b.querySelector(".cpop"); if (cp) cp.hidden = true; }
+  if (!title) { sec.hidden = true; if (PLAN.multi) { PLAN.multi = null; if (PLAN.pcs) drawPlan(); } if (PLAN.sel >= 0 || PLAN.selPiece) { PLAN.sel = -1; PLAN.selPiece = null; if (PLAN.pcs) drawPlan(); } return; }
+  sec.hidden = false; b.querySelector(".pdt").textContent = title; b.querySelector(".pdb").innerHTML = html; b.querySelector(".pi").scrollTop = 0;
+}
+function planOpenChest(i) {
+  PLAN.sel = i; PLAN.selPiece = null; drawPlan();
+  const c = PLAN.chests[i], grp = PLAN.members && PLAN.members.length > 1;
+  planDetail(grp && PLAN.showSet.size > 1 ? `${PLAN_NAME[PLAN.members[c._m].st]} – Truhe` : "Truhe", `<label class="lootchk"><input type="checkbox" class="lchk"${lootedSet().has(chestKey(c)) ? " checked" : ""}> Geplündert <small>(als Haken im Grundriss gezeigt, in diesem Browser gemerkt)</small></label><div class="loot">${chestHtml(c)}</div>`);
+  const cb = $("planBox").querySelector(".pdb .lchk"); if (cb) cb.onchange = () => { setLooted(c, cb.checked); drawPlan(); planLootCount(); };
+}
+/* 평면도 제목 옆: 털은 상자 수 */
+function planLootCount() {
+  const b = $("planBox"); if (!b || !PLAN.chests) return; let el = b.querySelector(".lcnt");
+  const L = lootedSet(), n = PLAN.chests.filter(c => /^chests\//.test(c.t) && L.has(chestKey(c))).length, tot = PLAN.chests.filter(c => /^chests\//.test(c.t)).length;
+  if (!el) { el = document.createElement("span"); el.className = "lcnt"; const pt = b.querySelector(".pt"); if (!pt) return; pt.after(el); }
+  el.textContent = n ? `Geplündert ${n}/${tot}` : ""; el.hidden = !n;
+}
+function planClick(px, py) {
+  const hs = planHits(px, py);
+  const pop = $("planBox").querySelector(".cpop");
+  if (!pop.hidden) { pop.hidden = true; PLAN.multi = null; drawPlan(); return; }   // 떠 있던 선택 창은 지도를 누르면 닫기만
+  if (hs.length > 1) {   // 여러 상자가 겹친 자리: 누른 곳 위에 작은 창으로 나란히 보여 주고 고르기
+    const fy = planFloor(); hs.sort((a, b) => PLAN.chests[b].y - PLAN.chests[a].y);
+    PLAN.sel = -1; PLAN.selPiece = null; PLAN.multi = hs; drawPlan();
+    pop.innerHTML = `<div class="cpt">Truhe ${hs.length} Truhen übereinander</div><div class="cpl">${hs.map(k => { const c = PLAN.chests[k], far = fy !== null && Math.abs(c.y - fy) > 4;
+      return `<button type="button" data-c="${k}"${far ? ' class="far"' : ""}><i style="background:${chestColor(c.t)}"></i><b>Y ${c.y}</b><span>${lootedSet().has(chestKey(c)) ? "✓ " : ""}${c.big ? "Große " : ""}${escH(TABLE_KO[c.t] || c.t)}</span></button>`; }).join("")}</div>`;
+    pop.hidden = false;
+    const cw = pop.parentNode.clientWidth, pw = pop.offsetWidth, ph = pop.offsetHeight;
+    pop.style.left = Math.max(6, Math.min(cw - pw - 6, px - pw / 2)) + "px";
+    pop.style.top = (py - ph - 16 >= 6 ? py - ph - 16 : py + 16) + "px";
+    pop.querySelectorAll("button[data-c]").forEach(bt => bt.onclick = ev => { ev.stopPropagation(); pop.hidden = true; PLAN.multi = null; planOpenChest(+bt.dataset.c); });
+    return;
+  }
+  PLAN.multi = null;
+  const i = hs.length ? hs[0] : -1;
+  if (i < 0) {   // 상자가 아니면, 조각 테두리를 켜 둔 경우 그 조각 정보
+    if (!$("planBox").querySelector(".pol").checked) { planDetail(null); return; }
+    const p = pieceAt(px, py); if (!p) { planDetail(null); return; } PLAN.selPiece = p; PLAN.sel = -1; drawPlan();
+    planDetail("Teil", pieceHtml(p)); const pi = $("planBox").querySelector(".pdb");
+    pi.querySelectorAll(".pcl a").forEach(a => a.onclick = ev => { ev.preventDefault(); const k = +a.dataset.c; PLAN.sel = k; drawPlan(); pi.insertAdjacentHTML("beforeend", `<div class="loot">${chestHtml(PLAN.chests[k])}</div>`); });
+    return;
+  }
+  planOpenChest(i);
+}
+// 링크 공유: 시드·차원·위치·확대를 주소 # 뒤에 담음
+function shareUrl() {
+  const q = `s=${encodeURIComponent(lastSeedText || mapState.seed)}&d=${mapState.dim}&x=${Math.round(mapState.cx)}&z=${Math.round(mapState.cz)}&b=${+mapState.bpp.toFixed(3)}`;
+  return location.href.split("#")[0] + "#" + q;
+}
+$("shareBtn").addEventListener("click", async () => {
+  const u = shareUrl(); let ok = false;
+  try { await navigator.clipboard.writeText(u); ok = true; } catch (e) {}
+  if (!ok) { const t = document.createElement("textarea"); t.value = u; document.body.appendChild(t); t.select(); try { ok = document.execCommand("copy"); } catch (e) {} t.remove(); }
+  $("shareMsg").textContent = ok ? "Kopiert" : u;
+});
+function readHash() {
+  try {
+    const h = new URLSearchParams((location.hash || "").slice(1)); if (!h.get("s")) return null;
+    return { s: h.get("s"), d: +h.get("d") || 0, x: +h.get("x"), z: +h.get("z"), b: +h.get("b") };
+  } catch (e) { return null; }
+}
+// 폐허가 된 차원문 (1.16.x): 틀을 켜려면 흑요석이 몇 개 더 필요한지
+const RP_VP = ["Oberfläche", "Unterirdisch", "In einem Berg", "Halb vergraben", "Unter Wasser"];
+function rpInfo(ex, x, z) {
+  const r = ex.rp_frame(x, z); if (r < 0) return null; const o = new Int32Array(ex.memory.buffer, ex.out_ptr(), 128);
+  return { need: r, y: o[100], vp: o[101], t: o[102], cry: o[104], ok: o[105], risk: o[113] };
+}
+function rpTxt(hit) {
+  if (hit.st !== 11 || !flagOK(11) || !mainEx || !mainEx.rp_frame || mapState.dim !== 0) return "";
+  mainEx.set_seed(mapState.lo, mapState.hi, MCV); const r = rpInfo(mainEx, hit.x, hit.z); if (!r) return "";
+  const t = r.need >= 99 ? "Der Rahmen ist eingestürzt und muss neu gebaut werden" : r.need === 0 ? "Kann sofort entzündet werden" : `Noch ${r.need} Obsidian nötig zum Entzünden${r.cry ? ` (davon ${r.cry} Plätze für weinenden Obsidian)` : ""}`;
+  const rk = r.risk && r.need < 99 ? `<br><span class="d">Wenn Netherrack nachrutscht, können bis zu ${r.risk} weitere Obsidian verloren gehen</span>` : "";
+  return `<br><span class="d">Portal Y ${r.y} · ${RP_VP[r.vp]}</span><br><b>Rahmen: ${t}</b>${rk}`;
+}
+function edNote(st, hit) {
+  if (st === 19) return '<br><span class="d">Mit einer echten Bedrock-Welt bestätigt.</span>';
+  if (st === 208) return '<br><span class="d">Die Reihenfolge der Portale in Bedrock wurde mit einer Welt geprüft. Bei den verbundenen äußeren Portalen stimmen 10 von 11 Portalen der Welt auf 10 Blöcke genau.</span>';
+  if (st === 209) return '<br><span class="d">In Bedrock stimmt die Lage der äußeren Portale meist auf 10 Blöcke genau (10 von 11 Portalen der Welt). Gelegentlich weicht sie etwa 30 Blöcke ab.</span>';
+  if (st === 5) return '<br><span class="d">Dorfstelle und -art in Bedrock: die Truhenarten der Häuser stimmten bei allen 28 Dörfern einer echten Welt (ob verlassen, ist noch unbekannt)</span>';
+  if (st === 4) return '<br><span class="conf likely">Wahrscheinlich</span><br><span class="d">Iglukeller in Bedrock: alle 11 Iglus einer echten Welt stimmten</span>';
+  if (st === 19) return '<br><span class="conf likely">Wahrscheinlich</span><br><span class="d">Bastionsart in Bedrock: die Truhenarten stimmten bei 26 von 27 Bastionen einer echten Welt (1 hatte keine Truhe zum Prüfen)</span>';
+  if (st === 17) return '<br><span class="conf likely">Wahrscheinlich</span><br><span class="d">Geoden in Bedrock: alle 1431 Geoden einer echten Welt wurden gefunden, und an etwa 84 % der markierten Stellen gibt es wirklich eine (solche in Höhlen oder Wasser entstehen nicht).</span>';
+  if (st === 201) return '<br><span class="conf likely">Wahrscheinlich</span><br><span class="d">Im Vergleich mit einer echten Bedrock-Welt gab es 93–94 % der vorhergesagten Verliese, und 82–87 % der echten wurden gefunden.</span>';
+  if (st === 202 || st === 203) return '<br><span class="conf sure">Fast sicher</span><br><span class="d">Bedrock: alle 26 Lavaseen einer echten Welt stimmten</span>';
+  if (st === 204) return '<br><span class="conf likely">Wahrscheinlich</span><br><span class="d">Das Aushöhlen von Höhlen und Schluchten in Bedrock stimmt zu 96–98 % mit den unterirdischen Hohlräumen einer echten Welt überein</span>';
+  if (st === 207) return '<br><span class="d">Reihenfolge und Lage der Säulen mit einem Bedrock-End geprüft.</span>';
+  if (st === 200) return '<br><span class="d">Höhleneingänge in Bedrock: berechnet Rauschhöhlen plus Höhlenfräsen und Schluchten im Bedrock-Stil (Weltabgleich: 98 % der unterirdischen Hohlräume stimmen).</span>';
+  if (st === 7 || st === 8) return '<br><span class="d">Mit 5 Bedrock-Welten geprüft. Stellen, die die Biomprüfung von Bedrock nicht bestehen, werden aussortiert (gelegentlich entsteht ein Schiffswrack trotzdem nicht).</span>';
+  if (st === 121) return '<br><span class="d">Endschiffe in Bedrock: alle 18 einer echten Welt stimmten</span>';
+  if (st === 21) return '<br><span class="d">Mit 2 Bedrock-Ends geprüft (samt Bodenhöhen-Bedingung stimmten alle 28 echten Siedlungen).</span>';
+  if (st === 18) return '<br><span class="d">Mit einer echten Bedrock-Welt bestätigt.</span>';
+  if (st === 27) return '<br><span class="d">Festungen in Bedrock: 3 unter Dörfern + einige je 3200-Block-Zelle. 105 von 106 der Chunkbase-Liste stimmten, und 1 in einer echten Welt.</span>';
+  if (st === 101) return '<br><span class="d">Silberfischspawner im Portalraum in Bedrock (1 in einer echten Welt stimmte in Lage und Höhe)</span>';
+  if (st === 102) return '<br><span class="d">Lohenspawner in Bedrock (alle 40 einer echten Welt stimmten in Lage und Höhe)</span>';
+  if (st === 100) return (hit && hit.flag > 1 ? `<br><b>Einer von ${hit.flag} Kandidaten im selben Gang</b><span class="d"> (meist ein Spawner pro Gang, abhängig von der Reihenfolge, in der Chunks erzeugt werden)</span>` : '') + '<br><span class="d">Höhlenspinnenspawner in Bedrock: 95 % der echten Spawner liegen höchstens 2 Blöcke von der Markierung entfernt (Höhe exakt).</span>';
+  if (st === 22) return '<br><span class="conf sure">Fast sicher</span><br><span class="d">Kleine äußere Portale in Bedrock: bis hin zum Wachstum der Chorus-Pflanzen berechnet; alle 16 Portale eines echten Ends stimmten in Lage und Höhe (16 von 19 berechneten sind echt).</span>';
+  return '<br><span class="d">Mit einer echten Bedrock-Welt bestätigt.</span>';
+}
+let popHit = null;
+function closePop() { $("pop").style.display = "none"; popHit = null; }   // 설명만 닫음: 빨간 점은 새 자리를 누르거나 시드·차원을 바꿀 때까지 남김
+// 압정: 바늘 끝이 정확히 누른 칸을 찌르고, 머리는 오른쪽 위로 비스듬히. 꽂힐 때 위에서 톡 떨어지는 모션
+function drawTack(g, px, py, t0, s = 1) {
+  let k = 1; if (t0) { k = Math.min(1, (performance.now() - t0) / 260); if (k < 1) requestAnimationFrame(() => scheduleDraw()); }
+  const e = 1 - Math.pow(1 - k, 3), lift = (1 - e) * 14, bounce = k < 1 ? Math.sin(e * Math.PI) * 0.06 : 0;
+  g.save(); g.translate(px, py); g.scale(s, s);
+  // 그림자 (바늘 끝에서 오른쪽 아래로)
+  g.save(); g.globalAlpha = 0.28 * (0.4 + 0.6 * e); g.fillStyle = "#000"; g.filter = "blur(1.5px)";
+  g.beginPath(); g.ellipse(7 + lift * 0.3, 2, 6.5, 2.6, -0.35, 0, Math.PI * 2); g.fill(); g.restore();
+  g.rotate(0.45); g.translate(0, -lift); g.scale(1 + bounce, 1 - bounce);
+  // 바늘
+  g.lineCap = "round"; g.strokeStyle = "#c9ced3"; g.lineWidth = 1.6; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -8.5); g.stroke();
+  g.strokeStyle = "rgba(0,0,0,.35)"; g.lineWidth = 0.6; g.beginPath(); g.moveTo(0.6, -1); g.lineTo(0.6, -8.5); g.stroke();
+  // 아래 받침
+  g.fillStyle = "#c4473d"; g.beginPath(); g.ellipse(0, -9.2, 6.2, 2.2, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#e35d50"; g.beginPath(); g.ellipse(0, -9.9, 6.2, 2.2, 0, 0, Math.PI * 2); g.fill();
+  // 몸통
+  const gr = g.createLinearGradient(-3.4, 0, 3.4, 0); gr.addColorStop(0, "#f28a7d"); gr.addColorStop(0.45, "#e9655a"); gr.addColorStop(1, "#b8433a");
+  g.fillStyle = gr; g.fillRect(-3.3, -16.5, 6.6, 6.8);
+  // 윗머리
+  g.fillStyle = "#c9493f"; g.beginPath(); g.ellipse(0, -16.6, 5.4, 2.1, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#f47f72"; g.beginPath(); g.ellipse(0, -17.4, 5.4, 2.1, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "rgba(255,255,255,.55)"; g.beginPath(); g.ellipse(-1.8, -17.8, 1.9, 0.75, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(-2.4, -15.8, 1.1, 5.2);
+  g.restore();
+}
+// 저장한 곳: 압정으로 꽂은 메모지. 압정 바늘이 저장한 칸에 꽂히고 메모지는 그 아래로 살짝 기울어 매달림
+const MEMO_COL = ["#fff1a8", "#ffd9e2", "#d7f0c8", "#d9e6ff", "#ffe2c4"];
+function drawMemo(g, px, py, text) {
+  let h = 0; for (const c of text) h = (h * 31 + c.charCodeAt(0)) | 0;
+  const rot = ((h & 255) / 255 - 0.5) * 0.14, col = MEMO_COL[(h >>> 8) % MEMO_COL.length];
+  g.save(); g.font = "600 12px " + getComputedStyle(document.body).fontFamily;
+  const tw = Math.min(g.measureText(text).width, 160), W = Math.round(tw + 18), H = 24;
+  g.translate(px, py); g.rotate(rot);
+  const x0 = -W / 2, y0 = -4;
+  // 그림자
+  g.save(); g.fillStyle = "rgba(0,0,0,.28)"; g.filter = "blur(2px)"; g.fillRect(x0 + 2, y0 + 3, W, H); g.restore();
+  // 종이 (오른쪽 아래 모서리 접힘)
+  const f = 6; g.fillStyle = col;
+  g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + W, y0); g.lineTo(x0 + W, y0 + H - f); g.lineTo(x0 + W - f, y0 + H); g.lineTo(x0, y0 + H); g.closePath(); g.fill();
+  g.fillStyle = "rgba(0,0,0,.13)"; g.beginPath(); g.moveTo(x0 + W, y0 + H - f); g.lineTo(x0 + W - f, y0 + H - f); g.lineTo(x0 + W - f, y0 + H); g.closePath(); g.fill();
+  g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(x0, y0, W, 2.5);
+  // 글자
+  g.fillStyle = "#3b3526"; g.textBaseline = "middle"; g.textAlign = "center";
+  g.save(); g.beginPath(); g.rect(x0 + 4, y0, W - 8, H); g.clip(); g.fillText(text, 0, y0 + H / 2 + 1.5); g.restore();
+  g.restore();
+  drawTack(g, px, py, 0, 0.72);   // 메모지 위 압정 (바늘 끝 = 저장한 칸)
+  return W;
+}
+function clearPin() { if (mapState.pin) { mapState.pin = null; scheduleDraw(); } }
+function openPop(hit, px, py) {
+  popHit = hit; const { st, x, z } = hit; const key = `${st}:${x}:${z}`;
+  const yy = structY(hit); const yTxt = yy.y === null ? "~" : String(yy.y);
+  const pop = $("pop");
+  pop.innerHTML = `<button type="button" class="x" aria-label="Schließen">×</button>
+    <div class="hd">${iconTag(st, 16)}${SNAME[st]}</div>
+    <div class="co">X ${x}<br>Y ${yTxt}${yy.note ? ` <span class="d">(${yy.note})</span>` : ""}<br>Z ${z}${infoTxt(hit)}${linkTxt(x, z)}</div>
+    <div class="row"><button type="button" class="cp">Koordinaten kopieren</button><label><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>Besucht</label></div>${planOK(st) ? '<button type="button" class="planb">Grundriss ansehen</button>' : ""}${lootOK(st) ? '<button type="button" class="lootb">Truheninhalt ansehen</button>' : ""}${bmRowHtml(SNAME[st] || "")}`;
+  pop.querySelector(".x").onclick = closePop;
+  const cvb = pop.querySelector(".cv"); if (cvb) cvb.onclick = () => { closePop(); $("caveOn").checked = true; mapState.cave = true; setCaveY(+cvb.dataset.y); dropQueue(); scheduleDraw(); };
+  const cp = pop.querySelector(".cp");
+  cp.onclick = async () => {
+    const txt = `${x} ${yTxt} ${z}`; let ok = false;
+    try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {
+      try { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); ta.remove(); } catch (e2) {}
+    }
+    cp.textContent = ok ? "Kopiert" : txt; setTimeout(() => { cp.textContent = "Koordinaten kopieren"; }, 1400);
+  };
+  pop.querySelector(".vis").onchange = (e) => { setVisited(key, e.target.checked); scheduleDraw(); renderNear(); };
+  wireBm(pop, x, z);
+  const pb = pop.querySelector(".planb");
+  if (pb) pb.onclick = () => openPlan(st, x, z);
+  const lb = pop.querySelector(".lootb");
+  if (lb) lb.onclick = async () => { let h; lb.disabled = true; lb.textContent = "Berechne…"; try { h = await lootHtml(st, x, z); } catch (e) { h = '<div class="loot"><span class="d">Bei der Berechnung ist etwas schiefgegangen.</span></div>'; } lb.outerHTML = h; placePop(pop, px, py); };
+  placePop(pop, px, py);
+}
+function showInfoAt(px, py, withTip) {
+  if (!mapState.loaded || !hoverEx) return;
+  const v = viewRect(); const wx = Math.floor(v.x0 + px * mapState.bpp), wz = Math.floor(v.z0 + py * mapState.bpp);
+  let id = hoverEx.biome_at(wx, wz, mapState.dim === -1 ? 64 : 256); if (mapState.dim === 1 && hoverEx.height_at(wx, wz) <= 0) id = -2; const bname = ED && mapState.dim === 1 && id >= 40 && id <= 43 ? (id === 40 ? "" : "Das End (Inseln)") : NAME[id] || "";
+  $("cursorInfo").textContent = `X ${fmt(wx)}, Z ${fmt(wz)} · Chunk ${Math.floor(wx / 16)}, ${Math.floor(wz / 16)}${bname ? " · " + bname : ""}`; $("cursorInfo").dataset.last = "";
+  const tip = $("tip"); const hit = withTip && findHit(px, py);
+  { // 아이콘 가까이 가면 테두리 강조 (조금 넉넉하게)
+    let nh = null, bd = 1e9; if (withTip) for (const h of mapState.hits || []) { const d = Math.hypot(h.px - px, h.py - py); if (d <= h.r + 6 && d < bd) { bd = d; nh = h; } }
+    const k = nh ? nh.st + ":" + nh.x + ":" + nh.z : null;
+    if (k !== mapState.hovKey) { mapState.hovKey = k; scheduleDraw(); }
+    big.style.cursor = nh ? "pointer" : ""; }
+  if (hit) { tip.style.display = "block"; tip.style.left = px + "px"; tip.style.top = py + "px"; tip.textContent = hit.label; } else tip.style.display = "none";
+}
+const endPointer = (e) => {
+  const wasTap = gesture && gesture.type === "pan" && gesture.moved < 6 && pointers.size === 1 && !multiTouch;
+  pointers.delete(e.pointerId); reanchor();
+  if (!pointers.size) { big.classList.remove("drag"); multiTouch = false; }
+  if (wasTap) {
+    const r = big.getBoundingClientRect(); const px = e.clientX - r.left, py = e.clientY - r.top;
+    const hit = findHit(px, py), memo = (mapState.memoHits || []).find(h => px >= h.x0 && px <= h.x1 && py >= h.y0 && py <= h.y1);
+    const mouse = e.pointerType === "mouse", right = mouse && e.button === 2;
+    if (right) { popWasOpen = false; closePop(); showInfoAt(px, py, false);   // 마우스 오른쪽: 압정 꽂기
+      if (mapState.loaded && !v3.on) { const v = viewRect(); openPointPop(Math.floor(v.x0 + px * mapState.bpp), Math.floor(v.z0 + py * mapState.bpp), px, py); } return; }
+    if (memo && !(hit && hit.st !== undefined)) { popWasOpen = false; $("tip").style.display = "none"; openMemoPop(memo.i, px, py); return; }   // 메모지: 정보·이름 고치기
+    if (popWasOpen) { popWasOpen = false; if (!(hit && hit.st !== undefined)) return; }   // 설명 창이 떠 있었으면 빈 곳은 닫기만, 다른 구조물은 그 설명으로 바꿈
+    if (hit && hit.st !== undefined) { $("tip").style.display = "none"; openPop(hit, px, py); }
+    else if (mouse) { closePop(); }   // 마우스 왼쪽 빈 곳: 지도 옮기기만 (압정은 오른쪽 클릭)
+    else {
+      closePop(); showInfoAt(px, py, e.pointerType !== "mouse");
+      if (mapState.loaded && !v3.on) { const v = viewRect(); openPointPop(Math.floor(v.x0 + px * mapState.bpp), Math.floor(v.z0 + py * mapState.bpp), px, py); }
+    }
+  }
+};
+$("stage").addEventListener("contextmenu", (e) => e.preventDefault());   // 지도 위 우클릭 메뉴 막기
+function verLabel() { return $("verText") ? $("verText").textContent : "Java Edition"; }
+big.addEventListener("pointerleave", e => { if (e.pointerType !== "mouse") return; const c = $("cursorInfo"); c.dataset.last = c.dataset.last || c.textContent; c.textContent = `${verLabel()} · Seed ${mapState.seed}`; });   // 지도 밖: 버전과 시드만
+big.addEventListener("pointerleave", () => { if (mapState.hovKey) { mapState.hovKey = null; scheduleDraw(); } });
+big.addEventListener("pointerup", endPointer); big.addEventListener("pointercancel", endPointer);
+big.addEventListener("keydown", (e) => {
+  const step = 60 * mapState.bpp; let used = true;
+  if (e.key === "ArrowLeft") mapState.cx -= step; else if (e.key === "ArrowRight") mapState.cx += step;
+  else if (e.key === "ArrowUp") mapState.cz -= step; else if (e.key === "ArrowDown") mapState.cz += step;
+  else if (e.key === "+" || e.key === "=") { const v = viewRect(); zoomAt(0.5, v.W / 2, v.H / 2); }
+  else if (e.key === "-") { const v = viewRect(); zoomAt(2, v.W / 2, v.H / 2); } else used = false;
+  if (used) { e.preventDefault(); scheduleDraw(); }
+});
+
+/* ---------------- first view ---------------- */
+// 예시: 열 때마다 바이옴 2개를 무작위로 골라, 둘 다 스폰 500칸 안에 있는 시드를 3개까지 찾아서 보여줌
+ready.then(() => {
+  $("threads").value = Math.max(1, Math.min(16, (navigator.hardwareConcurrency || 4) - 1));
+  const pool = BIOMES.filter(b => b.g !== "Gruppen");
+  const cfg = { R: 500, cx: 0, cz: 0, step: 32, spawn: 1 };
+  const rnd = new Uint32Array(2);
+  let cdefs = null, pairT = 0, tries = 0;
+  const pickPair = () => {
+    const a = pool[Math.floor(Math.random() * pool.length)]; let b;
+    do b = pool[Math.floor(Math.random() * pool.length)]; while (b.id === a.id);
+    cdefs = colDefs([a.id, b.id], []); pairT = performance.now(); tries++;
+    results = results.filter(r => !r.example); selIndex = -1; renderTable();
+  };
+  pickPair();
+  const step = () => {
+    if (running || results.some(r => !r.example)) return;       // 사용자가 검색을 시작하면 예시 찾기는 그만
+    const m = new Int32Array(mainEx.memory.buffer), ip = mainEx.ids_ptr() >> 2, yp = mainEx.ys_ptr() >> 2;
+    cdefs.forEach((c, k) => { m[ip + k] = c.id; m[yp + k] = c.y; });
+    const t = performance.now();
+    while (performance.now() - t < 40) {
+      crypto.getRandomValues(rnd);
+      if (!mainEx.test_seed(rnd[0], rnd[1], mainEx.mc_wd(), 2, 500, 32, 0, 0, 1, 0, 0)) continue;
+      mainEx.nearest(2, 500, 16, 0, 0, 1, 0);
+      const o = mainEx.out_ptr() >> 2, mm = new Int32Array(mainEx.memory.buffer);
+      addResult(rnd[0], rnd[1], Array.from(mm.slice(o, o + 6)), cfg, true, [mm[o + 80], mm[o + 81]], cdefs);
+      if (results.filter(r => r.example).length >= 3) return;
+      break;
+    }
+    // 너무 드문 조합이면(2초 동안 3개를 못 채우면) 다른 조합으로
+    if (performance.now() - pairT > 2000 && tries < 6) pickPair();
+    setTimeout(step, 0);
+  };
+  setTimeout(step, 0);
+});
+renderTable();
+// ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
+const SITE_VER = "1.21.6";
+const CHANGELOG = [
+  ["1.21.6", "2026-12-05", ["Deutsche Version der Seed-Karte. Der ausführliche Änderungsverlauf steht auf Koreanisch auf der koreanischen Seite."]],
+];
+function openClog() {
+  $("siteVer").textContent = "v" + SITE_VER;
+  $("clogBody").innerHTML = CHANGELOG.map(([v, d, items]) => `<h4>v${v}<span>${d}</span></h4><ul>${items.map(t => `<li>${t}</li>`).join("")}</ul>`).join("");
+  const dl = $("clog"); if (dl.showModal) dl.showModal(); else dl.setAttribute("open", "");
+}
+document.querySelector(".vercorner").textContent = "v" + SITE_VER;
+/* 언어 메뉴: 바깥을 누르거나 Esc면 닫기 */
+document.addEventListener("click", e => { const d = document.querySelector(".langdd"); if (d && d.open && !d.contains(e.target)) d.open = false; });
+document.addEventListener("keydown", e => { const d = document.querySelector(".langdd"); if (e.key === "Escape" && d && d.open) d.open = false; });
+document.addEventListener("click", e => { const t = e.target.closest("[data-clog]"); if (t) { e.preventDefault(); openClog(); } });
+$("clog").querySelector(".clx").onclick = () => $("clog").close();
+$("clog").addEventListener("click", e => { if (e.target === $("clog")) $("clog").close(); });
+// ---------- 버전 선택 ----------
+// 구조물·기능이 처음 나온 버전 (cubiomes 버전 번호: 11=1.8, 12=1.9, 14=1.11, 16=1.13, 17=1.14, 19=1.16.1, 21=1.17, 22=1.18, 23=1.19, 25=1.20, 26=1.21, 35=26.3)
+var MIN_VER = { 213: 22, 100: 22, 209: 12, 305: 25, 324: 17, 326: 17, 13: 23, 25: 26, 24: 25, 26: 35, 19: 19, 20: 19, 12: 19, 11: 19, 17: 21, 10: 17, 9: 14, 21: 12, 121: 12, 22: 12, 207: 12, 208: 12, 7: 16, 6: 16, 14: 16, 4: 12, 200: 22, 201: 22, 202: 22, 203: 22, 204: 22, 210: 22, 211: 22, 212: 22 };
+var MCV = 35, MCV_IDX = 0, LATEST = 35, TERRAIN_MIN = 22, ED = 0;
+// 베드락: 바이옴·지형은 자바와 같고 구조물 자리만 베드락 방식. 아직 못 맞춘 것은 숨김
+var BED_HIDE = new Set([210, 211, 212, 20, 326]);   // 326 버려진 마을: 베드락 확률 규칙 모름
+function verOK(st) { if (typeof ED !== "undefined" && ED && (BED_HIDE.has(st) || (st >= 300 && st < 320))) return false;
+  if (st >= 300 && st < 400 && typeof MCV !== "undefined" && MCV < 16) return false; return !MIN_VER || MCV >= (MIN_VER[st] || 0); }
+function terrainOK() { return MCV >= TERRAIN_MIN; }
+const BED_JAVA = { 8: 0, 9: 2, 10: 3, 11: 9, 12: 4 }, BED_NAME = { 8: "26.60 (neueste)", 9: "1.21.0 ~ 1.21.4x", 10: "1.20.x", 11: "1.19.x", 12: "1.18.x" };   // 베드락 목록 번호 → 지형을 빌려 올 자바 번호
+async function setVersion(idx, reopen) {
+  await ready; MCV_IDX = idx; ED = idx >= 8 ? 1 : 0; MCV = mainEx.mc_const(ED ? BED_JAVA[idx] : idx); if (MCV < 0) { MCV = LATEST; MCV_IDX = 0; ED = 0; }   // 베드락 옛 버전 지형 = 같은 시기 자바 (월드 대조)
+  try { localStorage.setItem("mcVer", MCV_IDX); } catch (e) {}
+  $("mcVer").value = MCV_IDX; $("verText").textContent = ED ? "Bedrock Edition " + BED_NAME[MCV_IDX] : "Java Edition " + $("mcVer").selectedOptions[0].textContent.replace("Java ", "").replace(/ \(.*\)/, "");
+  mainEx.set_mcv(MCV); mainEx.set_ed(ED); if (hoverEx) { hoverEx.set_mcv(MCV); hoverEx.set_ed(ED); }
+  if (typeof slimeCache !== "undefined") slimeCache.clear();
+  for (const w of mapWorkers) w.postMessage({ type: "mcv", v: MCV, ed: ED });
+  // 1.18 전에는 지형(높이·동굴·3D)을 계산하지 않음
+  const tok = terrainOK();
+  if (!tok && viewMode !== "flat" && mapState.dim === 0) setViewMode("flat");
+  applyDimView();
+  $("caveBox").hidden = !tok;   // 동굴 단면은 1.18 이후 지형 계산만 있음
+  if (!tok && mapState.cave) { $("caveOn").checked = false; mapState.cave = false; if (typeof dropQueue === "function") dropQueue(); scheduleDraw(); }
+  for (const st of [...mapState.show]) if (!verOK(st)) mapState.show.delete(st);
+  selS = selS.filter(verOK);
+  selected = selected.filter(id => !(id >= 0 && id < 256) || mainEx.biome_ok(id));
+  if (typeof renderChips === "function") renderChips();
+  if (typeof srSync === "function" && $("srBox")) srSync();
+  if (typeof renderMapChips === "function") renderMapChips();
+  if (reopen && mapState.loaded) openMapSeed($("mapSeed").value);
+}
+$("mcVer").addEventListener("change", e => setVersion(+e.target.value, true));
+/* ---------------- 사이트 드롭다운: select를 숨기고 같은 값을 보여주는 버튼 + 목록 ---------------- */
+// 원래 select는 그대로 남겨서 .value / change 이벤트를 쓰는 코드가 바뀌지 않음
+function fancySelect(sel) {
+  const vd = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+  const wrap = document.createElement("div"); wrap.className = "dd";
+  const btn = document.createElement("button"); btn.type = "button"; btn.className = "dd-btn";
+  btn.setAttribute("aria-haspopup", "listbox"); btn.setAttribute("aria-expanded", "false");
+  const lab = sel.getAttribute("aria-label") || (sel.id && document.querySelector(`label[for="${sel.id}"]`)?.textContent) || "";
+  if (lab) btn.setAttribute("aria-label", lab);
+  btn.innerHTML = '<span class="dd-val"></span><svg class="dd-chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const list = document.createElement("div"); list.className = "dd-list"; list.setAttribute("role", "listbox"); list.hidden = true;
+  if (lab) list.setAttribute("aria-label", lab);
+  const opts = [];
+  const addOpt = (o, grp) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "dd-opt"; b.setAttribute("role", "option"); b.tabIndex = -1; b.dataset.v = o.value;
+    let txt = o.textContent; if (grp && txt.startsWith(grp + " ")) txt = txt.slice(grp.length + 1);   // 묶음 이름(자바/베드락)은 목록에서 빼고 표시
+    const m = /^(.*?)\s*\((.+)\)$/.exec(txt);   // "1.16.1 (스피드런)" → 오른쪽에 흐리게
+    b.innerHTML = '<svg class="dd-ck" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M3 7.5 6 10.5 11.5 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const s1 = document.createElement("span"); s1.textContent = m ? m[1] : txt; b.appendChild(s1);
+    if (m) { const s2 = document.createElement("span"); s2.className = "dd-sub"; s2.textContent = m[2]; b.appendChild(s2); }
+    b.addEventListener("click", () => pick(o.value)); list.appendChild(b); opts.push(b);
+  };
+  for (const ch of sel.children) {
+    if (ch.tagName === "OPTGROUP") { const h = document.createElement("div"); h.className = "dd-grp"; h.textContent = ch.label; list.appendChild(h); for (const o of ch.children) addOpt(o, ch.label); }
+    else addOpt(ch, "");
+  }
+  sel.parentNode.insertBefore(wrap, sel); wrap.append(btn, list, sel); sel.classList.add("dd-native");
+  function sync() {
+    const v = vd.get.call(sel); const o = sel.selectedOptions[0];
+    wrap.querySelector(".dd-val").textContent = o ? o.textContent : "";
+    for (const b of opts) b.setAttribute("aria-selected", b.dataset.v === v ? "true" : "false");
+  }
+  // 코드에서 sel.value = … 로 바꿔도 버튼 글자가 따라오게
+  Object.defineProperty(sel, "value", { configurable: true, get() { return vd.get.call(this); }, set(v) { vd.set.call(this, v); sync(); } });
+  function pick(v) { close(true); if (vd.get.call(sel) === v) return; vd.set.call(sel, v); sync(); sel.dispatchEvent(new Event("change", { bubbles: true })); }
+  function open() {
+    if (!list.hidden) return; document.querySelectorAll(".dd.open").forEach(d => d !== wrap && d._close && d._close());
+    list.hidden = false; wrap.classList.add("open"); btn.setAttribute("aria-expanded", "true");
+    const r = btn.getBoundingClientRect(), below = innerHeight - r.bottom, need = Math.min(360, list.scrollHeight + 8);
+    list.classList.toggle("up", below < need && r.top > below);
+    const cur = opts.find(b => b.getAttribute("aria-selected") === "true") || opts[0];
+    cur.focus({ preventScroll: true }); cur.scrollIntoView({ block: "nearest" });
+  }
+  function close(focus) { if (list.hidden) return; list.hidden = true; wrap.classList.remove("open"); btn.setAttribute("aria-expanded", "false"); if (focus) btn.focus({ preventScroll: true }); }
+  wrap._close = () => close(false);
+  btn.addEventListener("click", () => list.hidden ? open() : close(true));
+  btn.addEventListener("keydown", e => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); open(); } });
+  list.addEventListener("keydown", e => {
+    const i = opts.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const j = Math.max(0, Math.min(opts.length - 1, i + (e.key === "ArrowDown" ? 1 : -1))); opts[j].focus(); }
+    else if (e.key === "Home" || e.key === "End") { e.preventDefault(); opts[e.key === "Home" ? 0 : opts.length - 1].focus(); }
+    else if (e.key === "Escape") { e.preventDefault(); close(true); }
+    else if (e.key === "Tab") close(false);
+  });
+  document.addEventListener("pointerdown", e => { if (!wrap.contains(e.target)) close(false); });
+  sync(); return wrap;
+}
+["mcVer", "center", "mode"].forEach(id => fancySelect($(id)));
+/* 알약 버튼: 눌린 칸 뒤로 바탕이 미끄러져 감 (aria-pressed·숨김이 바뀌면 자동으로 따라감) */
+function pillSeg(seg) {
+  const th = document.createElement("span"); th.className = "thumb"; seg.prepend(th);
+  const place = () => {
+    const b = [...seg.querySelectorAll("button")].find(x => x.getAttribute("aria-pressed") === "true" && !x.hidden);
+    if (!b || !b.offsetWidth) { th.style.opacity = "0"; return; }
+    th.style.opacity = ""; th.style.width = b.offsetWidth + "px"; th.style.transform = `translateX(${b.offsetLeft}px)`;
+    if (b.dataset.dim !== undefined && seg.dataset.sel !== b.dataset.dim) {   // 차원: 미끄러지지 않고 그 자리에 크레파스로 새로 칠함
+      const first = seg.dataset.sel === undefined; seg.dataset.sel = b.dataset.dim;
+      if (!first) { seg.classList.add("noanim"); th.classList.remove("draw"); void th.offsetWidth; th.classList.add("draw"); requestAnimationFrame(() => seg.classList.remove("noanim")); }
+    }
+  };
+  seg.classList.add("noanim"); place(); requestAnimationFrame(() => requestAnimationFrame(() => seg.classList.remove("noanim")));
+  new MutationObserver(place).observe(seg, { subtree: true, attributes: true, attributeFilter: ["aria-pressed", "hidden"] });
+  let rw = -1; new ResizeObserver(es => { const w = Math.round(es[0].contentRect.width); if (w === rw) return; rw = w; seg.classList.add("noanim"); place(); requestAnimationFrame(() => seg.classList.remove("noanim")); }).observe(seg);
+  document.fonts && document.fonts.ready.then(place);
+}
+document.querySelectorAll(".seg.pill").forEach(pillSeg);
+/* 도구줄 단계 고르기: 넓은 단계부터 넣어 보고 넘치지 않는 첫 단계. 도구줄 폭이 바뀔 때(또는 차원 바뀔 때)만 다시 봄 */
+function fitToolbar() {
+  const m = document.querySelector(".mtool"), row = m && m.querySelector(".mtrow"); if (!row || !row.clientWidth) return;
+  m.classList.add("measuring");   /* 재는 동안은 차원 버튼을 늘리지 않음 (늘어나면 항상 꽉 차 보임) — 여유 4px */
+  const dim = row.querySelector(".seg.pill.dim"), sub = row.querySelector(".mtsub");
+  for (let lv = 0; lv <= 4; lv++) {   /* 필요한 폭 = 차원 버튼 + 사이 간격 + 색·보기 묶음 (테이프가 살짝 삐져나오는 건 빼고 잼) */
+    m.dataset.fit = lv; if (lv === 4) break;
+    const need = dim.offsetWidth + parseFloat(getComputedStyle(row).columnGap || 0) + sub.offsetWidth;
+    if (need <= row.clientWidth - 4) break;
+  }
+  m.classList.remove("measuring");
+}
+{ let fw = -1; new ResizeObserver(es => { const w = Math.round(es[0].contentRect.width); if (w === fw) return; fw = w; fitToolbar(); }).observe(document.querySelector(".mtool")); document.fonts && document.fonts.ready.then(fitToolbar); }
+document.getElementById("mcVerLab").addEventListener("click", () => document.querySelector(".hver .dd-btn").focus());
+/* 시드가 칸보다 길면 글자를 줄여서 다 보이게 (최소 9px) */
+function fitSeed() {
+  const el = $("mapSeed"); el.style.fontSize = ""; if (!el.clientWidth) return;
+  let fs = parseFloat(getComputedStyle(el).fontSize);
+  for (let k = 0; k < 5 && el.scrollWidth > el.clientWidth + 1 && fs > 9; k++) {   // 실제로 넘친 만큼 비율로 줄이기 (글꼴 대체까지 반영)
+    const pad = parseFloat(getComputedStyle(el).paddingLeft) + parseFloat(getComputedStyle(el).paddingRight);
+    fs = Math.max(9, Math.floor(fs * (el.clientWidth - pad) / (el.scrollWidth - pad) * 10) / 10 - (k ? 0.3 : 0)); el.style.fontSize = fs + "px";
+  }
+}
+{ const el = $("mapSeed"), vd = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  Object.defineProperty(el, "value", { configurable: true, get() { return vd.get.call(this); }, set(v) { vd.set.call(this, v); fitSeed(); } });
+  el.addEventListener("input", fitSeed); let lastW = -1; new ResizeObserver(es => { const w = Math.round(es[0].contentRect.width); if (w === lastW) return; lastW = w; fitSeed(); }).observe(el);   /* 폭이 바뀔 때만 (글자 크기를 바꿔도 높이가 바뀌지 않게 칸 높이도 고정) */ document.fonts && document.fonts.ready.then(fitSeed); }
+// 마지막으로 보던 시드·차원·위치를 기억해서 다시 열어도 그대로 (링크로 들어오면 링크가 우선)
+function saveLastView() { try { if (!mapState.loaded) return; localStorage.setItem("lastView", JSON.stringify({ s: $("mapSeed").value, d: mapState.dim, x: Math.round(mapState.cx), z: Math.round(mapState.cz), b: mapState.bpp })); } catch (e) {} }
+addEventListener("pagehide", saveLastView);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveLastView(); });
+setInterval(saveLastView, 5000);
+let lastView = null; try { lastView = JSON.parse(localStorage.getItem("lastView") || "null"); } catch (e) {}
+{ const hs = readHash();
+  if (hs) $("mapSeed").value = hs.s;
+  else if (lastView && lastView.s) $("mapSeed").value = lastView.s;
+  else {   // 처음 오는 사람은 무작위 시드
+    const r = new Uint32Array(2); crypto.getRandomValues(r);
+    $("mapSeed").value = BigInt.asIntN(64, (BigInt(r[1]) << 32n) | BigInt(r[0])).toString();
+  } }
+{ let vi = 0; try { vi = +localStorage.getItem("mcVer") || 0; } catch (e) {} setVersion(vi, false); }
+showTab("map");
+{ const hs = readHash() || lastView;
+  if (hs) { const t = setInterval(() => { if (!mapState.loaded) return; clearInterval(t);
+    if (hs.d !== mapState.dim && [0, -1, 1].includes(hs.d)) setDim(hs.d);
+    if (Number.isFinite(hs.x) && Number.isFinite(hs.z)) { mapState.cx = hs.x; mapState.cz = hs.z; }
+    if (hs.b > 0) mapState.bpp = clampB(hs.b);
+    scheduleDraw(); }, 100); } }
+
+// 조각 조립식(지그소) 구조물 조립기 — 자바 에디션 JigsawPlacement를 그대로 따라 함.
+// 지금은 고대 도시(모든 조각 rigid, 높이 고정)에 필요한 부분만 구현.
+// data = { T: {템플릿 이름: {s:[크기], j:[[x,y,z,front,top,name,target,pool,joint,selPri,placePri]], c:[[x,y,z,lootTable,block]]}},
+//          P: {풀 이름: {fb: 대체 풀, el: [[가중치, 요소]]}} }
+
+// ---------- 자바 Random (LegacyRandomSource) ----------
+const M48 = (1n << 48n) - 1n, MUL = 0x5DEECE66Dn;
+class JRandom {
+  constructor(seed) { this.setSeed(seed); }
+  setSeed(seed) { this.s = (BigInt.asUintN(64, BigInt(seed)) ^ MUL) & M48; }
+  next(bits) { this.s = (this.s * MUL + 0xBn) & M48; return Number(BigInt.asIntN(32, this.s >> BigInt(48 - bits))); }
+  nextInt(bound) {
+    if ((bound & (bound - 1)) === 0) return Number((BigInt(bound) * BigInt(this.next(31))) >> 31n);
+    let i, j;
+    do { i = this.next(31); j = i % bound; } while (((i - j + (bound - 1)) | 0) < 0);
+    return j;
+  }
+  nextLong() { return BigInt.asIntN(64, (BigInt(this.next(32)) << 32n) + BigInt(this.next(32))); }
+  // WorldgenRandom.setLargeFeatureSeed
+  setLargeFeatureSeed(worldSeed, cx, cz) {
+    this.setSeed(worldSeed);
+    const a = this.nextLong(), b = this.nextLong();
+    this.setSeed(BigInt.asIntN(64, BigInt(cx) * a) ^ BigInt.asIntN(64, BigInt(cz) * b) ^ BigInt.asIntN(64, BigInt(worldSeed)));
+  }
+}
+// Mth.getSeed(x, y, z)
+function mthSeed(x, y, z) {
+  let l = BigInt.asIntN(64, BigInt(Math.imul(x, 3129871)) ^ (BigInt(z) * 116129781n) ^ BigInt(y));
+  l = BigInt.asIntN(64, l * l * 42317861n + l * 11n);
+  return l >> 16n;
+}
+// 풀 별칭 (시련의 방 생성기 몹 종류): RandomSource.create(seed).forkPositional().at(pos)
+function aliasLookup(aliases, worldSeed, pos) {
+  const map = {};
+  if (!aliases || !aliases.length) return map;
+  const r0 = new JRandom(worldSeed), fs = r0.nextLong();
+  const r = new JRandom(BigInt.asIntN(64, mthSeed(pos[0], pos[1], pos[2]) ^ fs));
+  const pick = list => { const tot = list.reduce((a, b) => a + b.weight, 0); let i = r.nextInt(tot); for (const e of list) { i -= e.weight; if (i < 0) return e.data; } };
+  const res = b => {
+    const t = b.type.replace('minecraft:', '');
+    if (t === 'direct') map[b.alias.replace('minecraft:', '')] = b.target.replace('minecraft:', '');
+    else if (t === 'random') map[b.alias.replace('minecraft:', '')] = pick(b.targets).replace('minecraft:', '');
+    else if (t === 'random_group') pick(b.groups).forEach(res);
+  };
+  aliases.forEach(res);
+  return map;
+}
+function shuffleFU(a, rnd) { for (let i = a.length; i-- !== 0;) { const p = rnd.nextInt(i + 1); const t = a[i]; a[i] = a[p]; a[p] = t; } return a; }
+function shuffle(list, rnd) { for (let i = list.length; i > 1; i--) { const k = rnd.nextInt(i); const t = list[i - 1]; list[i - 1] = list[k]; list[k] = t; } return list; }
+
+// ---------- 방향·회전 ----------
+const ROTS = [0, 1, 2, 3];   // NONE, CLOCKWISE_90, CLOCKWISE_180, COUNTERCLOCKWISE_90
+const HORIZ = ['north', 'east', 'south', 'west'];
+const OPP = { north: 'south', south: 'north', east: 'west', west: 'east', up: 'down', down: 'up' };
+const STEP = { north: [0, 0, -1], south: [0, 0, 1], east: [1, 0, 0], west: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] };
+function rotDir(d, r) { const i = HORIZ.indexOf(d); return i < 0 ? d : HORIZ[(i + r) % 4]; }
+function rotPos(x, y, z, r) { return r === 0 ? [x, y, z] : r === 1 ? [-z, y, x] : r === 2 ? [-x, y, -z] : [z, y, -x]; }
+
+// ---------- 풀 요소 ----------
+function makeAssembler(data) {
+  const T = data.T, P = data.P;
+  const pools = {};
+  for (const [k, p] of Object.entries(P)) { const list = []; for (const [w, e] of p.el) for (let i = 0; i < w; i++) list.push(e); pools[k] = { list, fb: p.fb }; }
+  if (!pools.empty) pools.empty = { list: [], fb: 'empty' };
+  const getPool = (name) => pools[name.replace('minecraft:', '')] || null;
+  const ySpan = e => e.t === 's' ? T[e.l].s[1] : e.t === 'l' ? Math.max(...e.e.map(ySpan)) : 1;
+  const maxSize = p => { if (p.max === undefined) p.max = Math.max(0, ...p.list.filter(e => e.t !== 'e').map(ySpan)); return p.max; };
+
+  function tmplBox(name, pos, r) {
+    const s = T[name].s, a = rotPos(0, 0, 0, r), b = rotPos(s[0] - 1, s[1] - 1, s[2] - 1, r);
+    return [Math.min(a[0], b[0]) + pos[0], Math.min(a[1], b[1]) + pos[1], Math.min(a[2], b[2]) + pos[2], Math.max(a[0], b[0]) + pos[0], Math.max(a[1], b[1]) + pos[1], Math.max(a[2], b[2]) + pos[2]];
+  }
+  function elBox(el, pos, r) {
+    if (el.t === 's') return tmplBox(el.l, pos, r);
+    if (el.t === 'l') { let bb = null; for (const e of el.e) { const b = elBox(e, pos, r); bb = bb ? [Math.min(bb[0], b[0]), Math.min(bb[1], b[1]), Math.min(bb[2], b[2]), Math.max(bb[3], b[3]), Math.max(bb[4], b[4]), Math.max(bb[5], b[5])] : b; } return bb; }
+    if (el.t === 'f') return [pos[0], pos[1], pos[2], pos[0], pos[1], pos[2]];
+    return [pos[0], pos[1], pos[2], pos[0], pos[1], pos[2]];
+  }
+  // 회전·이동한 지그소 목록을 섞어서 돌려줌 (자바와 같은 난수 소비)
+  function shuffledJigsaws(el, pos, r, rnd) {
+    if (el.t === 'l') return shuffledJigsaws(el.e[0], pos, r, rnd);
+    if (el.t === 'f') return [{ p: [...pos], front: 'down', top: 'south', name: 'minecraft:bottom', target: 'minecraft:empty', pool: 'empty', joint: 'rollable', sel: 0, place: 0 }];
+    if (el.t !== 's') return [];
+    const list = T[el.l].j.map(j => {
+      const q = rotPos(j[0], j[1], j[2], r);
+      const front = rotDir(j[3], r), top = rotDir(j[4], r);
+      const joint = j[8] || (front === 'up' || front === 'down' ? 'rollable' : 'aligned');
+      return { p: [q[0] + pos[0], q[1] + pos[1], q[2] + pos[2]], front, top, name: j[5], target: j[6], pool: j[7], joint, sel: j[9], place: j[10] };
+    });
+    shuffle(list, rnd);
+    return list.map((v, i) => [v, i]).sort((a, b) => (b[0].sel - a[0].sel) || (a[1] - b[1])).map(v => v[0]);   // 선택 우선순위 내림차순(안정 정렬)
+  }
+  const canAttach = (a, b) => a.front === OPP[b.front] && (a.joint === 'rollable' || a.top === b.top) && a.target === b.name;
+  const inside = (bb, p) => p[0] >= bb[0] && p[0] <= bb[3] && p[1] >= bb[1] && p[1] <= bb[4] && p[2] >= bb[2] && p[2] <= bb[5];
+  // 빈 공간 모양: 바깥 상자에서 놓인 조각 상자들을 뺀 것
+  const fits = (shape, bb) => {
+    const c = shape.c;
+    if (bb[0] < c[0] || bb[1] < c[1] || bb[2] < c[2] || bb[3] > c[3] || bb[4] > c[4] || bb[5] > c[5]) return false;
+    for (const r of shape.r) if (bb[3] >= r[0] && bb[0] <= r[3] && bb[4] >= r[1] && bb[1] <= r[4] && bb[5] >= r[2] && bb[2] <= r[5]) return false;
+    return true;
+  };
+
+  // worldSeed: BigInt, (cx, cz) 시작 청크, opts: {startPool, startJigsaw, y, maxDepth, maxDist}
+  // opts: {startPool, startJigsaw?, y | yMin..yMax, heightFn?(x,z) 지면 높이(첫 빈칸), maxDepth, maxDist, pad:[아래,위], hack, aliases}
+  return function assemble(worldSeed, cx, cz, opts) {
+    const rnd = new JRandom(0n); rnd.setLargeFeatureSeed(worldSeed, cx, cz);
+    const y0 = opts.yMin !== undefined ? rnd.nextInt(opts.yMax - opts.yMin + 1) + opts.yMin : (opts.y || 0);
+    const pos0 = [cx * 16, y0, cz * 16];
+    const alias = aliasLookup(opts.aliases, worldSeed, pos0);
+    const poolOf = n => { n = n.replace('minecraft:', ''); return getPool(alias[n] || n); };
+    // 시작 조각: 보통은 회전 먼저, 1.16 보루 잔해는 조각을 먼저 뽑음 (월드 대조로 확인)
+    const sp = poolOf(opts.startPool);
+    let rot, el0;
+    if (opts.elFirst) { el0 = sp.list[rnd.nextInt(sp.list.length)]; rot = rnd.nextInt(4); }
+    else { rot = rnd.nextInt(4); el0 = sp.list[rnd.nextInt(sp.list.length)]; }
+    for (let q = 0; q < (opts.startSkip || 0); q++) rnd.nextInt(2);   // 1.16 보루 잔해: 시작 조각을 뽑은 뒤 난수를 한 번 더 씀
+    let bp1 = [...pos0], v = [0, 0, 0];
+    if (opts.startJigsaw) {
+      let jp = null;
+      for (const j of shuffledJigsaws(el0, pos0, rot, rnd)) if (j.name === opts.startJigsaw) { jp = j.p; break; }
+      if (!jp) return null;
+      v = [jp[0] - pos0[0], jp[1] - pos0[1], jp[2] - pos0[2]];
+      bp1 = [pos0[0] - v[0], pos0[1] - v[1], pos0[2] - v[2]];
+    }
+    let bb = elBox(el0, bp1, rot);
+    const ci = Math.floor((bb[3] + bb[0]) / 2), cj = Math.floor((bb[5] + bb[2]) / 2);
+    const k = opts.heightFn && opts.projectStart ? pos0[1] + opts.heightFn(ci, cj) : bp1[1];
+    const dy = k - (bb[1] + 1);
+    bp1[1] += dy; bb = [bb[0], bb[1] + dy, bb[2], bb[3], bb[4] + dy, bb[5]];
+    const cy = k + v[1];
+    const D = opts.maxDist, pad = opts.pad || [0, 0];
+    const pieces = [{ el: el0, pos: bp1, rot, bb, depth: 0, gld: 1, jn: [] }];
+    const outer = { c: [ci - D, Math.max(cy - D, (opts.minY ?? -64) + pad[0]), cj - D, ci + D, Math.min(cy + D, (opts.maxY ?? 319) - pad[1]), cj + D], r: [bb] };
+    const queue = [{ pc: pieces[0], free: outer, depth: 0, pri: 0, seq: 0 }];
+    let seq = 1;
+    while (queue.length) {
+      // 우선순위가 높은 것부터, 같으면 먼저 들어온 것부터
+      let bi = 0; for (let i = 1; i < queue.length; i++) if (queue[i].pri > queue[bi].pri) bi = i;
+      const st = queue.splice(bi, 1)[0];
+      const pc = st.pc, pbb = pc.bb, i0 = pbb[1], pRigid = pc.el.pr !== 't';
+      let own = null;
+      for (const jg of shuffledJigsaws(pc.el, pc.pos, pc.rot, rnd)) {
+        const fs = STEP[jg.front], bp2 = [jg.p[0] + fs[0], jg.p[1] + fs[1], jg.p[2] + fs[2]];
+        const j = jg.p[1] - i0;
+        const pn = jg.pool.replace('minecraft:', '');
+        const pool = poolOf(pn);
+        if (!pool) continue;
+        if (pool.list.length === 0 && (alias[pn] || pn) !== 'empty') continue;
+        const fb = getPool(pool.fb);
+        if (!fb || (fb.list.length === 0 && pool.fb !== 'empty')) continue;
+        const inParent = inside(pbb, bp2);
+        let shape;
+        if (inParent) { if (!own) own = { c: [...pbb], r: [] }; shape = own; } else shape = st.free;
+        let kh = null;
+        const cands = [];
+        // 조각 후보 섞기: 1.16은 fastutil ObjectArrays.shuffle (원소 n개면 난수 n번), 이후 버전은 자바 Collections.shuffle (n-1번)
+        const shufT = opts.fastutil ? shuffleFU : shuffle;
+        if (st.depth !== opts.maxDepth) cands.push(...shufT([...pool.list], rnd));
+        cands.push(...shufT([...fb.list], rnd));
+        let placed = false;
+        for (const el1 of cands) {
+          if (el1.t === 'e') break;
+          const cRigid = el1.pr !== 't';
+          for (const r1 of shuffle([...ROTS], rnd)) {
+            const js1 = shuffledJigsaws(el1, [0, 0, 0], r1, rnd);
+            let hack = 0;
+            if (opts.hack) {
+              const b0 = elBox(el1, [0, 0, 0], r1);
+              if (b0[4] - b0[1] + 1 <= 16) for (const q of js1) {
+                const st2 = STEP[q.front], nq = [q.p[0] + st2[0], q.p[1] + st2[1], q.p[2] + st2[2]];
+                if (!inside(b0, nq)) continue;
+                const qp = poolOf(q.pool); if (!qp) continue;
+                const qf = getPool(qp.fb);
+                hack = Math.max(hack, maxSize(qp), qf ? maxSize(qf) : 0);
+              }
+            }
+            for (const j1 of js1) {
+              if (!canAttach(jg, j1)) continue;
+              const bp4 = [bp2[0] - j1.p[0], bp2[1] - j1.p[1], bp2[2] - j1.p[2]];
+              let bb3 = elBox(el1, bp4, r1);
+              const i1 = j1.p[1];
+              let k1;
+              if (pRigid && cRigid) k1 = i0 + (j - i1 + fs[1]);
+              else { if (kh === null) kh = opts.heightFn(jg.p[0], jg.p[2]); k1 = kh - i1; }
+              const l1 = k1 - bb3[1];
+              bb3 = [bb3[0], bb3[1] + l1, bb3[2], bb3[3], bb3[4] + l1, bb3[5]];
+              const pos5 = [bp4[0], bp4[1] + l1, bp4[2]];
+              if (hack > 0) { const i2 = Math.max(hack + 1, bb3[4] - bb3[1]); bb3[4] = Math.max(bb3[4], bb3[1] + i2); }
+              if (!fits(shape, bb3)) continue;
+              shape.r.push(bb3);
+              // 땅 다듬기(비어디파이어)용: 바닥 높이 보정값과 연결 지점
+              const j1v = j - i1 + fs[1];
+              const gld = cRigid ? pc.gld - j1v : 1;
+              let l2;
+              if (pRigid) l2 = i0 + j;
+              else if (cRigid) l2 = k1 + i1;
+              else { if (kh === null) kh = opts.heightFn(jg.p[0], jg.p[2]); l2 = kh + Math.trunc(j1v / 2); }
+              pc.jn.push([bp2[0], l2 - j + pc.gld, bp2[2]]);
+              const np = { el: el1, pos: pos5, rot: r1, bb: bb3, depth: st.depth + 1, gld, jn: [[jg.p[0], l2 - i1 + gld, jg.p[2]]] };
+              pieces.push(np);
+              if (st.depth + 1 <= opts.maxDepth) queue.push({ pc: np, free: shape, depth: st.depth + 1, pri: jg.place, seq: seq++ });
+              placed = true; break;
+            }
+            if (placed) break;
+          }
+          if (placed) break;
+        }
+      }
+    }
+    return pieces;
+  };
+}
+
+// 조각 목록 → 상자 목록 (조각 순서, 조각 안에서는 템플릿 블록 순서). 상자 위치는 월드 좌표
+function piecesChests(data, pieces) {
+  const out = [];
+  const add = (el, pos, r, pi) => {
+    if (el.t === 'l') { for (const e of el.e) add(e, pos, r, pi); return; }
+    if (el.t !== 's') return;
+    for (const c of data.T[el.l].c) { const q = rotPos(c[0], c[1], c[2], r); out.push({ x: q[0] + pos[0], y: q[1] + pos[1], z: q[2] + pos[2], table: c[3], block: c[4], piece: pi }); }
+  };
+  pieces.forEach((p, i) => add(p.el, p.pos, p.rot, i));
+  return out;
+}
+
+const AC_DATA = {"T":{"ancient_city/city/entrance/entrance_connector":{"s":[30,15,39],"j":[[0,0,19,"west","up","minecraft:empty","minecraft:entrance_middle","ancient_city/city/entrance","rollable",0,0],[19,0,0,"north","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[19,0,38,"south","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[29,0,19,"east","up","minecraft:entrance_start","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city/entrance/entrance_path_1":{"s":[35,15,39],"j":[[14,0,0,"north","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[14,0,38,"south","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[34,0,19,"east","up","minecraft:entrance_middle","minecraft:empty","ancient_city/city/entrance","rollable",0,0]],"c":[]},"ancient_city/city/entrance/entrance_path_2":{"s":[35,15,39],"j":[[14,0,0,"north","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[14,0,38,"south","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[34,0,19,"east","up","minecraft:entrance_middle","minecraft:empty","ancient_city/city/entrance","rollable",0,0]],"c":[]},"ancient_city/city/entrance/entrance_path_3":{"s":[35,15,39],"j":[[14,0,0,"north","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[14,0,38,"south","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[34,0,19,"east","up","minecraft:entrance_middle","minecraft:empty","ancient_city/city/entrance","rollable",0,0]],"c":[]},"ancient_city/city/entrance/entrance_path_4":{"s":[35,15,39],"j":[[14,0,0,"north","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[14,0,38,"south","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[34,0,19,"east","up","minecraft:entrance_middle","minecraft:empty","ancient_city/city/entrance","rollable",0,0]],"c":[]},"ancient_city/city/entrance/entrance_path_5":{"s":[35,15,39],"j":[[14,0,0,"north","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[14,0,38,"south","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[34,0,19,"east","up","minecraft:entrance_middle","minecraft:empty","ancient_city/city/entrance","rollable",0,0]],"c":[]},"ancient_city/city_center/city_center_1":{"s":[18,31,41],"j":[[0,1,0,"west","up","minecraft:empty","minecraft:connect_bottom","ancient_city/city_center/walls","rollable",0,0],[0,1,40,"south","up","minecraft:empty","minecraft:connect_right","ancient_city/city_center/walls","rollable",0,0],[17,1,0,"north","up","minecraft:empty","minecraft:connect_left","ancient_city/city_center/walls","rollable",0,0],[17,1,40,"east","up","minecraft:empty","minecraft:connect_top","ancient_city/city_center/walls","rollable",0,0],[13,24,20,"down","west","minecraft:city_anchor","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/city_center_2":{"s":[18,31,41],"j":[[0,1,0,"west","up","minecraft:empty","minecraft:connect_bottom","ancient_city/city_center/walls","rollable",0,0],[0,1,40,"south","up","minecraft:empty","minecraft:connect_right","ancient_city/city_center/walls","rollable",0,0],[17,1,0,"north","up","minecraft:empty","minecraft:connect_left","ancient_city/city_center/walls","rollable",0,0],[17,1,40,"east","up","minecraft:empty","minecraft:connect_top","ancient_city/city_center/walls","rollable",0,0],[13,24,20,"down","west","minecraft:city_anchor","minecraft:empty","empty","rollable",0,0]],"c":[[9,8,20,"","chest"]]},"ancient_city/city_center/city_center_3":{"s":[18,31,41],"j":[[0,1,0,"west","up","minecraft:empty","minecraft:connect_bottom","ancient_city/city_center/walls","rollable",0,0],[0,1,40,"south","up","minecraft:empty","minecraft:connect_right","ancient_city/city_center/walls","rollable",0,0],[17,1,0,"north","up","minecraft:empty","minecraft:connect_left","ancient_city/city_center/walls","rollable",0,0],[17,1,40,"east","up","minecraft:empty","minecraft:connect_top","ancient_city/city_center/walls","rollable",0,0],[13,24,20,"down","west","minecraft:city_anchor","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/bottom_1":{"s":[14,24,41],"j":[[0,0,20,"west","up","minecraft:empty","minecraft:entrance_start","ancient_city/city/entrance","rollable",0,0],[7,0,0,"north","up","minecraft:empty","minecraft:connect_bottom_left_corner","ancient_city/city_center/walls","rollable",0,0],[7,0,40,"south","up","minecraft:empty","minecraft:connect_bottom_right_corner","ancient_city/city_center/walls","rollable",0,0],[13,0,0,"east","up","minecraft:connect_bottom","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/bottom_2":{"s":[14,24,41],"j":[[0,0,20,"west","up","minecraft:empty","minecraft:entrance_start","ancient_city/city/entrance","rollable",0,0],[7,0,0,"north","up","minecraft:empty","minecraft:connect_bottom_left_corner","ancient_city/city_center/walls","rollable",0,0],[7,0,40,"south","up","minecraft:empty","minecraft:connect_bottom_right_corner","ancient_city/city_center/walls","rollable",0,0],[13,0,0,"east","up","minecraft:connect_bottom","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/bottom_left_corner":{"s":[14,24,14],"j":[[7,0,13,"south","up","minecraft:connect_bottom_left_corner","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/bottom_right_corner":{"s":[14,24,14],"j":[[7,0,0,"north","up","minecraft:connect_bottom_right_corner","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/bottom_right_corner_1":{"s":[14,24,14],"j":[[7,0,0,"north","up","minecraft:connect_bottom_right_corner","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/bottom_right_corner_2":{"s":[14,24,14],"j":[[7,0,0,"north","up","minecraft:connect_bottom_right_corner","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/left":{"s":[18,24,14],"j":[[9,0,0,"north","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[17,0,13,"south","up","minecraft:connect_left","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/right":{"s":[18,24,14],"j":[[0,0,0,"north","up","minecraft:connect_right","minecraft:empty","empty","rollable",0,0],[8,0,13,"south","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/top":{"s":[14,24,41],"j":[[0,0,40,"west","up","minecraft:connect_top","minecraft:empty","empty","rollable",0,0],[6,0,0,"north","up","minecraft:empty","minecraft:connect_top_left_corner","ancient_city/city_center/walls","rollable",0,0],[6,0,40,"south","up","minecraft:empty","minecraft:connect_top_right_corner","ancient_city/city_center/walls","rollable",0,0],[13,0,19,"east","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/top_left_corner":{"s":[14,24,14],"j":[[6,0,13,"south","up","minecraft:connect_top_left_corner","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/top_right_corner":{"s":[14,24,14],"j":[[6,0,0,"north","up","minecraft:connect_top_right_corner","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/barracks":{"s":[21,12,17],"j":[[0,0,8,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0],[10,3,10,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0],[11,3,2,"up","north","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0]],"c":[[4,4,15,"chests/ancient_city","chest"],[12,4,15,"chests/ancient_city","chest"]]},"ancient_city/structures/camp_1":{"s":[17,5,17],"j":[[0,0,7,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/camp_2":{"s":[17,5,17],"j":[[0,0,7,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/camp_3":{"s":[17,5,17],"j":[[0,0,7,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/chamber_1":{"s":[19,10,15],"j":[[12,0,6,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0],[18,0,7,"east","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0],[5,3,1,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0]],"c":[[14,3,11,"chests/ancient_city","chest"]]},"ancient_city/structures/chamber_2":{"s":[12,6,11],"j":[[11,0,6,"east","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0],[8,1,5,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0]],"c":[[10,2,5,"chests/ancient_city","chest"]]},"ancient_city/structures/chamber_3":{"s":[10,6,11],"j":[[4,0,7,"up","north","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0],[9,0,5,"east","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[[7,1,5,"chests/ancient_city","chest"]]},"ancient_city/structures/ice_box_1":{"s":[19,10,15],"j":[[12,0,6,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0],[18,0,7,"east","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0],[5,3,1,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0]],"c":[[12,1,7,"chests/ancient_city_ice_box","chest"]]},"ancient_city/structures/large_pillar_1":{"s":[6,15,6],"j":[[5,0,2,"east","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/large_ruin_1":{"s":[17,5,17],"j":[[0,0,7,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/medium_pillar_1":{"s":[7,11,8],"j":[[6,0,3,"east","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0],[6,0,4,"east","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/medium_ruin_1":{"s":[8,5,13],"j":[[0,0,6,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/medium_ruin_2":{"s":[16,5,11],"j":[[0,0,5,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/sauna_1":{"s":[29,10,37],"j":[[5,0,26,"up","east","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0],[8,0,12,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0],[18,0,33,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0],[21,0,9,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0],[28,0,21,"east","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[[12,1,19,"chests/ancient_city","chest"],[21,1,18,"chests/ancient_city","chest"],[25,1,10,"chests/ancient_city","chest"]]},"ancient_city/structures/small_ruin_1":{"s":[7,5,8],"j":[[0,0,3,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/small_ruin_2":{"s":[8,5,4],"j":[[0,0,2,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/small_statue":{"s":[10,8,8],"j":[[0,0,3,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0],[0,0,5,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/tall_ruin_1":{"s":[17,23,17],"j":[[8,0,16,"south","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[[8,16,8,"chests/ancient_city","chest"]]},"ancient_city/structures/tall_ruin_2":{"s":[17,23,17],"j":[[9,0,0,"north","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[[7,1,5,"chests/ancient_city","chest"],[13,7,9,"chests/ancient_city","chest"]]},"ancient_city/structures/tall_ruin_3":{"s":[17,23,17],"j":[[8,0,16,"south","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[[10,14,7,"chests/ancient_city","chest"]]},"ancient_city/structures/tall_ruin_4":{"s":[17,23,17],"j":[[9,0,0,"north","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[[8,7,13,"chests/ancient_city","chest"]]},"ancient_city/walls/intact_corner_wall_1":{"s":[21,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[10,0,0,"north","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[10,0,20,"south","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[20,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_1":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[8,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_2":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[8,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_bridge":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_passage_1":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_stairs_1":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_stairs_2":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_stairs_3":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[6,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_stairs_4":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/intact_intersection_wall_1":{"s":[21,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[10,0,20,"south","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[20,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0]],"c":[]},"ancient_city/walls/intact_lshape_wall_1":{"s":[21,15,21],"j":[[10,0,20,"south","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[20,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0]],"c":[]},"ancient_city/walls/ruined_corner_wall_1":{"s":[21,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[10,0,0,"north","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[10,0,20,"south","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[20,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0]],"c":[]},"ancient_city/walls/ruined_corner_wall_2":{"s":[21,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[10,0,0,"north","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[10,0,20,"south","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[20,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0]],"c":[]},"ancient_city/walls/ruined_horizontal_wall_stairs_1":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/ruined_horizontal_wall_stairs_2":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/ruined_horizontal_wall_stairs_3":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[6,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/ruined_horizontal_wall_stairs_4":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_stairs_5":{"s":[0,0,0],"j":[],"c":[]}},"P":{"ancient_city/city_center":{"fb":"empty","el":[[1,{"t":"s","l":"ancient_city/city_center/city_center_1"}],[1,{"t":"s","l":"ancient_city/city_center/city_center_2"}],[1,{"t":"s","l":"ancient_city/city_center/city_center_3"}]]},"ancient_city/city/entrance":{"fb":"empty","el":[[1,{"t":"s","l":"ancient_city/city/entrance/entrance_connector"}],[1,{"t":"s","l":"ancient_city/city/entrance/entrance_path_1"}],[1,{"t":"s","l":"ancient_city/city/entrance/entrance_path_2"}],[1,{"t":"s","l":"ancient_city/city/entrance/entrance_path_3"}],[1,{"t":"s","l":"ancient_city/city/entrance/entrance_path_4"}],[1,{"t":"s","l":"ancient_city/city/entrance/entrance_path_5"}]]},"ancient_city/city_center/walls":{"fb":"empty","el":[[1,{"t":"s","l":"ancient_city/city_center/walls/bottom_1"}],[1,{"t":"s","l":"ancient_city/city_center/walls/bottom_2"}],[1,{"t":"s","l":"ancient_city/city_center/walls/bottom_left_corner"}],[1,{"t":"s","l":"ancient_city/city_center/walls/bottom_right_corner_1"}],[1,{"t":"s","l":"ancient_city/city_center/walls/bottom_right_corner_2"}],[1,{"t":"s","l":"ancient_city/city_center/walls/left"}],[1,{"t":"s","l":"ancient_city/city_center/walls/right"}],[1,{"t":"s","l":"ancient_city/city_center/walls/top"}],[1,{"t":"s","l":"ancient_city/city_center/walls/top_right_corner"}],[1,{"t":"s","l":"ancient_city/city_center/walls/top_left_corner"}]]},"ancient_city/sculk":{"fb":"empty","el":[[6,{"t":"f","f":"minecraft:sculk_patch_ancient_city"}],[1,{"t":"e"}]]},"ancient_city/structures":{"fb":"empty","el":[[7,{"t":"e"}],[4,{"t":"s","l":"ancient_city/structures/barracks"}],[4,{"t":"s","l":"ancient_city/structures/chamber_1"}],[4,{"t":"s","l":"ancient_city/structures/chamber_2"}],[4,{"t":"s","l":"ancient_city/structures/chamber_3"}],[4,{"t":"s","l":"ancient_city/structures/sauna_1"}],[4,{"t":"s","l":"ancient_city/structures/small_statue"}],[1,{"t":"s","l":"ancient_city/structures/large_ruin_1"}],[1,{"t":"s","l":"ancient_city/structures/tall_ruin_1"}],[1,{"t":"s","l":"ancient_city/structures/tall_ruin_2"}],[2,{"t":"s","l":"ancient_city/structures/tall_ruin_3"}],[2,{"t":"s","l":"ancient_city/structures/tall_ruin_4"}],[1,{"t":"l","e":[{"t":"s","l":"ancient_city/structures/camp_1"},{"t":"s","l":"ancient_city/structures/camp_2"},{"t":"s","l":"ancient_city/structures/camp_3"}]}],[1,{"t":"s","l":"ancient_city/structures/medium_ruin_1"}],[1,{"t":"s","l":"ancient_city/structures/medium_ruin_2"}],[1,{"t":"s","l":"ancient_city/structures/small_ruin_1"}],[1,{"t":"s","l":"ancient_city/structures/small_ruin_2"}],[1,{"t":"s","l":"ancient_city/structures/large_pillar_1"}],[1,{"t":"s","l":"ancient_city/structures/medium_pillar_1"}],[1,{"t":"l","e":[{"t":"s","l":"ancient_city/structures/ice_box_1"}]}]]},"ancient_city/walls":{"fb":"empty","el":[[1,{"t":"s","l":"ancient_city/walls/intact_corner_wall_1"}],[1,{"t":"s","l":"ancient_city/walls/intact_intersection_wall_1"}],[1,{"t":"s","l":"ancient_city/walls/intact_lshape_wall_1"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_1"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_2"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_1"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_2"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_3"}],[4,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_4"}],[3,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_passage_1"}],[1,{"t":"s","l":"ancient_city/walls/ruined_corner_wall_1"}],[1,{"t":"s","l":"ancient_city/walls/ruined_corner_wall_2"}],[2,{"t":"s","l":"ancient_city/walls/ruined_horizontal_wall_stairs_1"}],[2,{"t":"s","l":"ancient_city/walls/ruined_horizontal_wall_stairs_2"}],[3,{"t":"s","l":"ancient_city/walls/ruined_horizontal_wall_stairs_3"}],[3,{"t":"s","l":"ancient_city/walls/ruined_horizontal_wall_stairs_4"}]]},"ancient_city/walls/no_corners":{"fb":"empty","el":[[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_1"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_2"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_1"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_2"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_3"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_4"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_5"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_bridge"}]]}}};
