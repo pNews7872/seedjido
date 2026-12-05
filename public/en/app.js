@@ -2152,6 +2152,7 @@ function structY(hit) {
   if (st === 204) return { y, note: "Deepest floor" };
   if (st === 13) return { y: -51, note: "" };
   if (st === 25) return { y: -30, note: "About -40 to -20" };
+  if (st === 101 && ED && y !== undefined && y !== NOY) return { y, note: "Spawner" };   // 베드락은 높이까지 (실제 월드와 일치)
   if (st === 27 || st === 101) return { y: null, note: "Underground, height not computed" };
   if (st === 17) return MCV >= 22 || ED ? { y, note: "Around the middle (±4 blocks)" } : { y: null, note: "Between -58 and 30" };
   if (st === 19) return { y: null, note: "Around 33" };
@@ -2198,7 +2199,7 @@ const SHIP_KO = (i) => {
   return shape + (part ? " · " + part : "") + (deg ? " · degraded" : "");
 };
 function subTxt(hit) {
-  if (hit.st === 5) return `<br><span class="d">${VILLAGE_KO[hit.flag & 7] || "?"} village${hit.flag & 8 ? " · <b>Abandoned village</b> (zombie villagers instead of villagers)" : ""}</span>`;
+  if (hit.st === 5) return `<br><span class="d keep">${VILLAGE_KO[hit.flag & 7] || "?"} village${hit.flag & 8 ? " · <b>Abandoned village</b>" : ""}</span>${hit.flag & 8 ? '<span class="d"> (zombie villagers instead of villagers)</span>' : ""}`;   // 종류는 ? 뒤로 숨기지 않음
   if (hit.st === 4) return `<br><span class="d">${hit.flag & 1 ? "<b>Has basement</b> · brewing stand, chest (golden apple), and a trapped zombie villager and villager" : "No basement"}</span>`;
   if (hit.st === 7) { const n = hit.flag & 31; const chests = n > 19 ? "" : "Chests " + [3, 3, 2, 2, 3, 1, 2, 3, 1, 2][n % 10] + "";
     const WP = ["Oak & spruce", "Jungle & spruce", "Dark oak & jungle", "Dark oak & spruce", "Spruce & oak", "Spruce & jungle", "Spruce & dark oak", "Oak & birch", "Spruce & acacia"];
@@ -2212,16 +2213,16 @@ const JAVA_ONLY_FLAG = new Set([12, 20]);   // 난파선 종류·폐허 차원�
 function flagOK(st) { return !ED || !JAVA_ONLY_FLAG.has(st); }
 /* 자바 요새: 몬스터 생성기 (좀벌레)에서 엔드 차원문 가운데까지 (차원문 방 구조로 계산, 실제 월드 2곳 일치) */
 function portalTxt(hit) {
-  if (hit.st !== 101 || ED || !(hit.flag & 1024)) return "";
+  if (hit.st !== 101 || !(hit.flag & 1024)) return "";
   const px = hit.x + (hit.flag & 31) - 16, pz = hit.z + ((hit.flag >> 5) & 31) - 16;
-  return `<br>End portal center: <b>X ${px}, Z ${pz}</b><br><span class="d">The portal frame is at the same height as the spawner. Spawner and portal coordinates matched a real world exactly (3 strongholds).</span>`;
+  return `<br>End portal center: <b>X ${px}, Z ${pz}</b><br><span class="d">The portal frame is at the same height as the spawner. ${ED ? "It matched 2 strongholds in a real Bedrock world exactly." : "Spawner and portal coordinates matched a real world exactly (3 strongholds)."}</span>`;
 }
 /* 자바 지하 요새: 차원문 방 좌표 = 차원문 가운데 → 몬스터 생성기 (좀벌레) → 계단을 잇는 줄에서 맨 아래 계단 2칸 뒤 (방 바닥, 밑에 용암 없음).
    차원문 방 안 좌표로 몬스터 생성기 (5,6), 차원문 가운데 (5,10), 계단 z 4~6 → 이 점은 (5,2) = 몬스터 생성기를 기준으로 차원문 가운데를 뒤집은 자리 */
 function shRoomTxt(hit) {   // 지도 계산 때 깃발에 넣어 둔 차원문 방 좌표를 꺼내기만 함 (누를 때 다시 계산하지 않아서 바로 뜸)
-  if (hit.st !== 27 || ED || !(hit.flag & (1 << 18))) return "";
-  const rx = hit.x + (hit.flag & 511) - 256, rz = hit.z + ((hit.flag >> 9) & 511) - 256;
-  return `<span class="shroom"><span class="rlab">Portal room</span>${coordBtn([`X ${rx}`, `Z ${rz}`], `${rx} ~ ${rz}`)}</span><span class="d">On the line through the portal, silverfish spawner and stairs, 2 blocks past the bottom step (room floor, no lava below). Height is not calculated yet.</span>`;
+  if (hit.st !== 27 || !(hit.flag & (1 << 18))) return "";
+  const rx = hit.x + (hit.flag & 511) - 256, rz = hit.z + ((hit.flag >> 9) & 511) - 256, ry = hit.flag & (1 << 28) ? ((hit.flag >> 19) & 511) - 64 : null;   // 베드락은 높이까지
+  return `<span class="shroom"><span class="rlab">Portal room</span>${ry === null ? coordBtn([`X ${rx}`, `Z ${rz}`], `${rx} ~ ${rz}`) : coordBtn([`X ${rx}`, `Y ${ry}`, `Z ${rz}`], `${rx} ${ry} ${rz}`)}</span><span class="d">On the line through the portal, silverfish spawner and stairs, 2 blocks past the bottom step (room floor, no lava below).${ry === null ? " Height is not calculated yet." : " The height is where you stand."}</span>`;
 }
 function infoTxt(hit) { return cityTxt(hit) + shipTxt(hit) + entrTxt(hit) + featTxt(hit) + rpTxt(hit) + portalTxt(hit) + shRoomTxt(hit) + (ED ? edNote(hit.st, hit) : hit.st === 17 && !ED && MCV >= 22 ? '<br><span class="conf likely">Likely</span><br><span class="d">Geodes the game skips because they hit caves, water or lava are hidden. Matched 157 of 158 geodes in a real Java world.</span>' : ""); }
 function featTxt(hit) {
@@ -2407,7 +2408,7 @@ function openPointPop(wx, wz, px, py, name) {
 /* 정확도 배지와 "실제 월드와 일치했어요" 같은 설명은 제목줄 ? 뒤로: 누르거나(PC는 마우스를 올리면) 창 크기는 그대로 두고 내용만 설명으로 바꿔 보여 줌 */
 function foldNotes(pop) {
   const co = pop.querySelector(".co"); if (!co) return;
-  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.closest(".coord") && (el.classList.contains("conf") || el.textContent.trim().length > 24));
+  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.classList.contains("keep") && !el.closest(".coord") && (el.classList.contains("conf") || el.textContent.trim().length > 24));
   if (!els.length) return;
   const box = document.createElement("div"); box.className = "pnotes"; box.hidden = true;
   for (const el of els) {
@@ -3296,10 +3297,10 @@ function edNote(st, hit) {
   if (st === 19) return '<br><span class="d">Confirmed against a real Bedrock world.</span>';
   if (st === 208) return '<br><span class="d">Bedrock gateway order was checked with a world. For the linked outer gateways, 10 of 11 world gateways match within 10 blocks.</span>';
   if (st === 209) return '<br><span class="d">Bedrock outer gateway positions usually match within 10 blocks (10 of 11 world gateways). Occasionally they can be about 30 blocks off.</span>';
-  if (st === 5) return '<br><span class="d">Bedrock village spot and type: house chest types matched all 28 villages in a real world (whether it is abandoned is not known yet)</span>';
+  if (st === 5) return '<br><span class="d">Bedrock village spot and type: matched the house chest types of all 28 villages in real worlds · Abandoned or not also matched all 58 villages in real worlds (19 abandoned)</span>';
   if (st === 4) return '<br><span class="conf likely">Likely</span><br><span class="d">Bedrock igloo basements: all 11 igloos in a real world matched</span>';
   if (st === 19) return '<br><span class="conf likely">Likely</span><br><span class="d">Bedrock bastion type: chest types matched 26 of 27 bastions in a real world (1 had no chest to check)</span>';
-  if (st === 17) return '<br><span class="conf likely">Likely</span><br><span class="d">Bedrock geodes: all 1431 geodes in a real world were found, and about 84% of marked spots really have one (spots that hit caves or water don’t generate).</span>';
+  if (st === 17) return '<br><span class="conf likely">Likely</span><br><span class="d">Bedrock geodes: of 1,437 computed geodes in 2 real worlds, 1,267 (about 88%) were really there. Spots in the middle of large caves are left out.</span>';
   if (st === 201) return '<br><span class="conf likely">Likely</span><br><span class="d">Compared with a real Bedrock world, 93–94% of predicted dungeons existed and 82–87% of real dungeons were found.</span>';
   if (st === 202 || st === 203) return '<br><span class="conf sure">Almost certain</span><br><span class="d">Bedrock: all 26 lava lakes in a real world matched</span>';
   if (st === 204) return '<br><span class="conf likely">Likely</span><br><span class="d">Bedrock cave and ravine carving matches 96–98% of the open underground space in a real world</span>';
@@ -3375,7 +3376,7 @@ function openPop(hit, px, py) {
   const pop = $("pop");
   pop.innerHTML = `<button type="button" class="x" aria-label="Close">×</button>
     <div class="hd">${iconTag(st, 16)}${SNAME[st]}</div>
-    <div class="co">${hit.st === 27 && !ED ? '<span class="clab">Stronghold</span>' : ""}${coordBtn([`X ${x}`, `Y ${yTxt}`, `Z ${z}`], `${x} ${yTxt} ${z}`)}${yy.note ? `<span class="d ynote">Y ${yy.note}</span>` : ""}${infoTxt(hit)}${linkTxt(x, z)}</div>
+    <div class="co">${hit.st === 27 && hit.flag & (1 << 18) ? '<span class="clab">Stronghold</span>' : ""}${coordBtn([`X ${x}`, `Y ${yTxt}`, `Z ${z}`], `${x} ${yTxt} ${z}`)}${yy.note ? `<span class="d ynote">Y ${yy.note}</span>` : ""}${infoTxt(hit)}${linkTxt(x, z)}</div>
     <div class="row actrow"><label class="visb"><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>Visited</label>${planOK(st) ? '<button type="button" class="planb" title="View floor plan">Floor plan</button>' : ""}${lootOK(st) ? '<button type="button" class="lootb" title="View chest contents">Chest</button>' : ""}</div><div class="lootout"></div>${bmRowHtml(SNAME[st] || "")}`;
   pop.querySelector(".x").onclick = closePop;
   foldNotes(pop);
@@ -3480,9 +3481,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.21.10";
+const SITE_VER = "1.21.11";
 const CHANGELOG = [
-  ["1.21.10", "2026-12-05", ["English version of Seed Map. The detailed update history is kept in Korean on the Korean site."]],
+  ["1.21.11", "2026-12-05", ["English version of Seed Map. The detailed update history is kept in Korean on the Korean site."]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
@@ -3501,7 +3502,7 @@ $("clog").addEventListener("click", e => { if (e.target === $("clog")) $("clog")
 var MIN_VER = { 213: 22, 100: 22, 209: 12, 305: 25, 324: 17, 326: 17, 13: 23, 25: 26, 24: 25, 26: 35, 19: 19, 20: 19, 12: 19, 11: 19, 17: 21, 10: 17, 9: 14, 21: 12, 121: 12, 22: 12, 207: 12, 208: 12, 7: 16, 6: 16, 14: 16, 4: 12, 200: 22, 201: 22, 202: 22, 203: 22, 204: 22, 210: 22, 211: 22, 212: 22 };
 var MCV = 35, MCV_IDX = 0, LATEST = 35, TERRAIN_MIN = 22, ED = 0;
 // 베드락: 바이옴·지형은 자바와 같고 구조물 자리만 베드락 방식. 아직 못 맞춘 것은 숨김
-var BED_HIDE = new Set([210, 211, 212, 20, 326]);   // 326 버려진 마을: 베드락 확률 규칙 모름
+var BED_HIDE = new Set([210, 211, 212, 20]);
 function verOK(st) { if (typeof ED !== "undefined" && ED && (BED_HIDE.has(st) || (st >= 300 && st < 320))) return false;
   if (st >= 300 && st < 400 && typeof MCV !== "undefined" && MCV < 16) return false; return !MIN_VER || MCV >= (MIN_VER[st] || 0); }
 function terrainOK() { return MCV >= TERRAIN_MIN; }

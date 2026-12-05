@@ -2152,6 +2152,7 @@ function structY(hit) {
   if (st === 204) return { y, note: "Fundo mais profundo" };
   if (st === 13) return { y: -51, note: "" };
   if (st === 25) return { y: -30, note: "Cerca de -40 a -20" };
+  if (st === 101 && ED && y !== undefined && y !== NOY) return { y, note: "Gerador" };   // 베드락은 높이까지 (실제 월드와 일치)
   if (st === 27 || st === 101) return { y: null, note: "Subterrâneo, altura não calculada" };
   if (st === 17) return MCV >= 22 || ED ? { y, note: "Por volta do meio (±4 blocos)" } : { y: null, note: "Entre -58 e 30" };
   if (st === 19) return { y: null, note: "Por volta de 33" };
@@ -2198,7 +2199,7 @@ const SHIP_KO = (i) => {
   return shape + (part ? " · " + part : "") + (deg ? " · desgastado" : "");
 };
 function subTxt(hit) {
-  if (hit.st === 5) return `<br><span class="d">${VILLAGE_KO[hit.flag & 7] || "?"} (vila)${hit.flag & 8 ? " · <b>Vila abandonada</b> (aldeões zumbis em vez de aldeões)" : ""}</span>`;
+  if (hit.st === 5) return `<br><span class="d keep">${VILLAGE_KO[hit.flag & 7] || "?"} (vila)${hit.flag & 8 ? " · <b>Vila abandonada</b>" : ""}</span>${hit.flag & 8 ? '<span class="d"> (aldeões zumbis em vez de aldeões)</span>' : ""}`;   // 종류는 ? 뒤로 숨기지 않음
   if (hit.st === 4) return `<br><span class="d">${hit.flag & 1 ? "<b>Tem porão</b> · suporte de poções, baú (maçã dourada) e um aldeão zumbi e um aldeão presos" : "Sem porão"}</span>`;
   if (hit.st === 7) { const n = hit.flag & 31; const chests = n > 19 ? "" : "Baús " + [3, 3, 2, 2, 3, 1, 2, 3, 1, 2][n % 10] + "";
     const WP = ["Carvalho e pinheiro", "Selva e pinheiro", "Carvalho escuro e selva", "Carvalho escuro e pinheiro", "Pinheiro e carvalho", "Pinheiro e selva", "Pinheiro e carvalho escuro", "Carvalho e bétula", "Pinheiro e acácia"];
@@ -2212,16 +2213,16 @@ const JAVA_ONLY_FLAG = new Set([12, 20]);   // 난파선 종류·폐허 차원�
 function flagOK(st) { return !ED || !JAVA_ONLY_FLAG.has(st); }
 /* 자바 요새: 몬스터 생성기 (좀벌레)에서 엔드 차원문 가운데까지 (차원문 방 구조로 계산, 실제 월드 2곳 일치) */
 function portalTxt(hit) {
-  if (hit.st !== 101 || ED || !(hit.flag & 1024)) return "";
+  if (hit.st !== 101 || !(hit.flag & 1024)) return "";
   const px = hit.x + (hit.flag & 31) - 16, pz = hit.z + ((hit.flag >> 5) & 31) - 16;
-  return `<br>Centro do portal do End: <b>X ${px}, Z ${pz}</b><br><span class="d">A moldura do portal fica na mesma altura do gerador. As coordenadas do gerador e do portal bateram exatamente com um mundo real (3 fortalezas).</span>`;
+  return `<br>Centro do portal do End: <b>X ${px}, Z ${pz}</b><br><span class="d">A moldura do portal fica na mesma altura do gerador. ${ED ? "Bateu exatamente com 2 fortalezas num mundo real do Bedrock." : "As coordenadas do gerador e do portal bateram exatamente com um mundo real (3 fortalezas)."}</span>`;
 }
 /* 자바 지하 요새: 차원문 방 좌표 = 차원문 가운데 → 몬스터 생성기 (좀벌레) → 계단을 잇는 줄에서 맨 아래 계단 2칸 뒤 (방 바닥, 밑에 용암 없음).
    차원문 방 안 좌표로 몬스터 생성기 (5,6), 차원문 가운데 (5,10), 계단 z 4~6 → 이 점은 (5,2) = 몬스터 생성기를 기준으로 차원문 가운데를 뒤집은 자리 */
 function shRoomTxt(hit) {   // 지도 계산 때 깃발에 넣어 둔 차원문 방 좌표를 꺼내기만 함 (누를 때 다시 계산하지 않아서 바로 뜸)
-  if (hit.st !== 27 || ED || !(hit.flag & (1 << 18))) return "";
-  const rx = hit.x + (hit.flag & 511) - 256, rz = hit.z + ((hit.flag >> 9) & 511) - 256;
-  return `<span class="shroom"><span class="rlab">Sala do portal</span>${coordBtn([`X ${rx}`, `Z ${rz}`], `${rx} ~ ${rz}`)}</span><span class="d">Na linha que passa pelo portal, gerador de traças e escada, 2 blocos depois do último degrau (chão da sala, sem lava embaixo). A altura ainda não é calculada.</span>`;
+  if (hit.st !== 27 || !(hit.flag & (1 << 18))) return "";
+  const rx = hit.x + (hit.flag & 511) - 256, rz = hit.z + ((hit.flag >> 9) & 511) - 256, ry = hit.flag & (1 << 28) ? ((hit.flag >> 19) & 511) - 64 : null;   // 베드락은 높이까지
+  return `<span class="shroom"><span class="rlab">Sala do portal</span>${ry === null ? coordBtn([`X ${rx}`, `Z ${rz}`], `${rx} ~ ${rz}`) : coordBtn([`X ${rx}`, `Y ${ry}`, `Z ${rz}`], `${rx} ${ry} ${rz}`)}</span><span class="d">Na linha que passa pelo portal, gerador de traças e escada, 2 blocos depois do último degrau (chão da sala, sem lava embaixo).${ry === null ? " A altura ainda não é calculada." : " A altura é onde você fica em pé."}</span>`;
 }
 function infoTxt(hit) { return cityTxt(hit) + shipTxt(hit) + entrTxt(hit) + featTxt(hit) + rpTxt(hit) + portalTxt(hit) + shRoomTxt(hit) + (ED ? edNote(hit.st, hit) : hit.st === 17 && !ED && MCV >= 22 ? '<br><span class="conf likely">Provável</span><br><span class="d">Geodos que o jogo não gera por baterem em cavernas, água ou lava ficam ocultos. Bateu com 157 de 158 geodos em um mundo Java real.</span>' : ""); }
 function featTxt(hit) {
@@ -2407,7 +2408,7 @@ function openPointPop(wx, wz, px, py, name) {
 /* 정확도 배지와 "실제 월드와 일치했어요" 같은 설명은 제목줄 ? 뒤로: 누르거나(PC는 마우스를 올리면) 창 크기는 그대로 두고 내용만 설명으로 바꿔 보여 줌 */
 function foldNotes(pop) {
   const co = pop.querySelector(".co"); if (!co) return;
-  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.closest(".coord") && (el.classList.contains("conf") || el.textContent.trim().length > 24));
+  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.classList.contains("keep") && !el.closest(".coord") && (el.classList.contains("conf") || el.textContent.trim().length > 24));
   if (!els.length) return;
   const box = document.createElement("div"); box.className = "pnotes"; box.hidden = true;
   for (const el of els) {
@@ -3296,10 +3297,10 @@ function edNote(st, hit) {
   if (st === 19) return '<br><span class="d">Confirmado com um mundo Bedrock real.</span>';
   if (st === 208) return '<br><span class="d">A ordem dos portais no Bedrock foi conferida com um mundo. Nos portais externos ligados, 10 de 11 portais do mundo batem a menos de 10 blocos.</span>';
   if (st === 209) return '<br><span class="d">No Bedrock, a posição dos portais externos geralmente bate a menos de 10 blocos (10 de 11 portais do mundo). Às vezes pode errar por uns 30 blocos.</span>';
-  if (st === 5) return '<br><span class="d">Lugar e tipo de vila no Bedrock: os tipos de baú das casas bateram com as 28 vilas de um mundo real (ainda não se sabe se é abandonada)</span>';
+  if (st === 5) return '<br><span class="d">Local e tipo de vila no Bedrock: bateram com os tipos de baú das casas de todas as 28 vilas em mundos reais · Se está abandonada também bateu com todas as 58 vilas (19 abandonadas)</span>';
   if (st === 4) return '<br><span class="conf likely">Provável</span><br><span class="d">Porões de iglu no Bedrock: os 11 iglus de um mundo real bateram</span>';
   if (st === 19) return '<br><span class="conf likely">Provável</span><br><span class="d">Tipo de bastião no Bedrock: os tipos de baú bateram com 26 de 27 bastiões de um mundo real (1 não tinha baú para conferir)</span>';
-  if (st === 17) return '<br><span class="conf likely">Provável</span><br><span class="d">Geodos no Bedrock: todos os 1431 geodos de um mundo real foram achados, e cerca de 84% dos pontos marcados têm um de verdade (os que batem em cavernas ou água não são gerados).</span>';
+  if (st === 17) return '<br><span class="conf likely">Provável</span><br><span class="d">Geodos no Bedrock: dos 1.437 geodos calculados em 2 mundos reais, 1.267 (cerca de 88%) existiam de fato. Pontos no meio de cavernas grandes foram removidos.</span>';
   if (st === 201) return '<br><span class="conf likely">Provável</span><br><span class="d">Comparado com um mundo Bedrock real, 93–94% das masmorras previstas existiam e 82–87% das masmorras reais foram encontradas.</span>';
   if (st === 202 || st === 203) return '<br><span class="conf sure">Quase certo</span><br><span class="d">Bedrock: os 26 lagos de lava de um mundo real bateram</span>';
   if (st === 204) return '<br><span class="conf likely">Provável</span><br><span class="d">A escavação de cavernas e ravinas no Bedrock bate 96–98% com o espaço vazio subterrâneo de um mundo real</span>';
@@ -3375,7 +3376,7 @@ function openPop(hit, px, py) {
   const pop = $("pop");
   pop.innerHTML = `<button type="button" class="x" aria-label="Fechar">×</button>
     <div class="hd">${iconTag(st, 16)}${SNAME[st]}</div>
-    <div class="co">${hit.st === 27 && !ED ? '<span class="clab">Fortaleza</span>' : ""}${coordBtn([`X ${x}`, `Y ${yTxt}`, `Z ${z}`], `${x} ${yTxt} ${z}`)}${yy.note ? `<span class="d ynote">Y ${yy.note}</span>` : ""}${infoTxt(hit)}${linkTxt(x, z)}</div>
+    <div class="co">${hit.st === 27 && hit.flag & (1 << 18) ? '<span class="clab">Fortaleza</span>' : ""}${coordBtn([`X ${x}`, `Y ${yTxt}`, `Z ${z}`], `${x} ${yTxt} ${z}`)}${yy.note ? `<span class="d ynote">Y ${yy.note}</span>` : ""}${infoTxt(hit)}${linkTxt(x, z)}</div>
     <div class="row actrow"><label class="visb"><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>Visitado</label>${planOK(st) ? '<button type="button" class="planb" title="Ver planta">Planta</button>' : ""}${lootOK(st) ? '<button type="button" class="lootb" title="Ver conteúdo dos baús">Baú</button>' : ""}</div><div class="lootout"></div>${bmRowHtml(SNAME[st] || "")}`;
   pop.querySelector(".x").onclick = closePop;
   foldNotes(pop);
@@ -3480,9 +3481,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.21.10";
+const SITE_VER = "1.21.11";
 const CHANGELOG = [
-  ["1.21.10", "2026-12-05", ["Versão em português do Mapa de Seeds. O histórico detalhado de atualizações fica em coreano no site coreano."]],
+  ["1.21.11", "2026-12-05", ["Versão em português do Mapa de Seeds. O histórico detalhado de atualizações fica em coreano no site coreano."]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
@@ -3501,7 +3502,7 @@ $("clog").addEventListener("click", e => { if (e.target === $("clog")) $("clog")
 var MIN_VER = { 213: 22, 100: 22, 209: 12, 305: 25, 324: 17, 326: 17, 13: 23, 25: 26, 24: 25, 26: 35, 19: 19, 20: 19, 12: 19, 11: 19, 17: 21, 10: 17, 9: 14, 21: 12, 121: 12, 22: 12, 207: 12, 208: 12, 7: 16, 6: 16, 14: 16, 4: 12, 200: 22, 201: 22, 202: 22, 203: 22, 204: 22, 210: 22, 211: 22, 212: 22 };
 var MCV = 35, MCV_IDX = 0, LATEST = 35, TERRAIN_MIN = 22, ED = 0;
 // 베드락: 바이옴·지형은 자바와 같고 구조물 자리만 베드락 방식. 아직 못 맞춘 것은 숨김
-var BED_HIDE = new Set([210, 211, 212, 20, 326]);   // 326 버려진 마을: 베드락 확률 규칙 모름
+var BED_HIDE = new Set([210, 211, 212, 20]);
 function verOK(st) { if (typeof ED !== "undefined" && ED && (BED_HIDE.has(st) || (st >= 300 && st < 320))) return false;
   if (st >= 300 && st < 400 && typeof MCV !== "undefined" && MCV < 16) return false; return !MIN_VER || MCV >= (MIN_VER[st] || 0); }
 function terrainOK() { return MCV >= TERRAIN_MIN; }

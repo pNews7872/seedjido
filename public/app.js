@@ -2152,6 +2152,7 @@ function structY(hit) {
   if (st === 204) return { y, note: "가장 깊은 바닥" };
   if (st === 13) return { y: -51, note: "" };
   if (st === 25) return { y: -30, note: "약 -40 ~ -20" };
+  if (st === 101 && ED && y !== undefined && y !== NOY) return { y, note: "몬스터 생성기" };   // 베드락은 높이까지 (실제 월드와 일치)
   if (st === 27 || st === 101) return { y: null, note: "지하, 높이 계산 안 됨" };
   if (st === 17) return MCV >= 22 || ED ? { y, note: "가운데쯤 (±4칸)" } : { y: null, note: "-58 ~ 30 사이" };
   if (st === 19) return { y: null, note: "대략 33 부근" };
@@ -2198,7 +2199,7 @@ const SHIP_KO = (i) => {
   return shape + (part ? " · " + part : "") + (deg ? " · 낡음" : "");
 };
 function subTxt(hit) {
-  if (hit.st === 5) return `<br><span class="d">${VILLAGE_KO[hit.flag & 7] || "?"} 마을${hit.flag & 8 ? " · <b>버려진 마을</b> (주민 대신 좀비 주민)" : ""}</span>`;
+  if (hit.st === 5) return `<br><span class="d keep">${VILLAGE_KO[hit.flag & 7] || "?"} 마을${hit.flag & 8 ? " · <b>버려진 마을</b>" : ""}</span>${hit.flag & 8 ? '<span class="d"> (주민 대신 좀비 주민)</span>' : ""}`;   // 종류는 ? 뒤로 숨기지 않음
   if (hit.st === 4) return `<br><span class="d">${hit.flag & 1 ? "<b>지하실 있음</b> · 양조대, 상자(황금 사과), 좀비 주민과 주민이 갇혀 있어요" : "지하실 없음"}</span>`;
   if (hit.st === 7) { const n = hit.flag & 31; const chests = n > 19 ? "" : "상자 " + [3, 3, 2, 2, 3, 1, 2, 3, 1, 2][n % 10] + "개";
     const WP = ["참나무·가문비나무", "정글·가문비나무", "짙은 참나무·정글", "짙은 참나무·가문비나무", "가문비나무·참나무", "가문비나무·정글", "가문비나무·짙은 참나무", "참나무·자작나무", "가문비나무·아카시아"];
@@ -2212,16 +2213,16 @@ const JAVA_ONLY_FLAG = new Set([12, 20]);   // 난파선 종류·폐허 차원�
 function flagOK(st) { return !ED || !JAVA_ONLY_FLAG.has(st); }
 /* 자바 요새: 몬스터 생성기 (좀벌레)에서 엔드 차원문 가운데까지 (차원문 방 구조로 계산, 실제 월드 2곳 일치) */
 function portalTxt(hit) {
-  if (hit.st !== 101 || ED || !(hit.flag & 1024)) return "";
+  if (hit.st !== 101 || !(hit.flag & 1024)) return "";
   const px = hit.x + (hit.flag & 31) - 16, pz = hit.z + ((hit.flag >> 5) & 31) - 16;
-  return `<br>엔드 차원문 가운데: <b>X ${px}, Z ${pz}</b><br><span class="d">엔드 차원문 틀은 몬스터 생성기와 같은 높이예요. 몬스터 생성기·차원문 좌표가 실제 월드와 정확히 일치했어요 (요새 3곳).</span>`;
+  return `<br>엔드 차원문 가운데: <b>X ${px}, Z ${pz}</b><br><span class="d">엔드 차원문 틀은 몬스터 생성기와 같은 높이예요. ${ED ? "베드락 실제 월드의 지하 요새 2곳과 정확히 일치했어요." : "몬스터 생성기·차원문 좌표가 실제 월드와 정확히 일치했어요 (요새 3곳)."}</span>`;
 }
 /* 자바 지하 요새: 차원문 방 좌표 = 차원문 가운데 → 몬스터 생성기 (좀벌레) → 계단을 잇는 줄에서 맨 아래 계단 2칸 뒤 (방 바닥, 밑에 용암 없음).
    차원문 방 안 좌표로 몬스터 생성기 (5,6), 차원문 가운데 (5,10), 계단 z 4~6 → 이 점은 (5,2) = 몬스터 생성기를 기준으로 차원문 가운데를 뒤집은 자리 */
 function shRoomTxt(hit) {   // 지도 계산 때 깃발에 넣어 둔 차원문 방 좌표를 꺼내기만 함 (누를 때 다시 계산하지 않아서 바로 뜸)
-  if (hit.st !== 27 || ED || !(hit.flag & (1 << 18))) return "";
-  const rx = hit.x + (hit.flag & 511) - 256, rz = hit.z + ((hit.flag >> 9) & 511) - 256;
-  return `<span class="shroom"><span class="rlab">차원문 방 좌표</span>${coordBtn([`X ${rx}`, `Z ${rz}`], `${rx} ~ ${rz}`)}</span><span class="d">차원문 · 몬스터 생성기 (좀벌레) · 계단을 잇는 줄에서 맨 아래 계단 2칸 뒤예요 (밑에 용암 없는 방 바닥). 높이는 아직 계산하지 않아요.</span>`;
+  if (hit.st !== 27 || !(hit.flag & (1 << 18))) return "";
+  const rx = hit.x + (hit.flag & 511) - 256, rz = hit.z + ((hit.flag >> 9) & 511) - 256, ry = hit.flag & (1 << 28) ? ((hit.flag >> 19) & 511) - 64 : null;   // 베드락은 높이까지
+  return `<span class="shroom"><span class="rlab">차원문 방 좌표</span>${ry === null ? coordBtn([`X ${rx}`, `Z ${rz}`], `${rx} ~ ${rz}`) : coordBtn([`X ${rx}`, `Y ${ry}`, `Z ${rz}`], `${rx} ${ry} ${rz}`)}</span><span class="d">차원문 · 몬스터 생성기 (좀벌레) · 계단을 잇는 줄에서 맨 아래 계단 2칸 뒤예요 (밑에 용암 없는 방 바닥).${ry === null ? " 높이는 아직 계산하지 않아요." : " 높이는 서 있을 자리예요."}</span>`;
 }
 function infoTxt(hit) { return cityTxt(hit) + shipTxt(hit) + entrTxt(hit) + featTxt(hit) + rpTxt(hit) + portalTxt(hit) + shRoomTxt(hit) + (ED ? edNote(hit.st, hit) : hit.st === 17 && !ED && MCV >= 22 ? '<br><span class="conf likely">높은 확률</span><br><span class="d">동굴·물·용암에 걸려서 게임이 만들지 않는 정동은 빼고 보여 줘요. 실제 자바 월드 정동 158곳 중 157곳 일치</span>' : ""); }
 function featTxt(hit) {
@@ -2407,7 +2408,7 @@ function openPointPop(wx, wz, px, py, name) {
 /* 정확도 배지와 "실제 월드와 일치했어요" 같은 설명은 제목줄 ? 뒤로: 누르거나(PC는 마우스를 올리면) 창 크기는 그대로 두고 내용만 설명으로 바꿔 보여 줌 */
 function foldNotes(pop) {
   const co = pop.querySelector(".co"); if (!co) return;
-  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.closest(".coord") && (el.classList.contains("conf") || el.textContent.trim().length > 24));
+  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.classList.contains("keep") && !el.closest(".coord") && (el.classList.contains("conf") || el.textContent.trim().length > 24));
   if (!els.length) return;
   const box = document.createElement("div"); box.className = "pnotes"; box.hidden = true;
   for (const el of els) {
@@ -3296,10 +3297,10 @@ function edNote(st, hit) {
   if (st === 19) return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
   if (st === 208) return '<br><span class="d">베드락 관문 순서는 월드로 확인했어요. 이어지는 바깥 관문은 월드 관문 11개 중 10개가 10칸 안으로 맞아요.</span>';
   if (st === 209) return '<br><span class="d">베드락 바깥 관문 위치는 대개 10칸 안으로 맞아요 (월드 관문 11개 중 10개). 가끔 30칸쯤 어긋날 수 있어요.</span>';
-  if (st === 5) return '<br><span class="d">베드락 마을 자리·종류: 실제 월드 마을 28곳의 집 상자 종류와 모두 일치 (버려진 마을인지는 아직 모름)</span>';
+  if (st === 5) return '<br><span class="d">베드락 마을 자리·종류: 실제 월드 마을 28곳의 집 상자 종류와 모두 일치 · 버려진 마을 여부도 실제 월드 마을 58곳(버려진 마을 19곳)과 모두 일치</span>';
   if (st === 4) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 이글루 지하실: 실제 월드 이글루 11곳 모두 일치</span>';
   if (st === 19) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 보루 종류: 실제 월드 보루 27곳 중 26곳 상자 종류 일치 (1곳은 확인할 상자가 없었어요)</span>';
-  if (st === 17) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 정동: 실제 월드 정동 1431개를 모두 찾았고, 표시한 곳의 약 84%에 실제로 있어요 (동굴·물에 걸린 곳은 안 생김).</span>';
+  if (st === 17) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 정동: 실제 월드 2개에서 계산한 정동 1437곳 중 1267곳(약 88%)에 실제로 있어요. 큰 동굴 한가운데에 걸린 자리는 뺐어요.</span>';
   if (st === 201) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 실제 월드와 비교했을 때 예측한 던전의 93~94%가 실제로 있었고, 실제 던전의 82~87%를 찾았어요.</span>';
   if (st === 202 || st === 203) return '<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 실제 월드의 용암 호수 26곳 모두 일치</span>';
   if (st === 204) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 동굴·협곡 깎기 계산이 실제 월드 땅속 빈칸과 96~98% 일치</span>';
@@ -3375,7 +3376,7 @@ function openPop(hit, px, py) {
   const pop = $("pop");
   pop.innerHTML = `<button type="button" class="x" aria-label="닫기">×</button>
     <div class="hd">${iconTag(st, 16)}${SNAME[st]}</div>
-    <div class="co">${hit.st === 27 && !ED ? '<span class="clab">지하 요새 좌표</span>' : ""}${coordBtn([`X ${x}`, `Y ${yTxt}`, `Z ${z}`], `${x} ${yTxt} ${z}`)}${yy.note ? `<span class="d ynote">Y ${yy.note}</span>` : ""}${infoTxt(hit)}${linkTxt(x, z)}</div>
+    <div class="co">${hit.st === 27 && hit.flag & (1 << 18) ? '<span class="clab">지하 요새 좌표</span>' : ""}${coordBtn([`X ${x}`, `Y ${yTxt}`, `Z ${z}`], `${x} ${yTxt} ${z}`)}${yy.note ? `<span class="d ynote">Y ${yy.note}</span>` : ""}${infoTxt(hit)}${linkTxt(x, z)}</div>
     <div class="row actrow"><label class="visb"><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>다녀옴</label>${planOK(st) ? '<button type="button" class="planb" title="평면도 보기">평면도</button>' : ""}${lootOK(st) ? '<button type="button" class="lootb" title="상자 내용물 보기">상자</button>' : ""}</div><div class="lootout"></div>${bmRowHtml(SNAME[st] || "")}`;
   pop.querySelector(".x").onclick = closePop;
   foldNotes(pop);
@@ -3480,8 +3481,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.21.10";
+const SITE_VER = "1.21.11";
 const CHANGELOG = [
+  ["1.21.11", "2026-12-05", ["베드락 자수정 정동: 큰 동굴 한가운데에 걸려 실제로 안 생기는 자리를 지도에서 뺌 (실제 월드 2개: 진짜 정동 1270곳 중 3곳만 잃고, 가짜 266곳 중 98곳 거름 · 표시한 곳 중 실제 비율 83% → 88%)", "베드락 버려진 마을 구분 (실제 월드 마을 58곳 중 버려진 마을 19곳 포함 모두 일치) · 지도 아이콘·시드 찾기 조건에도 반영", "베드락 지하 요새: 차원문 방 좌표(높이 포함)와 몬스터 생성기 (좀벌레) 창의 엔드 차원문 가운데 좌표 (실제 월드 지하 요새 2곳과 블록 단위로 일치)"]],
   ["1.21.10", "2026-12-05", ["즐겨찾기(★ 저장한 곳): 목록의 줄을 왼쪽 클릭하면 그곳으로 가서 이름을 바꿀 수 있는 작은 창이 뜸 (지도 위 메모지를 눌러도 같은 창)", "지도 위 메모지에 마우스를 올리면 손가락 모양 + 흰 테두리, 연 메모지는 노란 테두리, 바꾸기·지우기 버튼 모양 정리"]],
   ["1.21.9", "2026-12-05", ["지도 칩에 '던전·몬스터 생성기' 묶음을 따로 만듦: 좀비·스켈레톤·거미 던전과 동굴 거미·좀벌레·몬스터 생성기 (블레이즈)를 하나씩 켜고 끔", "게임 공식 한국어 이름으로 통일: 포탈 → 차원문, 시련의 방 → 시련의 회당, 바다 신전 → 바다 유적, 바다 유적 → 바다 폐허, 묻힌 보물 → 땅에 묻힌 보물, 정글 사원 → 정글 피라미드, 마녀 오두막 → 늪 오두막, 버려진 캠프 → 버려진 야영지, 엔드 유적 → 지하 요새 (자바 1.19~1.21 공식 이름), 스포너 → 몬스터 생성기 (공식 블록 이름, 몹 종류는 괄호로), 엔드 배 → 엔드 함선", "최신 자바(26.3) 공식 한국어 이름과 다시 대조: 철창 → 철 창살, 장식 항아리 → 장식된 도자기, 엔드 고지대·중지대 → 엔드 고지·중지, 디 엔드 → 엔드, 바이옴·아이템·마법 부여·효과 이름표도 최신 이름으로"]],
   ["1.21.8", "2026-12-05", ["자바 좀벌레 스포너 창에 엔드 포탈 가운데 좌표 표시 (실제 월드 요새 3곳으로 스포너 좌표가 정확한 것 확인)", "평면도 상자 표시 이름: '털었음' → '열어 봄'", "정보 창을 연 아이콘은 마우스를 올렸을 때처럼 커진 채로 있고 테두리는 노란색", "정보 창: 위쪽 제목줄을 끌어 원하는 곳으로 옮기면 그 위치를 기억 (제목줄 두 번 누르면 기본 위치) · 기본은 아이콘 좌우 중 넓은 쪽에 조금 띄워서", "정보 창 좌표를 한 줄로 (X · Y · Z), 누르면 복사", "정보 창: 다녀옴·평면도·상자 버튼을 한 줄 3등분 (다녀옴도 버튼), 상자 내용물은 접었다 폈다", "정보 창: 정확도 배지와 검증 설명은 제목줄 ? 뒤로 (PC는 마우스를 올리면, 휴대폰은 누르면 창 크기 그대로 설명으로 바뀜)", "정보 창이 밝은 모드에서는 흰색, 어두운 모드에서는 검은색", "정보 창: 다녀옴·평면도·상자를 한 상자 안 3칸으로 · Y 설명 바로 밑에 네더 좌표", "입력칸·드롭다운 모양을 사이트 전체에서 한 가지로 (저장 이름 칸 포함)", "상자 내용물: 노랑·하늘·분홍 희귀 아이템 이름을 게임 색으로 (밝은 모드에서는 노랑·하늘을 조금 진하게) ", "정보 창 기본 위치를 지도 왼쪽 위로, 확대·축소나 지도를 끌어 옮겨도 창이 닫히지 않음 (빈 곳을 누르면 닫힘)", "자바 엔드 유적 창: 유적 좌표 / 포탈방 좌표 (포탈·좀벌레 스포너·계단을 잇는 줄에서 맨 아래 계단 2칸 뒤, 용암 없는 바닥) · 누르면 복사", "아이콘 크기 슬라이더를 글자 아래 줄로 옮김 (기본/기본으로 글자 길이에 따라 슬라이더가 흔들리지 않게), 기본 위치 세로선 없앰", "사이트 전체 스크롤바를 가늘고 둥근 사이트 전용 모양으로 (밝은/어두운 모드에 맞춰 색이 바뀜)"]],
@@ -3615,7 +3617,7 @@ $("clog").addEventListener("click", e => { if (e.target === $("clog")) $("clog")
 var MIN_VER = { 213: 22, 100: 22, 209: 12, 305: 25, 324: 17, 326: 17, 13: 23, 25: 26, 24: 25, 26: 35, 19: 19, 20: 19, 12: 19, 11: 19, 17: 21, 10: 17, 9: 14, 21: 12, 121: 12, 22: 12, 207: 12, 208: 12, 7: 16, 6: 16, 14: 16, 4: 12, 200: 22, 201: 22, 202: 22, 203: 22, 204: 22, 210: 22, 211: 22, 212: 22 };
 var MCV = 35, MCV_IDX = 0, LATEST = 35, TERRAIN_MIN = 22, ED = 0;
 // 베드락: 바이옴·지형은 자바와 같고 구조물 자리만 베드락 방식. 아직 못 맞춘 것은 숨김
-var BED_HIDE = new Set([210, 211, 212, 20, 326]);   // 326 버려진 마을: 베드락 확률 규칙 모름
+var BED_HIDE = new Set([210, 211, 212, 20]);
 function verOK(st) { if (typeof ED !== "undefined" && ED && (BED_HIDE.has(st) || (st >= 300 && st < 320))) return false;
   if (st >= 300 && st < 400 && typeof MCV !== "undefined" && MCV < 16) return false; return !MIN_VER || MCV >= (MIN_VER[st] || 0); }
 function terrainOK() { return MCV >= TERRAIN_MIN; }
