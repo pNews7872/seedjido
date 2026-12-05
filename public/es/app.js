@@ -3386,9 +3386,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.21.6";
+const SITE_VER = "1.21.7";
 const CHANGELOG = [
-  ["1.21.6", "2026-12-05", ["Versión en español de Mapa de Semillas. El historial detallado de cambios está en coreano en el sitio coreano."]],
+  ["1.21.7", "2026-12-05", ["Versión en español de Mapa de Semillas. El historial detallado de cambios está en coreano en el sitio coreano."]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;

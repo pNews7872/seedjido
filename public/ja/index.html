@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>シードマップ — Minecraft Java・統合版のシードマップとシード検索</title>
+<meta name="description" content="Minecraft Java版・統合版(Bedrock)のシードマップとシード検索。バイオーム、構造物、チェストの中身、エンドシティと船、3D洞窟、平面図までブラウザ内で計算します。">
+<link rel="alternate" hreflang="ko" href="https://seedjido.com/">
+<link rel="alternate" hreflang="en" href="https://seedjido.com/en/">
+<link rel="alternate" hreflang="pt-BR" href="https://seedjido.com/pt/">
+<link rel="alternate" hreflang="es" href="https://seedjido.com/es/">
+<link rel="alternate" hreflang="ru" href="https://seedjido.com/ru/">
+<link rel="alternate" hreflang="de" href="https://seedjido.com/de/">
+<link rel="alternate" hreflang="fr" href="https://seedjido.com/fr/">
+<link rel="alternate" hreflang="ja" href="https://seedjido.com/ja/">
+<link rel="alternate" hreflang="x-default" href="https://seedjido.com/en/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css">
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="apple-touch-icon" href="../favicon.png">
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1296263858590364" crossorigin="anonymous"></script>
+</head>
+<body>
+<div class="wrap">
+  <header class="hd">
+    <details class="langdd"><summary><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1.8 8h12.4M8 1.7c-2.3 2.6-2.3 10 0 12.6M8 1.7c2.3 2.6 2.3 10 0 12.6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>日本語</summary><nav class="langmenu" aria-label="Language"><a href="../" hreflang="ko" lang="ko">한국어</a><a href="../en/" hreflang="en" lang="en">English</a><a href="../pt/" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="../es/" hreflang="es" lang="es">Español</a><a href="../ru/" hreflang="ru" lang="ru">Русский</a><a href="../de/" hreflang="de" lang="de">Deutsch</a><a href="../fr/" hreflang="fr" lang="fr">Français</a><a href="../ja/" hreflang="ja" lang="ja" aria-current="page">日本語</a></nav></details>
+    <div class="hcard">
+      <h1 class="htitle" role="tablist" aria-label="画面を選ぶ"><button role="tab" id="tabMap" aria-selected="true" aria-controls="viewMap" type="button">シードマップ</button><button role="tab" id="tabSearch" aria-selected="false" aria-controls="viewSearch" type="button">シード検索</button></h1>
+      <div class="hdescs"><p class="hdesc" data-for="map"><span id="verText">Java Edition 26.3</span> のシードのバイオーム・構造物・地形をブラウザ内で計算して地図に表示します。</p><p class="hdesc" data-for="search" hidden>欲しいバイオームや構造物がスポーン近くにあるシードを、CPUとグラフィックカードで探します。</p></div>
+    </div>
+    <div class="hbar">
+      <div class="seedbar hseed"><span class="hlab">シード</span><div class="seedin"><input id="mapSeed" type="text" inputmode="numeric" value="7387" aria-label="シード" spellcheck="false" autocomplete="off"><button id="mapRand" class="seedrand" type="button" title="ランダムなシードを開く" aria-label="ランダムなシードを開く"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="6.6" cy="6.6" r="1.35" fill="currentColor"/><circle cx="13.4" cy="6.6" r="1.35" fill="currentColor"/><circle cx="10" cy="10" r="1.35" fill="currentColor"/><circle cx="6.6" cy="13.4" r="1.35" fill="currentColor"/><circle cx="13.4" cy="13.4" r="1.35" fill="currentColor"/></svg></button></div><span class="qm" tabindex="0" aria-label="ヘルプ">?<span class="tipbox">数字や文字のシードを入力すると少し後に計算が始まります(Enterですぐ開始)。文字のシードはゲームと同じ方法で数字に変換されます。<br><br>ドラッグで地図を移動、ホイール・2本指・+/−ボタンで拡大縮小。アイコンをクリックすると座標と詳細が出ます。⛶は全画面です。</span></span></div>
+    <div class="verpick hver"><span class="hlab" id="mcVerLab">バージョン</span><select id="mcVer" aria-label="Minecraftのバージョン">
+      <optgroup label="Java"><option value="0">Java 26.3(最新)</option><option value="1">Java 1.21.11</option><option value="2">Java 1.21.1</option><option value="3">Java 1.20.x</option>
+      <option value="4">Java 1.18.2</option><option value="5">Java 1.16.1(RTA)</option><option value="6">Java 1.12.2</option><option value="7">Java 1.8.9</option></optgroup><optgroup label="Bedrock"><option value="8">Bedrock 26.60(最新)</option><option value="9">Bedrock 1.21.0 ~ 1.21.4x</option><option value="10">Bedrock 1.20.x</option><option value="11">Bedrock 1.19.x</option><option value="12">Bedrock 1.18.x</option></optgroup></select></div>
+    </div>
+  </header>
+
+  <!-- ================= SEARCH ================= -->
+  <div class="view" id="viewSearch" role="tabpanel" hidden>
+    <div class="grid sgrid">
+      <aside class="sside" aria-label="検索条件">
+        <details class="fold panel" id="fBiome" open>
+          <summary><h2>必要なバイオーム <span class="count" id="bCount"></span></h2><span class="qm" tabindex="0" role="button" aria-label="ヘルプ">?<span class="tipbox">洞窟バイオームは地下で判定します(繁茂した洞窟・鍾乳洞・硫黄の洞窟はy=0、ディープダークはy=-40)。それ以外は地表で判定します。</span></span></summary>
+          <div class="fbody">
+          <div class="selbar"><button type="button" class="mini" id="bNone">すべて解除</button></div>
+          <div class="chips" id="chips"></div>
+          </div>
+        </details>
+        <details class="fold panel" id="fStructS">
+          <summary><h2>必要な構造物 <span class="count" id="sCount"></span></h2><span class="qm" tabindex="0" role="button" aria-label="ヘルプ">?<span class="tipbox">構造物は配置とバイオームで判定します。まれに地形の高さのせいで実際には生成されないことがあります。ネザーの条件は基準点を8で割った地点の周りを同じ半径で、エンドの条件は最初にドラゴンを倒すと現れるゲートウェイの出口の周りを探します。要塞とシルバーフィッシュのスポナーはスポーンから1280ブロック以上離れた所にしか生成されないため、1500ブロックまで探します。スライムチャンク2×2はスライムチャンクが正方形に4つ並んだ場所です(スライムトラップ用)。 <b>遅い</b> は計算が重く、単独だと時間がかかります。チェストのアイテムは半径内の地上構造物(廃坑を除く)のチェストの中身を実際に計算し、そのアイテムが入った一番近い構造物を探します。最新版(26.3)では村・古代都市・トライアルチャンバーのチェストも、1.16.1では村のチェストも含みます。</span></span></summary>
+          <div class="fbody">
+          <div class="selbar"><button type="button" class="mini" id="sNone">すべて解除</button></div>
+          <div class="chips short" id="schips"></div>
+          </div>
+        </details>
+        <details class="fold panel" id="fSr">
+          <summary><h2>RTA条件</h2></summary>
+          <div class="fbody">
+          <label class="srtog"><input type="checkbox" id="srOn"> RTA条件を使う</label>
+        <div class="srbox" id="srBox">
+          <p class="hint">チェックした条件だけを、それぞれの距離で判定します。上のバイオーム・構造物の条件と組み合わせられます。</p>
+          <div class="srrow"><label><input type="checkbox" id="srSh" checked> 要塞</label><span>スポーンから <input type="number" id="srShR" min="1300" max="3000" step="50" value="1700"> ブロック以内</span></div>
+          <div class="srrow"><label><input type="checkbox" id="srFo" checked> ネザー要塞</label><span>ネザーのスポーン(スポーン÷8)から <input type="number" id="srFoR" min="16" max="1000" step="10" value="150"> ブロック以内</span></div>
+          <div class="srrow" id="srBaRow"><label><input type="checkbox" id="srBa"> 砦の遺跡</label><span>その要塞から <input type="number" id="srBaR" min="16" max="1000" step="10" value="150"> ブロック以内</span></div>
+          <p class="hint" id="srBaHint">砦ではピグリンと物々交換してエンダーパールを手に入れられます。チェストでは、エンダーパールは要塞の中にしか出ません。</p>
+          <div class="srrow" id="srRpRow"><label><input type="checkbox" id="srRp"> 荒廃したポータルの枠</label><span>チェストの黒曜石を使った後、 <input type="number" id="srRpN" min="0" max="20" value="0"> 個以下の不足</span></div>
+          <div class="srrow" id="srRpWRow"><label><input type="checkbox" id="srRpW"> 水中のポータル(海・沼)を除く</label></div>
+          <p class="hint" id="srRpHint">下の「チェストのアイテム」の半径内にある荒廃したポータルのうち、枠の空き部分と泣く黒曜石の部分をそのポータルのチェストの黒曜石で埋めた後に、不足がこの数以下になるものを探します。枠の四隅は点火に不要なので数えません。1.16.1と26.3のワールドファイルで確認済み。1.18〜1.21も同じ方法です。1.12.2と1.8.9には荒廃したポータルがありません。</p>
+          <div class="srrow" id="srItRow"><b>チェストのアイテム</b><span>スポーンから <input type="number" id="srItR" min="50" max="1000" step="50" value="300"> ブロック、チェストの合計</span></div>
+          <div id="srItems"></div>
+          <p class="hint" id="srItHint">チェストのアイテムは、荒廃したポータル・沈没船・埋もれた宝・砂漠の寺院・ジャングルの寺院など地上構造物のチェストの実際の中身を、そのバージョンのルートテーブルで合計します。最新版(26.3)では村・古代都市・トライアルチャンバー、1.16.1では村のチェストも含みます。廃坑はまだ含みません。</p>
+        </div>
+          </div>
+        </details>
+      </aside>
+      <div class="right">
+        <section class="panel stool" aria-label="範囲と方法">
+          <div class="sthead"><h2>範囲と方法</h2><span class="qm" tabindex="0" role="button" aria-label="ヘルプ">?<span class="tipbox" id="rangeHint">基準点から500ブロック以内を32ブロックおきに、CPUのコアをできるだけ使って、条件に合うシードが10個見つかるまで調べます。</span></span></div>
+        <div class="sgroups">
+          <div class="sg"><div class="sgh">範囲</div>
+            <div class="sgb two">
+              <div class="field"><label for="radius">検索半径</label><div class="unitin"><input id="radius" type="number" min="50" max="5000" step="50" value="500"><span>ブロック</span></div></div>
+              <div class="field"><label for="target">見つける数</label><div class="unitin"><input id="target" type="number" min="1" max="200" value="10"><span>個</span></div></div>
+            </div></div>
+          <div class="sg"><div class="sgh">距離の基準</div>
+            <div class="sgb">
+              <div class="field"><label for="center">基準点</label><select id="center"><option value="spawn" selected>スポーン地点(計算)</option><option value="coord">入力した座標</option></select></div>
+              <div class="two" id="centerXZ" hidden>
+                <div class="field"><label for="cx">中心X</label><input id="cx" type="number" value="0" disabled></div>
+                <div class="field"><label for="cz">中心Z</label><input id="cz" type="number" value="0" disabled></div>
+              </div>
+            </div></div>
+          <div class="sg"><div class="sgh">シードの順番</div>
+            <div class="sgb">
+              <div class="field"><label for="mode">順番</label><select id="mode"><option value="random" selected>ランダム</option><option value="small">小さい数から上へ</option><option value="down">小さい数から下へ(マイナス)</option><option value="big">一番大きい数から下へ</option></select></div>
+              <div class="field" id="startF"><label for="start">開始の数</label><input id="start" type="text" inputmode="numeric" value="0" spellcheck="false" autocomplete="off"></div>
+            </div></div>
+          <input type="hidden" id="step" value="32"><input type="hidden" id="threads" value="4">
+        </div>
+          <div class="togrow"><span class="togi"><label class="check" for="fast"><input id="fast" type="checkbox"> <span><b>高速検索</b></span></label><span class="qm" tabindex="0" role="button" aria-label="ヘルプ">?<span class="tipbox">まず気候の値から、バイオームが絶対に出ないシードを除外します。条件により1.2〜4倍速くなります。テストで見逃したシードはありませんが、ごくまれに起こりえます。</span></span></span><span class="togi" id="gpuRow" hidden><label class="check" for="useGpu"><input id="useGpu" type="checkbox" checked> <span><b>グラフィックカードで検索</b></span></label><span class="qm" tabindex="0" role="button" aria-label="ヘルプ">?<span class="tipbox">グラフィックカードが先にバイオームを調べ、通過したシードだけをCPUが再確認します。結果は同じく正確で、ずっと速くなります(バイオーム条件、1.18以降)。</span></span><button type="button" class="mini" id="gpuCheck" hidden title="いくつかの条件を比べて、グラフィックカード検索が通常検索と同じシードを見つけるか確認します">検証</button></span></div>
+        <div class="actions">
+          <button class="primary" id="go" type="button">検索開始</button>
+          <button class="ghost" id="stop" type="button" disabled>停止</button>
+        </div>
+        <div class="state" id="state"><span class="dot"></span><span id="stateText">準備完了</span></div>
+        <div class="status">
+          <div class="stat"><b id="checked">0</b><span>調べたシード</span></div>
+          <div class="stat"><b id="rate">0</b><span>毎秒の確認数</span></div>
+          <div class="stat"><b id="found">0</b><span>見つかったシード</span></div>
+        </div>
+        </section>
+        <section class="panel" aria-label="結果">
+          <div class="reshead"><h2>結果 · 行をクリックするとプレビューが変わります</h2>
+            <label class="hint">並び順 <select id="resSort"><option value="seed">シードの小さい順</option><option value="dist">近い順</option></select></label>
+            <label class="hint">地図の開き方 <select id="resView"><option value="flat">地図</option><option value="shade">地形</option></select></label></div>
+          <div class="tablewrap"><table id="results"></table></div>
+        </section>
+        <section class="panel" aria-label="プレビュー">
+          <div class="maphead"><h2 id="pvTitle">プレビュー</h2><span class="qm" tabindex="0" role="button" aria-label="ヘルプ" style="margin-right:auto;margin-left:6px">?<span class="tipbox" style="left:0;right:auto">中央の十字が基準点、点線の円が検索半径、色の点が各条件で一番近い一致です。<br><br>スポーン地点はゲームと同じ方法で計算したワールドのスポーンです。最初の出現位置はその周り約10ブロック内のランダムな場所です。<br><br>26.3に更新したCubiomesのフォーク(xpple/cubiomes、MITライセンス)で計算しています。ゲームと完全に一致する保証はないので、大事なシードはゲームで確認してください。</span></span><span><button class="mini primarymini" type="button" id="pvOpen">この場所を大きな地図で開く</button> </span></div>
+          <div class="mapbox">
+            <div class="pvwrap"><canvas id="preview" width="320" height="320" aria-label="選んだシードのバイオームのプレビュー。ドラッグで移動、ホイールや2本指で拡大縮小。"></canvas>
+              <div class="pvtip" id="pvTip" hidden></div>
+              <div class="pvzoom"><button type="button" class="mini" id="pvIn" aria-label="拡大">＋</button><button type="button" class="mini" id="pvOut" aria-label="縮小">－</button><button type="button" class="mini" id="pvReset" aria-label="表示をリセット">⤢</button></div></div>
+            <div><div class="legend" id="legend"></div>
+              <div class="pvsize"><span class="hint">プレビューの大きさ</span> <button type="button" class="mini" data-pvs="1">小</button> <button type="button" class="mini" data-pvs="1.5">中</button> <button type="button" class="mini" data-pvs="2.2">大</button></div>
+              <div class="pvbiomes" id="pvBiomes"></div></div>
+          </div>
+        </section>
+        <details class="fold panel" id="fSaved" open aria-label="保存したシード">
+          <summary><h2>保存したシード <span class="count" id="savedCount"></span></h2></summary>
+          <div class="tablewrap"><table id="savedSeeds"></table></div>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MAP ================= -->
+  <div class="view" id="viewMap" role="tabpanel">
+    <div class="mapgrid2">
+      <aside class="mside" aria-label="地図に表示するもの">
+        <details class="fold panel" id="fStruct" open>
+          <summary><h2>表示する構造物</h2><span class="qm" tabindex="0" aria-label="ヘルプ">?<span class="tipbox">クリックでオン、もう一度クリックでオフ。似たものはまとめてあります(例:ダンジョン/スポナー、溶岩湖)。とても数の多いもの(ダンジョン・洞窟の入口・峡谷・スライムチャンクなど)は十分に拡大したときだけ表示されます。</span></span></summary>
+          <div class="fbody">
+          <div class="selbar"><div class="selbar"><button type="button" class="mini" id="mAll">すべて選択</button><button type="button" class="mini" id="mNone">すべて解除</button></div></div>
+          <div class="chips short" id="mchips"></div>
+          <p class="hint" id="hiddenNote"></p>
+        <div id="dragonBox" hidden>
+          <label class="hint" for="dragonN" style="display:block;margin-top:10px">ドラゴンを倒した回数 <b id="dragonNN">1</b>— ゲートウェイ1〜<span id="dragonNN2">1</span>表示</label>
+          <div class="caverow"><input id="dragonN" type="range" min="1" max="20" step="1" value="1" aria-label="ドラゴンを倒した回数"></div>
+        </div>
+          <div class="optline"><label class="hint" for="iconPx" style="white-space:nowrap">アイコンの大きさ <b id="iconPxN">24</b>px <span id="iconPxD"></span></label><div class="rngdef"><input id="iconPx" type="range" min="12" max="48" step="2" value="24" aria-label="アイコンの大きさ"><span class="rdmark" style="--p:.3333" title="標準24px"></span></div></div>
+          </div>
+        </details>
+        <details class="fold panel" id="caveBox">
+          <summary><h2>洞窟の断面</h2><span class="qm" tabindex="0" aria-label="ヘルプ">?<span class="tipbox">選んだ高さ(Y)で地面を水平に切った断面で、峡谷・旧型の洞窟・帯水層(水と溶岩)も含みます。1:16の倍率から表示されます。<span class="legend"><span><i style="background:#ece6d6"></i>洞窟</span><span><i style="background:#7fd451"></i>繁茂した洞窟</span><span><i style="background:#c4884e"></i>鍾乳洞</span><span><i style="background:#1f8f9e"></i>ディープダーク</span><span><i style="background:#e0cf45"></i>硫黄の洞窟</span><span><i style="background:#e8641e"></i>溶岩</span><span><i style="background:#3d7fd6"></i>水</span><span><i style="background:#4a4950"></i>石</span></span></span></span></summary>
+          <div class="fbody">
+          <label class="check" for="caveOn"><input id="caveOn" type="checkbox"> <span>地図を洞窟の断面で表示 <span class="tag">ベータ</span></span></label>
+          <div class="caverow"><input id="caveY" type="range" min="-64" max="200" step="1" value="0" aria-label="断面の高さ"><input id="caveYn" type="number" min="-64" max="319" value="0" aria-label="断面の高さの数値"></div>
+          <p class="hint" id="caveHint"></p>
+          </div>
+        </details>
+        <details class="fold panel" id="fNear">
+          <summary><h2 id="nearTitle">スポーン近くの構造物</h2></summary>
+          <div class="fbody"><div class="list" id="nearList"><span class="hint">読み込み中…</span></div></div>
+        </details>
+        <div id="scanBox" hidden>
+        <h2 class="hq">ワールドファイルで確認<span class="qm" tabindex="0" aria-label="ヘルプ">?<span class="tipbox">同じシードで作ったワールドの <b>region</b> フォルダ(.mcaファイル)を選ぶと、実際に生成されたスポナー(モブの種類つき)と溶岩を地図に表示します。予測ではなく実物なので正確です。ファイルはこのブラウザ内で読むだけで、どこにも送信しません。<br><br>今見ている次元のフォルダを選んでください(<span id="scanDimName">オーバーワールド</span>)。26.1から場所が変わり、オーバーワールドは <code>ワールド/dimensions/minecraft/overworld/region</code>、ネザーは <code>…/the_nether/region</code>、エンドは <code>…/the_end/region</code>です。</span></span></h2>
+        <div class="selbar"><label class="mini" for="scanFiles">.mcaファイルを選ぶ</label><label class="mini" for="scanDir">regionフォルダを選ぶ</label><button type="button" class="mini" id="scanCmp">予測と比べる</button><button type="button" class="mini" id="scanClear">消去</button></div>
+        <input id="scanFiles" type="file" accept=".mca" multiple hidden>
+        <input id="scanDir" type="file" webkitdirectory multiple hidden>
+        <p class="hint" id="scanMsg"></p>
+        </div>
+      </aside>
+      <div class="mapcol">
+        <div class="panel mtool" aria-label="地図の設定">
+          <div class="mtrow">
+            <div class="seg pill dim" id="dimSeg" role="group" aria-label="次元"><button type="button" data-dim="0" aria-pressed="true">オーバーワールド</button><button type="button" data-dim="-1" aria-pressed="false">ネザー</button><button type="button" data-dim="1" aria-pressed="false">ジ・エンド</button></div>
+            <div class="mtsub">
+            <div class="optrow"><span class="optlab">色</span><div class="seg pill" id="palSeg" role="group" aria-label="バイオームの色"><button type="button" data-pal="chunk" aria-pressed="true" title="見分けやすい色"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="6" r="3" fill="#5aa45c"/><circle cx="10.5" cy="6" r="3" fill="#e0b54a"/><circle cx="8" cy="10.5" r="3" fill="#3f78c8"/></svg><span>標準</span></button><button type="button" data-pal="game" aria-pressed="false" title="ゲームの草と水の色"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="6" height="6" fill="#7cbd6b"/><rect x="8" y="2" width="6" height="6" fill="#8f6b45"/><rect x="2" y="8" width="6" height="6" fill="#3f76e4"/><rect x="8" y="8" width="6" height="6" fill="#d9c98a"/></svg><span>ゲームの色</span></button></div></div>
+            <div class="optrow" id="viewRow"><span class="optlab">表示</span><div class="seg pill" id="viewSeg" role="group" aria-label="表示モード"><button type="button" data-v="flat" aria-pressed="false" title="バイオームの色だけ"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.2 6 2.5l4 1.7 4-1.7v9.3L10 13.5l-4-1.7-4 1.7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M6 2.5v9.3M10 4.2v9.3" stroke="currentColor" stroke-width="1.4"/></svg><span>地図</span></button><button type="button" data-v="shade" aria-pressed="true" title="丘と谷に影"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 13 6 5.5l2.6 4.2L10.5 7l4 6z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span>地形</span></button><button type="button" data-v="3d" aria-pressed="false" title="3Dで回転"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 13.5 5v6L8 14.2 2.5 11V5z M2.5 5 8 8.2 13.5 5 M8 8.2v6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span>3D</span></button></div></div>
+            </div>
+          </div>
+          <p class="hint" id="mapMsg"></p>
+        </div>
+      <div class="mapstage" id="stage">
+        <canvas id="bigmap" tabindex="0" aria-label="シードの地図。ドラッグで移動、ホイールで拡大縮小、右クリックで画びょうを刺す"></canvas>
+        <canvas id="gl3d" hidden aria-label="3D地形。ドラッグで回転、ホイールで近づく・離れる"></canvas>
+        <canvas id="ov3d" hidden></canvas>
+        <div class="v3dnote" id="v3dNote" hidden></div>
+        <div class="zoom"><button type="button" id="zin" aria-label="拡大">+</button><button type="button" id="zout" aria-label="縮小">−</button><button type="button" id="zhome" aria-label="基準点へ" title="スポーンへ(エンドでは中央の島)" style="font-size:16px">★</button><button type="button" id="zcave" aria-label="地下の洞窟を表示" title="地下の洞窟を表示" aria-pressed="false" hidden style="font-size:14px">⛏</button><button type="button" id="zfull" aria-label="地図を全画面に" title="地図を全画面に(Escで終了)" style="font-size:15px">⛶</button></div>
+        <div class="overlay" id="cursorInfo">X 0, Z 0</div>
+        <div class="tip" id="tip"></div>
+        <div class="pop" id="pop" role="dialog" aria-label="構造物の情報"></div>
+      </div>
+        <div class="panel mbottom" aria-label="お気に入りと移動">
+          <div class="mbrow">
+            <span class="mblabel">移動</span>
+            <div class="gorow gofield"><label class="goax"><span>X</span><input id="goX" type="number" placeholder="0" aria-label="X座標" autocomplete="off"></label><span class="gosep" aria-hidden="true"></span><label class="goax"><span>Z</span><input id="goZ" type="number" placeholder="0" aria-label="Z座標" autocomplete="off"></label><button type="button" class="gobtn" id="goBtn">移動<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8h9M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+            <button type="button" class="mini" id="shareBtn">この表示のリンクをコピー</button><span class="hint" id="shareMsg"></span><span class="qm" tabindex="0" aria-label="ヘルプ">?<span class="tipbox">座標を入れて移動を押すと地図がそこへ動きます。地図を右クリック(スマホでは空いた所をタップ)すると画びょうが刺さり、ウィンドウの★で保存するとメモとして残ります。メモをクリックすると名前の変更や削除ができます。保存した場所はシードごとに残り、オーバーワールドで保存した場所はネザーの地図にも÷8の位置に薄く表示されます(逆も同じ)。ネザーゲートをどこに作ればいいか確認するのに使ってください。</span></span><div class="gorecent" id="goRecent"></div>
+          </div>
+          <div class="list bmh" id="bmList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<dialog id="clog" class="clog" aria-label="更新履歴">
+  <div class="clh"><b>シードマップ <span id="siteVer"></span></b><button type="button" class="clx" aria-label="閉じる">✕</button></div>
+  <div class="clb" id="clogBody"></div>
+</dialog>
+<button type="button" class="vercorner" data-clog title="更新履歴を見る"></button>
+<div class="adslot" id="adslot" aria-label="広告"></div>
+<footer class="sitefoot">
+  <nav class="footnav"><a href="about.html">このサイトについて</a> · <a href="guide-map.html">地図の使い方</a> · <a href="guide-search.html">シード検索の使い方</a> · <a href="guide-loot.html">チェストの中身の見方</a> · <a href="../en/privacy.html" lang="en">プライバシーポリシー(英語)</a> · <a href="#" class="verlink" data-clog>バージョン</a></nav>
+  シードマップはMojang Studios・Microsoftとは関係のない非公式のファンツールです。MinecraftはMojang Synergies ABの商標です。<br>
+  地形・構造物の計算: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (MITライセンス, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (MITライセンス)
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
