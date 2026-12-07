@@ -2369,22 +2369,18 @@ const LINK_DIM = { "minecraft:overworld": 0, "minecraft:the_nether": -1, "minecr
 const link = { on: false, p: null, t: null, timer: 0, fail: 0, busy: false, raf: 0, last: 0 };
 function linkMsg(h) { $("linkMsg").innerHTML = h; }
 function linkSet(on) {
-  link.on = on; link.p = null; link.t = null; link.fail = 0; clearTimeout(link.timer); cancelAnimationFrame(link.raf);
+  link.on = on; link.p = null; link.t = null; link.a = null; link.fail = 0; clearTimeout(link.timer); cancelAnimationFrame(link.raf);
   $("linkBtn").setAttribute("aria-pressed", on ? "true" : "false"); $("linkFolLab").hidden = !on;
   if (on) { linkMsg("Connexion…"); linkPoll(); link.last = performance.now(); link.raf = requestAnimationFrame(linkFrame); } else { linkMsg(""); scheduleDraw(); }
 }
-function linkFrame(now) {   // 받은 위치(t)로 화면 위치(p)를 매 프레임 조금씩 따라가게
+function linkFrame(now) {   // 직전 위치(a) → 최신 위치(t)를 받는 간격(0.05초) 동안 일정한 속도로 이어 그림 (게임의 엔티티 보간과 같은 방식)
   if (!link.on) return;
-  const dt = Math.min(100, now - link.last); link.last = now;
   const t = link.t;
   if (t) {
-    let p = link.p;
-    if (!p || p.d !== t.d || Math.hypot(t.x - p.x, t.z - p.z) > 64) p = link.p = { ...t };   // 처음, 차원 바뀜, 순간이동: 바로 그 자리로
-    else {
-      const k = 1 - Math.exp(-dt / 60);
-      p.x += (t.x - p.x) * k; p.z += (t.z - p.z) * k; p.y = t.y;
-      const dy = ((t.yaw - p.yaw) % 360 + 540) % 360 - 180; p.yaw += dy * k;   // 짧은 쪽으로 돌기
-    }
+    const a = link.a || t, span = Math.max(20, t.at - (a.at || t.at) || 50), f = Math.min(1, (now - t.at) / span);
+    const jump = a.d !== t.d || Math.hypot(t.x - a.x, t.z - a.z) > 64;   // 차원 바뀜, 순간이동: 바로 그 자리로
+    const dy = ((t.yaw - a.yaw) % 360 + 540) % 360 - 180;   // 짧은 쪽으로 돌기
+    const p = link.p = jump ? { ...t } : { x: a.x + (t.x - a.x) * f, z: a.z + (t.z - a.z) * f, y: t.y, yaw: a.yaw + dy * f, d: t.d };
     if ($("linkFol").checked && p.d !== null && mapState.loaded) {
       if (p.d !== mapState.dim) setDim(p.d);
       if (mapState.cx !== p.x || mapState.cz !== p.z) { mapState.cx = p.x; mapState.cz = p.z; link.moved = true; }
@@ -2401,10 +2397,11 @@ async function linkPoll() {
     if (!r.ok) throw new Error(r.status);
     const s = await r.json(); link.fail = 0;
     if (!link.on) return;
-    if (!s.inGame) { link.p = link.t = null; linkMsg("Connecté · Entrez dans un monde dans le jeu pour voir votre position"); scheduleDraw(); }
+    if (!s.inGame) { link.p = link.t = link.a = null; linkMsg("Connecté · Entrez dans un monde dans le jeu pour voir votre position"); scheduleDraw(); }
     else {
       const d = LINK_DIM[s.dim];
-      link.t = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, d: d === undefined ? null : d };
+      const nt = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, d: d === undefined ? null : d, at: performance.now() };
+      link.a = link.p ? { ...link.p, at: link.t ? link.t.at : nt.at } : nt; link.t = nt;
       if (link.moved && typeof requestNear === "function") { link.moved = false; requestNear(); }
       let h = `Connecté · X ${Math.floor(s.x)}, Y ${Math.floor(s.y)}, Z ${Math.floor(s.z)}` + (d === undefined ? ` · ${String(s.dim).replace(/[<>&"]/g, "")}` : "");
       if (s.seed && mapState.seed && s.seed !== mapState.seed) h += ` · <button type="button" class="mini" id="linkSeed">Ouvrir la graine du jeu</button>`;
@@ -3571,9 +3568,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.22.1";
+const SITE_VER = "1.22.2";
 const CHANGELOG = [
-  ["1.22.1", "2026-12-07", ["Version française de la Carte des graines. L’historique détaillé des mises à jour est en coréen sur le site coréen."]],
+  ["1.22.2", "2026-12-07", ["Version française de la Carte des graines. L’historique détaillé des mises à jour est en coréen sur le site coréen."]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
