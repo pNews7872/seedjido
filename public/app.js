@@ -1627,7 +1627,10 @@ async function openMapSeed(text) {
   mapState.endc = null; mapState.endcReq = (mapState.endcReq || 0) + 1;
   { const w = mapWorkers[mapWorkers.length - 1]; w.busy = (w.busy || 0) + 4; w.postMessage({ type: "endc", req: mapState.endcReq, lo, hi }); }   // 바쁜 일꾼으로 표시해서 타일은 다른 일꾼이 먼저 받음
   if (mapState.dim !== 0) hoverEx.set_seed_dim(lo, hi, hoverEx.mc_wd(), mapState.dim);
-  const home = homeOf(mapState.dim); mapState.cx = home[0]; mapState.cz = home[1]; mapState.bpp = mapState.dim === 1 ? 8 : 4; mapState.loaded = true;
+  const home = homeOf(mapState.dim); mapState.cx = home[0]; mapState.cz = home[1]; mapState.bpp = mapState.dim === 1 ? 8 : 4;
+  { const iv = mapState.initView; mapState.initView = null;   // 새로고침 전에 보던 곳
+    if (iv && iv.d === mapState.dim) { if (Number.isFinite(iv.x) && Number.isFinite(iv.z)) { mapState.cx = iv.x; mapState.cz = iv.z; } if (iv.b > 0) mapState.bpp = clampB(iv.b); } }
+  mapState.loaded = true;
   const isNum = /^-?\d+$/.test(String(text).trim());
   $("mapMsg").textContent = isNum ? "" : `글자 시드 "${String(text).trim()}"을(를) 숫자 시드 ${mapState.seed}로 바꿨어요.`;
   requestNear();
@@ -2369,7 +2372,7 @@ const LINK_DIM = { "minecraft:overworld": 0, "minecraft:the_nether": -1, "minecr
 const link = { on: false, p: null, t: null, timer: 0, fail: 0, busy: false, raf: 0, last: 0 };
 function linkMsg(h) { $("linkMsg").innerHTML = h; }
 function linkSet(on) {
-  link.on = on; link.p = null; link.t = null; link.a = null; link.fail = 0; clearTimeout(link.timer); cancelAnimationFrame(link.raf);
+  link.on = on; link.p = null; link.t = null; link.a = null; try { localStorage.setItem("gameLink", on ? "1" : "0"); } catch (e) {} link.fail = 0; clearTimeout(link.timer); cancelAnimationFrame(link.raf);
   $("linkBtn").setAttribute("aria-pressed", on ? "true" : "false"); $("linkFolLab").hidden = !on;
   if (on) { linkMsg("연결하는 중…"); linkPoll(); link.last = performance.now(); link.raf = requestAnimationFrame(linkFrame); } else { linkMsg(""); scheduleDraw(); }
 }
@@ -3609,8 +3612,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.23.0";
+const SITE_VER = "1.23.1";
 const CHANGELOG = [
+  ["1.23.1", "2026-12-07", ["새로고침하면 보던 차원(네더·엔드)을 처음부터 바로 그림 (오버월드를 먼저 그렸다가 바꾸지 않음)", "게임 연동을 켜 둔 채 새로고침하면 자동으로 다시 연결"]],
   ["1.23.0", "2026-12-07", ["게임 연동: 지나온 길을 선으로 남김 (시드·차원마다 기억, 길 지우기), 지금 위치 저장 버튼 (메모지로 저장하고 바로 이름 고치기)"]],
   ["1.22.2", "2026-12-07", ["게임 연동: 방향을 돌릴 때 끊겨 보이던 것 고침 (받은 위치 사이를 일정한 속도로 이어 그림)"]],
   ["1.22.1", "2026-12-07", ["게임 연동: 위치를 게임 틱과 같은 1초에 20번 받아 오고, 사이는 화면 주사율로 부드럽게 이어 그림"]],
@@ -3893,13 +3897,11 @@ let lastView = null; try { lastView = JSON.parse(localStorage.getItem("lastView"
     $("mapSeed").value = BigInt.asIntN(64, (BigInt(r[1]) << 32n) | BigInt(r[0])).toString();
   } }
 { let vi = 0; try { vi = +localStorage.getItem("mcVer") || 0; } catch (e) {} setVersion(vi, false); }
-showTab("map");
+// 보던 차원·위치는 지도를 처음 열 때 바로 적용 (오버월드를 먼저 그렸다가 바꾸지 않게)
 { const hs = readHash() || lastView;
-  if (hs) { const t = setInterval(() => { if (!mapState.loaded) return; clearInterval(t);
-    if (hs.d !== mapState.dim && [0, -1, 1].includes(hs.d)) setDim(hs.d);
-    if (Number.isFinite(hs.x) && Number.isFinite(hs.z)) { mapState.cx = hs.x; mapState.cz = hs.z; }
-    if (hs.b > 0) mapState.bpp = clampB(hs.b);
-    scheduleDraw(); }, 100); } }
+  if (hs) { if ([0, -1, 1].includes(hs.d) && hs.d !== mapState.dim) setDim(hs.d); mapState.initView = hs; } }
+showTab("map");
+{ let on = false; try { on = localStorage.getItem("gameLink") === "1"; } catch (e) {} if (on) linkSet(true); }   // 게임 연동을 켜 둔 채 새로고침하면 다시 켬
 
 // 조각 조립식(지그소) 구조물 조립기 — 자바 에디션 JigsawPlacement를 그대로 따라 함.
 // 지금은 고대 도시(모든 조각 rigid, 높이 고정)에 필요한 부분만 구현.
