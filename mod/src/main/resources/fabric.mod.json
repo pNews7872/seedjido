@@ -1,0 +1,18 @@
+{
+	"schemaVersion": 1,
+	"id": "seedjido_link",
+	"version": "${version}",
+	"name": "Seed Map Link",
+	"description": "Shows your position, facing and dimension live on seedjido.com (Seed Map). Client-only. Only answers requests from this computer.",
+	"authors": ["seedjido.com"],
+	"contact": { "homepage": "https://seedjido.com/en/" },
+	"license": "MIT",
+	"icon": "assets/seedjido_link/icon.png",
+	"environment": "client",
+	"entrypoints": { "client": ["com.seedjido.link.SeedjidoLink"] },
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25"
+	}
+}
