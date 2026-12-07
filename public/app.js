@@ -2420,7 +2420,6 @@ async function linkPoll() {
       const nt = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, d: d === undefined ? null : d, at: performance.now() };
       link.a = link.p ? { ...link.p, at: link.t ? link.t.at : nt.at } : nt; link.t = nt;
       trailAdd(nt);
-      if (link.moved && typeof requestNear === "function") { link.moved = false; requestNear(); }
       let h = `연결됨 · X ${Math.floor(s.x)}, Y ${Math.floor(s.y)}, Z ${Math.floor(s.z)}` + (d === undefined ? ` · ${String(s.dim).replace(/[<>&"]/g, "")}` : "");
       if (s.seed && mapState.seed && s.seed !== mapState.seed) h += ` · <button type="button" class="mini" id="linkSeed">게임 시드 열기</button>`;
       if (typeof ED !== "undefined" && ED) h += " · 지금 베드락 버전이 골라져 있어요";
@@ -3626,8 +3625,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.23.2";
+const SITE_VER = "1.23.3";
 const CHANGELOG = [
+  ["1.23.3", "2026-12-07", ["게임 연동: 따라가는 동안 '스폰 근처 구조물' 목록을 1초에 20번씩 다시 계산하던 실수를 고침 (계산 일꾼이 밀려서 내 위치·지도 그림이 가끔 늦던 원인)"]],
   ["1.23.2", "2026-12-07", ["게임 연동 따라가기: 지도를 끌거나 확대·축소하면 잠시 멈추고, 4초 동안 손대지 않으면 부드럽게 내 위치로 돌아옴 (내비게이션처럼)", "따라가는 중에 지도를 만질 때 화면이 서로 당기며 버벅이던 것 고침"]],
   ["1.23.1", "2026-12-07", ["새로고침하면 보던 차원(네더·엔드)을 처음부터 바로 그림 (오버월드를 먼저 그렸다가 바꾸지 않음)", "게임 연동을 켜 둔 채 새로고침하면 자동으로 다시 연결"]],
   ["1.23.0", "2026-12-07", ["게임 연동: 지나온 길을 선으로 남김 (시드·차원마다 기억, 길 지우기), 지금 위치 저장 버튼 (메모지로 저장하고 바로 이름 고치기)"]],

@@ -2420,7 +2420,6 @@ async function linkPoll() {
       const nt = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, d: d === undefined ? null : d, at: performance.now() };
       link.a = link.p ? { ...link.p, at: link.t ? link.t.at : nt.at } : nt; link.t = nt;
       trailAdd(nt);
-      if (link.moved && typeof requestNear === "function") { link.moved = false; requestNear(); }
       let h = `Connected · X ${Math.floor(s.x)}, Y ${Math.floor(s.y)}, Z ${Math.floor(s.z)}` + (d === undefined ? ` · ${String(s.dim).replace(/[<>&"]/g, "")}` : "");
       if (s.seed && mapState.seed && s.seed !== mapState.seed) h += ` · <button type="button" class="mini" id="linkSeed">Open game seed</button>`;
       if (typeof ED !== "undefined" && ED) h += " · A Bedrock version is selected right now";
@@ -3626,9 +3625,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.23.2";
+const SITE_VER = "1.23.3";
 const CHANGELOG = [
-  ["1.23.2", "2026-12-07", ["English version of Seed Map. The detailed update history is kept in Korean on the Korean site."]],
+  ["1.23.3", "2026-12-07", ["English version of Seed Map. The detailed update history is kept in Korean on the Korean site."]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;

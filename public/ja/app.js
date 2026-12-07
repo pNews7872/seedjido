@@ -2420,7 +2420,6 @@ async function linkPoll() {
       const nt = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, d: d === undefined ? null : d, at: performance.now() };
       link.a = link.p ? { ...link.p, at: link.t ? link.t.at : nt.at } : nt; link.t = nt;
       trailAdd(nt);
-      if (link.moved && typeof requestNear === "function") { link.moved = false; requestNear(); }
       let h = `接続しました · X ${Math.floor(s.x)}, Y ${Math.floor(s.y)}, Z ${Math.floor(s.z)}` + (d === undefined ? ` · ${String(s.dim).replace(/[<>&"]/g, "")}` : "");
       if (s.seed && mapState.seed && s.seed !== mapState.seed) h += ` · <button type="button" class="mini" id="linkSeed">ゲームのシード値を開く</button>`;
       if (typeof ED !== "undefined" && ED) h += " · 今は統合版のバージョンが選ばれています";
@@ -3626,9 +3625,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.23.2";
+const SITE_VER = "1.23.3";
 const CHANGELOG = [
-  ["1.23.2", "2026-12-07", ["シードマップの日本語版です。詳しい更新履歴は韓国語版サイトに韓国語で載っています。"]],
+  ["1.23.3", "2026-12-07", ["シードマップの日本語版です。詳しい更新履歴は韓国語版サイトに韓国語で載っています。"]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
