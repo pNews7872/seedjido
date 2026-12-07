@@ -2363,42 +2363,58 @@ function drawSelRing() {   // 정보 창을 연 아이콘: 마우스를 올렸�
   drawBigIcon(mapState.hits.find(o => o.st === h.st && o.x === h.x && o.z === h.z), SEL_COL);
 }
 /* ---------- 게임 연동: 자바 Fabric 모드가 이 컴퓨터(127.0.0.1:25599)에서 플레이어 위치를 알려 줌 ---------- */
+// 게임 틱과 같은 0.05초(1초에 20번)마다 위치를 받아 오고, 사이는 화면 주사율(보통 60번/초)로 부드럽게 이어 그림
 const LINK_URL = "http://127.0.0.1:25599/state";
 const LINK_DIM = { "minecraft:overworld": 0, "minecraft:the_nether": -1, "minecraft:the_end": 1 };
-const link = { on: false, p: null, timer: 0, fail: 0, busy: false, lastSeed: "" };
+const link = { on: false, p: null, t: null, timer: 0, fail: 0, busy: false, raf: 0, last: 0 };
 function linkMsg(h) { $("linkMsg").innerHTML = h; }
 function linkSet(on) {
-  link.on = on; link.p = null; link.fail = 0; clearTimeout(link.timer);
+  link.on = on; link.p = null; link.t = null; link.fail = 0; clearTimeout(link.timer); cancelAnimationFrame(link.raf);
   $("linkBtn").setAttribute("aria-pressed", on ? "true" : "false"); $("linkFolLab").hidden = !on;
-  if (on) { linkMsg("Verbinde…"); linkPoll(); } else { linkMsg(""); scheduleDraw(); }
+  if (on) { linkMsg("Verbinde…"); linkPoll(); link.last = performance.now(); link.raf = requestAnimationFrame(linkFrame); } else { linkMsg(""); scheduleDraw(); }
+}
+function linkFrame(now) {   // 받은 위치(t)로 화면 위치(p)를 매 프레임 조금씩 따라가게
+  if (!link.on) return;
+  const dt = Math.min(100, now - link.last); link.last = now;
+  const t = link.t;
+  if (t) {
+    let p = link.p;
+    if (!p || p.d !== t.d || Math.hypot(t.x - p.x, t.z - p.z) > 64) p = link.p = { ...t };   // 처음, 차원 바뀜, 순간이동: 바로 그 자리로
+    else {
+      const k = 1 - Math.exp(-dt / 60);
+      p.x += (t.x - p.x) * k; p.z += (t.z - p.z) * k; p.y = t.y;
+      const dy = ((t.yaw - p.yaw) % 360 + 540) % 360 - 180; p.yaw += dy * k;   // 짧은 쪽으로 돌기
+    }
+    if ($("linkFol").checked && p.d !== null && mapState.loaded) {
+      if (p.d !== mapState.dim) setDim(p.d);
+      if (mapState.cx !== p.x || mapState.cz !== p.z) { mapState.cx = p.x; mapState.cz = p.z; link.moved = true; }
+    }
+    scheduleDraw();
+  }
+  link.raf = requestAnimationFrame(linkFrame);
 }
 async function linkPoll() {
   if (!link.on || link.busy) return;
-  link.busy = true; let wait = 250;
+  link.busy = true; let wait = 50;
   try {
     const r = await fetch(LINK_URL, { cache: "no-store", targetAddressSpace: "loopback" });
     if (!r.ok) throw new Error(r.status);
     const s = await r.json(); link.fail = 0;
     if (!link.on) return;
-    if (!s.inGame) { link.p = null; linkMsg("Verbunden · Betritt im Spiel eine Welt, um deine Position zu sehen"); scheduleDraw(); }
+    if (!s.inGame) { link.p = link.t = null; linkMsg("Verbunden · Betritt im Spiel eine Welt, um deine Position zu sehen"); scheduleDraw(); }
     else {
       const d = LINK_DIM[s.dim];
-      link.p = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, d: d === undefined ? null : d };
-      if ($("linkFol").checked && link.p.d !== null && mapState.loaded) {
-        if (link.p.d !== mapState.dim) setDim(link.p.d);
-        mapState.cx = link.p.x; mapState.cz = link.p.z; if (typeof requestNear === "function") requestNear();
-      }
+      link.t = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, d: d === undefined ? null : d };
+      if (link.moved && typeof requestNear === "function") { link.moved = false; requestNear(); }
       let h = `Verbunden · X ${Math.floor(s.x)}, Y ${Math.floor(s.y)}, Z ${Math.floor(s.z)}` + (d === undefined ? ` · ${String(s.dim).replace(/[<>&"]/g, "")}` : "");
       if (s.seed && mapState.seed && s.seed !== mapState.seed) h += ` · <button type="button" class="mini" id="linkSeed">Spiel-Seed öffnen</button>`;
       if (typeof ED !== "undefined" && ED) h += " · Gerade ist eine Bedrock-Version ausgewählt";
-      linkMsg(h);
-      const b = $("linkSeed"); if (b) b.onclick = () => { $("mapSeed").value = s.seed; openMapSeed(s.seed); };
-      scheduleDraw();
+      if ($("linkMsg").innerHTML !== h) { linkMsg(h); const b = $("linkSeed"); if (b) b.onclick = () => { $("mapSeed").value = s.seed; openMapSeed(s.seed); }; }
     }
   } catch (e) {
     link.fail++; wait = 2000;
     if (link.on) linkMsg("Keine Verbindung zum Spiel. Starte Minecraft mit installierter Seed Map Link-Mod" + (link.fail > 1 ? ` (Versuch ${link.fail})` : ""));
-    if (link.p) { link.p = null; scheduleDraw(); }
+    if (link.p || link.t) { link.p = link.t = null; scheduleDraw(); }
   } finally {
     link.busy = false;
     if (link.on) link.timer = setTimeout(linkPoll, wait);
@@ -3555,9 +3571,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.22.0";
+const SITE_VER = "1.22.1";
 const CHANGELOG = [
-  ["1.22.0", "2026-12-07", ["Deutsche Version der Seed-Karte. Der ausführliche Änderungsverlauf steht auf Koreanisch auf der koreanischen Seite."]],
+  ["1.22.1", "2026-12-07", ["Deutsche Version der Seed-Karte. Der ausführliche Änderungsverlauf steht auf Koreanisch auf der koreanischen Seite."]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
