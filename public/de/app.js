@@ -2308,6 +2308,7 @@ const DIMN = { 0: "Oberwelt", "-1": "Nether", 1: "Das Ende" };
 function bmLoad() { try { const a = JSON.parse(localStorage.getItem("bm:" + mapState.seed) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function bmSave(a) { try { localStorage.setItem("bm:" + mapState.seed, JSON.stringify(a)); } catch (e) {} renderBm(); scheduleDraw(); }
 function goTo(x, z, d, name, bmi) {   // bmi: 저장한 곳 번호 → 이름 고치는 작은 창
+  if (typeof linkHold === "function") linkHold();   // 게임 연동 따라가기를 잠시 멈춤
   if (d !== undefined && d !== mapState.dim) setDim(d);
   mapState.cx = x; mapState.cz = z; mapState.bpp = Math.min(mapState.bpp, 2); closePop(); scheduleDraw();
   if (!v3.on) { const v = viewRect(); if (bmi !== undefined) openMemoPop(bmi, v.W / 2, v.H / 2); else openPointPop(x, z, v.W / 2, v.H / 2, name); }   // 이동한 곳(지도 가운데)의 좌표 창
@@ -2378,20 +2379,33 @@ function linkSet(on) {
 }
 function linkFrame(now) {   // 직전 위치(a) → 최신 위치(t)를 받는 간격(0.05초) 동안 일정한 속도로 이어 그림 (게임의 엔티티 보간과 같은 방식)
   if (!link.on) return;
+  const dt = Math.min(100, now - (link.lf || now)); link.lf = now;
   const t = link.t;
   if (t) {
     const a = link.a || t, span = Math.max(20, t.at - (a.at || t.at) || 50), f = Math.min(1, (now - t.at) / span);
     const jump = a.d !== t.d || Math.hypot(t.x - a.x, t.z - a.z) > 64;   // 차원 바뀜, 순간이동: 바로 그 자리로
     const dy = ((t.yaw - a.yaw) % 360 + 540) % 360 - 180;   // 짧은 쪽으로 돌기
-    const p = link.p = jump ? { ...t } : { x: a.x + (t.x - a.x) * f, z: a.z + (t.z - a.z) * f, y: t.y, yaw: a.yaw + dy * f, d: t.d };
-    if ($("linkFol").checked && p.d !== null && mapState.loaded) {
+    const old = link.p, p = link.p = jump ? { ...t } : { x: a.x + (t.x - a.x) * f, z: a.z + (t.z - a.z) * f, y: t.y, yaw: a.yaw + dy * f, d: t.d };
+    let changed = !old || old.x !== p.x || old.z !== p.z || old.yaw !== p.yaw || old.d !== p.d;
+    // 따라가기: 지도를 만지는 동안과 그 뒤 4초는 멈추고, 다시 부드럽게 내 위치로 돌아옴 (내비게이션처럼)
+    if ($("linkFol").checked && p.d !== null && mapState.loaded && now >= (link.hold || 0)) {
       if (p.d !== mapState.dim) setDim(p.d);
-      if (mapState.cx !== p.x || mapState.cz !== p.z) { mapState.cx = p.x; mapState.cz = p.z; link.moved = true; }
+      const dx = p.x - mapState.cx, dz = p.z - mapState.cz, px = Math.hypot(dx, dz) / mapState.bpp;
+      if (px > 0.01) {
+        if (px < 40) { mapState.cx = p.x; mapState.cz = p.z; }
+        else { const k = 1 - Math.exp(-dt / 110); mapState.cx += dx * k; mapState.cz += dz * k; }
+        link.moved = true; changed = true;
+      }
     }
-    scheduleDraw();
+    if (changed) scheduleDraw();
   }
   link.raf = requestAnimationFrame(linkFrame);
 }
+function linkHold() { if (link.on) link.hold = performance.now() + 4000; }
+{ const stg = $("stage"), o = { capture: true, passive: true };
+  for (const ty of ["pointerdown", "wheel", "touchstart", "keydown"]) stg.addEventListener(ty, linkHold, o);
+  stg.addEventListener("pointermove", e => { if (e.buttons) linkHold(); }, o);
+  $("goBtn").addEventListener("click", linkHold, o); }
 async function linkPoll() {
   if (!link.on || link.busy) return;
   link.busy = true; let wait = 50;
@@ -3612,9 +3626,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.23.1";
+const SITE_VER = "1.23.2";
 const CHANGELOG = [
-  ["1.23.1", "2026-12-07", ["Deutsche Version der Seed-Karte. Der ausführliche Änderungsverlauf steht auf Koreanisch auf der koreanischen Seite."]],
+  ["1.23.2", "2026-12-07", ["Deutsche Version der Seed-Karte. Der ausführliche Änderungsverlauf steht auf Koreanisch auf der koreanischen Seite."]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
