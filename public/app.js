@@ -1551,6 +1551,7 @@ function drawMap() {
   }
   if (mapState.dim === 1 && mapState.endc) drawEndCenter(v, b, iconPx);
   drawBm(v, b);
+  drawLink(v, b);
   drawSelRing();
   { // 좌표 눈금 (구조물 아이콘보다 위에 그려서 가려지지 않게): 512의 배수 (멀리서는 1024, 2048 … 로 성기게). 위쪽에 X, 왼쪽에 Z
     let st = 512; while (st / b < 70) st *= 2;
@@ -2360,6 +2361,66 @@ function drawBigIcon(h, col) {   // 아이콘을 조금 키우고 모양을 따�
 function drawSelRing() {   // 정보 창을 연 아이콘: 마우스를 올렸을 때처럼 키운 채로, 테두리만 노랑
   const h = popHit; if (!h || h.st < 0 || !mapState.hits) return;
   drawBigIcon(mapState.hits.find(o => o.st === h.st && o.x === h.x && o.z === h.z), SEL_COL);
+}
+/* ---------- 게임 연동: 자바 Fabric 모드가 이 컴퓨터(127.0.0.1:25599)에서 플레이어 위치를 알려 줌 ---------- */
+const LINK_URL = "http://127.0.0.1:25599/state";
+const LINK_DIM = { "minecraft:overworld": 0, "minecraft:the_nether": -1, "minecraft:the_end": 1 };
+const link = { on: false, p: null, timer: 0, fail: 0, busy: false, lastSeed: "" };
+function linkMsg(h) { $("linkMsg").innerHTML = h; }
+function linkSet(on) {
+  link.on = on; link.p = null; link.fail = 0; clearTimeout(link.timer);
+  $("linkBtn").setAttribute("aria-pressed", on ? "true" : "false"); $("linkFolLab").hidden = !on;
+  if (on) { linkMsg("연결하는 중…"); linkPoll(); } else { linkMsg(""); scheduleDraw(); }
+}
+async function linkPoll() {
+  if (!link.on || link.busy) return;
+  link.busy = true; let wait = 250;
+  try {
+    const r = await fetch(LINK_URL, { cache: "no-store", targetAddressSpace: "loopback" });
+    if (!r.ok) throw new Error(r.status);
+    const s = await r.json(); link.fail = 0;
+    if (!link.on) return;
+    if (!s.inGame) { link.p = null; linkMsg("연결됨 · 게임에서 월드에 들어가면 위치가 보여요"); scheduleDraw(); }
+    else {
+      const d = LINK_DIM[s.dim];
+      link.p = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, d: d === undefined ? null : d };
+      if ($("linkFol").checked && link.p.d !== null && mapState.loaded) {
+        if (link.p.d !== mapState.dim) setDim(link.p.d);
+        mapState.cx = link.p.x; mapState.cz = link.p.z; if (typeof requestNear === "function") requestNear();
+      }
+      let h = `연결됨 · X ${Math.floor(s.x)}, Y ${Math.floor(s.y)}, Z ${Math.floor(s.z)}` + (d === undefined ? ` · ${String(s.dim).replace(/[<>&"]/g, "")}` : "");
+      if (s.seed && mapState.seed && s.seed !== mapState.seed) h += ` · <button type="button" class="mini" id="linkSeed">게임 시드 열기</button>`;
+      if (typeof ED !== "undefined" && ED) h += " · 지금 베드락 버전이 골라져 있어요";
+      linkMsg(h);
+      const b = $("linkSeed"); if (b) b.onclick = () => { $("mapSeed").value = s.seed; openMapSeed(s.seed); };
+      scheduleDraw();
+    }
+  } catch (e) {
+    link.fail++; wait = 2000;
+    if (link.on) linkMsg("게임에 연결할 수 없어요. 게임 연동 모드를 설치한 마인크래프트를 켜 주세요" + (link.fail > 1 ? ` (다시 시도 ${link.fail}번)` : ""));
+    if (link.p) { link.p = null; scheduleDraw(); }
+  } finally {
+    link.busy = false;
+    if (link.on) link.timer = setTimeout(linkPoll, wait);
+  }
+}
+$("linkBtn").addEventListener("click", () => linkSet(!link.on));
+function drawLink(v, b) {
+  const p = link.p; if (!link.on || !p || p.d === null) return;
+  let x = p.x, z = p.z, ghost = false;
+  if (p.d !== mapState.dim) {
+    if (p.d === 0 && mapState.dim === -1) { x /= 8; z /= 8; ghost = true; }
+    else if (p.d === -1 && mapState.dim === 0) { x *= 8; z *= 8; ghost = true; }
+    else return;
+  }
+  const px = (x - v.x0) / b, py = (z - v.z0) / b; if (px < -30 || py < -30 || px > v.W + 30 || py > v.H + 30) return;
+  // 마인크래프트 방향: 0 = 남(+Z), 90 = 서(-X), 180 = 북, 270 = 동
+  const yr = p.yaw * Math.PI / 180, ang = Math.atan2(Math.cos(yr), -Math.sin(yr));
+  bctx.save(); bctx.globalAlpha = ghost ? 0.55 : 1; bctx.translate(px, py); bctx.rotate(ang);
+  bctx.beginPath(); bctx.moveTo(14, 0); bctx.lineTo(-9, -9); bctx.lineTo(-4, 0); bctx.lineTo(-9, 9); bctx.closePath();
+  bctx.lineJoin = "round"; bctx.lineWidth = 4; bctx.strokeStyle = "rgba(12,16,14,.85)"; bctx.stroke();
+  bctx.fillStyle = "#ff5a4e"; bctx.fill(); bctx.lineWidth = 1.5; bctx.strokeStyle = "#ffffff"; bctx.stroke();
+  bctx.restore();
 }
 function drawBm(v, b) {
   const a = bmLoad(); mapState.memoHits = []; if (!a.length) return;
@@ -3494,8 +3555,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.21.12";
+const SITE_VER = "1.22.0";
 const CHANGELOG = [
+  ["1.22.0", "2026-12-07", ["게임 연동 (자바 26.3, Fabric 모드): 내 위치·바라보는 방향·차원을 지도에 실시간 표시, 따라가기, 네더·엔드로 가면 지도도 전환, 혼자 하기 월드는 게임 시드 바로 열기"]],
   ["1.21.12", "2026-12-05", ["모바일: 아이콘이 붙어 있는 곳을 누르면 근처 구조물 목록이 떠서 골라 볼 수 있음"]],
   ["1.21.11", "2026-12-05", ["베드락 자수정 정동: 큰 동굴 한가운데에 걸려 실제로 안 생기는 자리를 지도에서 뺌 (실제 월드 2개: 진짜 정동 1270곳 중 3곳만 잃고, 가짜 266곳 중 98곳 거름 · 표시한 곳 중 실제 비율 83% → 88%)", "베드락 버려진 마을 구분 (실제 월드 마을 58곳 중 버려진 마을 19곳 포함 모두 일치) · 지도 아이콘·시드 찾기 조건에도 반영", "베드락 지하 요새: 차원문 방 좌표(높이 포함)와 몬스터 생성기 (좀벌레) 창의 엔드 차원문 가운데 좌표 (실제 월드 지하 요새 2곳과 블록 단위로 일치)"]],
   ["1.21.10", "2026-12-05", ["즐겨찾기(★ 저장한 곳): 목록의 줄을 왼쪽 클릭하면 그곳으로 가서 이름을 바꿀 수 있는 작은 창이 뜸 (지도 위 메모지를 눌러도 같은 창)", "지도 위 메모지에 마우스를 올리면 손가락 모양 + 흰 테두리, 연 메모지는 노란 테두리, 바꾸기·지우기 버튼 모양 정리"]],

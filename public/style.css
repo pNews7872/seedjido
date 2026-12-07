@@ -599,6 +599,8 @@ select.dd-native { display: none !important; }
 .dd-opt .dd-sub { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: auto; padding-left: 12px; }
 @media (max-width: 640px) { .hver .dd { min-width: 0; } .dd-btn { min-height: 40px; font-size: 16px; } .dd-opt { padding: 10px 9px; font-size: 15px; } }
 @media (prefers-reduced-motion: reduce) { .dd-list { animation: none; } }
+.linkfol{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--sub,inherit);cursor:pointer}
+#linkBtn[aria-pressed="true"]{border-color:#ff5a4e;color:#ff8a80}
 
 .sitefoot { max-width: 1400px; margin: 28px auto 18px; padding: 0 16px; font-size: 12px; line-height: 1.6; color: #888; text-align: center; }
 .sitefoot a { color: inherit; }

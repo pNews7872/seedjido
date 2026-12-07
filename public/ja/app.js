@@ -1551,6 +1551,7 @@ function drawMap() {
   }
   if (mapState.dim === 1 && mapState.endc) drawEndCenter(v, b, iconPx);
   drawBm(v, b);
+  drawLink(v, b);
   drawSelRing();
   { // 좌표 눈금 (구조물 아이콘보다 위에 그려서 가려지지 않게): 512의 배수 (멀리서는 1024, 2048 … 로 성기게). 위쪽에 X, 왼쪽에 Z
     let st = 512; while (st / b < 70) st *= 2;
@@ -2360,6 +2361,66 @@ function drawBigIcon(h, col) {   // 아이콘을 조금 키우고 모양을 따�
 function drawSelRing() {   // 정보 창을 연 아이콘: 마우스를 올렸을 때처럼 키운 채로, 테두리만 노랑
   const h = popHit; if (!h || h.st < 0 || !mapState.hits) return;
   drawBigIcon(mapState.hits.find(o => o.st === h.st && o.x === h.x && o.z === h.z), SEL_COL);
+}
+/* ---------- 게임 연동: 자바 Fabric 모드가 이 컴퓨터(127.0.0.1:25599)에서 플레이어 위치를 알려 줌 ---------- */
+const LINK_URL = "http://127.0.0.1:25599/state";
+const LINK_DIM = { "minecraft:overworld": 0, "minecraft:the_nether": -1, "minecraft:the_end": 1 };
+const link = { on: false, p: null, timer: 0, fail: 0, busy: false, lastSeed: "" };
+function linkMsg(h) { $("linkMsg").innerHTML = h; }
+function linkSet(on) {
+  link.on = on; link.p = null; link.fail = 0; clearTimeout(link.timer);
+  $("linkBtn").setAttribute("aria-pressed", on ? "true" : "false"); $("linkFolLab").hidden = !on;
+  if (on) { linkMsg("接続中…"); linkPoll(); } else { linkMsg(""); scheduleDraw(); }
+}
+async function linkPoll() {
+  if (!link.on || link.busy) return;
+  link.busy = true; let wait = 250;
+  try {
+    const r = await fetch(LINK_URL, { cache: "no-store", targetAddressSpace: "loopback" });
+    if (!r.ok) throw new Error(r.status);
+    const s = await r.json(); link.fail = 0;
+    if (!link.on) return;
+    if (!s.inGame) { link.p = null; linkMsg("接続しました · ゲームでワールドに入ると位置が表示されます"); scheduleDraw(); }
+    else {
+      const d = LINK_DIM[s.dim];
+      link.p = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, d: d === undefined ? null : d };
+      if ($("linkFol").checked && link.p.d !== null && mapState.loaded) {
+        if (link.p.d !== mapState.dim) setDim(link.p.d);
+        mapState.cx = link.p.x; mapState.cz = link.p.z; if (typeof requestNear === "function") requestNear();
+      }
+      let h = `接続しました · X ${Math.floor(s.x)}, Y ${Math.floor(s.y)}, Z ${Math.floor(s.z)}` + (d === undefined ? ` · ${String(s.dim).replace(/[<>&"]/g, "")}` : "");
+      if (s.seed && mapState.seed && s.seed !== mapState.seed) h += ` · <button type="button" class="mini" id="linkSeed">ゲームのシード値を開く</button>`;
+      if (typeof ED !== "undefined" && ED) h += " · 今は統合版のバージョンが選ばれています";
+      linkMsg(h);
+      const b = $("linkSeed"); if (b) b.onclick = () => { $("mapSeed").value = s.seed; openMapSeed(s.seed); };
+      scheduleDraw();
+    }
+  } catch (e) {
+    link.fail++; wait = 2000;
+    if (link.on) linkMsg("ゲームに接続できません。Seed Map Link MODを入れたマインクラフトを起動してください" + (link.fail > 1 ? ` (再試行 ${link.fail}回)` : ""));
+    if (link.p) { link.p = null; scheduleDraw(); }
+  } finally {
+    link.busy = false;
+    if (link.on) link.timer = setTimeout(linkPoll, wait);
+  }
+}
+$("linkBtn").addEventListener("click", () => linkSet(!link.on));
+function drawLink(v, b) {
+  const p = link.p; if (!link.on || !p || p.d === null) return;
+  let x = p.x, z = p.z, ghost = false;
+  if (p.d !== mapState.dim) {
+    if (p.d === 0 && mapState.dim === -1) { x /= 8; z /= 8; ghost = true; }
+    else if (p.d === -1 && mapState.dim === 0) { x *= 8; z *= 8; ghost = true; }
+    else return;
+  }
+  const px = (x - v.x0) / b, py = (z - v.z0) / b; if (px < -30 || py < -30 || px > v.W + 30 || py > v.H + 30) return;
+  // 마인크래프트 방향: 0 = 남(+Z), 90 = 서(-X), 180 = 북, 270 = 동
+  const yr = p.yaw * Math.PI / 180, ang = Math.atan2(Math.cos(yr), -Math.sin(yr));
+  bctx.save(); bctx.globalAlpha = ghost ? 0.55 : 1; bctx.translate(px, py); bctx.rotate(ang);
+  bctx.beginPath(); bctx.moveTo(14, 0); bctx.lineTo(-9, -9); bctx.lineTo(-4, 0); bctx.lineTo(-9, 9); bctx.closePath();
+  bctx.lineJoin = "round"; bctx.lineWidth = 4; bctx.strokeStyle = "rgba(12,16,14,.85)"; bctx.stroke();
+  bctx.fillStyle = "#ff5a4e"; bctx.fill(); bctx.lineWidth = 1.5; bctx.strokeStyle = "#ffffff"; bctx.stroke();
+  bctx.restore();
 }
 function drawBm(v, b) {
   const a = bmLoad(); mapState.memoHits = []; if (!a.length) return;
@@ -3494,9 +3555,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.21.12";
+const SITE_VER = "1.22.0";
 const CHANGELOG = [
-  ["1.21.12", "2026-12-05", ["シードマップの日本語版です。詳しい更新履歴は韓国語版サイトに韓国語で載っています。"]],
+  ["1.22.0", "2026-12-07", ["シードマップの日本語版です。詳しい更新履歴は韓国語版サイトに韓国語で載っています。"]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
