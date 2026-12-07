@@ -2388,7 +2388,8 @@ function linkFrame(now) {   // 직전 위치(a) → 최신 위치(t)를 받는 �
     const old = link.p, p = link.p = jump ? { ...t } : { x: a.x + (t.x - a.x) * f, z: a.z + (t.z - a.z) * f, y: t.y, yaw: a.yaw + dy * f, d: t.d };
     let changed = !old || old.x !== p.x || old.z !== p.z || old.yaw !== p.yaw || old.d !== p.d;
     // 따라가기: 지도를 만지는 동안과 그 뒤 4초는 멈추고, 다시 부드럽게 내 위치로 돌아옴 (내비게이션처럼)
-    if ($("linkFol").checked && p.d !== null && mapState.loaded && now >= (link.hold || 0)) {
+    if (p.d !== link.lastPD) { link.manual = null; link.lastPD = p.d; }   // 내가 다른 차원으로 가면 직접 고른 차원은 풀고 다시 따라감
+    if ($("linkFol").checked && p.d !== null && mapState.loaded && now >= (link.hold || 0) && link.manual == null) {
       if (p.d !== mapState.dim) setDim(p.d);
       const dx = p.x - mapState.cx, dz = p.z - mapState.cz, px = Math.hypot(dx, dz) / mapState.bpp;
       if (px > 0.01) {
@@ -2435,6 +2436,8 @@ async function linkPoll() {
   }
 }
 $("linkBtn").addEventListener("click", () => linkSet(!link.on));
+// 연동 중에 차원 버튼으로 내가 없는 차원을 고르면, 그 차원을 계속 보여 줌 (내 차원을 다시 고르거나 내가 차원을 옮기면 다시 따라감)
+document.querySelectorAll("#dimSeg button").forEach(b => b.addEventListener("click", () => { if (!link.on) return; const d = +b.dataset.dim; const pd = link.p ? link.p.d : null; link.manual = pd !== null && d !== pd ? d : null; }));
 /* 지나온 길: 시드마다 차원별로 [x, z] 점을 모음 (null = 끊김: 순간이동·차원 이동) */
 const trail = { seed: "", d: { 0: [], "-1": [], 1: [] }, saveT: 0 };
 function trailLoad() {
@@ -3625,9 +3628,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.23.3";
+const SITE_VER = "1.23.4";
 const CHANGELOG = [
-  ["1.23.3", "2026-12-07", ["Version française de la Carte des graines. L’historique détaillé des mises à jour est en coréen sur le site coréen."]],
+  ["1.23.4", "2026-12-07", ["Version française de la Carte des graines. L’historique détaillé des mises à jour est en coréen sur le site coréen."]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
