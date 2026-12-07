@@ -2402,6 +2402,7 @@ async function linkPoll() {
       const d = LINK_DIM[s.dim];
       const nt = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, d: d === undefined ? null : d, at: performance.now() };
       link.a = link.p ? { ...link.p, at: link.t ? link.t.at : nt.at } : nt; link.t = nt;
+      trailAdd(nt);
       if (link.moved && typeof requestNear === "function") { link.moved = false; requestNear(); }
       let h = `接続しました · X ${Math.floor(s.x)}, Y ${Math.floor(s.y)}, Z ${Math.floor(s.z)}` + (d === undefined ? ` · ${String(s.dim).replace(/[<>&"]/g, "")}` : "");
       if (s.seed && mapState.seed && s.seed !== mapState.seed) h += ` · <button type="button" class="mini" id="linkSeed">ゲームのシード値を開く</button>`;
@@ -2418,7 +2419,47 @@ async function linkPoll() {
   }
 }
 $("linkBtn").addEventListener("click", () => linkSet(!link.on));
+/* 지나온 길: 시드마다 차원별로 [x, z] 점을 모음 (null = 끊김: 순간이동·차원 이동) */
+const trail = { seed: "", d: { 0: [], "-1": [], 1: [] }, saveT: 0 };
+function trailLoad() {
+  if (trail.seed === mapState.seed) return;
+  trail.seed = mapState.seed; trail.d = { 0: [], "-1": [], 1: [] };
+  try { const o = JSON.parse(localStorage.getItem("trail:" + mapState.seed) || "null"); if (o) for (const k of [0, -1, 1]) if (Array.isArray(o[k])) trail.d[k] = o[k]; } catch (e) {}
+}
+function trailSave() { clearTimeout(trail.saveT); trail.saveT = setTimeout(() => { try { localStorage.setItem("trail:" + trail.seed, JSON.stringify(trail.d)); } catch (e) {} }, 3000); }
+function trailAdd(q) {
+  if (q.d === null || !mapState.seed) return; trailLoad();
+  const a = trail.d[q.d]; let last = null; for (let i = a.length - 1; i >= 0 && i >= a.length - 1; i--) last = a[i];
+  const x = Math.round(q.x * 10) / 10, z = Math.round(q.z * 10) / 10;
+  if (last && Math.hypot(x - last[0], z - last[1]) < 1.5) return;   // 1.5칸 넘게 움직였을 때만
+  if (last && Math.hypot(x - last[0], z - last[1]) > 64) a.push(null);   // 순간이동: 선을 끊음
+  if (link.lastD !== undefined && link.lastD !== q.d && a.length && a[a.length - 1] !== null) a.push(null);
+  link.lastD = q.d;
+  a.push([x, z]); if (a.length > 20000) a.splice(0, a.length - 20000);
+  trailSave();
+}
+function drawTrail(v, b, p) {
+  if (!$("linkTrail").checked) return; trailLoad();
+  const a = trail.d[mapState.dim]; if (!a || !a.length) return;
+  bctx.save(); bctx.lineJoin = "round"; bctx.lineCap = "round";
+  const path = () => { bctx.beginPath(); let pen = false;
+    for (const q of a) { if (!q) { pen = false; continue; } const px = (q[0] - v.x0) / b, py = (q[1] - v.z0) / b; if (pen) bctx.lineTo(px, py); else { bctx.moveTo(px, py); pen = true; } }
+    if (pen && p && p.d === mapState.dim) bctx.lineTo((p.x - v.x0) / b, (p.z - v.z0) / b); };
+  path(); bctx.lineWidth = 5; bctx.strokeStyle = "rgba(12,16,14,.55)"; bctx.stroke();
+  path(); bctx.lineWidth = 2.5; bctx.strokeStyle = "rgba(255,138,128,.95)"; bctx.stroke();
+  bctx.restore();
+}
+$("linkTrail").addEventListener("change", scheduleDraw);
+$("linkTrailClr").addEventListener("click", () => { trailLoad(); trail.d[mapState.dim] = []; trailSave(); scheduleDraw(); });
+$("linkSave").addEventListener("click", () => {
+  const p = link.t; if (!p || p.d === null || !mapState.loaded) return;
+  const x = Math.floor(p.x), z = Math.floor(p.z), a = bmLoad();
+  a.push({ n: `現在地 Y ${Math.floor(p.y)}`, d: p.d, x, z }); bmSave(a);
+  if (p.d !== mapState.dim) setDim(p.d);
+  const v = viewRect(), b = mapState.bpp; if (!v3.on) openMemoPop(a.length - 1, (x - v.x0) / b, (z - v.z0) / b);   // 바로 이름을 고칠 수 있게
+});
 function drawLink(v, b) {
+  if (link.on) drawTrail(v, b, link.p);
   const p = link.p; if (!link.on || !p || p.d === null) return;
   let x = p.x, z = p.z, ghost = false;
   if (p.d !== mapState.dim) {
@@ -3568,9 +3609,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.22.2";
+const SITE_VER = "1.23.0";
 const CHANGELOG = [
-  ["1.22.2", "2026-12-07", ["シードマップの日本語版です。詳しい更新履歴は韓国語版サイトに韓国語で載っています。"]],
+  ["1.23.0", "2026-12-07", ["シードマップの日本語版です。詳しい更新履歴は韓国語版サイトに韓国語で載っています。"]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
