@@ -290,6 +290,11 @@ function bedSpots(lo, st, x, z) {
     list.push(["igloo_chest", x + o[0], z + o[1], 4, x >> 4, z >> 4]); }
   return list;
 }
+// 화면에 보여 줄 자리: 베드락 이글루는 계산 위치(청크 가운데)에서 실제 이글루(사다리 뚜껑 자리)로 옮겨서 보여 줌 (월드 이글루 2곳 블록으로 확인)
+function dispXZ(st, x, z) {
+  if (typeof ED !== "undefined" && ED && st === 4) { const o = [[-5, -3], [-13, -5], [-11, -13], [-3, -11]][bedChunkSeed(mapState.lo, x >> 4, z >> 4, 0) % 4]; return [x + o[0], z + o[1]]; }
+  return [x, z];
+}
 const workerSrc = `
 let ex, MC, MCV = 0, ED = 0, running = false, cfg, cursor = 0n;
 function wasiImports() {   // 오류 출력(fd_write)을 "다 썼다"고 답해 줘야 wasm 안에서 출력이 무한 반복되지 않음
@@ -1567,13 +1572,13 @@ function drawMap() {
     if (!SBY[st] || (SBY[st].dim !== mapState.dim && !SBY[st].anyDim)) continue;
     const size = iconPx;
     const put = (x, y, z, flag) => {
-      const px = (x - v.x0) / b, py = (z - v.z0) / b;
+      const [ix, iz] = dispXZ(st, x, z), px = (ix - v.x0) / b, py = (iz - v.z0) / b;
       if (px < -20 || py < -20 || px > v.W + 20 || py > v.H + 20) return;
       const vis = visited.has(`${st}:${x}:${z}`);
       const im = st === 201 ? ICONS["201_" + ([0, 1, 1, 3][(flag >> 4) & 3])] : st === 210 ? ICONS[MOB_ICON[flag] || 210]
         : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 5 ? villageIcon(flag) : st === 4 ? iglooIcon(flag) : st === 26 ? campIcon(x, z) : st === 200 ? ICONS[`200_${caveTier(flag)}_${(flag >> 20) & 7}`] : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
       { const S = size * 18 / 16; bctx.globalAlpha = vis ? 0.35 : 1; bctx.drawImage(im, Math.round(px - S / 2), Math.round(py - S / 2), S, S); bctx.globalAlpha = 1; }
-      mapState.hits.push({ px, py, r: size / 2 + 2, label: `${name} (${x}, ${z})${vis ? " · visitado" : ""}`, st, x, y, z, flag, img: im });
+      mapState.hits.push({ px, py, r: size / 2 + 2, label: `${name} (${ix}, ${iz})${vis ? " · visitado" : ""}`, st, x, y, z, flag, img: im });
     };
     if (st >= 210 && st <= 212) {
       const sc = mapState.scan && mapState.scan[mapState.dim]; if (!sc) continue;
@@ -1748,7 +1753,7 @@ function renderNear() {
   const visited = visitedSet(), c = mapState.nearCenter || [0, 0];
   const rows = (mapState.nearRows || []).filter(r => SBY[r.id] && SBY[r.id].dim === mapState.dim).sort((a, b) => a.dist - b.dist);
   const R = mapState.dim === 0 ? "6,000" : mapState.dim === 1 ? "3,000" : "1,500";
-  $("nearList").innerHTML = rows.length ? rows.map(r => `<button type="button" data-x="${r.x}" data-z="${r.z}"${visited.has(`${r.id}:${r.x}:${r.z}`) ? ' style="opacity:.45"' : ''}>${iconTag(r.id, 16)}<span>${SBY[r.id].name} <span class="d">(${r.x}, ${r.z})</span></span><span class="d">${fmt(r.dist)} bloques</span></button>`).join("") + (mapState.near2done ? "" : `<span class="hint">Calculando más…</span>`) : `<span class="hint">${mapState.near2done ? `${R} bloques.` : "Calculando…"}</span>`;
+  $("nearList").innerHTML = rows.length ? rows.map(r => `<button type="button" data-x="${r.x}" data-z="${r.z}"${visited.has(`${r.id}:${r.x}:${r.z}`) ? ' style="opacity:.45"' : ''}>${iconTag(r.id, 16)}<span>${SBY[r.id].name} <span class="d">(${dispXZ(r.id, r.x, r.z).join(", ")})</span></span><span class="d">${fmt(r.dist)} bloques</span></button>`).join("") + (mapState.near2done ? "" : `<span class="hint">Calculando más…</span>`) : `<span class="hint">${mapState.near2done ? `${R} bloques.` : "Calculando…"}</span>`;
 }
 $("nearList").addEventListener("click", (e) => { const bt = e.target.closest("button[data-x]"); if (!bt) return; mapState.cx = +bt.dataset.x; mapState.cz = +bt.dataset.z; mapState.bpp = Math.min(mapState.bpp, 2); scheduleDraw(); });
 // 칩 묶음: [제목, [[칩 이름(없으면 구조물 이름), 대표 id, 같이 켜고 끌 id들...], ...]]
@@ -3615,19 +3620,19 @@ function drawMemo(g, px, py, text, ring) {   // ring: 테두리 강조 색 (마�
 function clearPin() { if (mapState.pin) { mapState.pin = null; scheduleDraw(); } }
 function openPop(hit, px, py) {
   $("pop").classList.remove("small");
-  popHit = hit; scheduleDraw(); const { st, x, z } = hit; const key = `${st}:${x}:${z}`;
+  popHit = hit; scheduleDraw(); const { st, x, z } = hit; const key = `${st}:${x}:${z}`, [dx, dz] = dispXZ(st, x, z);
   const yy = structY(hit); const yTxt = yy.y == null ? "~" : String(yy.y);
   const pop = $("pop");
   pop.innerHTML = `<button type="button" class="x" aria-label="Cerrar">×</button>
     <div class="hd">${iconTag(st, 16)}${SNAME[st]}</div>
-    <div class="co">${hit.st === 27 && hit.flag & (1 << 18) ? '<span class="clab">Fortaleza</span>' : ""}${coordBtn([`X ${x}`, `Y ${yTxt}`, `Z ${z}`], `${x} ${yTxt} ${z}`)}${yy.note ? `<span class="d ynote">Y ${yy.note}</span>` : ""}${infoTxt(hit)}${linkTxt(x, z)}</div>
+    <div class="co">${hit.st === 27 && hit.flag & (1 << 18) ? '<span class="clab">Fortaleza</span>' : ""}${coordBtn([`X ${dx}`, `Y ${yTxt}`, `Z ${dz}`], `${dx} ${yTxt} ${dz}`)}${yy.note ? `<span class="d ynote">Y ${yy.note}</span>` : ""}${infoTxt(hit)}${linkTxt(x, z)}</div>
     <div class="row actrow"><label class="visb"><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>Visitado</label>${planOK(st) ? '<button type="button" class="planb" title="Ver plano">Plano</button>' : ""}${lootOK(st) ? '<button type="button" class="lootb" title="Ver contenido de los cofres">Cofre</button>' : ""}</div><div class="lootout"></div>${bmRowHtml(SNAME[st] || "")}`;
   pop.querySelector(".x").onclick = closePop;
   foldNotes(pop);
   const cvb = pop.querySelector(".cv"); if (cvb) cvb.onclick = () => { closePop(); $("caveOn").checked = true; mapState.cave = true; setCaveY(+cvb.dataset.y); dropQueue(); scheduleDraw(); };
   wireCoord(pop);
   pop.querySelector(".vis").onchange = (e) => { setVisited(key, e.target.checked); scheduleDraw(); renderNear(); };
-  wireBm(pop, x, z);
+  wireBm(pop, dx, dz);
   const pb = pop.querySelector(".planb");
   if (pb) pb.onclick = () => openPlan(st, x, z);
   const lb = pop.querySelector(".lootb");
@@ -3729,9 +3734,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.26.1";
+const SITE_VER = "1.26.2";
 const CHANGELOG = [
-  ["1.26.1", "2026-12-08", ["Versión en español de Mapa de Semillas. El historial detallado de cambios está en coreano en el sitio coreano."]],
+  ["1.26.2", "2026-12-08", ["Versión en español de Mapa de Semillas. El historial detallado de cambios está en coreano en el sitio coreano."]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
