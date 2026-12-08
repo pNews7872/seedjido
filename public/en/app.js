@@ -2708,9 +2708,73 @@ const PLAN_ST = new Set([5, 13, 25, 27, 19, 21, 121, 18]);
 const BED_PLAN = new Set([27, 18, 21, 121]);
 // 평면도·상자 버튼을 보여 줄지: 자바·베드락 공용 판단 (판마다 되는 구조물만 다름)
 function planOK(st) { return PLAN_ST.has(st) && (ED ? BED_PLAN.has(st) && MCV >= 0 : MCV === LATEST); }
-function lootOK(st) { return LOOT_ST.has(st) && MCV >= 16 && !ED && !(st === 12 && MCV < 22) && (MCV === LATEST || ![13, 5, 25].includes(st) || (st === 5 && MCV === 19)); }   // 베드락: 베드락 조각 배치로 그리는 평면도
+function lootOK(st) { if (ED) return BED_LOOT_ST.has(st) && MCV_IDX === 8; return LOOT_ST.has(st) && MCV >= 16 && !(st === 12 && MCV < 22) && (MCV === LATEST || ![13, 5, 25].includes(st) || (st === 5 && MCV === 19)); }   // 베드락: 베드락 조각 배치로 그리는 평면도
+// 베드락 상자 내용물: 청크 MT로 상자 씨앗 → 베드락 상자 규칙(베드락 공식 표)으로 뽑고 빈칸에 나눠 담기
+// (베드락 서버 분석 오픈소스 sapling 방식, 실제 월드의 열어 본 상자와 대조)
+const BED_LOOT = {"buried_treasure":[{"rolls":1,"entries":[{"type":"item","name":"heart_of_the_sea"}]},{"rolls":{"min":5,"max":8},"entries":[{"type":"item","name":"iron_ingot","functions":[{"function":"set_count","count":{"min":1,"max":4}}],"weight":20},{"type":"item","name":"gold_ingot","functions":[{"function":"set_count","count":{"min":1,"max":4}}],"weight":10},{"type":"item","name":"tnt","functions":[{"function":"set_count","count":{"min":1,"max":5}}],"weight":5}]},{"rolls":{"min":1,"max":3},"entries":[{"type":"item","name":"emerald","weight":5,"functions":[{"function":"set_count","count":{"min":4,"max":8}}]},{"type":"item","name":"diamond","weight":5,"functions":[{"function":"set_count","count":{"min":1,"max":2}}]},{"type":"item","name":"prismarine_crystals","functions":[{"function":"set_count","count":{"min":1,"max":5}}],"weight":5}]},{"rolls":{"min":0,"max":1},"entries":[{"type":"item","name":"leather_chestplate","weight":1},{"type":"item","name":"iron_sword","weight":1},{"type":"item","name":"iron_spear","weight":1}]},{"rolls":2,"entries":[{"type":"item","name":"cooked_cod","functions":[{"function":"set_count","count":{"min":2,"max":4}}]},{"type":"item","name":"cooked_salmon","functions":[{"function":"set_count","count":{"min":2,"max":4}}]}]},{"rolls":{"min":0,"max":2},"entries":[{"type":"item","name":"potion","functions":[{"function":"set_potion","id":"water_breathing"}],"weight":15}]},{"rolls":1,"conditions":[{"condition":"random_chance","chance":0.2}],"entries":[{"type":"item","name":"copper_nautilus_armor","weight":100},{"type":"item","name":"iron_nautilus_armor","weight":50},{"type":"item","name":"golden_nautilus_armor","weight":25},{"type":"item","name":"diamond_nautilus_armor","weight":10}]}],"desert_pyramid":[{"rolls":{"min":2,"max":4},"entries":[{"type":"item","name":"diamond","functions":[{"function":"set_count","count":{"min":1,"max":3}}],"weight":5},{"type":"item","name":"iron_ingot","functions":[{"function":"set_count","count":{"min":1,"max":5}}],"weight":15},{"type":"item","name":"gold_ingot","functions":[{"function":"set_count","count":{"min":2,"max":7}}],"weight":15},{"type":"item","name":"emerald","functions":[{"function":"set_count","count":{"min":1,"max":3}}],"weight":15},{"type":"item","name":"bone","functions":[{"function":"set_count","count":{"min":4,"max":6}}],"weight":25},{"type":"item","name":"spider_eye","functions":[{"function":"set_count","count":{"min":1,"max":3}}],"weight":25},{"type":"item","name":"rotten_flesh","functions":[{"function":"set_count","count":{"min":3,"max":7}}],"weight":25},{"type":"item","name":"leather","functions":[{"function":"set_count","count":{"min":1,"max":5},"add":false}],"weight":20},{"type":"item","name":"horsearmoriron","weight":15},{"type":"item","name":"copper_horse_armor","weight":15},{"type":"item","name":"horsearmorgold","weight":10},{"type":"item","name":"horsearmordiamond","weight":5},{"type":"item","name":"book","weight":20,"functions":[{"function":"enchant_randomly"}]},{"type":"item","name":"golden_apple","weight":20},{"type":"item","name":"appleEnchanted","weight":2},{"type":"empty","weight":15}]},{"rolls":4,"entries":[{"type":"item","name":"bone","weight":10,"functions":[{"function":"set_count","count":{"min":1,"max":8}}]},{"type":"item","name":"gunpowder","weight":10,"functions":[{"function":"set_count","count":{"min":1,"max":8}}]},{"type":"item","name":"rotten_flesh","weight":10,"functions":[{"function":"set_count","count":{"min":1,"max":8}}]},{"type":"item","name":"string","weight":10,"functions":[{"function":"set_count","count":{"min":1,"max":8}}]},{"type":"item","name":"sand","weight":10,"functions":[{"function":"set_count","count":{"min":1,"max":8}}]}]},{"rolls":1,"entries":[{"type":"empty","weight":6},{"type":"item","name":"dune_armor_trim_smithing_template","weight":1,"functions":[{"function":"set_count","count":2}]}]}],"pillager_outpost":[{"rolls":{"min":0,"max":1},"entries":[{"type":"item","name":"crossbow"}]},{"rolls":{"min":2,"max":3},"entries":[{"type":"item","weight":7,"functions":[{"function":"set_count","count":{"min":3,"max":5}}],"name":"wheat"},{"type":"item","weight":5,"functions":[{"function":"set_count","count":{"min":2,"max":5}}],"name":"potato"},{"type":"item","weight":5,"functions":[{"function":"set_count","count":{"min":3,"max":5}}],"name":"carrot"}]},{"rolls":{"min":1,"max":3},"entries":[{"type":"item","name":"dark_oak_log","weight":1,"functions":[{"function":"set_count","count":{"min":2,"max":3}}]}]},{"rolls":{"min":2,"max":3},"entries":[{"type":"item","weight":7,"name":"experience_bottle"},{"type":"item","weight":4,"functions":[{"function":"set_count","count":{"min":1,"max":6}}],"name":"string"},{"type":"item","weight":4,"functions":[{"function":"set_count","count":{"min":2,"max":7}}],"name":"arrow"},{"type":"item","weight":3,"functions":[{"function":"set_count","count":{"min":1,"max":3}}],"name":"tripwire_hook"},{"type":"item","weight":3,"functions":[{"function":"set_count","count":{"min":1,"max":3}}],"name":"iron_ingot"},{"type":"item","functions":[{"function":"enchant_randomly"}],"name":"book"}]},{"rolls":{"min":0,"max":1},"entries":[{"type":"item","name":"goat_horn","functions":[{"function":"set_data","data":{"min":0,"max":3}}]}]},{"rolls":1,"entries":[{"type":"empty","weight":3},{"type":"item","name":"sentry_armor_trim_smithing_template","weight":1,"functions":[{"function":"set_count","count":2}]}]}]};
+function bedMT(s) { const m = new Uint32Array(624); m[0] = s >>> 0; for (let i = 1; i < 624; i++) { const p = m[i - 1] ^ (m[i - 1] >>> 30); m[i] = (Math.imul(1812433253, p) + i) >>> 0; } let k = 624;
+  return () => { if (k >= 624) { for (let i = 0; i < 624; i++) { const y = (m[i] & 0x80000000) | (m[(i + 1) % 624] & 0x7fffffff); m[i] = m[(i + 397) % 624] ^ (y >>> 1) ^ ((y & 1) ? 0x9908b0df : 0); } k = 0; }
+    let y = m[k++]; y ^= y >>> 11; y = (y ^ ((y << 7) & 0x9d2c5680)) >>> 0; y = (y ^ ((y << 15) & 0xefc60000)) >>> 0; y ^= y >>> 18; return y >>> 0; }; }
+function bedLootFill(tb, seed) {
+  const nx = bedMT(seed), F32 = new Float32Array(1);
+  const int = n => n > 0 ? nx() % n : 0, flt = () => { F32[0] = nx() * 2.3283064365386963e-10; return F32[0]; };
+  const num = v => typeof v === "number" ? (int(1), Math.max(0, v | 0)) : (v.min || 0) + int(Math.max(0, (v.max || 0) - (v.min || 0)) + 1);
+  const holds = cs => (cs || []).every(c => c.condition === "random_chance" ? flt() < Math.fround(c.chance) : false);
+  const items = [];
+  for (const pool of BED_LOOT[tb]) {
+    if (!holds(pool.conditions)) continue;
+    const n = num(pool.rolls === undefined ? 1 : pool.rolls); flt();
+    for (let r = 0; r < n; r++) {
+      const es = pool.entries.filter(e => holds(e.conditions)), tw = es.reduce((s, e) => s + (e.weight || 1), 0); if (tw < 1) continue;
+      let at = int(tw), e = es.find(q => (at -= q.weight || 1) < 0); if (!e || e.type !== "item") continue;
+      const it = { id: e.name, count: 1 };
+      for (const f of e.functions || []) { const fn = f.function;
+        if (fn === "set_count" && holds(f.conditions)) it.count = num(f.count);
+        else if (fn === "enchant_randomly" && holds(f.conditions)) { int(30); it.ench = 1; }
+        else if (fn === "set_potion") it.potion = f.id; }
+      if (it.count > 0) items.push(it);
+    }
+  }
+  // 빈칸 섞기 → 여러 개짜리를 쪼개기 → 섞어서 빈칸 뒤에서부터 담기 (칸이 모자라면 남는 건 이미 담긴 칸에 합쳐짐: 월드의 꽉 찬 상자도 총개수는 그대로)
+  const shuf = a => { for (let i = 1; i < a.length; i++) { const j = nx() % (i + 1); [a[i], a[j]] = [a[j], a[i]]; } };
+  const free = Array.from({ length: 27 }, (_, i) => i); shuf(free);
+  let split = items.filter(i => i.count > 1); const stacks = items.filter(i => i.count === 1);
+  if (free.length > stacks.length) while (split.length) {
+    const it = split.splice(int(split.length), 1)[0], part = int(it.count >> 1) + 1;
+    for (const c of [it.count - part, part]) { const p = { ...it, count: c }; if (c > 1 && (nx() & (1 << 27))) split.push(p); else stacks.push(p); }
+  }
+  stacks.push(...split); shuf(stacks);
+  const out = []; for (const s of stacks) out.push({ ...s, slot: free.length ? free.pop() : -1 });
+  return out;
+}
+// 청크 씨앗 MT((a·cx + b·cz) ^ 시드)의 k번째 값 >> 1 = 상자 씨앗 (a, b는 MT(시드)의 처음 두 값을 홀수로)
+function bedChunkSeed(cx, cz, k) {
+  const lo = mapState.lo >>> 0, m0 = bedMT(lo), a = (m0() >>> 1) | 1, b = (m0() >>> 1) | 1;
+  const m = bedMT(((Math.imul(a, cx) + Math.imul(b, cz)) ^ lo) >>> 0); let v = 0; for (let i = 0; i <= k; i++) v = m(); return v;
+}
+const BED_LOOT_ST = new Set([1, 10, 14]);
+const BED_ALIAS = { horsearmoriron: "iron_horse_armor", horsearmorgold: "golden_horse_armor", horsearmordiamond: "diamond_horse_armor", horsearmorleather: "leather_horse_armor", appleEnchanted: "enchanted_golden_apple" };
+function bedLootChests(st, x, z) {
+  const list = [];   // [표, 상자 x, 상자 z, 청크 값 순번]
+  if (st === 14) list.push(["buried_treasure", x, z, 1]);   // 묻힌 보물: 상자 = 표시 위치 (월드 225곳 일치)
+  else if (st === 1) { const cx = x + 2, cz = z + 2;   // 사막 피라미드: 가운데 둘레 4개, 남·서·북·동 순서로 2~5번째 값 (월드 피라미드 3곳 12개 일치)
+    list.push(["desert_pyramid", cx, cz + 2, 1], ["desert_pyramid", cx - 2, cz, 2], ["desert_pyramid", cx, cz - 2, 3], ["desert_pyramid", cx + 2, cz, 4]); }
+  else if (st === 10) {   // 약탈자 전초기지: 방향 = 시작 청크 값 3번째 % 4, 상자 청크의 2번째 값 (월드 전초기지 6곳 일치)
+    const r = bedChunkSeed(x >> 4, z >> 4, 2) % 4, o = [[-17, -18], [1, 2], [-18, 1], [2, -17]][r];
+    list.push(["pillager_outpost", x + o[0], z + o[1], 1]); }
+  return list.map(([tb, cx, cz, k]) => {
+    const c = { t: "chests/" + tb, x: cx, z: cz, items: new Map(), rar: new Map() };
+    for (const it of bedLootFill(tb, bedChunkSeed(cx >> 4, cz >> 4, k) >>> 1)) {
+      let id = BED_ALIAS[it.id] || it.id.replace(/^record_/, "music_disc_"), name = koItem(id);
+      if (it.ench) { id = "enchanted_book"; name = koItem(id) + " (enchantment decided by the game when opened — can't be predicted)"; }
+      if (it.potion === "water_breathing") name = "Potion of Water Breathing";
+      c.items.set(name, (c.items.get(name) || 0) + it.count); c.rar.set(name, itemRarity(id, false));
+    }
+    return c;
+  });
+}
 async function lootChests(st, x, z) {
-  if (typeof ED !== "undefined" && ED) return [];   // 베드락 상자 내용물은 아직 없음
+  if (typeof ED !== "undefined" && ED) return bedLootChests(st, x, z);
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
   const rdq = q => { const u = new Uint8Array(hoverEx.memory.buffer, q); let n = 0; while (u[n]) n++; return new TextDecoder().decode(u.slice(0, n)); };
   let txt;
@@ -2780,6 +2844,8 @@ async function lootHtml(st, x, z) {
   const mn = chests.filter(minor);
   if (mn.length) h += `<details><summary class="d">Decorated pots & dispensers ${mn.length}</summary>${mn.map(one).join("")}</details>`;
   if (st === 27) h += `<p class="d">Some stronghold chests may be wrong.</p>`;
+  if (ED && st === 10) h += `<p class="d">For outposts, only the chest position and loot seed have been checked against real worlds; the contents haven't been compared with an opened chest yet.</p>`;
+  if (ED) h += `<p class="d">Bedrock: contents matched chests opened in real worlds. The enchantment on an enchanted book is picked separately by the game when the chest is opened, so it can't be predicted. Chests already opened or broken may differ.</p>`;
   if (st === 15) h += `<p class="d">Mineshaft minecart chests change with nearby terrain such as caves and water, so only about 3 in 4 matched in real-world checks.</p>`;
   if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "Ancient City" : "Trial Chambers"} chests ${chests.length} (coordinates are x, y, z). Chests that were already opened or broken may differ.</p>`;
   if (st === 5) h += `<p class="d">Village chests  ${chests.length} (coordinates are x, y, z). Villages follow the ground height, so on steep hills positions or contents may be wrong. Chests in chunks where trees or flowers were placed first may also be wrong.</p>`;
@@ -3629,9 +3695,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.24.0";
+const SITE_VER = "1.25.0";
 const CHANGELOG = [
-  ["1.24.0", "2026-12-08", ["English version of Seed Map. The detailed update history is kept in Korean on the Korean site."]],
+  ["1.25.0", "2026-12-08", ["English version of Seed Map. The detailed update history is kept in Korean on the Korean site."]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
