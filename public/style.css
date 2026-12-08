@@ -603,6 +603,9 @@ select.dd-native { display: none !important; }
 .linkctl{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 #linkBtn[aria-pressed="true"]{border-color:#ff5a4e;color:#ff8a80}
 
+.siteintro { max-width: 760px; margin: 28px auto 0; padding: 0 16px; font-size: 14px; line-height: 1.7; color: var(--muted, #666); }
+.siteintro h2 { font-size: 16px; margin: 0 0 6px; color: var(--ink, inherit); }
+.siteintro p { margin: 0 0 8px; }
 .sitefoot { max-width: 1400px; margin: 28px auto 18px; padding: 0 16px; font-size: 12px; line-height: 1.6; color: #888; text-align: center; }
 .sitefoot a { color: inherit; }
 .footnav { margin-bottom: 6px; font-size: 13px; }
