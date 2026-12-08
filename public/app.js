@@ -2731,7 +2731,8 @@ function bedLootFill(tb, seed) {
       for (const f of e.functions || []) { const fn = f.function;
         if (fn === "set_count" && holds(f.conditions)) it.count = num(f.count);
         else if (fn === "enchant_randomly" && holds(f.conditions)) { int(30); it.ench = 1; }
-        else if (fn === "set_potion") it.potion = f.id; }
+        else if (fn === "set_potion") it.potion = f.id;
+        else if (fn === "set_data" && typeof f.data === "object") it.data = num(f.data); }
       if (it.count > 0) items.push(it);
     }
   }
@@ -2759,7 +2760,7 @@ function bedLootChests(st, x, z) {
   if (st === 14) list.push(["buried_treasure", x, z, 1]);   // 묻힌 보물: 상자 = 표시 위치 (월드 225곳 일치)
   else if (st === 1) { const cx = x + 2, cz = z + 2;   // 사막 피라미드: 가운데 둘레 4개, 남·서·북·동 순서로 2~5번째 값 (월드 피라미드 3곳 12개 일치)
     list.push(["desert_pyramid", cx, cz + 2, 1], ["desert_pyramid", cx - 2, cz, 2], ["desert_pyramid", cx, cz - 2, 3], ["desert_pyramid", cx + 2, cz, 4]); }
-  else if (st === 10) {   // 약탈자 전초기지: 방향 = 시작 청크 값 3번째 % 4, 상자 청크의 2번째 값 (월드 전초기지 6곳 일치)
+  else if (st === 10) {   // 약탈자 전초기지: 방향 = 시작 청크 값 3번째 % 4, 상자 청크의 2번째 값 (월드 전초기지 6곳 일치, 열어 본 상자 칸까지 일치)
     const r = bedChunkSeed(x >> 4, z >> 4, 2) % 4, o = [[-17, -18], [1, 2], [-18, 1], [2, -17]][r];
     list.push(["pillager_outpost", x + o[0], z + o[1], 1]); }
   return list.map(([tb, cx, cz, k]) => {
@@ -2768,6 +2769,7 @@ function bedLootChests(st, x, z) {
       let id = BED_ALIAS[it.id] || it.id.replace(/^record_/, "music_disc_"), name = koItem(id);
       if (it.ench) { id = "enchanted_book"; name = koItem(id) + " (마법은 게임이 따로 정해서 알 수 없음)"; }
       if (it.potion === "water_breathing") name = "수중 호흡의 물약";
+      if (id === "goat_horn" && it.data !== undefined) name += ` (${["고민", "노래", "수색", "감각"][it.data] || it.data})`;
       c.items.set(name, (c.items.get(name) || 0) + it.count); c.rar.set(name, itemRarity(id, false));
     }
     return c;
@@ -2844,7 +2846,6 @@ async function lootHtml(st, x, z) {
   const mn = chests.filter(minor);
   if (mn.length) h += `<details><summary class="d">장식된 도자기·발사기 ${mn.length}개</summary>${mn.map(one).join("")}</details>`;
   if (st === 27) h += `<p class="d">지하 요새는 일부 상자가 틀릴 수 있어요.</p>`;
-  if (ED && st === 10) h += `<p class="d">전초기지 상자는 자리와 상자 씨앗까지만 실제 월드로 확인했고, 열어 본 상자와는 아직 대조하지 않았어요.</p>`;
   if (ED) h += `<p class="d">베드락: 실제 월드에서 열어 본 상자와 내용물이 일치했어요. 마법이 부여된 책의 마법은 상자를 열 때 게임이 따로 정해서 알 수 없어요. 이미 열었거나 부서진 상자는 다를 수 있어요.</p>`;
   if (st === 15) h += `<p class="d">폐광 수레 상자는 주변 동굴·물 같은 지형에 따라 바뀌어서, 실제 월드 대조에서 4개 중 3개 정도만 맞았어요.</p>`;
   if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "고대 도시" : "시련의 회당"} 상자 ${chests.length}개 (좌표는 x, y, z). 이미 열었거나 부서진 상자는 다를 수 있어요.</p>`;
@@ -3695,8 +3696,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.25.0";
+const SITE_VER = "1.25.1";
 const CHANGELOG = [
+  ["1.25.1", "2026-12-08", ["베드락 약탈자 전초기지 상자: 염소 뿔 종류까지 계산, 실제 월드에서 열어 본 상자와 칸까지 일치"]],
   ["1.25.0", "2026-12-08", ["베드락 상자 내용물: 묻힌 보물·사막 피라미드·약탈자 전초기지 (최신 베드락 · 실제 월드의 열어 본 상자와 대조해서 일치)"]],
   ["1.24.0", "2026-12-08", ["자바 지하 요새 높이(Y): 좀벌레 몬스터 생성기·엔드 차원문 틀·차원문 방 좌표에 높이 표시 (실제 월드 요새 3곳과 높이까지 정확히 일치)"]],
   ["1.23.4", "2026-12-07", ["게임 연동: 차원 버튼으로 내가 없는 차원을 고르면 그 차원을 계속 보여 줌 (내 차원을 다시 고르거나 게임에서 차원을 옮기면 다시 따라감)"]],

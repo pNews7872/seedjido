@@ -2731,7 +2731,8 @@ function bedLootFill(tb, seed) {
       for (const f of e.functions || []) { const fn = f.function;
         if (fn === "set_count" && holds(f.conditions)) it.count = num(f.count);
         else if (fn === "enchant_randomly" && holds(f.conditions)) { int(30); it.ench = 1; }
-        else if (fn === "set_potion") it.potion = f.id; }
+        else if (fn === "set_potion") it.potion = f.id;
+        else if (fn === "set_data" && typeof f.data === "object") it.data = num(f.data); }
       if (it.count > 0) items.push(it);
     }
   }
@@ -2759,7 +2760,7 @@ function bedLootChests(st, x, z) {
   if (st === 14) list.push(["buried_treasure", x, z, 1]);   // 묻힌 보물: 상자 = 표시 위치 (월드 225곳 일치)
   else if (st === 1) { const cx = x + 2, cz = z + 2;   // 사막 피라미드: 가운데 둘레 4개, 남·서·북·동 순서로 2~5번째 값 (월드 피라미드 3곳 12개 일치)
     list.push(["desert_pyramid", cx, cz + 2, 1], ["desert_pyramid", cx - 2, cz, 2], ["desert_pyramid", cx, cz - 2, 3], ["desert_pyramid", cx + 2, cz, 4]); }
-  else if (st === 10) {   // 약탈자 전초기지: 방향 = 시작 청크 값 3번째 % 4, 상자 청크의 2번째 값 (월드 전초기지 6곳 일치)
+  else if (st === 10) {   // 약탈자 전초기지: 방향 = 시작 청크 값 3번째 % 4, 상자 청크의 2번째 값 (월드 전초기지 6곳 일치, 열어 본 상자 칸까지 일치)
     const r = bedChunkSeed(x >> 4, z >> 4, 2) % 4, o = [[-17, -18], [1, 2], [-18, 1], [2, -17]][r];
     list.push(["pillager_outpost", x + o[0], z + o[1], 1]); }
   return list.map(([tb, cx, cz, k]) => {
@@ -2768,6 +2769,7 @@ function bedLootChests(st, x, z) {
       let id = BED_ALIAS[it.id] || it.id.replace(/^record_/, "music_disc_"), name = koItem(id);
       if (it.ench) { id = "enchanted_book"; name = koItem(id) + " (encantamento decidido pelo jogo ao abrir — imprevisível)"; }
       if (it.potion === "water_breathing") name = "Poção de Respiração Aquática";
+      if (id === "goat_horn" && it.data !== undefined) name += ` (${["Reflexão", "Canto", "Busca", "Sensação"][it.data] || it.data})`;
       c.items.set(name, (c.items.get(name) || 0) + it.count); c.rar.set(name, itemRarity(id, false));
     }
     return c;
@@ -2844,7 +2846,6 @@ async function lootHtml(st, x, z) {
   const mn = chests.filter(minor);
   if (mn.length) h += `<details><summary class="d">Vasos decorados e dispensadores ${mn.length}</summary>${mn.map(one).join("")}</details>`;
   if (st === 27) h += `<p class="d">Alguns baús da fortaleza podem estar errados.</p>`;
-  if (ED && st === 10) h += `<p class="d">Nos postos avançados, só a posição do baú e a semente do loot foram conferidas em mundos reais; o conteúdo ainda não foi comparado com um baú aberto.</p>`;
   if (ED) h += `<p class="d">Bedrock: o conteúdo bateu com baús abertos em mundos reais. O encantamento do livro encantado é escolhido pelo jogo ao abrir o baú, então não dá para prever. Baús já abertos ou quebrados podem ser diferentes.</p>`;
   if (st === 15) h += `<p class="d">Os baús de carrinho das minas mudam com o terreno em volta, como cavernas e água, então só cerca de 3 em 4 bateram nos testes com mundos reais.</p>`;
   if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "Cidade Ancestral" : "Câmaras de Provação"} baús ${chests.length} (coordenadas em x, y, z). Baús que já foram abertos ou quebrados podem ser diferentes.</p>`;
@@ -3695,9 +3696,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.25.0";
+const SITE_VER = "1.25.1";
 const CHANGELOG = [
-  ["1.25.0", "2026-12-08", ["Versão em português do Mapa de Seeds. O histórico detalhado de atualizações fica em coreano no site coreano."]],
+  ["1.25.1", "2026-12-08", ["Versão em português do Mapa de Seeds. O histórico detalhado de atualizações fica em coreano no site coreano."]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
