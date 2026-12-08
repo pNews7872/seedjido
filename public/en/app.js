@@ -2219,7 +2219,8 @@ function flagOK(st) { return !ED || !JAVA_ONLY_FLAG.has(st); }
 function portalTxt(hit) {
   if (hit.st !== 101 || !(hit.flag & 1024)) return "";
   const px = hit.x + (hit.flag & 31) - 16, pz = hit.z + ((hit.flag >> 5) & 31) - 16;
-  return `<br>End portal center: <b>X ${px}, Z ${pz}</b><br><span class="d">The portal frame is at the same height as the spawner. ${ED ? "It matched 2 strongholds in a real Bedrock world exactly." : "Spawner and portal coordinates matched a real world exactly (3 strongholds)."}</span>`;
+  const py = hit.y > -30000 ? `, Y ${hit.y}` : "";
+  return `<br>End portal center: <b>X ${px}${py}, Z ${pz}</b><br><span class="d">The portal frame is at the same height as the spawner. ${ED ? "It matched 2 strongholds in a real Bedrock world exactly." : "Spawner and portal coordinates, including height, matched a real world exactly (3 strongholds)."}</span>`;
 }
 /* 자바 지하 요새: 차원문 방 좌표 = 차원문 가운데 → 몬스터 생성기 (좀벌레) → 계단을 잇는 줄에서 맨 아래 계단 2칸 뒤 (방 바닥, 밑에 용암 없음).
    차원문 방 안 좌표로 몬스터 생성기 (5,6), 차원문 가운데 (5,10), 계단 z 4~6 → 이 점은 (5,2) = 몬스터 생성기를 기준으로 차원문 가운데를 뒤집은 자리 */
@@ -3628,9 +3629,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.23.4";
+const SITE_VER = "1.24.0";
 const CHANGELOG = [
-  ["1.23.4", "2026-12-07", ["English version of Seed Map. The detailed update history is kept in Korean on the Korean site."]],
+  ["1.24.0", "2026-12-08", ["English version of Seed Map. The detailed update history is kept in Korean on the Korean site."]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
