@@ -290,9 +290,12 @@ function bedSpots(lo, st, x, z) {
     list.push(["igloo_chest", x + o[0], z + o[1], 4, x >> 4, z >> 4]); }
   return list;
 }
-// 화면에 보여 줄 자리: 베드락 이글루는 계산 위치(청크 가운데)에서 실제 이글루(사다리 뚜껑 자리)로 옮겨서 보여 줌 (월드 이글루 2곳 블록으로 확인)
+// 화면에 보여 줄 자리: 베드락 이글루·피라미드·전초기지는 계산 위치(청크 가운데)에서 실제 이글루(사다리 뚜껑 자리)로 옮겨서 보여 줌 (월드 이글루 2곳 블록으로 확인)
 function dispXZ(st, x, z) {
-  if (typeof ED !== "undefined" && ED && st === 4) { const o = [[-5, -3], [-13, -5], [-11, -13], [-3, -11]][bedChunkSeed(mapState.lo, x >> 4, z >> 4, 0) % 4]; return [x + o[0], z + o[1]]; }
+  if (typeof ED === "undefined" || !ED) return [x, z];
+  if (st === 4) { const o = [[-5, -3], [-13, -5], [-11, -13], [-3, -11]][bedChunkSeed(mapState.lo, x >> 4, z >> 4, 0) % 4]; return [x + o[0], z + o[1]]; }
+  if (st === 1) return [x + 2, z + 2];   // 사막 피라미드: 가운데 (상자 4개 둘레의 가운데, 월드 피라미드 3곳)
+  if (st === 10) { const o = [[-15, -15], [-1, -1], [-15, -1], [-1, -15]][bedChunkSeed(mapState.lo, x >> 4, z >> 4, 2) % 4]; return [x + o[0], z + o[1]]; }   // 약탈자 전초기지: 탑 가운데 (월드 탑 블록 + 상자 방향 6곳으로 회전)
   return [x, z];
 }
 const workerSrc = `
@@ -3734,9 +3737,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 내역 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.26.2";
+const SITE_VER = "1.26.3";
 const CHANGELOG = [
-  ["1.26.2", "2026-12-08", ["Deutsche Version der Seed-Karte. Der ausführliche Änderungsverlauf steht auf Koreanisch auf der koreanischen Seite."]],
+  ["1.26.3", "2026-12-08", ["Deutsche Version der Seed-Karte. Der ausführliche Änderungsverlauf steht auf Koreanisch auf der koreanischen Seite."]],
 ];
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
