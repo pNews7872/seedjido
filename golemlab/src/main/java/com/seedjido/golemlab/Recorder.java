@@ -44,6 +44,13 @@ public final class Recorder {
 	public static volatile int[] intervalHist = new int[4]; // 600, 700, 800, other
 	public static volatile int groupCount = 0;
 
+	// automatic run: raise tick rate, record for a fixed number of game ticks, then back to 20
+	public static volatile boolean autoActive = false;
+	public static volatile long autoTicks = 0;
+	public static volatile int autoRate = 20;
+	public static volatile double actualTps = 0;
+	private static long tpsWallStart = 0, tpsGtStart = 0;
+
 	/** Snapshot of one villager for the overlay. */
 	public record VSnap(int vid, double x, double y, double z, AABB box, double range, boolean panic, long ttl, int bx, int by, int bz) {}
 	public static volatile List<VSnap> snapshots = List.of();
@@ -93,13 +100,30 @@ public final class Recorder {
 			golemsCsv = new Csv(dir, "golems.csv", "gt,golem_id,event,age,x,y,z,detail");
 			golemPosCsv = new Csv(dir, "golem_pos.csv", "gt,golem_id,x,y,z,in_range");
 			vids.clear(); gids.clear(); lastPanic.clear(); groupLastSpawn.clear(); pre.clear(); golems.clear();
-			spawnCount = attemptCount = failCount = 0; intervalHist = new int[4]; groupCount = 0;
+			spawnCount = attemptCount = failCount = 0; intervalHist = new int[4]; groupCount = 0; autoTicks = 0;
 			startGt = any.getGameTime(); lastGt = startGt;
 			recording = true;
 		} catch (IOException e) {
 			recording = false;
 			sessionName = "error: " + e.getMessage();
 		}
+	}
+
+	/** Server thread. */
+	public static void startAuto(net.minecraft.server.MinecraftServer server, int rate, long ticks) {
+		if (recording) return;
+		start(server.overworld());
+		if (!recording) return;
+		autoTicks = ticks; autoRate = rate; autoActive = true;
+		server.tickRateManager().setTickRate(rate);
+	}
+
+	/** Server thread. Stops recording and, if it was an automatic run, puts the tick rate back to 20. */
+	public static void stopAll(net.minecraft.server.MinecraftServer server) {
+		boolean wasAuto = autoActive;
+		autoActive = false;
+		stop();
+		if (wasAuto && server != null) server.tickRateManager().setTickRate(20);
 	}
 
 	public static void stop() {
@@ -111,7 +135,8 @@ public final class Recorder {
 			String s = "session " + sessionName + "\nticks " + t + "\nspawns " + spawnCount
 					+ "\nper_hour " + (t > 0 ? String.format(java.util.Locale.ROOT, "%.1f", spawnCount * 72000.0 / t) : "-")
 					+ "\nintervals 600/700/800/other " + intervalHist[0] + "/" + intervalHist[1] + "/" + intervalHist[2] + "/" + intervalHist[3]
-					+ "\nattempts " + attemptCount + " failed " + failCount + "\n";
+					+ "\nattempts " + attemptCount + " failed " + failCount
+					+ "\nauto_tick_rate " + (autoTicks > 0 ? autoRate : 20) + "\n";
 			Files.writeString(dir.resolve("summary.txt"), s);
 		} catch (IOException ignored) {}
 	}
@@ -157,8 +182,19 @@ public final class Recorder {
 		if (wantSnapshots || recording) {
 			if (!building.isEmpty() || level.dimension() == net.minecraft.world.level.Level.OVERWORLD) snapshots = List.copyOf(building);
 		}
+		if (level.dimension() == net.minecraft.world.level.Level.OVERWORLD) {
+			long now = System.nanoTime();
+			if (tpsWallStart == 0 || now - tpsWallStart > 1_000_000_000L) {
+				if (tpsWallStart != 0) actualTps = (gt - tpsGtStart) * 1e9 / (now - tpsWallStart);
+				tpsWallStart = now; tpsGtStart = gt;
+			}
+		}
 		if (!recording) return;
 		lastGt = gt;
+		if (autoActive && gt - startGt >= autoTicks) {
+			stopAll(level.getServer());
+			return;
+		}
 		// golems: did they leave every villager's detection box?
 		for (int i = golems.size() - 1; i >= 0; i--) {
 			TrackedGolem g = golems.get(i);

@@ -1,6 +1,7 @@
 package com.seedjido.golemlab.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.seedjido.golemlab.Config;
 import com.seedjido.golemlab.Recorder;
 
 import net.fabricmc.api.ClientModInitializer;
@@ -13,16 +14,14 @@ import net.minecraft.world.phys.AABB;
 public class GolemLabClient implements ClientModInitializer {
 	public static final KeyMapping OPEN = new KeyMapping("key.golemlab.open", InputConstants.KEY_G, KeyMapping.Category.MISC);
 
-	// overlay settings
-	public static volatile boolean showDetect = false;
-	public static volatile boolean showSpawn = false;
-	public static volatile boolean nearOnly = true;
-
 	@Override
-	public void onInitializeClient() {}
+	public void onInitializeClient() {
+		Config.load();
+		updateSnapshotFlag();
+	}
 
 	public static void updateSnapshotFlag() {
-		Recorder.wantSnapshots = showDetect || showSpawn;
+		Recorder.wantSnapshots = Config.showDetect || Config.showSpawn;
 	}
 
 	/** Called every client tick. */
@@ -34,6 +33,7 @@ public class GolemLabClient implements ClientModInitializer {
 
 	/** Called while the debug renderer collects this frame's gizmos. */
 	public static void emitGizmos(double camX, double camY, double camZ) {
+		boolean showDetect = Config.showDetect, showSpawn = Config.showSpawn, nearOnly = Config.nearOnly;
 		if (!showDetect && !showSpawn) return;
 		var list = Recorder.snapshots;
 		for (Recorder.VSnap s : list) {
