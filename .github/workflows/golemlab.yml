@@ -19,6 +19,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - run: chmod +x ./gradlew
       - run: ./gradlew build --stacktrace
+      - name: recon
+        if: hashFiles('golemlab/recon.sh') != ''
+        run: bash recon.sh
       - name: mixin check on a dedicated server
         run: |
           mkdir -p run && echo "eula=true" > run/eula.txt
