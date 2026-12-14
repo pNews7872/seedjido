@@ -19,9 +19,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - run: chmod +x ./gradlew
       - run: ./gradlew build --stacktrace
-      - name: recon
-        if: hashFiles('golemlab/recon.sh') != ''
-        run: bash recon.sh
+      - name: mixin check on a dedicated server
+        run: |
+          mkdir -p run && echo "eula=true" > run/eula.txt
+          (sleep 200; echo stop) | timeout 420 ./gradlew runServer --console=plain > server.log 2>&1 || true
+          grep -nE "golemlab|Mixin|mixin" server.log | grep -viE "^.*INFO.*Loaded|Loading [0-9]+ mods" | head -40
+          if grep -qE "InvalidInjectionException|MixinApplyError|InjectionError|MixinTransformerError|Critical injection failure" server.log; then grep -nE -A15 "InvalidInjection|MixinApplyError|InjectionError|MixinTransformerError|Critical injection" server.log | head -80; exit 1; fi
+          grep -nE "Done \(" server.log || (tail -60 server.log; exit 1)
       - uses: actions/upload-artifact@v7
         with:
           name: golemlab

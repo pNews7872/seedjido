@@ -3,10 +3,14 @@
 	"id": "golemlab",
 	"version": "${version}",
 	"name": "Golem Lab",
-	"description": "Iron golem farm research logger.",
+	"description": "Iron golem farm research: logs villager golem detection, panic, summon attempts and golems to CSV files, and shows villager ranges.",
 	"authors": ["seedjido.com"],
 	"license": "MIT",
 	"environment": "*",
-	"entrypoints": { "main": ["com.seedjido.golemlab.GolemLab"] },
+	"entrypoints": {
+		"main": ["com.seedjido.golemlab.GolemLab"],
+		"client": ["com.seedjido.golemlab.client.GolemLabClient"]
+	},
+	"mixins": ["golemlab.mixins.json"],
 	"depends": { "fabricloader": ">=0.20.1", "minecraft": "~26.3", "java": ">=25" }
 }
