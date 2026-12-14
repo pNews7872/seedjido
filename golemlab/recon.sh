@@ -1,19 +1,28 @@
 set +e
-J=$(find ~/.gradle .gradle -name "*.jar" 2>/dev/null | while read f; do unzip -l "$f" 2>/dev/null | grep -q "net/minecraft/world/entity/LivingEntity.class" && echo "$f"; done | head -1)
-echo "JAR=$J"
-for f in $(find ~/.gradle .gradle -name "*.jar" 2>/dev/null | while read f; do unzip -l "$f" 2>/dev/null | grep -q "net/minecraft/client/Minecraft.class" && echo "$f"; done | head -1); do echo "CLIENTJAR=$f"; CJ=$f; done
-CP="$J:$CJ"
-echo "=== CLASSLIST"
-unzip -l "$J" | awk '{print $4}' | grep -iE "villager|golem|spawnutil|panic|/brain/|sensing|memory/(Expirable|MemoryModuleType)|EntityTickList|gizmo|DebugRenderer|ShapeRenderer" | grep -v '\$' | head -300
-unzip -l "$CJ" | awk '{print $4}' | grep -iE "gizmo|debug/|LevelRenderer|KeyMapping|screens/Screen.class|components/Button|Options.class|ShapeRenderer|RenderType|LevelTargetBundle" | grep -v '\$' | head -200
-cls() { unzip -l "$1" | awk '{print $4}' | grep -E "/$2\.class$" | sed 's#\.class$##; s#/#.#g'; }
-for c in Villager VillagerPanicTrigger GolemSensor SpawnUtil Brain ExpirableValue Behavior IronGolem NearestLivingEntitySensor VillagerHostilesSensor EntityTickList MemoryModuleType Activity VillagerGoalPackages; do
-  for n in $(cls "$J" $c); do echo "=== JAVAP $n"; javap -p -cp "$CP" "$n"; done
-done
-for c in Gizmos GizmoStyle Gizmo KeyMapping Screen Button Options LevelRenderer ShapeRenderer GizmoCollector; do
-  for n in $(cls "$CJ" $c) $(cls "$J" $c); do echo "=== JAVAP $n"; javap -p -cp "$CP" "$n"; done
-done
-echo "=== SPAWNUTIL CODE"; javap -c -p -cp "$CP" $(cls "$J" SpawnUtil) | head -200
-echo "=== VILLAGER spawnGolemIfNeeded CODE"; javap -c -p -cp "$CP" $(cls "$J" Villager) | grep -A80 "spawnGolemIfNeeded(" | head -160
-echo "=== PANIC CODE"; javap -c -p -cp "$CP" $(cls "$J" VillagerPanicTrigger) | head -150
+J=/home/runner/.gradle/caches/fabric-loom/26.3/minecraft-merged.jar
+cls() { unzip -l "$J" | awk '{print $4}' | grep -E "/$1\.class$" | sed 's#\.class$##; s#/#.#g'; }
+jp() { for n in $(cls "$1"); do echo "=== JAVAP $n"; javap -p -cp "$J" "$n" | grep -E "$2"; done; }
+echo "=== CALLERS of collectPerFrameRenderThreadGizmos / addMainThreadGizmos"
+for n in $(unzip -l "$J" | awk '{print $4}' | grep -E "^net/minecraft/client/(Minecraft|renderer/GameRenderer|renderer/debug/DebugRenderer)\.class$" | sed 's#\.class$##; s#/#.#g'); do echo "--- $n"; javap -c -p -cp "$J" "$n" | grep -nE "^  [a-z].*\(|collectPerFrameRenderThreadGizmos|addMainThreadGizmos|Gizmos\.|withCollector|emitGizmos" | grep -B1 -E "Gizmo|gizmo" | head -60; done
+jp DebugRenderer "public|emit"
+jp Minecraft "getSingleplayerServer|levelRenderer|public final.*Options|public .*Screen|setScreen|player;|level;|public void tick|getInstance|gui;|font;"
+jp MinecraftServer "tickServer|tickChildren|getTickCount|public.*ServerLevel|overworld"
+jp ServerLevel "public void tick|tickNonPassenger|getGameTime|getDayTime"
+jp Sensor "private|protected|public"
+jp 'KeyMapping\$Category' "public|static"
+jp Screen "protected .*Screen\(|addRenderableWidget|public void render|init\(|onClose|isPauseScreen|font|width|height"
+jp 'Button\$Builder' "public"
+jp Button "public static|builder"
+jp GuiGraphics "drawString|drawCenteredString|fill\("
+jp GuiGraphicsExtractor "drawString|text\(|fill\("
+jp Component "static.*literal|translatable\(java.lang.String\)"
+jp LivingEntity "startSleeping|stopSleeping|public void die|getAttributeValue|isSleeping"
+jp Attributes "FOLLOW_RANGE"
+jp Entity "public void remove\(|discard|getId\(|getUUID|blockPosition|position\(\)|getBoundingBox\(\)"
+jp Level "getGameTime|getDayTime|isClientSide"
+jp AABB "public net.minecraft.world.phys.AABB\(|inflate|ofSize"
+jp Behavior\\$Status "public|static"
+jp ClientTickEvents "."
+echo "=== GameRenderer full gizmo context"
+javap -c -p -cp "$J" net.minecraft.client.renderer.GameRenderer | grep -nE "Gizmo|^  [a-z].*\(" | head -80
 echo "=== DONE"
