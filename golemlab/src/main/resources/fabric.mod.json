@@ -1,0 +1,12 @@
+{
+	"schemaVersion": 1,
+	"id": "golemlab",
+	"version": "${version}",
+	"name": "Golem Lab",
+	"description": "Iron golem farm research logger.",
+	"authors": ["seedjido.com"],
+	"license": "MIT",
+	"environment": "*",
+	"entrypoints": { "main": ["com.seedjido.golemlab.GolemLab"] },
+	"depends": { "fabricloader": ">=0.20.1", "minecraft": "~26.3", "java": ">=25" }
+}
