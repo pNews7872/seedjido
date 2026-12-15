@@ -102,7 +102,7 @@ public final class RaidStats {
 
 	static void raidSeen(ServerLevel level, Raid raid) {
 		if (cur == null) { open(); cur = new RaidRec(); cur.run = ++run; cur.omenGt = level.getGameTime(); cur.difficulty = level.getDifficulty().getSerializedName(); }
-		if (cur.createdGt < 0) { cur.createdGt = level.getGameTime(); cur.raidId = raid.getId(); cur.omen = raid.getRaidOmenLevel(); }
+		if (cur.createdGt < 0) { cur.createdGt = level.getGameTime(); cur.raidId = System.identityHashCode(raid); cur.omen = raid.getRaidOmenLevel(); }
 		if (cur.endGt < 0 && raid.isOver()) {
 			cur.endGt = level.getGameTime();
 			cur.status = raid.isVictory() ? "승리" : raid.isLoss() ? "패배" : raid.isStopped() ? "중지" : "끝";
