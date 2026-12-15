@@ -97,8 +97,8 @@ public final class RaidLab {
 		if (dir == null) {
 			folderName = "raid_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
 			dir = FabricLoader.getInstance().getGameDir().resolve("golemlab").resolve(folderName);
-			Files.createDirectories(dir);
 		}
+		Files.createDirectories(dir); // again every time, in case the folder was moved or deleted meanwhile
 		return dir;
 	}
 
@@ -462,9 +462,9 @@ public final class RaidLab {
 		List<BlockState> all = new ArrayList<>();
 		for (Block b : BuiltInRegistries.BLOCK) all.addAll(b.getStateDefinition().getPossibleStates());
 		try {
-			blockCsv = new Csv(folder(), "block_scan_states.csv", "block_id,name,state,result,valid_spawn_floor,snow_exception,light_emission,placed");
+			blockCsv = new Csv(folder(), "block_scan_states_" + DateTimeFormatter.ofPattern("HHmmss").format(LocalDateTime.now()) + ".csv", "block_id,name,state,result,valid_spawn_floor,snow_exception,light_emission,placed");
 		} catch (IOException e) {
-			tell(p, "CSV를 못 만들었어요: " + e.getMessage());
+			tell(p, "CSV를 못 만들었어요: " + e.getClass().getSimpleName() + " " + e.getMessage());
 			return;
 		}
 		blockStates = all;
@@ -502,7 +502,7 @@ public final class RaidLab {
 			blockCsv.close();
 			int none = 0, some = 0, allOk = 0;
 			try {
-				Csv sum = new Csv(folder(), "block_scan_blocks.csv", "block_id,name,states,ok_states,verdict");
+				Csv sum = new Csv(folder(), "block_scan_blocks_" + DateTimeFormatter.ofPattern("HHmmss").format(LocalDateTime.now()) + ".csv", "block_id,name,states,ok_states,verdict");
 				for (var e : blockSum.entrySet()) {
 					int[] t = e.getValue();
 					String v = t[1] == 0 ? "불가" : t[1] == t[0] ? "가능" : "상태에 따라";
