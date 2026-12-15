@@ -1,11 +1,30 @@
 set +e
 J=/home/runner/.gradle/caches/fabric-loom/26.3/minecraft-merged.jar
 cls() { unzip -l "$J" | awk '{print $4}' | grep -E "/$1\.class$" | sed 's#\.class$##; s#/#.#g'; }
-jfull() { for n in $(cls "$1"); do echo "=== JAVAPC $n"; javap -c -p -constants -cp "$J" "$n" | grep -vE "^\s+[0-9]+: (aload|iload|astore|istore|fload|fstore|dload|lload|dup|pop)"; done; }
-jfull Raid
-jfull Raids
-jfull PoiManager
-jfull 'SpawnPlacementTypes\$1'
-for n in $(cls ServerLevel); do echo "=== GETRAIDAT"; javap -c -p -cp "$J" "$n" | awk '/getRaidAt|getRaids\(/{p=1} p{print} /^$/{p=0}' | head -60; done
-for n in $(cls ServerPlayer); do echo "=== SP"; javap -p -cp "$J" "$n" | grep -iE "raidomen"; done
+jp() { for n in $(cls "$1"); do echo "=== $n"; javap -p -cp "$J" "$n" | grep -E "$2"; done; }
+jp Gizmos 'static'
+jp GizmoStyle 'static|public'
+jp GizmoProperties 'public'
+jp MobEffectInstance 'public net.minecraft.world.effect.MobEffectInstance\('
+jp MobEffects 'BAD_OMEN|RAID_OMEN'
+jp Block 'static final int UPDATE'
+jp TickRateManager 'public'
+jp LivingEntity 'addEffect|removeEffect|hasEffect|getEffect\('
+jp Raid 'public'
+jp PoiRecord 'public'
+jp BlockStateBase 'isValidSpawn|getLightEmission|isAir\('
+jp StateDefinition 'getPossibleStates'
+jp Heightmap\\\$Types 'WORLD_SURFACE'
+jp EntityTypes 'RAVAGER'
+jp Entity 'public void discard|public void kill\('
+jp Level 'public boolean setBlock|public .*getHeight\('
+jp ServerLevel 'hasChunksAt|isPositionEntityTicking|getPoiManager|isVillage'
+jp BuiltInRegistries ' BLOCK;'
+jp DefaultedRegistry 'getKey'
+jp Registry 'getKey\('
+jp Block 'getName\(|getDescriptionId'
+jp MinecraftServer 'getPlayerList|tickRateManager'
+jp PlayerList 'getPlayers\('
+jp ServerPlayer 'sendSystemMessage|displayClientMessage'
+jp Player 'displayClientMessage|sendOverlayMessage'
 echo "=== DONE"
