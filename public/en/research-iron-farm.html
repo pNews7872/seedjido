@@ -89,44 +89,44 @@ article .date { margin-top: 56px; }
 <ol><li><p>If you ask which resource you need most and find most useful early in survival, almost every player will pick iron. It makes the tools and armor one tier below the rare diamond, it is used in villager trading, and it goes into many redstone contraptions. Being able to get iron quickly, easily and in bulk makes the game easier and far more comfortable to play.</p></li><li><p>Most players search YouTube for an "easy iron farm" and copy it as is, but many of those farms never produce as much iron as they advertise. So this time I went back to basics to explain where and why iron golems spawn, and how to deal with them to get high efficiency.</p></li><li><p>Before we start: this article is written for Java Edition only. The spawning logic differs a lot between editions, and Bedrock has to be built around its own rules, so this article will not help there.</p></li></ol>
 <h2 id="s1">Before We Start</h2>
 <p>In Java Edition, an iron golem can spawn in four ways. </p>
-<figure><img src="../research/iron-farm/01.webp" alt="" width="1600" height="750" decoding="async"></figure>
+<figure><img src="../research/iron-farm/01.webp" alt="" width="1600" height="750" loading="lazy" decoding="async"></figure>
 <p>The first is when a village is generated: one iron golem spawns near the meeting point (the square with the bell). </p>
-<figure><img src="../research/iron-farm/02.webp" alt="" width="1552" height="736" decoding="async"></figure>
+<figure><img src="../research/iron-farm/02.webp" alt="" width="1552" height="736" loading="lazy" decoding="async"></figure>
 <p>The second is when a player builds one by hand from 4 blocks of iron and 1 carved pumpkin. </p>
-<figure><img src="../research/iron-farm/03.webp" alt="" width="1600" height="757" decoding="async"></figure>
+<figure><img src="../research/iron-farm/03.webp" alt="" width="1600" height="757" loading="lazy" decoding="async"></figure>
 <p>The third is when 5 villagers gather and hold a "meeting" that spawns an iron golem. </p>
-<figure><img src="../research/iron-farm/04.webp" alt="" width="1600" height="757" decoding="async"></figure>
+<figure><img src="../research/iron-farm/04.webp" alt="" width="1600" height="757" loading="lazy" decoding="async"></figure>
 <p>The last is when a panicking villager summons one together with the villagers around it (3 including itself). </p>
 <p>The first two are nowhere near mass production, and the third is slow. So we have to use the last one, panic. Iron farms are usually built so that the villagers keep seeing a zombie, panic, and spawn iron golems around them.</p>
 <p>The problems are the golem spawning space and the villagers' spawn cooldown. Let's look at them one at a time.</p>
 <h2 id="s2">Where Villagers Try to Spawn Iron Golems</h2>
-<figure><img src="../research/iron-farm/05.webp" alt="" width="1600" height="888" decoding="async"></figure>
+<figure><img src="../research/iron-farm/05.webp" alt="" width="1600" height="888" loading="lazy" decoding="async"></figure>
 <p>First, the spawning space. When a spawn attempt happens, the game looks for a valid spot inside a box centered on the block at the feet of the one villager doing the summoning, reaching 8 blocks horizontally and 6 blocks vertically, and tries to spawn there. </p>
-<figure><img src="../research/iron-farm/06.webp" alt="" width="1600" height="1566" decoding="async"></figure>
+<figure><img src="../research/iron-farm/06.webp" alt="" width="1600" height="1566" loading="lazy" decoding="async"></figure>
 <p>It does not try every block in that 3D volume. Looking from above, it picks a column at random from the 17×17 square 10 times (the same column can be picked again), and the golem appears at the first spot where an attempt succeeds.<br> For each column it picks, it scans downward one block at a time from the villager's feet +6 (13 blocks in total, from +6 to −6). It attempts a spawn when the block is air or liquid and the block directly below it is one a golem can spawn on. The floor block must be a full block; glass (including stained glass), leaves, ice, glowstone, sea lanterns, TNT, beacons and so on do not count. The feet block must be air or liquid, so it cannot hold a non-air block such as a sign, button, torch, carpet, trapdoor or fence gate. The two blocks above it (heights 2 and 3) must not be full blocks, redstone power sources, rails or liquids (waterlogged blocks included), but an open fence gate or a sign is fine. Finally, the golem must not overlap any other entity. The game does not check whether the golem's body (1.4 wide) sticks into the neighboring blocks. If an attempt fails, it does not go further down; it moves straight on to the next column.</p>
 <h2 id="s3">How Long Villagers Wait Between Golems</h2>
 <p>Next is the spawn cooldown. Each villager has its own iron golem detection beat, set when the world is loaded. The period is the same for everyone, one check every 200 ticks, but the tick at which that cycle started is different for every villager. </p>
-<figure><img src="../research/iron-farm/07.webp" alt="" width="1600" height="1541" decoding="async"></figure>
+<figure><img src="../research/iron-farm/07.webp" alt="" width="1600" height="1541" loading="lazy" decoding="async"></figure>
 <p>Detection here means a box made by extending each villager's body (hitbox) by 16 blocks in every direction. If any part of an iron golem's hitbox is inside it, that villager decides a golem is around and cannot try to spawn one until 600 ticks later. The 16 blocks is the base value; the real detection range is randomized within ±11.5% when the villager is born, so it differs a little from villager to villager, roughly 14.2–17.8 blocks (the 24 villagers I measured ranged from 14.23 to 17.11). Every detection range drawn in this article's figures uses the base value of 16 blocks. So a basically efficient iron farm is one where the golem is no longer detected at the first detection turn among the three villagers after it spawns (at most 200 ticks later). The moment a golem is summoned, every nearby villager immediately gets the 600-tick wait, so the faster the golem disappears after it is summoned, the more likely the spawn interval hits the minimum of 600 ticks; with a bad detection beat it slips to 700–800 ticks.</p>
 <p>In addition, a villager must have slept in a bed within the last 24,000 ticks (20 minutes) to attempt a golem spawn, and there must be at least 3 villagers meeting all of these conditions around the summoning villager (±10 blocks), itself included. Only the one villager doing the summoning has to be panicking; the others do not.</p>
 <p>Because of the 600-tick wait after each golem, there is a maximum number of iron golems that can spawn per hour, which I will call the theoretical maximum. With 3 villagers, at most 120 golems can spawn per hour, and since each golem drops 3–5 iron ingots, that comes to about 480 iron on average.</p>
 <h3>In Short</h3>
 <ol><li><p>A panicking villager tries to spawn an iron golem every 100 ticks. For that, there must be at least 3 villagers within 10 blocks, itself included, that have slept in the last 20 minutes and have not detected an iron golem.</p></li><li><p>Each villager checks for iron golems within about 16 blocks (roughly 14–18 depending on the villager) every 200 ticks, each on its own beat. After a spawn, it can try again once the 600-tick cooldown is over and no iron golem is detected nearby.</p></li><li><p>So if the golem leaves the detection range quickly, the spawn interval is the 600-tick cooldown plus a detection delay of 0–200, between 600 and 800 ticks. If instead the golem takes a long time to die and stays inside the detection range, the interval can slip by as much as it stays, to 1000 ticks or more.</p></li></ol>
 <h2 id="s4">Common Mistakes</h2>
-<figure><img src="../research/iron-farm/08.webp" alt="" width="1600" height="776" decoding="async"><img src="../research/iron-farm/09.webp" alt="" width="1600" height="665" decoding="async"></figure><p>Before moving on, let's look at a few simple iron farm designs you can find online.</p>
+<figure><img src="../research/iron-farm/08.webp" alt="" width="1600" height="776" loading="lazy" decoding="async"><img src="../research/iron-farm/09.webp" alt="" width="1600" height="665" loading="lazy" decoding="async"></figure><p>Before moving on, let's look at a few simple iron farm designs you can find online.</p>
 <p>Most of these farms share the same problems.</p>
 <ol><li><p>The spawning platform is small, so spawns fail often.</p></li><li><p>The golem takes quite a while to reach the lava and to die, so in bad cases the villagers' detection pushes the next golem back by up to two cycles.</p></li><li><p>The farm stops during the day or at night.</p></li></ol>
 <p>This means the spawn interval can drop to 1000 ticks or more (a loss of 40% or more). So to get maximum efficiency, the key is how quickly the golem leaves the villagers' detection range after it spawns. Early in the game you cannot use redstone contraptions or Nether portals, so the tool we have is gravity.</p>
 <p>If you leave 19 blocks of space below the villagers (16 for the detection range + about 3 for the golem's hitbox), the golem can leave the detection range, so it is no longer sitting on the platform when the villagers run their detection. Still, if you account for villagers with larger ranges (up to about 17.8 blocks), it is safer to put the place where the golem lingers 1–2 blocks further down. Here are a few examples.</p>
 <h2 id="s5">Efficient Iron Farms</h2>
-<figure><img src="../research/iron-farm/10.webp" alt="" width="1600" height="1799" decoding="async"></figure><p class="cap">Efficient iron farm (underground)</p>
+<figure><img src="../research/iron-farm/10.webp" alt="" width="1600" height="1799" loading="lazy" decoding="async"></figure><p class="cap">Efficient iron farm (underground)</p>
 <p>This is the easiest one to build. Leave 19 blocks of space below the room holding the villagers and the zombie, and kill the golems with lava. On the surface, flatten everything except the area you actually use with a shovel (dirt paths) to limit where golems can spawn.<br>However, the golems spawn above and fall past the villagers' height on the way down, so the average detection time may be a little higher.</p>
-<figure><img src="../research/iron-farm/11.webp" alt="" width="1133" height="1929" decoding="async"></figure>
+<figure><img src="../research/iron-farm/11.webp" alt="" width="1133" height="1929" loading="lazy" decoding="async"></figure>
 <p class="cap">Efficient iron farm (surface)</p>
 <p>The villager room sits above the spawning platform to keep golem detection time to a minimum. The block the villagers stand on must be skipped by the golem spawn search and at the same time be a full block that counts as solid enough to suffocate in. In other words, the villagers must be able to panic and move around on it without blocking spawns on the platform below; sea lanterns, TNT and glowstone are such blocks. Those are hard to get early in survival, so you can use any full block instead and place string, torches, buttons and the like on top of that 1×3 strip to make the search skip it.</p>
 <p><br>The reason for leaving 3 more blocks (6 in total) above the lava, which sits 3 blocks above the hopper where the golems finally land, is to avoid the tiny tick delay in leaving the detection range caused by the way lava slows the golem as it falls. If you push the golems sideways with water and kill them off to the side, as in the underground version above, 19 blocks are enough instead of 22.</p>
 <h2 id="s6">Advanced</h2>
-<figure><img src="../research/iron-farm/12.webp" alt="" width="1288" height="616" decoding="async"></figure>
+<figure><img src="../research/iron-farm/12.webp" alt="" width="1288" height="616" loading="lazy" decoding="async"></figure>
 <p>We now know what an iron farm is, how it works and how to design one. What follows is the advanced part.</p>
 <p>As explained briefly above, each villager has an iron golem detection cycle set when its chunk is loaded. The cycle is 200 ticks for every villager, but when each villager's 200 ticks "started" is random. So even if we assume golems can be removed within 1 tick of spawning, when the villagers' 200-tick detection beat lines up badly with the 100-tick cycle of spawn attempts, the interval can slip by up to 200 ticks beyond 600.</p>
 <div class="beat" role="img" aria-label="Diagram: how the 3 villagers&#x27; detection beats make the summon interval 600 or 700 ticks">
@@ -179,31 +179,31 @@ article .date { margin-top: 56px; }
 <p>In a single-core farm built with 3 villagers, each villager has a different beat, so the timer of the villager that refreshed its golem detection last (or longest) and the 100-tick summon tick decide when the next summon actually happens. No contraption can fix this, and even if you reload the world until the 3 beats are nearly aligned, the small tick delays from villagers lying down in bed and calming down from panic leave a fixed 600-tick interval as a theoretical maximum only.</p>
 <p><br>Even so, the shorter the time the golem takes to leave the villagers' detection range, the more likely the spawn cycle gets close to 600, so the point is how quickly the golem can fall right after it spawns.</p>
 <p>The next layout pushes the 17×17 summon range to the limit by putting the drop point right next to where the golems spawn.</p>
-<figure><img src="../research/iron-farm/14.webp" alt="" width="1600" height="1471" decoding="async"><img src="../research/iron-farm/15.webp" alt="" width="1581" height="1545" decoding="async"></figure>
+<figure><img src="../research/iron-farm/14.webp" alt="" width="1600" height="1471" loading="lazy" decoding="async"><img src="../research/iron-farm/15.webp" alt="" width="1581" height="1545" loading="lazy" decoding="async"></figure>
 <p>The villager and zombie room is the same, but the drop point sits right next to the 1-block spawning spots so the golems fall by the shortest route, and the water that pushes them sits on the glass in the middle so that no golem spawns in a water source and gets stuck. </p>
 <p>The golem killing area had to grow as wide as the spawning platform, and the farthest drop points on the left and right line up next to the water sources of the killing area to prevent any escapes.</p>
 <p>This farm runs at 92.2% of the theoretical maximum on average, and I confirmed up to 99.3% when the villagers' detection beat is good.</p>
 <p>But once a farm gets this big, a single core running on just 3 villagers can feel like a waste. So I made the spawning platform a little wider and designed a farm with 4 cores and 2 zombies, where two cores share one zombie.<br>I took the common online 4-core design, where the cores interfere with each other's golem detection ranges, and made it as efficient as I could.</p>
-<figure><img src="../research/iron-farm/16.webp" alt="" width="1600" height="1680" decoding="async"></figure>
+<figure><img src="../research/iron-farm/16.webp" alt="" width="1600" height="1680" loading="lazy" decoding="async"></figure>
 <p>Side view. Unlike the single core, it could be built symmetrically.</p>
-<figure><img src="../research/iron-farm/17.webp" alt="" width="1600" height="1566" decoding="async"></figure>
+<figure><img src="../research/iron-farm/17.webp" alt="" width="1600" height="1566" loading="lazy" decoding="async"></figure>
 <p>The spawning platform from above.</p>
-<figure><img src="../research/iron-farm/18.webp" alt="" width="1600" height="1566" decoding="async"></figure><p>Every villager inside the 10-block box around the villager doing the summoning counts as taking part in the summon, so adding cores meant leaving at least 11 blocks between them. Also, to keep the number of zombies down, one zombie is visible to two cores at once, and very fine adjustments leave a tiny blind spot so the villagers can lie down in bed at night.</p>
+<figure><img src="../research/iron-farm/18.webp" alt="" width="1600" height="1566" loading="lazy" decoding="async"></figure><p>Every villager inside the 10-block box around the villager doing the summoning counts as taking part in the summon, so adding cores meant leaving at least 11 blocks between them. Also, to keep the number of zombies down, one zombie is visible to two cores at once, and very fine adjustments leave a tiny blind spot so the villagers can lie down in bed at night.</p>
 <p>So how efficient is this interfering 4-core farm? Only about 1.5 times a single core, which is truly terrible. That is about 35% of the theoretical maximum, only about 670 iron per hour.</p>
 <p>Even though the golem drop time is much shorter than in the 4-core farms going around online, the golem detection ranges make the other 3 cores share the same golem spawn cooldown, so unless the ticks happen to overlap and 2–4 golems spawn at once, it is not much different from a single core.</p>
 <h2 id="s7">Advanced, Advanced</h2>
 <h3>Non-interfering 4 cores</h3>
 <p>We have already learned this: for several cores to work properly, they must be spread far enough apart, with special care that the golems from each core never enter another core's detection range. Since the detection range can grow to about 17.8 blocks for some villagers, it is safest to space the cores for 18 blocks rather than 16. In fact, the 8-core farm later in this article was built with 17 blocks of margin, and tick-by-tick logs confirmed that a golem from the neighboring core touched a villager with a 17.11-block range for up to 8 ticks right after spawning. But that moment never coincided with the villager's detection beat, so in 2 hours it was actually detected 0 times.<br>Here is an example with 4 cores.</p>
-<figure><img src="../research/iron-farm/19.webp" alt="" width="1600" height="958" decoding="async"></figure><p class="cap">Whole farm (side)</p>
-<figure><img src="../research/iron-farm/20.webp" alt="" width="1600" height="1577" decoding="async"></figure><p class="cap">Killing area</p>
-<figure><img src="../research/iron-farm/21.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Spawning platform</p>
-<figure><img src="../research/iron-farm/22.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Villager and zombie room</p>
-<figure><img src="../research/iron-farm/23.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Whole farm (top)</p>
-<figure><img src="../research/iron-farm/24.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Area where golems can be spawned</p>
+<figure><img src="../research/iron-farm/19.webp" alt="" width="1600" height="958" loading="lazy" decoding="async"></figure><p class="cap">Whole farm (side)</p>
+<figure><img src="../research/iron-farm/20.webp" alt="" width="1600" height="1577" loading="lazy" decoding="async"></figure><p class="cap">Killing area</p>
+<figure><img src="../research/iron-farm/21.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure><p class="cap">Spawning platform</p>
+<figure><img src="../research/iron-farm/22.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure><p class="cap">Villager and zombie room</p>
+<figure><img src="../research/iron-farm/23.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure><p class="cap">Whole farm (top)</p>
+<figure><img src="../research/iron-farm/24.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure><p class="cap">Area where golems can be spawned</p>
 <p>It could reach 8 blocks in every direction from each corner of the villager room, but the detection range had to be kept in mind, which is why it ended up with this unusual (凸) shape.</p>
-<figure><img src="../research/iron-farm/25.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Golem detection area</p>
+<figure><img src="../research/iron-farm/25.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure><p class="cap">Golem detection area</p>
 <p>Each core was placed quite far from the center so that the cores and the killing area never enter each other's ranges. One block of margin was left for the golem's hitbox.</p>
-<figure><img src="../research/iron-farm/26.webp" alt="" width="1600" height="1588" decoding="async"></figure>
+<figure><img src="../research/iron-farm/26.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure>
 <p>The areas marked with white borders are the ones that do not enter each other's ranges. Each core and the killing area are outside each other's detection ranges, using the base value of 16 blocks.</p>
 <p>This farm does not use water. Pushing golems with water through a hole in the middle of a 10×10 platform, as in the single-core (surface) farm, is too slow with a platform this wide and affects the next cycle a lot, so it uses the fact that iron golems move fast when they spot an enemy.<br>I found a distance that is far enough from the golem drop point horizontally and vertically to lure the golems, while keeping the zombie out of reach of attacks.</p>
 <p>In the end it reached an average of 88.6% of the theoretical maximum, a satisfying expected yield of about 1,700 iron per hour.</p>
@@ -273,60 +273,60 @@ article .date { margin-top: 56px; }
 <h2 id="s9">Advanced, Advanced, Advanced, Advanced</h2>
 <h3>8 cores</h3>
 <p>To add a second floor to the 4-core farm, you might think you can simply build the same setup again on top of floor 1. </p>
-<figure><img src="../research/iron-farm/28.webp" alt="" width="1600" height="1447" decoding="async"></figure><p>But then the golems falling from floor 2 would enter the detection range of the floor 1 villagers and cause interference.</p>
-<figure><img src="../research/iron-farm/29.webp" alt="" width="1600" height="1826" decoding="async"></figure><p>So the platform shape stays the same, but the golems are carried along 3-wide paths in a cross shape and dropped in the middle. Pushing them with water from the start is slow, so they are lured with zombies first and then pushed with water.</p>
+<figure><img src="../research/iron-farm/28.webp" alt="" width="1600" height="1447" loading="lazy" decoding="async"></figure><p>But then the golems falling from floor 2 would enter the detection range of the floor 1 villagers and cause interference.</p>
+<figure><img src="../research/iron-farm/29.webp" alt="" width="1600" height="1826" loading="lazy" decoding="async"></figure><p>So the platform shape stays the same, but the golems are carried along 3-wide paths in a cross shape and dropped in the middle. Pushing them with water from the start is slow, so they are lured with zombies first and then pushed with water.</p>
 <p>Here is the result with 4 cores laid out this way.</p>
 <div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">Floor 2, zombie lure</th></tr><tr><td><p>Golems per hour</p></td><td><p>Efficiency vs. maximum</p></td><td><p>Iron per hour</p></td></tr><tr><td><p class="c">321.5 golems</p></td><td><p class="c"><strong>67.0%</strong></p></td><td><p class="c">About 1,290</p></td></tr></tbody></table></div>
 <p>Dropping gets golems out of range quickly, but pushing them with water takes a lot of time to move horizontally, which lowers the efficiency. Another big reason is that once a golem has passed the zombie, it turns back toward the zombie and pushes against the current.</p>
 <p>I tried everything: making the platform a little smaller, widening the zombie lure radius, keeping the water channels as short as possible, and placing skeletons near the center to attack the golems and pull them back toward the middle. In the end I got the efficiency up to about 74%.</p>
 <div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">Floor 2, skeleton second-stage lure</th></tr><tr><td><p>Golems per hour</p></td><td><p>Efficiency vs. maximum</p></td><td><p>Iron per hour</p></td></tr><tr><td><p>356 golems</p></td><td><p><strong>74.1%</strong></p></td><td><p>About 1,420</p></td></tr></tbody></table></div>
 <p>But it could not get past the limits of horizontal movement, so I needed another method. Since I had decided not to use redstone or Nether portals, the option left was the bubble column.</p>
-<figure><img src="../research/iron-farm/30.webp" alt="" width="1496" height="920" decoding="async"></figure><p>An upward bubble column made with soul sand can lift almost any entity, at up to 15 blocks per second. With it, unlike floor 1, the golems can be sent up above the villagers' detection range.</p>
-<figure><img src="../research/iron-farm/31.webp" alt="" width="1600" height="1387" decoding="async"></figure>
-<figure><img src="../research/iron-farm/32.webp" alt="" width="1584" height="1350" decoding="async"></figure>
+<figure><img src="../research/iron-farm/30.webp" alt="" width="1496" height="920" loading="lazy" decoding="async"></figure><p>An upward bubble column made with soul sand can lift almost any entity, at up to 15 blocks per second. With it, unlike floor 1, the golems can be sent up above the villagers' detection range.</p>
+<figure><img src="../research/iron-farm/31.webp" alt="" width="1600" height="1387" loading="lazy" decoding="async"></figure>
+<figure><img src="../research/iron-farm/32.webp" alt="" width="1584" height="1350" loading="lazy" decoding="async"></figure>
 <ol><li><p>Since the golems go up, the villager room is placed as low as possible (6 blocks below the platform).</p></li><li><p>Water from the column must not spill out and push the golems around, but at the same time the water on the platform must let the golems reach the bubble column.</p></li><li><p>Golems must not get stuck against the column and fail to rise, and once up, they must not enter the villagers' detection range.</p></li></ol>
 <p>I designed it to meet all of these conditions while keeping plenty of spawning space. </p>
 <p>The original 4 cores (floor 1) lured golems with zombies to keep the killing area simple and the platform as large as possible, but that is not required at all, so in this 8-core farm floor 1 also pushes golems with water and drops them in the middle, just like floor 2.</p>
-<figure><img src="../research/iron-farm/33.webp" alt="" width="1600" height="1406" decoding="async"></figure>
-<figure><img src="../research/iron-farm/34.webp" alt="" width="1404" height="1194" decoding="async"></figure>
+<figure><img src="../research/iron-farm/33.webp" alt="" width="1600" height="1406" loading="lazy" decoding="async"></figure>
+<figure><img src="../research/iron-farm/34.webp" alt="" width="1404" height="1194" loading="lazy" decoding="async"></figure>
 <p>The spawning platforms and villager rooms are almost the same as the single core (surface), and the platform is almost the same as the first 4 cores, so there is nothing more to explain about them.</p>
 <p>Now we just combine the floor 1 4 cores and the other 4 cores, minding each height.</p>
 <div class="tw"><table><tbody><tr><td>Floor 1 villagers ↔ floor 1 platform</td><td>6 blocks below (spawn limit −6)</td></tr><tr><td>Floor 2 villagers ↔ floor 2 platform</td><td>6 blocks above (spawn limit +6)</td></tr><tr><td>Floor 1 villagers ↔ floor 2 villagers</td><td>14 blocks</td></tr><tr><td>Floor 1 villagers ↔ floor 2 platform / floor 2 villagers ↔ floor 1 platform</td><td>20 blocks</td></tr><tr><td>Floor 1 platform ↔ floor 2 platform</td><td>26 blocks</td></tr><tr><td>Floor 1 villagers ↔ floor 1 killing area / floor 2 villagers ↔ floor 2 landing point</td><td>20 blocks</td></tr><tr><td>Villagers ↔ neighboring core's platform on the same floor (horizontal)</td><td>17 blocks</td></tr></tbody></table></div>
-<figure><img src="../research/iron-farm/35.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<figure><img src="../research/iron-farm/35.webp" alt="" width="1600" height="1587" loading="lazy" decoding="async"></figure>
 <p class="cap">Full cross-section of the 8 cores</p>
-<figure><img src="../research/iron-farm/36.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<figure><img src="../research/iron-farm/36.webp" alt="" width="1600" height="1587" loading="lazy" decoding="async"></figure>
 <p class="cap">Golem detection range</p>
-<figure><img src="../research/iron-farm/37.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<figure><img src="../research/iron-farm/37.webp" alt="" width="1600" height="1587" loading="lazy" decoding="async"></figure>
 <p class="cap">Golem spawning range</p>
 <p>The efficiency of this 8-core farm is as follows.</p>
 <div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">Non-interfering 8-core farm</th></tr><tr><td></td><td>Efficiency vs. maximum</td><td>Iron per hour</td></tr><tr><td>Floor 2</td><td>90.7%</td><td>About 1,740</td></tr><tr><td>Floor 1</td><td>85.8%</td><td>About 1,650</td></tr><tr><td>Total</td><td>88.3%</td><td>About 3,390</td></tr></tbody></table></div>
-<figure><img src="../research/iron-farm/38.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/39.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/40.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/41.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/42.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/43.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/44.webp" alt="" width="1920" height="1080" decoding="async"></figure><p class="cap">In-game screenshots</p>
+<figure><img src="../research/iron-farm/38.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="../research/iron-farm/39.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="../research/iron-farm/40.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="../research/iron-farm/41.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="../research/iron-farm/42.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="../research/iron-farm/43.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="../research/iron-farm/44.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"></figure><p class="cap">In-game screenshots</p>
 <p>This is the most cost-effective 8-core iron farm that gets close to maximum efficiency without redstone contraptions or Nether portals. But if an overall average efficiency of about 88% is not enough for you, you can give up some cost-effectiveness for more efficiency.</p>
 <h2 id="s10">Advanced, Advanced, Advanced, Advanced, Advanced</h2>
 <h3>Non-interfering 8 cores, renewed</h3>
 <p>The problem is simple, and so is the fix. If you use the single-core (surface) 1-block spawning spot design so that golems rise or fall right after spawning, or after moving just 1 block, they can in theory be moved out of the detection range within 50 ticks.</p>
-<figure><img src="../research/iron-farm/45.webp" alt="" width="1600" height="1587" decoding="async"></figure><p class="cap">Full cross-section</p>
-<figure><img src="../research/iron-farm/46.webp" alt="" width="1600" height="1390" decoding="async"></figure>
+<figure><img src="../research/iron-farm/45.webp" alt="" width="1600" height="1587" loading="lazy" decoding="async"></figure><p class="cap">Full cross-section</p>
+<figure><img src="../research/iron-farm/46.webp" alt="" width="1600" height="1390" loading="lazy" decoding="async"></figure>
 <p class="cap">Soul sand positions on the floor 2 platform</p>
 <p>Golems that spawn on the outer edge can get stuck or escape outward, so soul sand is placed on the edge to keep golems from spawning there. (Soul sand itself does not block spawning. Soul sand is a block golems can spawn on; it is there for the water columns, and spawning is blocked because water is present at heights 2 and 3 of the golem spawning space.)</p>
 <p>The soul sand inside the edge is laid out in a knight's move pattern (like the chess knight), so a bubble column is within 1 block of every spawning spot and a golem, whose hitbox is 1.4 blocks wide, starts rising the moment it spawns.</p>
-<figure><img src="../research/iron-farm/47.webp" alt="" width="1197" height="1033" decoding="async"></figure>
+<figure><img src="../research/iron-farm/47.webp" alt="" width="1197" height="1033" loading="lazy" decoding="async"></figure>
 <p class="cap">Bubble columns on the floor 2 platform</p>
 <p>Every block in this platform space (the full 3D volume) must hold a water source. Placing ice diagonally and breaking it is recommended; kelp also works.</p>
-<figure><img src="../research/iron-farm/48.webp" alt="" width="1197" height="1033" decoding="async"></figure>
+<figure><img src="../research/iron-farm/48.webp" alt="" width="1197" height="1033" loading="lazy" decoding="async"></figure>
 <p class="cap">Fence gate positions on the floor 2 platform</p>
 <p>These fence gates go at heights 2 and 3 above every spawnable spot on the platform that is not a bubble column. The fence gates are there to keep water out of heights 2 and 3 above the platform, and signs can be used instead.</p>
-<figure><img src="../research/iron-farm/49.webp" alt="" width="1197" height="1545" decoding="async"></figure>
+<figure><img src="../research/iron-farm/49.webp" alt="" width="1197" height="1545" loading="lazy" decoding="async"></figure>
 <p class="cap">Floor 2 upper transport system</p>
 <p>If you place blocks so that water cannot flow down or sideways, then place water in specific spots and break the blocks, you can shape the upper flow of the water however you like. This is used to gather the golems in the middle and send them out.</p>
 <p>Floor 1 spawning platform</p>
-<figure><img src="../research/iron-farm/50.webp" alt="" width="1600" height="1351" decoding="async"></figure><p>Floor 1 uses dropping, so room had to be made for a 2×2 area the golems can fall through, which reduced the number of spawning spots. Only after widening it to 17 blocks did it pass 80, for a total of 85 spawning spots.</p>
+<figure><img src="../research/iron-farm/50.webp" alt="" width="1600" height="1351" loading="lazy" decoding="async"></figure><p>Floor 1 uses dropping, so room had to be made for a 2×2 area the golems can fall through, which reduced the number of spawning spots. Only after widening it to 17 blocks did it pass 80, for a total of 85 spawning spots.</p>
 <p>With about 85 spawning spots, the chance that one pick out of the 17×17 = 289 columns lands on a spawnable column is about 29%, and the chance that all 10 picks miss is (1 − 85/289)^10 ≈ 3%. In other words, by calculation about 97% of summon attempts find a spawning spot. Measured with my logging mod, the share of attempts that met every other condition but failed because no spawning spot was found was 3.3%, nearly matching the calculation.</p>
 <p>Along the vertical axis, fence gates with a small footprint were used so they do not overlap the hitbox of a golem spawned in the spot right next to them. The rest of the edge is leaves.</p>
 <p>Floor 1 lower killing system</p>
-<figure><img src="../research/iron-farm/51.webp" alt="" width="1600" height="1351" decoding="async"></figure>
+<figure><img src="../research/iron-farm/51.webp" alt="" width="1600" height="1351" loading="lazy" decoding="async"></figure>
 <p>Every edge is surrounded by fences with a small footprint so falling golems cannot land on the outer edge and leave the route. After collecting a lot of data with this design, it ran without problems, with zero route-leaving logs.</p>
-<figure><img src="../research/iron-farm/52.webp" alt="" width="1298" height="1260" decoding="async"></figure>
+<figure><img src="../research/iron-farm/52.webp" alt="" width="1298" height="1260" loading="lazy" decoding="async"></figure>
 <p>Also, with a larger spawning space, if the zombie room is closed off with only a 1-block height above or below, at certain angles the golems notice the zombie and try not to fall, which causes tick delays. So floor 2 can use this layout as is, but on floor 1 the zombie room must be enclosed 2 blocks high on all sides so it is not visible from outside (still visible to the villagers, 6 blocks in total).</p>
 <p>The efficiency of this renewed 8-core farm is as follows.</p>
 <div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">Category (/h)</p></td><td class="hl-orange"><p class="c">Before renewal</p></td><td class="hl-purple"><p class="c">After renewal</p></td></tr><tr><td><p class="c"><strong>Total golems</strong></p></td><td><p class="c">847.2 golems (88.3%)</p></td><td><p class="c"><strong>919.0 golems (95.7%)</strong></p></td></tr><tr><td><p class="c">Floor 1</p></td><td><p class="c">412.0 golems (85.8%, ≈1,650 iron)</p></td><td><p class="c">457.0 golems (95.2%, ≈1,830 iron)</p></td></tr><tr><td><p class="c">Floor 2</p></td><td><p class="c">435.2 golems (90.7%, ≈1,740 iron)</p></td><td><p class="c">462.0 golems (96.3%, ≈1,850 iron)</p></td></tr><tr><td><p class="c"><strong>Iron total</strong></p></td><td><p class="c">≈3,390</p></td><td><p class="c"><strong>≈3,680</strong> (≈408 iron blocks)</p></td></tr></tbody></table></div>
@@ -334,10 +334,10 @@ article .date { margin-top: 56px; }
 <div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">Category</p></td><td class="hl-gray"><p class="c">Increase</p></td><td class="hl-gray"><p class="c">Change in efficiency</p></td></tr><tr><td><p class="c">Floor 1</p></td><td><p class="c"><strong>+10.9%</strong> (412.0 → 457.0)</p></td><td><p class="c">85.8% → <strong>95.2%</strong> (+9.4%p)</p></td></tr><tr><td><p class="c">Floor 2</p></td><td><p class="c"><strong>+6.2%</strong> (435.2 → 462.0)</p></td><td><p class="c">90.7% → <strong>96.3%</strong> (+5.6%p)</p></td></tr><tr><td><p class="c">Total</p></td><td><p class="c"><strong>+8.5%</strong> (847.2 → 919.0)</p></td><td><p class="c">88.3% → <strong>95.7%</strong> (+7.5%p)</p></td></tr></tbody></table></div>
 <p>The gain is much more noticeable on floor 1, at about +11%, than on floor 2. Floor 2 takes a lot of work, so it is fine to leave it as is and only rebuild floor 1; pick the farm that suits you.</p>
 <p>[In-game screenshots]</p>
-<figure><img src="../research/iron-farm/53.webp" alt="" width="1920" height="1080" decoding="async"></figure>
+<figure><img src="../research/iron-farm/53.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"></figure>
 <p>In addition, this shape became the final version of the villager room. When first putting the villagers in, the block at the head of each bed must be removed so they can link to it; once linked, the head of the bed is closed off with glass to make the villager room smaller.</p>
-<figure><img src="../research/iron-farm/54.webp" alt="" width="1197" height="905" decoding="async"><img src="../research/iron-farm/55.webp" alt="" width="1005" height="585" decoding="async"></figure>
-<figure><img src="../research/iron-farm/56.webp" alt="" width="1920" height="1080" decoding="async"></figure>
+<figure><img src="../research/iron-farm/54.webp" alt="" width="1197" height="905" loading="lazy" decoding="async"><img src="../research/iron-farm/55.webp" alt="" width="1005" height="585" loading="lazy" decoding="async"></figure>
+<figure><img src="../research/iron-farm/56.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"></figure>
 <p>The villagers must sleep at least once a day for the farm to keep running without breaking down, so they have to stay in panic but occasionally calm down for a brief moment. In that moment a villager can lie down in bed, and once lying down it sees the zombie again, panics and gets up.<br>In this design, when a villager stands on a narrow spot at the end of the bed, the leaves hide the zombie and the panic stops for a moment. But I measured that when all 3 villagers sometimes lined up in that safe spot together, the farm stopped for a while. (158 failed summons in 2 hours)<br>The single leaf block at the foot of the bed prevents that. The room is also made narrow so the 3 villagers cannot line up side by side, and so they keep bumping into each other and cannot stay still in one spot. (After the change, 0 failed summons for that reason.)</p>
 <p>After switching to the final villager room, I measured 2 more hours of game time with my own logging mod, and all 8 cores had good detection beats, reaching 943.5 golems per hour (98.3% efficiency, about 3,770 iron). Detection beats are set anew every time the world is loaded, so you can expect this farm's efficiency to move between roughly 93% and 98% depending on the luck of the beats.</p>
 <h2 id="s11">How It Was Measured</h2>
@@ -351,7 +351,7 @@ article .date { margin-top: 56px; }
 <p>A lot of effort, time and resources went into this, so I do not want the material on this page used without permission. If you use it, please credit the source.</p>
 <p>Even as I write this, I keep seeing videos that draw attention with impossible numbers, such as cramming 8 cores into one floor for 4,500+ iron per hour (the theoretical maximum for 8 cores is 960 golems, about 3,840 iron per hour). I condemn the practice of profiting from views with unverified false claims.</p>
 <p>Once again, thank you for visiting and for reading this far.</p>
-<figure><img src="../research/iron-farm/57.webp" alt="" width="1208" height="824" decoding="async"></figure>
+<figure><img src="../research/iron-farm/57.webp" alt="" width="1208" height="824" loading="lazy" decoding="async"></figure>
 
 
 <p class="date">Last modified: 2026-12-15</p>
@@ -362,5 +362,12 @@ article .date { margin-top: 56px; }
   Seed Map is an unofficial fan tool, not affiliated with Mojang Studios or Microsoft. Minecraft is a trademark of Mojang Synergies AB.<br>
   Terrain and structure generation: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (MIT license, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (MIT license)
 </footer>
+<script>
+{ const imgs = [...document.querySelectorAll('article img[loading="lazy"]')];
+  const next = i => { if (i >= imgs.length) return; const im = imgs[i]; im.loading = "eager";
+    if (im.complete) next(i + 1); else { im.addEventListener("load", () => next(i + 1), { once: true }); im.addEventListener("error", () => next(i + 1), { once: true }); } };
+  const go = () => setTimeout(() => next(0), 300);
+  if (document.readyState === "complete") go(); else window.addEventListener("load", go, { once: true }); }
+</script>
 </body>
 </html>

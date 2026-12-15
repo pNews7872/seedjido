@@ -89,44 +89,44 @@ article .date { margin-top: 56px; }
 <ol><li><p>サバイバル序盤で最も必要で役に立つ資源を挙げるなら、ほとんどのプレイヤーが「鉄」を選ぶだろう。希少なダイヤモンドのすぐ下の段階の道具や防具を作れ、村人との取引にも使われ、さまざまなレッドストーン装置にも鉄が入る。この「鉄」を速く、簡単に、大量に手に入れられるということは、ゲームの難易度を下げ、快適にプレイできることを意味する。</p></li><li><p>多くの人はYouTubeで「簡単な鉄トラップ」などを検索してそのまま真似して使うが、宣伝どおりの鉄を実際に生産できないものが少なくない。そこで今回は基本に立ち返り、アイアンゴーレムがどこに、なぜスポーンするのか、そしてそれをどう処理すれば高い効率が得られるのかを説明しようと思う。</p></li><li><p>始める前に、この記事はJava Edition専用である。エディションによってスポーンの仕組みが大きく異なり、統合版は独自の原理に沿って別の作り方をする必要があるため、この記事は役に立たないだろう。</p></li></ol>
 <h2 id="s1">始める前に</h2>
 <p>Java Editionでアイアンゴーレムがスポーンするケースは全部で4つある。</p>
-<figure><img src="../research/iron-farm/01.webp" alt="" width="1600" height="750" decoding="async"></figure>
+<figure><img src="../research/iron-farm/01.webp" alt="" width="1600" height="750" loading="lazy" decoding="async"></figure>
 <p>1つ目は、村が最初に生成されるときに集会所（鐘のある広場）の近くにアイアンゴーレムが1体一緒に生成されるケースだ。</p>
-<figure><img src="../research/iron-farm/02.webp" alt="" width="1552" height="736" decoding="async"></figure>
+<figure><img src="../research/iron-farm/02.webp" alt="" width="1552" height="736" loading="lazy" decoding="async"></figure>
 <p>2つ目は、プレイヤーが鉄ブロック4個とくり抜かれたカボチャ1個でアイアンゴーレムを自分で作るケースだ。</p>
-<figure><img src="../research/iron-farm/03.webp" alt="" width="1600" height="757" decoding="async"></figure>
+<figure><img src="../research/iron-farm/03.webp" alt="" width="1600" height="757" loading="lazy" decoding="async"></figure>
 <p>3つ目は、村人5人が集まって「会議」をし、アイアンゴーレムをスポーンさせるケースだ。</p>
-<figure><img src="../research/iron-farm/04.webp" alt="" width="1600" height="757" decoding="async"></figure>
+<figure><img src="../research/iron-farm/04.webp" alt="" width="1600" height="757" loading="lazy" decoding="async"></figure>
 <p>最後は、パニック状態の村人が周りの村人と一緒に（自分を含めて3人で）召喚するケースだ。</p>
 <p>1つ目と2つ目は大量生産とはほど遠く、3つ目は遅い。したがって最後のパニック状態を利用する必要があり、普通は村人に「ゾンビ」を見せ続けてパニックを起こし、周囲にアイアンゴーレムをスポーンさせる形で鉄トラップを作ることになる。</p>
 <p>問題はアイアンゴーレムのスポーン空間と、村人のスポーン待ち時間にある。1つずつ見ていこう。</p>
 <h2 id="s2">村人がアイアンゴーレムのスポーンを試みる範囲</h2>
-<figure><img src="../research/iron-farm/05.webp" alt="" width="1600" height="888" decoding="async"></figure>
+<figure><img src="../research/iron-farm/05.webp" alt="" width="1600" height="888" loading="lazy" decoding="async"></figure>
 <p>まずはスポーン空間だ。スポーンの試行が起きると、召喚を試みる村人1人の足元のブロックを基準に、水平方向に8ブロック、垂直方向に6ブロックの直方体の中でスポーン可能な場所を探し、スポーンを試みる。</p>
-<figure><img src="../research/iron-farm/06.webp" alt="" width="1600" height="1566" decoding="async"></figure>
+<figure><img src="../research/iron-farm/06.webp" alt="" width="1600" height="1566" loading="lazy" decoding="async"></figure>
 <p>このとき立方体の全ブロックで試すわけではなく、上から見た正方形、つまり17×17の列の中からランダムに列を10回選び（同じ列がまた選ばれることもある）、その中で最初にスポーンに成功した場所にゴーレムが出る。<br>列を1つ選ぶたびに、その列を村人の足の高さ+6から1ブロックずつ下へ（+6から−6まで計13ブロック）調べていき、そのブロックが空気か液体で、かつそのすぐ下がゴーレムのスポーンできるブロックであれば召喚を試みる。このとき床のブロックは完全なブロックである必要があり、ガラス（色付きガラスを含む）、葉、氷、グロウストーン、シーランタン、TNT、ビーコンなどは除外される。足元のブロックは空気か液体でなければならないので、看板、ボタン、松明、カーペット、トラップドア、フェンスゲートのような空気以外のブロックがあってはいけない。その上の2ブロック（高さ2、3）は完全なブロック、レッドストーン動力源、レール、液体（水浸しのブロックを含む）であってはならないが、開いたフェンスゲートや看板はあってもよい。最後に、ほかのエンティティと重なってはいけない。ゴーレムの体（幅1.4）が隣のブロックにはみ出すかどうかは確認しない。失敗した場合はそれ以上下には行かず、すぐに次の列へ移る。</p>
 <h2 id="s3">村人のアイアンゴーレムスポーン待ち時間</h2>
 <p>次はスポーンの待ち時間だ。基本的に村人は、ワールドを読み込んだときに決まる、それぞれ固有のアイアンゴーレム検知のタイミングを持っている。周期は200ティックに1回の検知で全員同じだが、そのティックがいつ始まったかは村人ごとに違うということだ。</p>
-<figure><img src="../research/iron-farm/07.webp" alt="" width="1600" height="1541" decoding="async"></figure>
+<figure><img src="../research/iron-farm/07.webp" alt="" width="1600" height="1541" loading="lazy" decoding="async"></figure>
 <p>ここでいうアイアンゴーレムの検知とは、各村人の体（当たり判定）を四方に16ブロックずつ広げた直方体の空間を指し、ここにアイアンゴーレムの当たり判定が少しでも入っていれば、その村人はゴーレムがいると判断し、600ティック後でなければアイアンゴーレムのスポーンを試みられなくなる。16ブロックは基本値で、実際の検知範囲は村人が生まれるときに±11.5%の範囲でランダムに決まり、村人ごとに約14.2〜17.8ブロックと少しずつ違う（実際に測った村人24人は14.23〜17.11ブロック）。この記事の図に出てくる検知範囲はすべて基本値16ブロックで描いている。したがって、アイアンゴーレムのスポーン後、村人3人のうち最初に回ってくる検知の番（遅くとも200ティック以内）にゴーレムが検知されないことが、基本的に効率の良い鉄トラップということになる。ゴーレムが召喚された瞬間に近くの村人全員がすぐに600ティックの待ちを受けるので、召喚された時点からできるだけ早く消えてこそ召喚間隔が最小の600ティックになる確率が高くなり、検知のタイミングが悪いと700〜800ティックにずれる。</p>
 <p>さらに村人は、24,000ティック（20分）以内に一度はベッドで寝た履歴がないとアイアンゴーレムの生成を試みられず、召喚を試みる村人の周囲（±10ブロック）に、これらの条件をすべて満たす村人が自分を含めて3人以上いる必要がある。このときパニック状態である必要があるのは召喚を試みる村人1人だけで、残りの村人はパニック状態である必要はない。</p>
 <p>ゴーレムが召喚されたあと600ティックの待ちがあるため、1時間にスポーンできるアイアンゴーレムの数には最大値があり、これを理論上の最大値と呼ぶことにする。村人3人なら1時間に最大120体スポーンでき、アイアンゴーレム1体あたり3〜5個の鉄をドロップするので、得られる鉄は平均480個ほどになる。</p>
 <h3>まとめると</h3>
 <ol><li><p>パニック状態の村人は100ティックごとにアイアンゴーレムのスポーンを試み、そのとき半径10ブロック内に、最近20分以内に寝たことがあり、アイアンゴーレムを検知していない村人が自分を含めて3人以上いる必要がある。</p></li><li><p>村人はそれぞれ異なるタイミングで200ティックごとに半径約16ブロック（村人ごとに約14〜18ブロック）内のアイアンゴーレムを検知し、スポーン直後の600ティックのクールダウンのあと、周囲にアイアンゴーレムが検知されなかったときに再びスポーンを試みられる。</p></li><li><p>したがってアイアンゴーレムがすばやく検知範囲を出るなら、スポーン間隔はクールダウン600＋検知周期0〜200で、最小600、最大800ティックになる。逆にアイアンゴーレムが死ぬまでに時間がかかって検知範囲に長く残るなら、残った分だけ1000ティック、あるいはそれ以上までずれ込むことがある。</p></li></ol>
 <h2 id="s4">よくある間違い</h2>
-<figure><img src="../research/iron-farm/08.webp" alt="" width="1600" height="776" decoding="async"><img src="../research/iron-farm/09.webp" alt="" width="1600" height="665" decoding="async"></figure><p>次へ進む前に、ネットで見つかる簡単な鉄トラップのデザインをいくつか見てみよう。</p>
+<figure><img src="../research/iron-farm/08.webp" alt="" width="1600" height="776" loading="lazy" decoding="async"><img src="../research/iron-farm/09.webp" alt="" width="1600" height="665" loading="lazy" decoding="async"></figure><p>次へ進む前に、ネットで見つかる簡単な鉄トラップのデザインをいくつか見てみよう。</p>
 <p>これらの鉄トラップの多くは同じ問題を抱えている。</p>
 <ol><li><p>スポーン場が小さく、スポーンの失敗が頻繁に起きる。</p></li><li><p>アイアンゴーレムが溶岩までたどり着く時間と死ぬまでの時間がかなりかかるため、ひどいと村人のアイアンゴーレム検知が2回分まで後ろにずれる。</p></li><li><p>昼か夜にトラップが止まる。</p></li></ol>
 <p>これはスポーン間隔が1000ティック以上まで落ちうる（40%以上の損失）ことを意味し、したがって最大の効率を得るには、アイアンゴーレムがスポーンした時点から村人の検知範囲をどれだけ早く出るかが鍵になる。序盤はレッドストーン装置もネザーポータルも使えないので、選べるのは「重力」だ。</p>
 <p>村人のいる場所から下に19ブロック（検知範囲16＋アイアンゴーレムの当たり判定約3）の空間を確保すれば、アイアンゴーレムが検知範囲を出られるので、村人の検知が行われるときにゴーレムがスポーン場に残っているのを防げる。ただし検知範囲の大きい村人（最大約17.8ブロック）まで考えると、ゴーレムが長くとどまる場所はさらに1〜2ブロック下に置くほうが安全だ。いくつか例を見せよう。</p>
 <h2 id="s5">効率的な鉄トラップ</h2>
-<figure><img src="../research/iron-farm/10.webp" alt="" width="1600" height="1799" decoding="async"></figure><p class="cap">効率的な鉄トラップ（地下）</p>
+<figure><img src="../research/iron-farm/10.webp" alt="" width="1600" height="1799" loading="lazy" decoding="async"></figure><p class="cap">効率的な鉄トラップ（地下）</p>
 <p>いちばん作りやすい形だ。村人とゾンビを閉じ込めた空間から下に19ブロックの空間を確保し、溶岩で処理する。地上のアイアンゴーレムのスポーン空間は、実際に使う場所以外をシャベルで土の道にしてスポーンを限定する必要がある。<br>ただしアイアンゴーレムは上で生成されて下へ落ちる間に村人の高さを通るので、平均の検知ティックが少し高くなることがある。</p>
-<figure><img src="../research/iron-farm/11.webp" alt="" width="1133" height="1929" decoding="async"></figure>
+<figure><img src="../research/iron-farm/11.webp" alt="" width="1133" height="1929" loading="lazy" decoding="async"></figure>
 <p class="cap">効率的な鉄トラップ（地上）</p>
 <p>村人の空間をスポーン場より上に置いて、アイアンゴーレムの検知ティックを最小にした。村人が乗っているブロックは、アイアンゴーレムのスポーン試行の対象外であると同時に（探索を素通りする）、中身の詰まった窒息判定のあるブロックでなければならない。村人がそのブロックの上でパニックになって動き回れると同時に、その下のスポーン場のスポーンを邪魔してはいけないという意味で、シーランタン、TNT、グロウストーンなどがこれに当たる。しかしこれらのブロックはサバイバル序盤に手に入れるのが簡単ではないので、普通の完全なブロックを使い、その1×3のブロックの上に糸、松明、ボタンなどを置いて探索を素通りさせることもできる。</p>
 <p><br>アイアンゴーレムの落下の終点であるホッパーではなく、その3ブロック上の溶岩からさらに3ブロック（計6ブロック）の空間を確保する理由は、落下中の溶岩の減速によってアイアンゴーレムの検知範囲からの脱出にわずかなティックの遅れが出るのを防ぐためだ。上の地下方式のように水で押して横で処理するなら、計22ブロックではなく19ブロックの確保でも問題ない。</p>
 <h2 id="s6">応用編</h2>
-<figure><img src="../research/iron-farm/12.webp" alt="" width="1288" height="616" decoding="async"></figure>
+<figure><img src="../research/iron-farm/12.webp" alt="" width="1288" height="616" loading="lazy" decoding="async"></figure>
 <p>これで鉄トラップの定義と原理と設計がわかった。ここから先は応用編だ。</p>
 <p>先ほど少し説明したように、村人はそのチャンクが読み込まれたときに決まるアイアンゴーレム検知の周期を持つ。その周期は200ティックで全員同じだが、その200ティックがいつ「始まったか」はランダムでばらばらなので、アイアンゴーレムを生成直後の1ティックで処理できると仮定しても、村人の200ティックの検知タイミングと召喚試行の100ティック周期がかみ合うと、600ティックに対して最大200ティックずれることになる。</p>
 <div class="beat" role="img" aria-label="図：村人3人の検知タイミングによって召喚間隔が600ティックか700ティックになる仕組み">
@@ -179,31 +179,31 @@ article .date { margin-top: 56px; }
 <p>村人3人で作るシングルコアの鉄トラップの場合、3人のタイミングがそれぞれ違うので、最も遅く（または最も長く）ゴーレム検知を更新した村人のタイマーと100ティックの召喚ティックが、実際の次の召喚時点を決めるということだ。これは装置で解決できる問題ではなく、ワールドの再読み込みで3人のタイミングをほぼ揃えたとしても、村人がベッドに横になる時間やパニックから抜けるわずかなティックの遅れのせいで、600ティック固定は理論上の最大値にとどまる。</p>
 <p><br>しかし、アイアンゴーレムが村人の検知範囲を出る時間が短いほど、ゴーレムの召喚周期が600に近づく確率が高くなるので、アイアンゴーレムが生成直後にどれだけ速く落下できるかがポイントになる。</p>
 <p>次は召喚範囲17×17を極限まで使い、アイアンゴーレムの生成地点のすぐ横を落下地点にした配置だ。</p>
-<figure><img src="../research/iron-farm/14.webp" alt="" width="1600" height="1471" decoding="async"><img src="../research/iron-farm/15.webp" alt="" width="1581" height="1545" decoding="async"></figure>
+<figure><img src="../research/iron-farm/14.webp" alt="" width="1600" height="1471" loading="lazy" decoding="async"><img src="../research/iron-farm/15.webp" alt="" width="1581" height="1545" loading="lazy" decoding="async"></figure>
 <p>村人とゾンビのいる空間は同じだが、スポーン場の1マスのスポーン位置のすぐ横に落下地点を置いて、最短距離でアイアンゴーレムが落ちられるようにし、ゴーレムを押し出す水は真ん中のガラスの上に置いて、ゴーレムが水源にスポーンして動かなくなることがないようにした。</p>
 <p>スポーン場の広さに合わせてゴーレムの処理施設も大きくならざるを得ず、左右の落下地点のいちばん遠い場所が処理施設の水源の横に来るようにして、万一の脱走を防いだ。</p>
 <p>この鉄トラップは理論上の最大値に対して平均92.2%の効率を出せ、村人の検知タイミングが良ければ99.3%まで上がることを確認した。</p>
 <p>しかし鉄トラップがここまで大きくなると、村人3人だけで動くシングルコア方式は少しもったいなく感じられる。そこでスポーン場を少し広くしたうえで、2つのコアが1体のゾンビを共有する方式で、計4コア、ゾンビ2体を使う鉄トラップを設計してみた。<br>ネットでよく見かける、互いのアイアンゴーレム検知範囲が干渉する4コアの方式を、できる限り効率的に変えてみた。</p>
-<figure><img src="../research/iron-farm/16.webp" alt="" width="1600" height="1680" decoding="async"></figure>
+<figure><img src="../research/iron-farm/16.webp" alt="" width="1600" height="1680" loading="lazy" decoding="async"></figure>
 <p>横から見た様子だ。シングルコアと違い、対称に作ることができた。</p>
-<figure><img src="../research/iron-farm/17.webp" alt="" width="1600" height="1566" decoding="async"></figure>
+<figure><img src="../research/iron-farm/17.webp" alt="" width="1600" height="1566" loading="lazy" decoding="async"></figure>
 <p>上から見たスポーン場だ。</p>
-<figure><img src="../research/iron-farm/18.webp" alt="" width="1600" height="1566" decoding="async"></figure><p>スポーンを試みる村人を基準に半径10ブロックの直方体の中にいる村人はすべて召喚に参加したとみなされるので、コアを増やすには最低11ブロックの間隔を空ける必要があった。さらにゾンビの数をできるだけ減らすため、2つのコアに同時にゾンビが見えるようにし、ごく細かな構造の調整でわずかな死角を作って、夜に村人がベッドで寝られるようにした。</p>
+<figure><img src="../research/iron-farm/18.webp" alt="" width="1600" height="1566" loading="lazy" decoding="async"></figure><p>スポーンを試みる村人を基準に半径10ブロックの直方体の中にいる村人はすべて召喚に参加したとみなされるので、コアを増やすには最低11ブロックの間隔を空ける必要があった。さらにゾンビの数をできるだけ減らすため、2つのコアに同時にゾンビが見えるようにし、ごく細かな構造の調整でわずかな死角を作って、夜に村人がベッドで寝られるようにした。</p>
 <p>では、この干渉のある4コアの鉄トラップの効率はどうかというと、シングルコアの約1.5倍にとどまる、非常にひどい鉄トラップになる。理論上の最大値の35%ほどで、1時間に約670個しか取れない。</p>
 <p>ネットに出回っている4コアの鉄トラップに比べて、アイアンゴーレムの落下時間をできる限り短くしたにもかかわらず、検知範囲のせいで残りの3コアがスポーンのクールダウンを共有してしまうため、ティックが偶然重なって2〜4体が同時に出る場合を除けば、シングルコアと大して変わらなくなる。</p>
 <h2 id="s7">応用編その2</h2>
 <h3>干渉のない4コア</h3>
 <p>これはすでに学んだ。複数のコアがきちんと動くには、コア間の間隔を十分に空けたうえで、各コアで生まれたアイアンゴーレムがほかのコアの検知範囲に入らないよう特に注意する必要がある。このとき検知範囲は村人によって最大約17.8ブロックまで大きくなりうるので、コアの間隔は16ブロックではなく18ブロック基準で取るのが確実だ。実際に後で出てくる8コアは17ブロックの余裕で作ったが、検知範囲が17.11ブロックの村人に、隣のコアのゴーレムがスポーン直後に最大8ティック触れていることが1ティック単位の記録で確認された。ただしその瞬間が村人の検知タイミングと重ならなかったため、2時間で実際に検知されたのは0回だった。<br>次は4コアの例だ。</p>
-<figure><img src="../research/iron-farm/19.webp" alt="" width="1600" height="958" decoding="async"></figure><p class="cap">全体（横）</p>
-<figure><img src="../research/iron-farm/20.webp" alt="" width="1600" height="1577" decoding="async"></figure><p class="cap">処理場</p>
-<figure><img src="../research/iron-farm/21.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">スポーン場</p>
-<figure><img src="../research/iron-farm/22.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">村人とゾンビの空間</p>
-<figure><img src="../research/iron-farm/23.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">全体（上）</p>
-<figure><img src="../research/iron-farm/24.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">ゴーレムのスポーンを試みられる範囲</p>
+<figure><img src="../research/iron-farm/19.webp" alt="" width="1600" height="958" loading="lazy" decoding="async"></figure><p class="cap">全体（横）</p>
+<figure><img src="../research/iron-farm/20.webp" alt="" width="1600" height="1577" loading="lazy" decoding="async"></figure><p class="cap">処理場</p>
+<figure><img src="../research/iron-farm/21.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure><p class="cap">スポーン場</p>
+<figure><img src="../research/iron-farm/22.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure><p class="cap">村人とゾンビの空間</p>
+<figure><img src="../research/iron-farm/23.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure><p class="cap">全体（上）</p>
+<figure><img src="../research/iron-farm/24.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure><p class="cap">ゴーレムのスポーンを試みられる範囲</p>
 <p>村人の空間の各角を基準に四方8ブロックまで使えるが、検知範囲を気にする必要があったため、このような特殊な（凸）形になった。</p>
-<figure><img src="../research/iron-farm/25.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">ゴーレムの検知範囲</p>
+<figure><img src="../research/iron-farm/25.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure><p class="cap">ゴーレムの検知範囲</p>
 <p>互いのコアと処理施設の範囲に入らないよう、中心から各コアまでの距離をかなり空けた。ゴーレムの当たり判定を考えて1ブロックの余裕を持たせた。</p>
-<figure><img src="../research/iron-farm/26.webp" alt="" width="1600" height="1588" decoding="async"></figure>
+<figure><img src="../research/iron-farm/26.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure>
 <p>白い枠で区切ったのが互いの範囲に入らない領域だ。各コアと処理施設は、基本値16ブロック基準で互いの検知範囲から外れている。</p>
 <p>この鉄トラップは水を使わない。シングルコア（地上）の鉄トラップのように10×10のスポーン場の真ん中に穴を開けて水で流す方式は、このように広いスポーン場では遅く、次のサイクルに大きく影響するので、アイアンゴーレムが敵を見つけたときに速く移動することを利用した。<br>アイアンゴーレムの落下地点から水平・垂直に十分な距離を取ってゴーレムを誘導しつつ、ゾンビが攻撃されない適切な距離を見つけた。</p>
 <p>結果的に理論上の最大値の平均88.6%ほどで、1時間に約1,700個という満足できる期待値を出せた。</p>
@@ -273,60 +273,60 @@ article .date { margin-top: 56px; }
 <h2 id="s9">応用編その4</h2>
 <h3>8コア</h3>
 <p>4コアにさらに2階を作るなら、1階の施設をそのまま2階に積めばよいと思うかもしれない。</p>
-<figure><img src="../research/iron-farm/28.webp" alt="" width="1600" height="1447" decoding="async"></figure><p>しかしそうすると、2階から落ちたアイアンゴーレムが1階の村人の検知範囲に入ってしまうので干渉が起きる。</p>
-<figure><img src="../research/iron-farm/29.webp" alt="" width="1600" height="1826" decoding="async"></figure><p>したがってスポーン場の形はそのままにして、十字形の幅3の通路でアイアンゴーレムを運び、真ん中から落とす必要がある。最初から水で押すと遅いので、ゾンビで誘導してから水で押した。</p>
+<figure><img src="../research/iron-farm/28.webp" alt="" width="1600" height="1447" loading="lazy" decoding="async"></figure><p>しかしそうすると、2階から落ちたアイアンゴーレムが1階の村人の検知範囲に入ってしまうので干渉が起きる。</p>
+<figure><img src="../research/iron-farm/29.webp" alt="" width="1600" height="1826" loading="lazy" decoding="async"></figure><p>したがってスポーン場の形はそのままにして、十字形の幅3の通路でアイアンゴーレムを運び、真ん中から落とす必要がある。最初から水で押すと遅いので、ゾンビで誘導してから水で押した。</p>
 <p>この方式で4つのコアを配置した結果はこうだ。</p>
 <div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">2階 ゾンビ誘導方式</th></tr><tr><td><p>1時間あたりのゴーレム</p></td><td><p>最大値に対する効率</p></td><td><p>1時間あたりの鉄</p></td></tr><tr><td><p class="c">321.5体</p></td><td><p class="c"><strong>67.0%</strong></p></td><td><p class="c">約1,290個</p></td></tr></tbody></table></div>
 <p>落下方式はすばやく範囲の外へ出られるが、水で押すと水平移動にかなりの時間がかかり、効率が落ちる。アイアンゴーレムがゾンビを通り過ぎたあと、ゾンビのほうへ向かって流れに逆らう力が生まれることも大きな理由だ。</p>
 <p>スポーン場の面積を少し減らし、ゾンビの誘導半径を広げ、水路もできるだけ短く設計し、中央の空間側にスケルトンを置いてアイアンゴーレムを攻撃させ、ゴーレムを再び中央へ誘導するなど、あらゆる方法を試した結果、約74%まで効率を上げられた。</p>
 <div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">2階 スケルトン二段誘導方式</th></tr><tr><td><p>1時間あたりのゴーレム</p></td><td><p>最大値に対する効率</p></td><td><p>1時間あたりの鉄</p></td></tr><tr><td><p>356体</p></td><td><p><strong>74.1%</strong></p></td><td><p>約1,420個</p></td></tr></tbody></table></div>
 <p>しかし水平移動の限界を越えられなかったので、別の方法を使う必要があった。レッドストーンとネザーポータルを使わないと決めていたので、選べる方法は「泡の柱」だ。</p>
-<figure><img src="../research/iron-farm/30.webp" alt="" width="1496" height="920" decoding="async"></figure><p>ソウルサンドを使った上昇流の泡の柱は、ほぼすべてのエンティティを上へ持ち上げられ、最高速度は秒速15ブロックにもなる。これを使えば、1階とは逆にアイアンゴーレムを村人の検知範囲より上へ送れる。</p>
-<figure><img src="../research/iron-farm/31.webp" alt="" width="1600" height="1387" decoding="async"></figure>
-<figure><img src="../research/iron-farm/32.webp" alt="" width="1584" height="1350" decoding="async"></figure>
+<figure><img src="../research/iron-farm/30.webp" alt="" width="1496" height="920" loading="lazy" decoding="async"></figure><p>ソウルサンドを使った上昇流の泡の柱は、ほぼすべてのエンティティを上へ持ち上げられ、最高速度は秒速15ブロックにもなる。これを使えば、1階とは逆にアイアンゴーレムを村人の検知範囲より上へ送れる。</p>
+<figure><img src="../research/iron-farm/31.webp" alt="" width="1600" height="1387" loading="lazy" decoding="async"></figure>
+<figure><img src="../research/iron-farm/32.webp" alt="" width="1584" height="1350" loading="lazy" decoding="async"></figure>
 <ol><li><p>アイアンゴーレムは上へ向かうので、村人の空間はできるだけ下に置く（スポーン場基準で−6ブロック）。</p></li><li><p>柱の水があふれてゴーレムを周りへ押し出してはいけないが、同時にスポーン場の水によってゴーレムが泡の柱まで近づける必要がある。</p></li><li><p>アイアンゴーレムが柱にはまって上がれなくなるのを防ぐ必要があり、上がったあとは村人の検知範囲に入ってはいけない。</p></li></ol>
 <p>上の条件をすべて守りつつ、スポーン空間も十分に取れるように設計した。</p>
 <p>既存の4コア（1階）は、処理施設の簡素化とスポーン場の最大の広さのためにゾンビで誘導する方式を使ったが、その方式が強制されるわけではまったくないので、今回の8コアでは1階も2階と同じく水で押して中央へ落とす方式を使った。</p>
-<figure><img src="../research/iron-farm/33.webp" alt="" width="1600" height="1406" decoding="async"></figure>
-<figure><img src="../research/iron-farm/34.webp" alt="" width="1404" height="1194" decoding="async"></figure>
+<figure><img src="../research/iron-farm/33.webp" alt="" width="1600" height="1406" loading="lazy" decoding="async"></figure>
+<figure><img src="../research/iron-farm/34.webp" alt="" width="1404" height="1194" loading="lazy" decoding="async"></figure>
 <p>スポーン場と村人の空間はシングルコア（地上）とほぼ同じで、スポーン場は最初の4コアとほぼ同じなので、特に説明することはない。</p>
 <p>あとは1階の4コアともう4コアを、それぞれの高さに気をつけながら組み合わせればよい。</p>
 <div class="tw"><table><tbody><tr><td>1階の村人 ↔ 1階のスポーン場</td><td>6ブロック下（生成限界 −6）</td></tr><tr><td>2階の村人 ↔ 2階のスポーン場</td><td>6ブロック上（生成限界 +6）</td></tr><tr><td>1階の村人 ↔ 2階の村人</td><td>14ブロック</td></tr><tr><td>1階の村人 ↔ 2階のスポーン場 / 2階の村人 ↔ 1階のスポーン場</td><td>20ブロック</td></tr><tr><td>1階のスポーン場 ↔ 2階のスポーン場</td><td>26ブロック</td></tr><tr><td>1階の村人 ↔ 1階の処理場 / 2階の村人 ↔ 2階の到着地点</td><td>20ブロック</td></tr><tr><td>同じ階の村人 ↔ 隣のコアのスポーン場（水平）</td><td>17ブロック</td></tr></tbody></table></div>
-<figure><img src="../research/iron-farm/35.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<figure><img src="../research/iron-farm/35.webp" alt="" width="1600" height="1587" loading="lazy" decoding="async"></figure>
 <p class="cap">8コア全体の断面図</p>
-<figure><img src="../research/iron-farm/36.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<figure><img src="../research/iron-farm/36.webp" alt="" width="1600" height="1587" loading="lazy" decoding="async"></figure>
 <p class="cap">ゴーレムの検知範囲</p>
-<figure><img src="../research/iron-farm/37.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<figure><img src="../research/iron-farm/37.webp" alt="" width="1600" height="1587" loading="lazy" decoding="async"></figure>
 <p class="cap">ゴーレムのスポーン範囲</p>
 <p>この8コアの鉄トラップの効率は次のとおりだ。</p>
 <div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">干渉のない8コア鉄トラップ</th></tr><tr><td></td><td>最大値に対する効率</td><td>1時間あたりの鉄</td></tr><tr><td>2階</td><td>90.7%</td><td>約1,740個</td></tr><tr><td>1階</td><td>85.8%</td><td>約1,650個</td></tr><tr><td>合計</td><td>88.3%</td><td>約3,390個</td></tr></tbody></table></div>
-<figure><img src="../research/iron-farm/38.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/39.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/40.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/41.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/42.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/43.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/44.webp" alt="" width="1920" height="1080" decoding="async"></figure><p class="cap">ゲーム内の写真</p>
+<figure><img src="../research/iron-farm/38.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="../research/iron-farm/39.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="../research/iron-farm/40.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="../research/iron-farm/41.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="../research/iron-farm/42.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="../research/iron-farm/43.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="../research/iron-farm/44.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"></figure><p class="cap">ゲーム内の写真</p>
 <p>これが、レッドストーン装置もネザーポータルもなしで、最もコスパよく最大効率に近づける8コアの鉄トラップになる。しかし全体の平均効率が88%ほどにとどまるのが物足りないなら、コスパを捨てて効率をさらに取ることもできる。</p>
 <h2 id="s10">応用編その5</h2>
 <h3>干渉のない8コア リニューアル</h3>
 <p>問題は単純で、解決方法も単純だ。シングルコア（地上）の1マスのスポーン場の方式を使い、アイアンゴーレムが生成されてすぐ、または1マス移動したあとに上昇か落下するように設計すれば、理論上50ティック以内にアイアンゴーレムを検知範囲の外まで移動させられる。</p>
-<figure><img src="../research/iron-farm/45.webp" alt="" width="1600" height="1587" decoding="async"></figure><p class="cap">全体の断面図</p>
-<figure><img src="../research/iron-farm/46.webp" alt="" width="1600" height="1390" decoding="async"></figure>
+<figure><img src="../research/iron-farm/45.webp" alt="" width="1600" height="1587" loading="lazy" decoding="async"></figure><p class="cap">全体の断面図</p>
+<figure><img src="../research/iron-farm/46.webp" alt="" width="1600" height="1390" loading="lazy" decoding="async"></figure>
 <p class="cap">2階スポーン場のソウルサンドの位置</p>
 <p>アイアンゴーレムが外側の縁にスポーンすると、はまったり外へ逃げたりする問題があるので、縁にはゴーレムがスポーンできないようにソウルサンドを置いた。（ソウルサンドでスポーンを防いでいるのではない。ソウルサンド自体はアイアンゴーレムがスポーンできるブロックで、水の柱のためにソウルサンドを置いているので、スポーン空間の高さ2、3に水があることでスポーンが制限されるのだ）</p>
 <p>ソウルサンドは縁の内側を基準に桂馬（チェスのナイト）の形に配置し、スポーン空間のどこからでも1マスの距離に泡の柱が届いて、当たり判定が1.4ブロックのアイアンゴーレムがスポーンするとすぐに上がるように設計した。</p>
-<figure><img src="../research/iron-farm/47.webp" alt="" width="1197" height="1033" decoding="async"></figure>
+<figure><img src="../research/iron-farm/47.webp" alt="" width="1197" height="1033" loading="lazy" decoding="async"></figure>
 <p class="cap">2階スポーン場の泡の柱</p>
 <p>このスポーン場の空間内のすべてのマス（立方体全体）に水源を置く必要がある。氷を斜めに置いて壊す方法がおすすめで、昆布を使ってもよい。</p>
-<figure><img src="../research/iron-farm/48.webp" alt="" width="1197" height="1033" decoding="async"></figure>
+<figure><img src="../research/iron-farm/48.webp" alt="" width="1197" height="1033" loading="lazy" decoding="async"></figure>
 <p class="cap">2階スポーン場のフェンスゲートの位置</p>
 <p>このフェンスゲートは、スポーン場のうち泡の柱ではないスポーン可能な場所すべての高さ2と3に設置する必要がある。フェンスゲートを使う理由は、スポーン場基準の高さ2と3に水があるのを防ぐためで、看板で代用できる。</p>
-<figure><img src="../research/iron-farm/49.webp" alt="" width="1197" height="1545" decoding="async"></figure>
+<figure><img src="../research/iron-farm/49.webp" alt="" width="1197" height="1545" loading="lazy" decoding="async"></figure>
 <p class="cap">2階上部の移動システム</p>
 <p>水が下や水平方向に流れないようにブロックを置いたあと、特定の場所に水を置いてブロックを壊すと、水の上側の流れを思いどおりに作れ、これによってアイアンゴーレムを真ん中に集めて送り出せるようになる。</p>
 <p>1階スポーン場</p>
-<figure><img src="../research/iron-farm/50.webp" alt="" width="1600" height="1351" decoding="async"></figure><p>1階は落下方式を使うので、アイアンゴーレムが落ちられる2×2の範囲の面積を確保するためにスポーン場のマス数が減ってしまい、横の長さを17まで伸ばしてようやく80マスを超え、計85マスのスポーン空間を確保できた。</p>
+<figure><img src="../research/iron-farm/50.webp" alt="" width="1600" height="1351" loading="lazy" decoding="async"></figure><p>1階は落下方式を使うので、アイアンゴーレムが落ちられる2×2の範囲の面積を確保するためにスポーン場のマス数が減ってしまい、横の長さを17まで伸ばしてようやく80マスを超え、計85マスのスポーン空間を確保できた。</p>
 <p>スポーン空間が約85マスなら、17×17 = 289列の中から1回選んだときにスポーン可能な列が出る確率は約29%で、10回すべて外れる確率は (1 − 85/289)^10 ≈ 3% だ。つまり計算上は召喚試行の約97%がスポーン場所を見つける。実際に記録用のModで測ってみると、ほかの条件をすべて満たしているのにスポーン場所が見つからずに失敗した割合は3.3%で、計算とほぼ一致した。</p>
 <p>縦軸は、すぐ隣のスポーンマスで生成されたアイアンゴーレムの当たり判定と重ならないよう、面積の小さいフェンスゲートで設計した。それ以外の縁は葉だ。</p>
 <p>1階下部の処理システム</p>
-<figure><img src="../research/iron-farm/51.webp" alt="" width="1600" height="1351" decoding="async"></figure>
+<figure><img src="../research/iron-farm/51.webp" alt="" width="1600" height="1351" loading="lazy" decoding="async"></figure>
 <p>落ちたアイアンゴーレムが外側の縁の上に落ちて経路から外れないよう、面積の小さいフェンスですべての縁を囲むように設計した。この設計で多くのデータを集めた結果、経路から外れたログは0で、問題なく動いた。</p>
-<figure><img src="../research/iron-farm/52.webp" alt="" width="1298" height="1260" decoding="async"></figure>
+<figure><img src="../research/iron-farm/52.webp" alt="" width="1298" height="1260" loading="lazy" decoding="async"></figure>
 <p>さらに、スポーン空間が広くなるにつれ、ゾンビの空間を上か下の高さ1ブロックだけでふさいだ場合、特定の角度でアイアンゴーレムがゾンビに気づいて落ちまいとする力が生まれ、ティックの遅れが出るので、2階はこの配置をそのまま使えばよいが、1階はゾンビの空間が外から見えないよう、高さ2ブロックで四方をすべて囲む必要がある。（村人からは見えるように、計6ブロック）</p>
 <p>この8コアリニューアル鉄トラップの効率は次のとおりだ。</p>
 <div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">区分（/h）</p></td><td class="hl-orange"><p class="c">リニューアル前</p></td><td class="hl-purple"><p class="c">リニューアル後</p></td></tr><tr><td><p class="c"><strong>ゴーレム総数</strong></p></td><td><p class="c">847.2体（88.3%）</p></td><td><p class="c"><strong>919.0体（95.7%）</strong></p></td></tr><tr><td><p class="c">1階</p></td><td><p class="c">412.0体（85.8%、鉄≈1,650）</p></td><td><p class="c">457.0体（95.2%、鉄≈1,830）</p></td></tr><tr><td><p class="c">2階</p></td><td><p class="c">435.2体（90.7%、鉄≈1,740）</p></td><td><p class="c">462.0体（96.3%、鉄≈1,850）</p></td></tr><tr><td><p class="c"><strong>鉄の合計</strong></p></td><td><p class="c">≈3,390個</p></td><td><p class="c"><strong>≈3,680個</strong>（鉄ブロック≈408個）</p></td></tr></tbody></table></div>
@@ -334,10 +334,10 @@ article .date { margin-top: 56px; }
 <div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">区分</p></td><td class="hl-gray"><p class="c">増加率</p></td><td class="hl-gray"><p class="c">効率の変化</p></td></tr><tr><td><p class="c">1階</p></td><td><p class="c"><strong>+10.9%</strong> (412.0 → 457.0)</p></td><td><p class="c">85.8% → <strong>95.2%</strong> (+9.4%p)</p></td></tr><tr><td><p class="c">2階</p></td><td><p class="c"><strong>+6.2%</strong> (435.2 → 462.0)</p></td><td><p class="c">90.7% → <strong>96.3%</strong> (+5.6%p)</p></td></tr><tr><td><p class="c">合計</p></td><td><p class="c"><strong>+8.5%</strong> (847.2 → 919.0)</p></td><td><p class="c">88.3% → <strong>95.7%</strong> (+7.5%p)</p></td></tr></tbody></table></div>
 <p>2階よりも1階の伸びが約+11%と目立つ。作業量の多い2階はそのままにして1階だけ作り直しても問題なさそうなので、それぞれの状況に合ったトラップを選ぼう。</p>
 <p>［ゲーム内の写真］</p>
-<figure><img src="../research/iron-farm/53.webp" alt="" width="1920" height="1080" decoding="async"></figure>
+<figure><img src="../research/iron-farm/53.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"></figure>
 <p>さらに、村人の空間はこの形を最終案とした。最初に村人を入れるときはベッドの頭側のブロックをなくさないとリンクできず、リンクしたあとはベッドの頭側をガラスでふさいで村人の空間を狭くする。</p>
-<figure><img src="../research/iron-farm/54.webp" alt="" width="1197" height="905" decoding="async"><img src="../research/iron-farm/55.webp" alt="" width="1005" height="585" decoding="async"></figure>
-<figure><img src="../research/iron-farm/56.webp" alt="" width="1920" height="1080" decoding="async"></figure>
+<figure><img src="../research/iron-farm/54.webp" alt="" width="1197" height="905" loading="lazy" decoding="async"><img src="../research/iron-farm/55.webp" alt="" width="1005" height="585" loading="lazy" decoding="async"></figure>
+<figure><img src="../research/iron-farm/56.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"></figure>
 <p>村人が1日に1回以上寝ないと鉄トラップが壊れずに動き続けないので、村人のパニック状態を保ちつつ、ときどき一瞬だけパニックが解ける時間が必要だ。その一瞬に村人がベッドに横になれ、横になった村人が再びゾンビと目が合ってパニックになり起き上がるという仕組みだ。<br>この設計は、ベッドの端の狭い座標に村人が立ったときに葉でゾンビが隠れてパニックが一時的に解けるようにしているが、ときどき村人3人が並んで安全地帯に立った場合、一定時間トラップが止まることが実測された。（2時間で158回の召喚失敗）<br>ベッドの足側の葉1つはそれを防ぐ役割だ。村人3人が並んで立てないよう空間を狭くする理由もあり、村人同士がずっとぶつかり合って一か所にじっとしていられないようにする理由もある。（修正後、その理由による召喚失敗は0回）</p>
 <p>その後、村人の空間を最終案に変え、自作の記録用Modでゲーム内時間2時間を測り直したところ、8つのコアすべてで検知タイミングが良く、1時間あたり943.5体（効率98.3%、鉄約3,770個）まで出た。検知タイミングはワールドを読み込むたびに新しく決まるので、このトラップの効率はタイミングの運によっておおよそ93〜98%の間で動くと考えればよい。</p>
 <h2 id="s11">測定方法</h2>
@@ -351,7 +351,7 @@ article .date { margin-top: 56px; }
 <p>多くの労力と時間と資源をかけたので、このページの資料が無断で使われることは望まない。資料を使う際は出典を明記してほしい。</p>
 <p>この記事を書いている今も、1階に8コアを詰め込んで1時間に鉄4500個以上を生産するという不可能な数字（8コアの理論上の最大値は1時間にゴーレム960体、鉄約3,840個だ）で人の関心を集める動画を目にしている。検証されていない虚偽で再生数を稼ぎ、金銭的な利益を得るさまざまな行為を非難する。</p>
 <p>あらためて、このページを訪れ、ここまで読んでくれたあなたに感謝する。</p>
-<figure><img src="../research/iron-farm/57.webp" alt="" width="1208" height="824" decoding="async"></figure>
+<figure><img src="../research/iron-farm/57.webp" alt="" width="1208" height="824" loading="lazy" decoding="async"></figure>
 
 
 <p class="date">最終更新日：2026年12月15日</p>
@@ -362,5 +362,12 @@ article .date { margin-top: 56px; }
   シードマップはMojang Studios・Microsoftとは関係のない非公式のファンツールです。MinecraftはMojang Synergies ABの商標です。<br>
   地形・構造物の計算: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (MITライセンス, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (MITライセンス)
 </footer>
+<script>
+{ const imgs = [...document.querySelectorAll('article img[loading="lazy"]')];
+  const next = i => { if (i >= imgs.length) return; const im = imgs[i]; im.loading = "eager";
+    if (im.complete) next(i + 1); else { im.addEventListener("load", () => next(i + 1), { once: true }); im.addEventListener("error", () => next(i + 1), { once: true }); } };
+  const go = () => setTimeout(() => next(0), 300);
+  if (document.readyState === "complete") go(); else window.addEventListener("load", go, { once: true }); }
+</script>
 </body>
 </html>

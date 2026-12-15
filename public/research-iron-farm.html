@@ -89,44 +89,44 @@ article .date { margin-top: 56px; }
 <ol><li><p>서바이벌에서 초반에 가장 많이 필요하며 유용한 광물을 꼽으라면 거의 대부분의 유저가 &#39;철&#39;을 선택할 것이다. 희귀한 광물인 다이아몬드 바로 아래 단계의 도구와 방어구를 만들 수 있으며 주민 거래에도 사용되고 여러 레드스톤 장치에도 철이 들어가기에 이 &#39;철&#39;을 빠르고 쉽고 대량으로 얻을 수 있다는 것은 게임의 난이도를 낮추고 쾌적한 플레이를 할 수 있음을 뜻한다.</p></li><li><p>흔히 유튜브에 쉬운 철공장 따위를 검색하여 그대로 따라해 사용하게 되는데 상당수가 선전하는 만큼의 철 생산량을 실제로 생산하지 못하기에 이번에 기본으로 돌아가 철 골렘이 어디에 왜 스폰하게 되며 이것을 어떻게 처리해야 높은 효율을 얻을 수 있는지 설명하려고 한다.</p></li><li><p>들어가기에 앞서 이 글은 자바 에디션 전용으로 작성된 글이다. 에디션에 따라 스폰 로직이 매우 다르기에 베드락은 전용 원리에 따라 다르게 지어야 하므로 이 글은 도움이 되지 않을 것이다.</p></li></ol>
 <h2 id="s1">들어가기에 앞서</h2>
 <p>자바 에디션에서 철 골렘이 스폰되는 경우는 총 4가지로 볼 수 있다. </p>
-<figure><img src="research/iron-farm/01.webp" alt="" width="1600" height="750" decoding="async"></figure>
+<figure><img src="research/iron-farm/01.webp" alt="" width="1600" height="750" loading="lazy" decoding="async"></figure>
 <p>첫 번째는 마을이 처음 생성될 때 마을 회관(종이 있는 광장) 근처에 철 골렘 1마리가 함께 생성되는 경우다. </p>
-<figure><img src="research/iron-farm/02.webp" alt="" width="1552" height="736" decoding="async"></figure>
+<figure><img src="research/iron-farm/02.webp" alt="" width="1552" height="736" loading="lazy" decoding="async"></figure>
 <p>두 번째는 플레이어가 철 블록 4개와 조각된 호박 1개로 철 골렘을 직접 소환하는 경우다. </p>
-<figure><img src="research/iron-farm/03.webp" alt="" width="1600" height="757" decoding="async"></figure>
+<figure><img src="research/iron-farm/03.webp" alt="" width="1600" height="757" loading="lazy" decoding="async"></figure>
 <p>세 번째는 주민 5명이 모여 회의를 거쳐 철 골렘을 스폰시키는 경우다. </p>
-<figure><img src="research/iron-farm/04.webp" alt="" width="1600" height="757" decoding="async"></figure>
+<figure><img src="research/iron-farm/04.webp" alt="" width="1600" height="757" loading="lazy" decoding="async"></figure>
 <p>마지막으로 공황 상태에 빠진 주민이 주변 주민과 함께(자신 포함 3명) 소환하는 경우다. </p>
 <p>첫 번째와 두 번째는 대량 생산과 거리가 상당히 멀고 세 번째는 속도가 느리다. 따라서 마지막 공황 상태를 이용해야 하며 보통은 &#39;좀비&#39;와 계속 눈이 마주치게 하여 공황을 일으키고 주변에 철 골렘을 스폰시키는 방향으로 철공장을 짓게 된다.</p>
 <p>문제는 철 골렘 스폰 공간과 주민의 스폰 쿨타임에 있다. 하나씩 살펴보자.</p>
 <h2 id="s2">주민의 철 골렘 스폰 시도 영역</h2>
-<figure><img src="research/iron-farm/05.webp" alt="" width="1600" height="888" decoding="async"></figure>
+<figure><img src="research/iron-farm/05.webp" alt="" width="1600" height="888" loading="lazy" decoding="async"></figure>
 <p>먼저 스폰 공간이다. 스폰 시도가 일어날 때, 소환을 시도하는 주민 1명의 발 좌표 칸을 기준으로 수평 범위(반경) 8칸, 수직 범위(반경) 6칸의 직육면체 공간 안에서 스폰 가능한 공간을 찾고 스폰 시도를 한다. </p>
-<figure><img src="research/iron-farm/06.webp" alt="" width="1600" height="1566" decoding="async"></figure>
+<figure><img src="research/iron-farm/06.webp" alt="" width="1600" height="1566" loading="lazy" decoding="async"></figure>
 <p>이때 3제곱 부피에 해당하는 모든 칸에 스폰 시도를 하는 게 아니라 위에서 봤을 때의 정사각형 즉, 2제곱 면적 17x17 열 중에서 무작위로 열을 10번 뽑아서(같은 열이 다시 뽑힐 수도 있다) 그중 처음으로 스폰 시도에 성공한 자리에 골렘이 나오게 된다.<br> 1개의 열을 뽑을 때마다 해당 열을 주민 발 높이 +6에서 아래로 한 칸씩 내려가며(+6부터 −6까지 총 13칸) 탐색하게 되는데 해당 칸이 공기나 액체임과 동시에 그 바로 아래 블록이 골렘이 스폰할 수 있는 블록일 경우 소환 시도를 한다. 이때 바닥 블록은 꽉 찬 블록이어야 하며 유리(색유리 포함), 나뭇잎, 얼음, 발광석, 바다 랜턴, TNT, 신호기 등은 제외된다. 발 칸은 공기나 액체여야 하므로 표지판, 버튼, 횃불, 카펫, 다락문, 울타리 문처럼 공기가 아닌 블록이 있으면 안 된다. 그 위 두 칸(높이 2, 3)은 꽉 찬 블록, 레드스톤 신호원, 레일, 액체(물에 잠긴 블록 포함)가 아니어야 하며, 열린 울타리 문이나 표지판은 있어도 된다. 마지막으로 다른 엔티티와 겹치지 않아야 한다. 골렘의 몸(가로 1.4)이 옆 칸 블록에 걸치는지는 검사하지 않는다. 만약 실패했다면 더 아래로 내려가지 않고 바로 다음 열로 넘어가게 된다.</p>
 <h2 id="s3">주민의 철 골렘 스폰 대기 시간</h2>
 <p>다음은 스폰 쿨타임이다. 기본적으로 주민은 월드를 불러올 때 정해지는 각자 고유의 철 골렘 감지 박자를 가진다. 주기는 200틱에 한 번 감지로 동일하지만 해당 틱이 언제 시작되었는가는 주민마다 다 다르다는 뜻이다. </p>
-<figure><img src="research/iron-farm/07.webp" alt="" width="1600" height="1541" decoding="async"></figure>
+<figure><img src="research/iron-farm/07.webp" alt="" width="1600" height="1541" loading="lazy" decoding="async"></figure>
 <p>이때 철 골렘 감지란 각 주민의 몸(히트박스)을 사방으로 16칸씩 늘린 직육면체 공간을 뜻하며 여기에 철 골렘 히트박스가 조금이라도 들어와 있다면 해당 주민은 철 골렘이 있다고 판단하여 600틱 후에야 철 골렘 스폰 시도를 할 수 있게 된다. 여기서 16칸은 기본값이며, 실제 감지 범위는 주민이 태어날 때 ±11.5% 안에서 무작위로 정해져 주민마다 약 14.2~17.8칸으로 조금씩 다르다(직접 잰 주민 24명은 14.23~17.11칸). 이 글의 그림에 나오는 감지 범위는 모두 기본값 16칸 기준으로 그렸다. 따라서 철 골렘 스폰 후 주민 3명 중 가장 먼저 돌아오는 감지 차례(늦어도 200틱 이내)에 철 골렘 감지가 되지 않아야 기본적으로 효율이 좋은 철공장이라는 의미가 되겠다. 골렘이 소환되는 순간 근처 주민 모두가 바로 600틱 대기를 받으므로, 골렘이 소환된 시점으로부터 최대한 빠르게 사라져야 소환 간격이 최저치인 600틱이 될 확률이 높아지고 감지 박자가 나쁘면 700~800틱으로 밀린다.</p>
 <p>추가로 주민은 24,000틱(20분) 안에 한 번은 침대에서 잔 이력이 있어야 철 골렘 생성 시도를 할 수 있으며 소환을 시도하는 주민 주변(±10칸)에 이 조건들을 모두 갖춘 주민이 자신을 포함해 3명 이상 있어야 한다. 이때 공황 상태여야 하는 것은 소환을 시도하는 주민 1명뿐이며 나머지 주민은 공황 상태일 필요가 없다.</p>
 <p>골렘이 소환된 후로 600틱 대기 시간이 존재하기에 1시간에 스폰될 수 있는 철골렘의 수 최대값이 정해지게 되며 이것을 이론상 최대값이라고 부르겠다. 주민 3명 기준 1시간에 최대 120마리가 스폰될 수 있고 철골렘 한 마리당 3~5개의 철이 드랍되기에 얻을 수 있는 철은 평균 480개 정도가 된다.</p>
 <h3>정리하자면</h3>
 <ol><li><p>공황 상태인 주민은 100틱마다 철 골렘 스폰 시도를 하며, 이때 반경 10블록 내에 최근 20분 안에 잔 적이 있고 철 골렘을 감지하지 않은 주민이 자신을 포함해 3명 이상 있어야 한다.</p></li><li><p>주민은 각자 다른 박자로 200틱마다 반경 약 16블록(주민마다 약 14~18블록) 내 철 골렘을 감지하며 스폰 직후 600틱 쿨다운 후에 주위 철 골렘 감지가 되지 않았을 때 다시 스폰 시도를 할 수 있다.</p></li><li><p>따라서 철 골렘이 감지 범위를 빠르게 벗어난다면 철 골렘 스폰 간격은 스폰 쿨타임 600 + 감지 주기 0~200으로 최소 600, 최대 800틱이 된다. 반대로 철 골렘이 죽기까지 오래 걸려 감지 범위 안에 오래 남아 있다면, 남아 있는 만큼 1000틱 또는 그 이상까지 밀려날 수 있다.</p></li></ol>
 <h2 id="s4">흔히 발생하는 여러 오류들</h2>
-<figure><img src="research/iron-farm/08.webp" alt="" width="1600" height="776" decoding="async"><img src="research/iron-farm/09.webp" alt="" width="1600" height="665" decoding="async"></figure><p>다음으로 넘어가기 전에 인터넷 서칭으로 찾을 수 있는 간단한 철공장 디자인을 몇 개 보도록 하자.</p>
+<figure><img src="research/iron-farm/08.webp" alt="" width="1600" height="776" loading="lazy" decoding="async"><img src="research/iron-farm/09.webp" alt="" width="1600" height="665" loading="lazy" decoding="async"></figure><p>다음으로 넘어가기 전에 인터넷 서칭으로 찾을 수 있는 간단한 철공장 디자인을 몇 개 보도록 하자.</p>
 <p>해당 철공장들은 대부분 같은 문제점을 공유한다.</p>
 <ol><li><p>스폰장 크기가 작아 스폰 실패가 빈번하게 일어난다.</p></li><li><p>철 골렘이 용암까지 가는 시간과 죽기까지의 시간이 꽤 오래 걸리기에 심하면 주민의 철 골렘 감지가 2회까지 뒤로 밀리게 된다.</p></li><li><p>낮 또는 밤에 공장이 멈추게 된다.</p></li></ol>
 <p>이것은 스폰 간격이 1000틱 이상까지 하락(40% 이상 손실)할 수 있음을 의미하며 따라서 최대의 효율을 가지기 위해서는 철 골렘의 스폰 시점으로부터 주민의 감지 범위를 얼마나 빠르게 벗어나느냐가 핵심이 되겠다. 초반에는 레드스톤 장치나 네더 차원문을 사용할 수 없으므로 선택할 수 있는 것은 &#39;중력&#39;이다.</p>
 <p>주민이 있는 곳으로부터 아래로 19칸(감지 범위 16 + 철 골렘 히트박스 약 3)의 공간을 확보하게 된다면 철 골렘이 감지 범위에서 벗어날 수 있게 되므로 주민의 철 골렘 감지가 이루어질 때 철 골렘이 스폰장에 남아있는 것을 방지할 수 있게 된다. 다만 감지 범위가 큰 주민(최대 약 17.8칸)까지 생각하면 철 골렘이 오래 머무는 곳은 1~2칸 더 아래에 두는 것이 안전하다. 예시를 몇 개 보여주겠다.</p>
 <h2 id="s5">효율적인 철공장</h2>
-<figure><img src="research/iron-farm/10.webp" alt="" width="1600" height="1799" decoding="async"></figure><p class="cap">효율적인 철공장(지하)</p>
+<figure><img src="research/iron-farm/10.webp" alt="" width="1600" height="1799" loading="lazy" decoding="async"></figure><p class="cap">효율적인 철공장(지하)</p>
 <p>가장 만들기 쉬운 형태이다. 주민과 좀비를 가둔 공간으로부터 아래쪽 19칸의 공간을 확보하여 용암으로 처리한다. 지상의 철 골렘 스폰 공간에서 실제로 사용할 공간을 제외하고 나머지 부분은 삽으로 눌러 철 골렘 스폰을 한정시켜야 한다.<br>다만 철 골렘이 위에서 생성되어 아래로 떨어질 때까지 주민의 높이를 지나야 하므로 평균 감지 틱이 조금 더 높을 수 있다.</p>
-<figure><img src="research/iron-farm/11.webp" alt="" width="1133" height="1929" decoding="async"></figure>
+<figure><img src="research/iron-farm/11.webp" alt="" width="1133" height="1929" loading="lazy" decoding="async"></figure>
 <p class="cap">효율적인 철공장(지상)</p>
 <p>주민 공간을 스폰장보다 위에 배치시켜 철 골렘 감지 틱을 최소화하였다. 주민이 밟고 있는 블록은 철 골렘 스폰 시도에서 자유로움과 동시에(탐지를 통과하는) 꽉 차있어 질식 판정을 가지고 있는 블록이어야 한다. 주민이 해당 블록에서 공황에 걸려 돌아다닐 수 있음과 동시에 그 밑의 스폰장의 스폰을 방해하지 않아야 한다는 의미이며 여기에는 바다랜턴, tnt, 발광석 등이 있다. 하지만 해당 블록들은 야생 초반에 구하는 것이 쉽지 않으므로 아무 풀블록(full block)을 사용하되 해당 1x3 블록 위에 실, 횃불, 버튼 등을 설치하여 탐지를 통과시킬 수 있다.</p>
 <p><br>철 골렘의 낙하 종착점인 호퍼가 아닌 3칸 위 용암으로부터 다시 3칸(총 6칸)의 공간을 확보하는 이유는 철 골렘의 낙하 도중 용암의 감속 로직에 따라 철 골렘의 감지 범위 탈출에 미세한 틱 지연이 일어나는 것을 방지하기 위해서다. 위의 지하 방식처럼 물로 밀어 옆에서 처리하게 된다면 총 22칸이 아닌 19칸만 확보해도 무방하다.</p>
 <h2 id="s6">심화편</h2>
-<figure><img src="research/iron-farm/12.webp" alt="" width="1288" height="616" decoding="async"></figure>
+<figure><img src="research/iron-farm/12.webp" alt="" width="1288" height="616" loading="lazy" decoding="async"></figure>
 <p>이제 우리는 철공장의 정의와 원리와 설계에 대해 알게 되었다. 이 다음은 심화 과정이다.</p>
 <p>앞서 잠깐 설명했듯이 주민은 해당 청크가 로딩될 때 정해지는 철 골렘 감지 주기를 가진다. 해당 주기는 200틱으로 모든 주민이 동일하지만 해당 200틱이 언제 &#39;시작되었는가&#39;는 랜덤으로 다 다르기에 철 골렘의 생성 직후 1틱만에 처리할 수 있다고 가정해도, 주민의 철 골렘 감지 200틱 주기 박자와 소환 시도의 100틱 주기가 맞물리게 되면 600틱 대비 최대 200틱이 밀리게 된다.</p>
 <div class="beat" role="img" aria-label="주민 3명의 감지 박자에 따라 소환 간격이 600틱 또는 700틱이 되는 과정">
@@ -179,31 +179,31 @@ article .date { margin-top: 56px; }
 <p>주민 3명으로 만드는 단일 코어 철공장의 경우 주민 3명의 박자가 각각 다르므로 가장 늦게(또는 가장 오래) 골렘 감지를 갱신한 주민의 타이머와 100틱 소환 틱이 실제 다음 소환 시점을 결정하게 된다는 것이다. 이것은 장치로 해결할 수 있는 문제가 아니며 월드 재로딩으로 3명의 박자를 거의 비슷하게 맞춘다고 하더라도 주민이 침대에 눕는 시간과 공황에서 벗어나는 약간의 틱 지연으로 인해 600틱 고정은 이론 상 최대값으로 남는다.</p>
 <p><br>하지만 철 골렘이 주민 감지 범위를 벗어나는 시간이 작으면 작을수록 골렘 소환 주기가 600에 가깝게 될 확률이 높아지기에 철 골렘의 생성 직후 얼마나 빠르게 낙하할 수 있는가가 포인트가 되겠다.</p>
 <p>다음은 소환 범위 17x17을 극한으로 활용하여 철 골렘의 생성 지점 바로 옆을 낙하 지점으로 만든 배치이다.</p>
-<figure><img src="research/iron-farm/14.webp" alt="" width="1600" height="1471" decoding="async"><img src="research/iron-farm/15.webp" alt="" width="1581" height="1545" decoding="async"></figure>
+<figure><img src="research/iron-farm/14.webp" alt="" width="1600" height="1471" loading="lazy" decoding="async"><img src="research/iron-farm/15.webp" alt="" width="1581" height="1545" loading="lazy" decoding="async"></figure>
 <p>주민과 좀비가 있는 공간은 동일하지만 스폰장에서 스폰될 공간 1칸 바로 옆에 낙하 지점을 둬서 최단 거리로 철 골렘이 떨어질 수 있도록 하였고 철 골렘을 밀어낼 물은 가운데 유리 위에 배치해 철 골렘이 물의 원천에 스폰돼 움직이지 않는 일이 없도록 했다. </p>
 <p>스폰장 넓이만큼 철 골렘 처리 시설도 커질 수밖에 없었고 좌우 낙하 지점 가장 먼 거리가 처리시설 물 원천 옆에 오도록 해 혹시나 있을 탈출을 방지했다.</p>
 <p>해당 철공장의 경우 이론상 최대값 대비 평균 92.2%의 효율을 낼 수 있으며 주민의 감지 박자가 좋다면 99.3%까지 올라간 것을 확인했다.</p>
 <p>하지만 이정도로 철공장 시설이 커지게 된다면 주민 3명으로만 돌아가는 원코어 방식은 조금 아깝다고 느껴질 수 있다. 그래서 스폰장을 살짝 더 넓게 만든 다음, 두 개의 코어가 하나의 좀비를 공유하는 방식으로 총 4개의 코어 2마리의 좀비를 사용하는 철공장을 디자인해보았다.<br>인터넷 서칭으로 흔히 찾을 수 있는 4코어를 사용하면서 서로 철 골렘 감지 범위 간섭이 있는 방식을 그나마 최대한 효율적이게 바꿔보았다.</p>
-<figure><img src="research/iron-farm/16.webp" alt="" width="1600" height="1680" decoding="async"></figure>
+<figure><img src="research/iron-farm/16.webp" alt="" width="1600" height="1680" loading="lazy" decoding="async"></figure>
 <p>옆에서 본 모습이다. 1코어와는 다르게 대칭으로 만들 수 있었다.</p>
-<figure><img src="research/iron-farm/17.webp" alt="" width="1600" height="1566" decoding="async"></figure>
+<figure><img src="research/iron-farm/17.webp" alt="" width="1600" height="1566" loading="lazy" decoding="async"></figure>
 <p>위에서 본 스폰장이다.</p>
-<figure><img src="research/iron-farm/18.webp" alt="" width="1600" height="1566" decoding="async"></figure><p>스폰을 시도하는 주민을 기준으로 반경 10칸의 직육면체 공간 안에 있는 모든 주민은 소환에 참여한 것으로 간주되므로 코어를 늘리기 위해서는 최소 11칸의 간격을 둬야 했다. 추가로 좀비의 수를 최대한 줄이기 위해 두 개의 코어에 동시에 좀비가 보이게 하고 아주 세밀한 구조 조정으로 미세한 사각지대를 만들어 밤에 주민들이 침대에 누울 수 있게 하였다.</p>
+<figure><img src="research/iron-farm/18.webp" alt="" width="1600" height="1566" loading="lazy" decoding="async"></figure><p>스폰을 시도하는 주민을 기준으로 반경 10칸의 직육면체 공간 안에 있는 모든 주민은 소환에 참여한 것으로 간주되므로 코어를 늘리기 위해서는 최소 11칸의 간격을 둬야 했다. 추가로 좀비의 수를 최대한 줄이기 위해 두 개의 코어에 동시에 좀비가 보이게 하고 아주 세밀한 구조 조정으로 미세한 사각지대를 만들어 밤에 주민들이 침대에 누울 수 있게 하였다.</p>
 <p>그래서 이 간섭이 있는 4코어 철공장의 효율이 어떻게 되냐고 묻는다면 대략 1코어 대비 1.5배에 그치는 아주 형편없는 철공장이 되시겠다. 이론상 최대값의 35% 수준으로 1시간에 약 670개밖에 되지 않는다.</p>
 <p>인터넷에 떠돌아 다니는 4코어 철공장에 비해 철 골렘 낙하 시간을 최대한 줄인 것임에도 불구하고 철 골렘 감지 범위 때문에 나머지 3개의 코어가 철 골렘 스폰 쿨타임을 같이 공유하게 되는 바람에 틱이 우연히 겹쳐 2~4마리의 철 골렘이 동시에 나오는 것이 아닌 이상 1코어와 다를 것이 크게 없어진다.</p>
 <h2 id="s7">심화 심화편</h2>
 <h3>비간섭 4코어</h3>
 <p>우리는 이미 배웠다. 여러 개의 코어가 제대로 동작하기 위해서는 코어간의 간격을 충분히 벌린 다음 각 코어에서 생산된 철 골렘이 다른 코어의 감지 범위를 침범하지 않도록 하는 각별한 주의가 필요하다. 이때 감지 범위는 주민마다 최대 약 17.8칸까지 커질 수 있으므로 코어 간격은 16칸이 아니라 18칸 기준으로 잡는 것이 확실하다. 실제로 뒤에 나올 8코어는 17칸 여유로 지었는데, 감지 범위가 17.11칸인 주민에게 옆 코어 골렘이 스폰 직후 최대 8틱 동안 닿는 것이 1틱 단위 기록으로 확인되었다. 다만 그 순간이 주민의 감지 박자와 겹치지 않아 2시간 동안 실제로 감지된 경우는 0건이었다.<br>다음은 4코어의 예시이다.</p>
-<figure><img src="research/iron-farm/19.webp" alt="" width="1600" height="958" decoding="async"></figure><p class="cap">전체 모습(옆)</p>
-<figure><img src="research/iron-farm/20.webp" alt="" width="1600" height="1577" decoding="async"></figure><p class="cap">처리장</p>
-<figure><img src="research/iron-farm/21.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">스폰장</p>
-<figure><img src="research/iron-farm/22.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">주민과 좀비 공간</p>
-<figure><img src="research/iron-farm/23.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">전체 모습(위)</p>
-<figure><img src="research/iron-farm/24.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">골렘 스폰 시도 가능 구역</p>
+<figure><img src="research/iron-farm/19.webp" alt="" width="1600" height="958" loading="lazy" decoding="async"></figure><p class="cap">전체 모습(옆)</p>
+<figure><img src="research/iron-farm/20.webp" alt="" width="1600" height="1577" loading="lazy" decoding="async"></figure><p class="cap">처리장</p>
+<figure><img src="research/iron-farm/21.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure><p class="cap">스폰장</p>
+<figure><img src="research/iron-farm/22.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure><p class="cap">주민과 좀비 공간</p>
+<figure><img src="research/iron-farm/23.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure><p class="cap">전체 모습(위)</p>
+<figure><img src="research/iron-farm/24.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure><p class="cap">골렘 스폰 시도 가능 구역</p>
 <p>주민 공간의 각 꼭짓점을 기준으로 사방 8칸까지 가능하나 감지 범위를 신경써야 했기에 이와 같이 특수한(凸) 모양이 나오게 되었다.</p>
-<figure><img src="research/iron-farm/25.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">골렘 감지 구역</p>
+<figure><img src="research/iron-farm/25.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure><p class="cap">골렘 감지 구역</p>
 <p>서로의 코어와 처리 시설 범위를 침범하지 않게 중심으로부터 각 코어의 거리를 상당히 벌렸다. 골렘의 히트박스를 감안하여 1칸 여유를 두었다.</p>
-<figure><img src="research/iron-farm/26.webp" alt="" width="1600" height="1588" decoding="async"></figure>
+<figure><img src="research/iron-farm/26.webp" alt="" width="1600" height="1588" loading="lazy" decoding="async"></figure>
 <p>흰색 테두리로 구분한 것이 서로의 범위를 침범하지 않는 영역이다. 각 코어와 처리 시설이 서로의 감지 범위로부터 기본값 16칸 기준으로 벗어나있다.</p>
 <p>해당 철공장은 물을 사용하지 않는다. 1코어(지상) 철공장처럼 10x10의 스폰장에 가운데 구멍을 뚫어 물로 흘려보내는 방식은 위와 같이 넓은 스폰장을 사용할 경우 속도가 느려 다음 사이클에 영향을 크게 주기에 철 골렘이 적을 발견했을 때 빠른 속도로 이동할 수 있는 것을 이용했다.<br>철 골렘 낙하 지점으로부터 충분히 수평, 수직 거리를 벌려 철 골렘을 유도함과 동시에 좀비가 피격당하지 않는 적절한 거리를 찾게 되었다.</p>
 <p>결과적으로 이론 최대치의 평균 88.6% 수준으로 1시간에 약 1700개라는 만족스러운 기대값을 도출할 수 있었다.</p>
@@ -273,60 +273,60 @@ article .date { margin-top: 56px; }
 <h2 id="s9">심화 심화 심화 심화편</h2>
 <h3>8코어</h3>
 <p>4코어에서 추가로 2층을 만들려면 해당 1층의 시설을 그대로 2층으로 올려 지으면 된다고 생각할 수 있다. </p>
-<figure><img src="research/iron-farm/28.webp" alt="" width="1600" height="1447" decoding="async"></figure><p>하지만 그렇게 하면 2층에서 낙하한 철 골렘이 1층 주민의 감지 범위 안으로 들어가게 되므로 간섭이 발생한다.</p>
-<figure><img src="research/iron-farm/29.webp" alt="" width="1600" height="1826" decoding="async"></figure><p>따라서 스폰장 모양은 그대로 하되, 십자모양의 3폭의 길로 철 골렘을 이송해 가운데로 빠지게 해야 한다. 처음부터 물로 밀면 속도가 느리기에 좀비로 유도 후 물로 밀었다.</p>
+<figure><img src="research/iron-farm/28.webp" alt="" width="1600" height="1447" loading="lazy" decoding="async"></figure><p>하지만 그렇게 하면 2층에서 낙하한 철 골렘이 1층 주민의 감지 범위 안으로 들어가게 되므로 간섭이 발생한다.</p>
+<figure><img src="research/iron-farm/29.webp" alt="" width="1600" height="1826" loading="lazy" decoding="async"></figure><p>따라서 스폰장 모양은 그대로 하되, 십자모양의 3폭의 길로 철 골렘을 이송해 가운데로 빠지게 해야 한다. 처음부터 물로 밀면 속도가 느리기에 좀비로 유도 후 물로 밀었다.</p>
 <p>해당 방식으로 4개의 코어를 배치했을 때 결과는 이렇다.</p>
 <div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">2층 좀비 유도 방식</th></tr><tr><td><p>시간 당 골렘</p></td><td><p>최대값 대비 효율</p></td><td><p>시간 당 철 생산량</p></td></tr><tr><td><p class="c">321.5마리</p></td><td><p class="c"><strong>67.0%</strong></p></td><td><p class="c">약 1,290개</p></td></tr></tbody></table></div>
 <p>낙하 방식은 빠르게 범위 밖으로 나갈 수 있지만 물로 밀게 되면 수평 이동에 상당히 많은 시간이 소요되어 효율이 떨어지게 된다. 철 골렘이 좀비를 지나친 이후에 좀비에게로 향해 물살을 거스르는 힘이 발생하는 이유도 크다.</p>
 <p>스폰장 면적을 살짝 줄이고 좀비 유도 반경을 넓히고 물길도 최대한 짧게 설계하고 중앙 공간 쪽에 스켈레톤을 배치해 철 골렘을 공격하도록 하여 철 골렘을 다시 중앙으로 유도하는 등 온갖 방법을 다 사용한 결과, 약 74%까지 효율을 올릴 수 있었다.</p>
 <div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">2층 스켈레톤 2차 유도 방식</th></tr><tr><td><p>시간 당 골렘</p></td><td><p>최대값 대비 효율</p></td><td><p>시간 당 철 생산량</p></td></tr><tr><td><p>356마리</p></td><td><p><strong>74.1%</strong></p></td><td><p>약 1,420개</p></td></tr></tbody></table></div>
 <p>하지만 수평 이동의 한계를 넘지 못했기에 다른 방식을 사용해야 했다. 레드스톤과 네더 차원문을 사용하지 않기로 했으므로 선택할 수 있는 방식은 &#39;거품 기둥&#39;이다.</p>
-<figure><img src="research/iron-farm/30.webp" alt="" width="1496" height="920" decoding="async"></figure><p>영혼 모래를 이용한 상승류의 거품 기둥은 거의 모든 엔티티를 위로 상승시킬 수 있으며 최고 속도는 초당 15칸이나 된다. 이걸 이용해 1층과는 반대로 철 골렘을 주민 감지 범위보다 위쪽으로 보낼 수 있다.</p>
-<figure><img src="research/iron-farm/31.webp" alt="" width="1600" height="1387" decoding="async"></figure>
-<figure><img src="research/iron-farm/32.webp" alt="" width="1584" height="1350" decoding="async"></figure>
+<figure><img src="research/iron-farm/30.webp" alt="" width="1496" height="920" loading="lazy" decoding="async"></figure><p>영혼 모래를 이용한 상승류의 거품 기둥은 거의 모든 엔티티를 위로 상승시킬 수 있으며 최고 속도는 초당 15칸이나 된다. 이걸 이용해 1층과는 반대로 철 골렘을 주민 감지 범위보다 위쪽으로 보낼 수 있다.</p>
+<figure><img src="research/iron-farm/31.webp" alt="" width="1600" height="1387" loading="lazy" decoding="async"></figure>
+<figure><img src="research/iron-farm/32.webp" alt="" width="1584" height="1350" loading="lazy" decoding="async"></figure>
 <ol><li><p>철 골렘이 위를 향하므로 최대한 주민 공간을 밑에 배치한다. (스폰장 기준 -6칸)</p></li><li><p>기둥의 물이 쏟아져 골렘을 주위로 밀어내서는 안 되지만 동시에 스폰장의 물에 의해 골렘이 거품 기둥까지 접근할 수 있어야 한다.</p></li><li><p>철 골렘이 기둥에 박아서 올라가지 못하는 것을 방지해야 하며 올라가서는 주민의 감지 범위를 침범해서는 안 된다.</p></li></ol>
 <p>위의 조건을 전부 지키면서 스폰 공간도 넉넉하게 가져갈 수 있게 디자인했다. </p>
 <p>기존 4코어(1층)는 처리 시설의 간소화와 스폰장의 최대 넓이를 위해 좀비로 유도하는 방식을 사용했지만 해당 방식이 강제되는 것이 전혀 아니기에 이번 8코어에서는 1층 또한 2층과 마찬가지로 물로 밀어 중앙으로 떨어지게 하는 방식을 사용했다.</p>
-<figure><img src="research/iron-farm/33.webp" alt="" width="1600" height="1406" decoding="async"></figure>
-<figure><img src="research/iron-farm/34.webp" alt="" width="1404" height="1194" decoding="async"></figure>
+<figure><img src="research/iron-farm/33.webp" alt="" width="1600" height="1406" loading="lazy" decoding="async"></figure>
+<figure><img src="research/iron-farm/34.webp" alt="" width="1404" height="1194" loading="lazy" decoding="async"></figure>
 <p>스폰장과 주민 공간은 1코어 (지상)과 거의 동일하며 스폰장은 처음 4코어와 거의 동일하기에 따로 설명할 것은 없다.</p>
 <p>이제 1층의 4코어와 4코어를 각 높이를 신경쓰며 합치면 된다.</p>
 <div class="tw"><table><tbody><tr><td>1층 주민 ↔ 1층 스폰장</td><td>6칸 아래 (생성 한계 −6)</td></tr><tr><td>2층 주민 ↔ 2층 스폰장</td><td>6칸 위 (생성 한계 +6)</td></tr><tr><td>1층 주민 ↔ 2층 주민</td><td>14칸</td></tr><tr><td>1층 주민 ↔ 2층 스폰장 / 2층 주민 ↔ 1층 스폰장</td><td>20칸</td></tr><tr><td>1층 스폰장 ↔ 2층 스폰장</td><td>26칸</td></tr><tr><td>1층 주민 ↔ 1층 처리장 / 2층 주민 ↔ 2층 도착 지점</td><td>20칸</td></tr><tr><td>같은 층 주민 ↔ 옆 코어 스폰장 (가로)</td><td>17칸</td></tr></tbody></table></div>
-<figure><img src="research/iron-farm/35.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<figure><img src="research/iron-farm/35.webp" alt="" width="1600" height="1587" loading="lazy" decoding="async"></figure>
 <p class="cap">8코어 전체 단면도</p>
-<figure><img src="research/iron-farm/36.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<figure><img src="research/iron-farm/36.webp" alt="" width="1600" height="1587" loading="lazy" decoding="async"></figure>
 <p class="cap">골렘 감지 범위</p>
-<figure><img src="research/iron-farm/37.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<figure><img src="research/iron-farm/37.webp" alt="" width="1600" height="1587" loading="lazy" decoding="async"></figure>
 <p class="cap">골렘 스폰 범위</p>
 <p>해당 8코어 철공장의 효율은 다음과 같다.</p>
 <div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">비간섭 8코어 철공장</th></tr><tr><td></td><td>최대값 대비 효율</td><td>시간당 철 생산량</td></tr><tr><td>2층</td><td>90.7%</td><td>약 1,740개</td></tr><tr><td>1층</td><td>85.8%</td><td>약 1,650개</td></tr><tr><td>합계</td><td>88.3%</td><td>약 3,390개</td></tr></tbody></table></div>
-<figure><img src="research/iron-farm/38.webp" alt="" width="1920" height="1080" decoding="async"><img src="research/iron-farm/39.webp" alt="" width="1920" height="1080" decoding="async"><img src="research/iron-farm/40.webp" alt="" width="1920" height="1080" decoding="async"><img src="research/iron-farm/41.webp" alt="" width="1920" height="1080" decoding="async"><img src="research/iron-farm/42.webp" alt="" width="1920" height="1080" decoding="async"><img src="research/iron-farm/43.webp" alt="" width="1920" height="1080" decoding="async"><img src="research/iron-farm/44.webp" alt="" width="1920" height="1080" decoding="async"></figure><p class="cap">인게임 사진</p>
+<figure><img src="research/iron-farm/38.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="research/iron-farm/39.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="research/iron-farm/40.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="research/iron-farm/41.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="research/iron-farm/42.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="research/iron-farm/43.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img src="research/iron-farm/44.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"></figure><p class="cap">인게임 사진</p>
 <p>이것이 레드스톤 장치들과 네더 차원문 없이 가장 가성비 있게 최대 효율에 근접할 수 있는 8코어 철공장이 되겠다. 하지만 전체 평균 효율이 88% 정도에 그친다는 것이 아쉽다면 가성비를 버리고 효율을 더 챙길 수 있다.</p>
 <h2 id="s10">심화 심화 심화 심화 심화편</h2>
 <h3>비간섭 8코어 리뉴얼</h3>
 <p>문제는 간단하며 해결 방법도 간단하다. 1코어(지상)의 한 칸 스폰장 방식을 사용하여 철 골렘이 생성되자마자 바로 또는 1칸 이동 후 상승하거나 낙하하도록 설계한다면 이론상 50틱 안으로 철 골렘을 감지 범위 밖까지 이동시킬 수 있다.</p>
-<figure><img src="research/iron-farm/45.webp" alt="" width="1600" height="1587" decoding="async"></figure><p class="cap">전체 단면도</p>
-<figure><img src="research/iron-farm/46.webp" alt="" width="1600" height="1390" decoding="async"></figure>
+<figure><img src="research/iron-farm/45.webp" alt="" width="1600" height="1587" loading="lazy" decoding="async"></figure><p class="cap">전체 단면도</p>
+<figure><img src="research/iron-farm/46.webp" alt="" width="1600" height="1390" loading="lazy" decoding="async"></figure>
 <p class="cap">2층 스폰장 영혼 모래 위치</p>
 <p>철 골렘이 바깥 테두리에 스폰되면 끼임 또는 바깥으로 탈출하는 문제가 있어 테두리는 철 골렘이 스폰하지 못하게 영혼 모래를 두었다.(영혼 모래로 스폰을 막는 것이 아니다. 영혼 모래 자체는 철 골렘 스폰 가능 블록이며, 물기둥을 위해 영혼 모래를 설치하는 것이므로 철 골렘 스폰 공간의 2, 3층 높이에 물이 존재하기에 스폰이 제한되는 것이다)</p>
 <p>영혼 모래는 테두리 안쪽을 기준으로 날일자(체스의 나이트) 형태로 배치하여 스폰 공간 어디에서든 1칸 거리에 거품 기둥이 닿아 히트박스가 1.4칸인 철 골렘이 스폰되자마자 올라가도록 설계했다.</p>
-<figure><img src="research/iron-farm/47.webp" alt="" width="1197" height="1033" decoding="async"></figure>
+<figure><img src="research/iron-farm/47.webp" alt="" width="1197" height="1033" loading="lazy" decoding="async"></figure>
 <p class="cap">2층 스폰장 거품 기둥</p>
 <p>해당 스폰장 공간 안의 모든 칸(3제곱 부피)에 물 근원이 설치되어 있어야 한다. 얼음을 대각선으로 설치해서 부수는 방법을 추천하며 캘프를 사용해도 된다.</p>
-<figure><img src="research/iron-farm/48.webp" alt="" width="1197" height="1033" decoding="async"></figure>
+<figure><img src="research/iron-farm/48.webp" alt="" width="1197" height="1033" loading="lazy" decoding="async"></figure>
 <p class="cap">2층 스폰장 울타리문 위치</p>
 <p>해당 울타리문은 스폰장 기준 거품 기둥이 아닌 스폰 가능한 모든 곳에 높이 2와 3으로 설치되어야 한다. 울타리문의 이유는 스폰장 기준 높이 2와 3에 물이 존재하는 것을 막기 위해서이며 표지판으로 대체할 수 있다.</p>
-<figure><img src="research/iron-farm/49.webp" alt="" width="1197" height="1545" decoding="async"></figure>
+<figure><img src="research/iron-farm/49.webp" alt="" width="1197" height="1545" loading="lazy" decoding="async"></figure>
 <p class="cap">2층 상부 이동 시스템</p>
 <p>물이 아래 또는 수평 방향으로 흐르지 않게 블록을 설치한 뒤에 특정한 곳에 물을 설치하고 블록을 부수게 되면 물의 위쪽 흐름을 원하는 대로 만들 수 있으며 이를 통해 철 골렘을 가운데로 모아 내보낼 수 있게 된다.</p>
 <p>1층 스폰장</p>
-<figure><img src="research/iron-farm/50.webp" alt="" width="1600" height="1351" decoding="async"></figure><p>1층은 낙하 방식을 사용하기에 철 골렘이 떨어질 수 있는 2x2 범위의 면적을 확보하느라 스폰장의 칸수가 줄어들게 되었고 따라서 가로 길이를 17까지 늘리고 나서야 80칸을 넘겨 총 85칸의 스폰 공간을 확보할 수 있었다.</p>
+<figure><img src="research/iron-farm/50.webp" alt="" width="1600" height="1351" loading="lazy" decoding="async"></figure><p>1층은 낙하 방식을 사용하기에 철 골렘이 떨어질 수 있는 2x2 범위의 면적을 확보하느라 스폰장의 칸수가 줄어들게 되었고 따라서 가로 길이를 17까지 늘리고 나서야 80칸을 넘겨 총 85칸의 스폰 공간을 확보할 수 있었다.</p>
 <p>스폰 공간이 약 85칸이면 17x17 = 289열 중 한 번 뽑았을 때 스폰 가능한 열이 나올 확률은 약 29%이고, 10번 모두 빗나갈 확률은 (1 − 85/289)^10 ≈ 3%다. 즉 계산상 소환 시도의 약 97%는 스폰 자리를 찾는다. 실제로 기록용 모드로 측정해 보니 다른 조건을 모두 갖췄는데도 스폰 자리를 찾지 못해 실패한 비율은 3.3%로, 계산과 거의 일치했다.</p>
 <p>세로 축은 바로 옆 스폰칸에서 생성된 철 골렘 히트박스와 겹치지 않게 면적이 적은 울타리문으로 설계했다. 그 외 테두리는 나뭇잎이다.</p>
 <p>1층 하부 처리 시스템</p>
-<figure><img src="research/iron-farm/51.webp" alt="" width="1600" height="1351" decoding="async"></figure>
+<figure><img src="research/iron-farm/51.webp" alt="" width="1600" height="1351" loading="lazy" decoding="async"></figure>
 <p>떨어진 철 골렘이 바깥 테두리 위에 떨어져 경로를 이탈하지 않도록 면적이 적은 울타리로 모든 테두리를 감싸게 설계했다. 해당 설계로 많은 데이터를 수집한 결과 경로 이탈 로그 0으로 문제 없이 작동했다.</p>
-<figure><img src="research/iron-farm/52.webp" alt="" width="1298" height="1260" decoding="async"></figure>
+<figure><img src="research/iron-farm/52.webp" alt="" width="1298" height="1260" loading="lazy" decoding="async"></figure>
 <p>추가로, 스폰 공간이 넓어짐에 따라 좀비 공간을 아래든 위든 높이 1칸으로만 막을 경우 특정 각도에서 철 골렘이 좀비를 인식하고 떨어지지 않으려는 힘이 발생해 틱 지연을 발생시키게 되므로 2층은 해당 배치를 그대로 쓰면 되지만 1층은 좀비 공간이 외부로 노출되지 않게 높이 2칸 사방으로 다 감싸줘야 한다.(주민에게는 보이게, 총 6블록)</p>
 <p>해당 8코어 리뉴얼 철공장의 효율은 다음과 같다.</p>
 <div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">구분(/h)</p></td><td class="hl-orange"><p class="c">리뉴얼 전</p></td><td class="hl-purple"><p class="c">리뉴얼 후</p></td></tr><tr><td><p class="c"><strong>전체 골렘 수</strong></p></td><td><p class="c">847.2마리 (88.3%)</p></td><td><p class="c"><strong>919.0마리 (95.7%)</strong></p></td></tr><tr><td><p class="c">1층</p></td><td><p class="c">412.0마리 (85.8%, ≈1,650 철)</p></td><td><p class="c">457.0마리 (95.2%, ≈1,830 철)</p></td></tr><tr><td><p class="c">2층</p></td><td><p class="c">435.2마리 (90.7%, ≈1,740 철)</p></td><td><p class="c">462.0마리 (96.3%, ≈1,850 철)</p></td></tr><tr><td><p class="c"><strong>철 합계</strong></p></td><td><p class="c">≈3,390개</p></td><td><p class="c"><strong>≈3,680개</strong> (철 블록 ≈408개)</p></td></tr></tbody></table></div>
@@ -334,10 +334,10 @@ article .date { margin-top: 56px; }
 <div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">구분</p></td><td class="hl-gray"><p class="c">증가율</p></td><td class="hl-gray"><p class="c">효율 변화</p></td></tr><tr><td><p class="c">1층</p></td><td><p class="c"><strong>+10.9%</strong> (412.0 → 457.0)</p></td><td><p class="c">85.8% → <strong>95.2%</strong> (+9.4%p)</p></td></tr><tr><td><p class="c">2층</p></td><td><p class="c"><strong>+6.2%</strong> (435.2 → 462.0)</p></td><td><p class="c">90.7% → <strong>96.3%</strong> (+5.6%p)</p></td></tr><tr><td><p class="c">합계</p></td><td><p class="c"><strong>+8.5%</strong> (847.2 → 919.0)</p></td><td><p class="c">88.3% → <strong>95.7%</strong> (+7.5%p)</p></td></tr></tbody></table></div>
 <p>2층보다는 1층의 대비가 약 +11% 정도로 두드러진다. 작업량이 많은 2층은 놔두고 1층만 작업해도 무방할 것 같으므로 각자 상황에 맞는 공장을 선택하자.</p>
 <p>[인게임 사진]</p>
-<figure><img src="research/iron-farm/53.webp" alt="" width="1920" height="1080" decoding="async"></figure>
+<figure><img src="research/iron-farm/53.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"></figure>
 <p>추가로 주민 공간은 이 형태를 최종안으로 잡게 되었다. 처음 주민을 넣을 때는 침대 머리쪽 블록을 없애줘야 링크가 가능하며 링크된 이후로는 침대 머리쪽을 유리로 막아 주민 공간을 줄인다.</p>
-<figure><img src="research/iron-farm/54.webp" alt="" width="1197" height="905" decoding="async"><img src="research/iron-farm/55.webp" alt="" width="1005" height="585" decoding="async"></figure>
-<figure><img src="research/iron-farm/56.webp" alt="" width="1920" height="1080" decoding="async"></figure>
+<figure><img src="research/iron-farm/54.webp" alt="" width="1197" height="905" loading="lazy" decoding="async"><img src="research/iron-farm/55.webp" alt="" width="1005" height="585" loading="lazy" decoding="async"></figure>
+<figure><img src="research/iron-farm/56.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"></figure>
 <p>주민이 하루에 한번 이상 잠을 자야 철공장이 고장나지 않고 가동되게 되기에 주민의 공황 상태를 유지하되 때때로 공황에서 잠시 풀리게 하는 찰나의 시간이 필요하다. 해당 찰나의 순간에 주민이 침대에 누울 수 있으며 침대에 누운 주민이 다시 좀비와 시선을 마주치게 되면서 공황에 걸려 일어나게 되는 원리다.<br>해당 설계는 침대 끝 부분 좁은 좌표에 주민이 위치하게 될 때 나뭇잎에 좀비가 가려지게 되면서 공황이 잠시 풀리게 하는데 가끔 주민 3명이 나란히 안전지대에 위치하게 될 경우 일정 시간 공장이 멈추는게 실측되었다. (2시간에 158번 소환 실패)<br>침대 다리쪽 나뭇잎 1개는 그걸 방지하는 역할이다. 주민 3명이 나란히 서지 못하도록 공간을 좁게 만드는 이유도 있고 주민끼리 계속 부딪히게 해 한 자리에 가만히 있지 못하게 하는 이유도 있다. (수정 이후 해당 이유로 소환 실패 0번)</p>
 <p>이후 주민 공간을 최종안으로 바꾸고 직접 만든 기록용 모드로 게임 시간 2시간을 다시 측정했을 때는 8개 코어 모두 감지 박자가 좋게 걸려 시간당 943.5마리(효율 98.3%, 철 약 3,770개)까지 나왔다. 감지 박자는 월드를 불러올 때마다 새로 정해지므로, 이 공장의 효율은 박자 운에 따라 대략 93~98% 사이에서 움직인다고 보면 된다.</p>
 <h2 id="s11">측정 방법</h2>
@@ -351,7 +351,7 @@ article .date { margin-top: 56px; }
 <p>많은 노력과 시간과 자원이 들어간 만큼 본인은 해당 페이지의 자료들이 무단 도용되는 것을 원하지 않으므로 자료 사용 시 출처를 남겨주길 바란다.</p>
 <p>이 글을 작성하는 순간에도 1층에 8코어를 욱여넣고 시간당 철 4500+개 생산이라는 불가능한 숫자(8코어의 이론 최대치는 시간당 골렘 960마리, 철 약 3,840개다)로 사람들의 관심을 끄는 동영상을 목격하고 있다. 검증되지 않은 허위 사실로 조회수를 올려 금전적 이익을 취하는 여러 행위들을 규탄하는 바이다.</p>
 <p>다시 한번 페이지에 방문하고, 여기까지 읽어준 당신에게 감사를 표한다.</p>
-<figure><img src="research/iron-farm/57.webp" alt="" width="1208" height="824" decoding="async"></figure>
+<figure><img src="research/iron-farm/57.webp" alt="" width="1208" height="824" loading="lazy" decoding="async"></figure>
 
 
 <p class="date">최종 수정일: 2026. 12. 15.</p>
@@ -362,5 +362,12 @@ article .date { margin-top: 56px; }
   시드 지도는 Mojang Studios·Microsoft와 관계없는 비공식 팬 도구예요. Minecraft는 Mojang Synergies AB의 상표예요.<br>
   지형·구조물 계산: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (MIT 라이선스, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (MIT 라이선스)
 </footer>
+<script>
+{ const imgs = [...document.querySelectorAll('article img[loading="lazy"]')];
+  const next = i => { if (i >= imgs.length) return; const im = imgs[i]; im.loading = "eager";
+    if (im.complete) next(i + 1); else { im.addEventListener("load", () => next(i + 1), { once: true }); im.addEventListener("error", () => next(i + 1), { once: true }); } };
+  const go = () => setTimeout(() => next(0), 300);
+  if (document.readyState === "complete") go(); else window.addEventListener("load", go, { once: true }); }
+</script>
 </body>
 </html>
