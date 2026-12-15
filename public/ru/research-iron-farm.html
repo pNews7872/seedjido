@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Исследование фермы железа: как появляются железные големы в Java Edition и 8-ядерная ферма — Карта сидов</title>
+<meta name="description" content="Исследование того, где, когда и почему появляются железные големы в Minecraft Java Edition, на данных, измеренных в игре. Ритм обнаружения жителей, время выхода и эффективность ферм железа от 1 до 8 ядер.">
+<link rel="canonical" href="https://seedjido.com/ru/research-iron-farm">
+<link rel="alternate" hreflang="ko" href="https://seedjido.com/research-iron-farm">
+<link rel="alternate" hreflang="en" href="https://seedjido.com/en/research-iron-farm">
+<link rel="alternate" hreflang="pt-BR" href="https://seedjido.com/pt/research-iron-farm">
+<link rel="alternate" hreflang="es" href="https://seedjido.com/es/research-iron-farm">
+<link rel="alternate" hreflang="ru" href="https://seedjido.com/ru/research-iron-farm">
+<link rel="alternate" hreflang="de" href="https://seedjido.com/de/research-iron-farm">
+<link rel="alternate" hreflang="fr" href="https://seedjido.com/fr/research-iron-farm">
+<link rel="alternate" hreflang="ja" href="https://seedjido.com/ja/research-iron-farm">
+<link rel="alternate" hreflang="x-default" href="https://seedjido.com/research-iron-farm">
+<meta property="og:title" content="Исследование фермы железа — Карта сидов">
+<meta property="og:description" content="Как появляются железные големы в Java Edition и 8-ядерная ферма — по данным, измеренным в игре">
+<meta property="og:image" content="https://seedjido.com/research/iron-farm/53.webp">
+<link rel="stylesheet" href="../pages.css">
+<style>
+article { padding-bottom: 48px; }
+article h1 { margin-bottom: 28px; }
+article p { margin: 0 0 1.15em; }
+article h2 { margin: 72px 0 14px; padding-top: 26px; font-size: 22px; }
+article h3 { margin: 44px 0 10px; font-size: 18px; }
+article h2 + h3 { margin-top: 22px; }
+article figure { margin: 30px 0 30px; text-align: center; }
+article figure:has(+ .cap) { margin-bottom: 8px; }
+article figure img { max-width: 100%; height: auto; border-radius: 8px; display: inline-block; vertical-align: top; }
+article figure img + img { margin-top: 12px; }
+article .cap { max-width: none; text-align: center; color: var(--muted); font-size: 14px; margin: 0 0 40px; }
+article .c { max-width: none; text-align: center; }
+article .tw { overflow-x: auto; margin: 22px 0 30px; }
+article .tw table { margin: 0; }
+article th[colspan] { text-align: center; }
+article th.ttl { text-align: center; background: var(--chip); font-size: 15px; }
+article td.hl-gray, article th.hl-gray { background: var(--chip); }
+article td.hl-red { background: rgba(225,80,80,.16); }
+article td.hl-orange { background: rgba(230,140,80,.18); }
+article td.hl-purple { background: rgba(140,110,230,.16); }
+article td p, article th p { margin: 0; max-width: none; }
+article ol, article ul { margin: 0 0 1.4em; } article li { margin-bottom: .5em; }
+article .beat { margin: 30px 0 34px; }
+article .date { margin-top: 56px; }
+
+.beat { background:#0b0d12; color:#e6e9ef; border-radius:12px; padding:20px 20px 14px; margin:16px 0; font-size:13px; line-height:1.45; }
+.beat .bt-title { font-size:20px; font-weight:700; color:#fff; }
+.beat .bt-sub { color:#9aa3b2; margin:2px 0 6px; }
+.beat .bt-case { margin-top:14px; }
+.beat .bt-h { font-size:16px; font-weight:700; color:#fff; }
+.beat .bt-d.good { color:#3fd0a0; } .beat .bt-d.bad { color:#ff5a6a; }
+.beat .bt-scroll { overflow-x:auto; }
+.beat .bt-chart { display:grid; grid-template-columns:max-content 1fr; min-width:560px; margin-top:8px; }
+.beat .bt-names { padding-top:30px; } .beat .bt-names span { display:block; height:40px; line-height:40px; text-align:right; padding-right:10px; color:#c9cfda; white-space:nowrap; }
+.beat .bt-track { position:relative; height:150px; background:#121722; border-radius:8px; }
+.beat .bt-track i, .beat .bt-track div, .beat .bt-track .sumlab { position:absolute; }
+.beat .g { top:0; bottom:0; width:1px; background:#1f2736; } .beat .g.d { background:none; border-left:1px dashed #2a3344; }
+.beat .zone { left:0; top:0; bottom:0; background:rgba(240,130,60,.16); }
+.beat .zlab { left:0; top:6px; display:flex; align-items:center; gap:6px; color:#f39a52; white-space:nowrap; } .beat .zlab b { display:inline-block; width:30px; height:14px; background:#f0843c; border-radius:3px; }
+.beat .mem { left:0; height:24px; background:rgba(28,140,110,.28); border:1px solid rgba(60,190,150,.5); border-radius:4px; color:#9fe3c9; }
+.beat .mem > span { position:absolute; left:22%; top:50%; transform:translateY(-50%); white-space:nowrap; z-index:2; background:#15322c; padding:0 6px; border-radius:3px; }
+.beat .r1 { top:36px; } .beat .r2 { top:76px; } .beat .r3 { top:116px; }
+.beat .mem .hit { left:6.8%; background:#2a1c22; color:#ff6b7a; font-weight:700; white-space:nowrap; }
+.beat .ext { height:24px; background:repeating-linear-gradient(135deg,rgba(255,90,106,.55) 0 4px,transparent 4px 8px); border:1px solid #ff5a6a; }
+.beat .s { width:3px; height:32px; margin-left:-1px; margin-top:-4px; background:#36c8f0; border-radius:2px; } .beat .s.red { background:#ff4d5e; }
+.beat .sum { top:-4px; bottom:-4px; width:3px; margin-left:-1px; background:#f5c13d; }
+.beat .sumlab.l { margin-left:-8px; transform:translateX(-100%); }
+.beat .sumlab { top:4px; margin-left:8px; color:#f5c13d; font-weight:700; white-space:nowrap; }
+.beat .bt-axis { grid-column:2; position:relative; height:22px; color:#7d8696; }
+.beat .bt-axis span { position:absolute; top:4px; transform:translateX(-50%); white-space:nowrap; } .beat .bt-axis span:first-child { transform:none; } .beat .bt-axis span:last-child { transform:translateX(-100%); }
+.beat .bt-axis .fail { color:#ff5a6a; transform:translateX(-40%); top:18px; }
+.beat .bt-axis.tall { height:40px; }
+.beat .bt-leg { display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:8px; color:#c9cfda; }
+.beat .bt-leg i { display:inline-block; vertical-align:middle; margin-right:6px; }
+.beat .ls { width:3px; height:14px; background:#36c8f0; } .beat .ls.red { background:#ff4d5e; } .beat .lm { width:18px; height:12px; background:rgba(28,140,110,.4); border:1px solid rgba(60,190,150,.6); border-radius:3px; } .beat .ly { width:3px; height:14px; background:#f5c13d; }
+.beat .bt-note { color:#6f7888; font-size:12px; margin-top:6px; }
+</style>
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="apple-touch-icon" href="../favicon.png">
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1296263858590364" crossorigin="anonymous"></script>
+</head>
+<body>
+<div class="top"><a class="brand" href="./">Карта сидов</a><a class="go" href="./#research" onclick="try{sessionStorage.setItem('openTab','research')}catch(e){}">Список исследований</a></div>
+<article>
+
+<h1>Ферма железа</h1>
+<ol><li><p>Если спросить, какой ресурс нужнее и полезнее всего в начале выживания, почти любой игрок выберет железо. Из него делают инструменты и броню на ступень ниже редкого алмаза, его используют в торговле с жителями, и оно входит во множество механизмов из редстоуна. Возможность быстро, легко и в больших количествах получать железо делает игру проще и гораздо комфортнее.</p></li><li><p>Большинство игроков ищет на YouTube «простую ферму железа» и копирует её как есть, но многие такие фермы так и не выдают столько железа, сколько обещают. Поэтому на этот раз я вернулся к основам, чтобы объяснить, где и почему появляются железные големы и как с ними обращаться, чтобы получить высокую эффективность.</p></li><li><p>Перед началом: этот текст написан только для Java Edition. Логика появления сильно различается между изданиями, а в Bedrock нужно строить по её собственным правилам, так что там этот текст не поможет.</p></li></ol>
+<h2 id="s1">Перед началом</h2>
+<p>В Java Edition железный голем может появиться четырьмя способами. </p>
+<figure><img src="../research/iron-farm/01.webp" alt="" width="1600" height="750" decoding="async"></figure>
+<p>Первый — при генерации деревни: один железный голем появляется рядом с местом встреч (площадью с колоколом). </p>
+<figure><img src="../research/iron-farm/02.webp" alt="" width="1552" height="736" decoding="async"></figure>
+<p>Второй — когда игрок собирает его сам из 4 железных блоков и 1 вырезанной тыквы. </p>
+<figure><img src="../research/iron-farm/03.webp" alt="" width="1600" height="757" decoding="async"></figure>
+<p>Третий — когда 5 жителей собираются и проводят «собрание», которое призывает железного голема. </p>
+<figure><img src="../research/iron-farm/04.webp" alt="" width="1600" height="757" decoding="async"></figure>
+<p>Последний — когда испуганный житель призывает голема вместе с жителями вокруг (3, считая его самого). </p>
+<p>Первые два способа далеки от массового производства, а третий медленный. Поэтому приходится использовать последний — панику. Фермы железа обычно строят так, чтобы жители постоянно видели зомби, впадали в панику и призывали вокруг себя железных големов.</p>
+<p>Проблемы — в месте появления големов и во времени ожидания жителей. Разберём их по очереди.</p>
+<h2 id="s2">Где жители пытаются призвать железного голема</h2>
+<figure><img src="../research/iron-farm/05.webp" alt="" width="1600" height="888" decoding="async"></figure>
+<p>Сначала место появления. Когда происходит попытка, игра ищет подходящее место внутри параллелепипеда с центром в блоке под ногами призывающего жителя — 8 блоков по горизонтали и 6 по вертикали — и пытается поставить туда голема. </p>
+<figure><img src="../research/iron-farm/06.webp" alt="" width="1600" height="1566" decoding="async"></figure>
+<p>Она не проверяет все блоки этого объёма. Если смотреть сверху, она 10 раз выбирает случайный столбец из квадрата 17×17 (один и тот же столбец может выпасть снова), и голем появляется в первом месте, где попытка удалась.<br> В каждом выбранном столбце она спускается по одному блоку от уровня ног жителя +6 (всего 13 блоков, от +6 до −6). Попытка делается, когда блок — воздух или жидкость, а блок прямо под ним — такой, на котором может появиться голем. Блок пола должен быть полным; стекло (включая окрашенное), листва, лёд, светокамень, морские фонари, динамит, маяки и т. п. не подходят. Блок для ног должен быть воздухом или жидкостью, поэтому в нём не может быть ничего кроме воздуха — табличек, кнопок, факелов, ковров, люков или калиток. Два блока над ним (высоты 2 и 3) не должны быть полными блоками, источниками сигнала редстоуна, рельсами или жидкостями (включая затопленные блоки), но открытая калитка или табличка допускаются. Наконец, голем не должен пересекаться с другой сущностью. Игра не проверяет, заходит ли тело голема (ширина 1,4) в соседние блоки. Если попытка не удалась, она не спускается дальше, а сразу переходит к следующему столбцу.</p>
+<h2 id="s3">Сколько жители ждут между големами</h2>
+<p>Теперь время ожидания. У каждого жителя свой ритм обнаружения железных големов, который задаётся при загрузке мира. Период у всех одинаковый — одна проверка каждые 200 тиков, — но тик, с которого начался этот цикл, у каждого жителя свой. </p>
+<figure><img src="../research/iron-farm/07.webp" alt="" width="1600" height="1541" decoding="async"></figure>
+<p>Обнаружение здесь — это параллелепипед, полученный расширением тела (хитбокса) каждого жителя на 16 блоков во все стороны. Если хоть часть хитбокса железного голема попадает внутрь, житель решает, что голем рядом, и сможет попытаться призвать нового только через 600 тиков. 16 блоков — базовое значение; настоящий радиус обнаружения задаётся случайно в пределах ±11,5 % при рождении жителя, поэтому немного отличается у разных жителей — примерно 14,2–17,8 блока (у 24 измеренных мной жителей — от 14,23 до 17,11). Все радиусы обнаружения на рисунках в этом тексте нарисованы по базовому значению 16 блоков. Значит, эффективная ферма железа в основе своей — та, где голем уже не обнаруживается при первой после появления проверке любого из трёх жителей (не позже чем через 200 тиков). В момент призыва голема все жители рядом сразу получают ожидание в 600 тиков, поэтому чем быстрее голем исчезает после призыва, тем вероятнее, что интервал будет минимальным — 600 тиков; при плохом ритме он сдвигается до 700–800 тиков.</p>
+<p>Кроме того, чтобы попытаться призвать голема, житель должен был спать в кровати в последние 24 000 тиков (20 минут), а вокруг призывающего жителя (±10 блоков) должно быть не меньше 3 жителей, выполняющих все эти условия, включая его самого. В панике должен быть только призывающий житель; остальным это не нужно.</p>
+<p>Из-за ожидания в 600 тиков после каждого голема есть максимальное число железных големов в час — назову его теоретическим максимумом. С 3 жителями в час может появиться не больше 120 големов, и так как каждый голем роняет 3–5 слитков железа, в среднем это около 480 железа.</p>
+<h3>Коротко</h3>
+<ol><li><p>Житель в панике пытается призвать железного голема каждые 100 тиков. Для этого в радиусе 10 блоков должно быть не меньше 3 жителей, включая его самого, которые спали в последние 20 минут и не обнаружили железного голема.</p></li><li><p>Каждый житель проверяет наличие железных големов в радиусе около 16 блоков (примерно 14–18 в зависимости от жителя) каждые 200 тиков, каждый в своём ритме. После появления голема житель может попробовать снова, когда закончится ожидание в 600 тиков и рядом не будет обнаружено ни одного голема.</p></li><li><p>Значит, если голем быстро покидает зону обнаружения, интервал между появлениями — это 600 тиков ожидания плюс задержка обнаружения 0–200, то есть от 600 до 800 тиков. Если же голем долго умирает и остаётся в зоне обнаружения, интервал может сдвинуться на столько, сколько он там остаётся, — до 1000 тиков и больше.</p></li></ol>
+<h2 id="s4">Частые ошибки</h2>
+<figure><img src="../research/iron-farm/08.webp" alt="" width="1600" height="776" decoding="async"><img src="../research/iron-farm/09.webp" alt="" width="1600" height="665" decoding="async"></figure><p>Прежде чем идти дальше, посмотрим на несколько простых ферм железа, которые можно найти в интернете.</p>
+<p>У большинства этих ферм одни и те же проблемы.</p>
+<ol><li><p>Площадка появления маленькая, поэтому появления часто не удаются.</p></li><li><p>Голем долго добирается до лавы и долго умирает, поэтому в худших случаях обнаружение жителями сдвигает следующего голема на целых два цикла.</p></li><li><p>Ферма останавливается днём или ночью.</p></li></ol>
+<p>Это значит, что интервал может вырасти до 1000 тиков и больше (потеря 40 % и больше). Поэтому для максимальной эффективности главное — как быстро голем покидает зону обнаружения жителей после появления. В начале игры нельзя использовать механизмы из редстоуна или порталы в Незер, так что наш инструмент — гравитация.</p>
+<p>Если оставить 19 блоков пространства под жителями (16 на зону обнаружения + около 3 на хитбокс голема), голем сможет выйти из зоны, и его уже не будет на площадке, когда жители проведут обнаружение. Но если учитывать жителей с большим радиусом (до 17,8 блока), место, где голем задерживается, надёжнее опустить ещё на 1–2 блока. Вот несколько примеров.</p>
+<h2 id="s5">Эффективные фермы железа</h2>
+<figure><img src="../research/iron-farm/10.webp" alt="" width="1600" height="1799" decoding="async"></figure><p class="cap">Эффективная ферма железа (подземная)</p>
+<p>Самая простая в постройке. Оставьте 19 блоков пространства под комнатой с жителями и зомби и убивайте големов лавой. На поверхности утопчите лопатой (тропинки) всё, кроме реально используемой зоны, чтобы ограничить места появления големов.<br>Однако големы появляются сверху и при падении проходят мимо уровня жителей, поэтому среднее время обнаружения может быть немного больше.</p>
+<figure><img src="../research/iron-farm/11.webp" alt="" width="1133" height="1929" decoding="async"></figure>
+<p class="cap">Эффективная ферма железа (наземная)</p>
+<p>Комната жителей находится над площадкой появления, чтобы свести время обнаружения голема к минимуму. Блок, на котором стоят жители, должен пропускаться поиском места появления и при этом быть полным блоком, в котором можно задохнуться. То есть жители должны иметь возможность паниковать и бегать по нему, не мешая появлению големов на площадке ниже; такие блоки — морские фонари, динамит и светокамень. В начале выживания их трудно достать, поэтому можно взять любой полный блок и поставить на эту полосу 1×3 нитки, факелы, кнопки и т. п., чтобы поиск её пропускал.</p>
+<p><br>Над лавой, которая находится в 3 блоках над воронкой, куда в конце падают големы, оставляют ещё 3 блока (всего 6), чтобы избежать небольшой задержки в тиках при выходе из зоны обнаружения из-за того, как лава замедляет падающего голема. Если сдвигать големов водой в сторону и убивать их сбоку, как в подземном варианте выше, хватит 19 блоков вместо 22.</p>
+<h2 id="s6">Продвинутый уровень</h2>
+<figure><img src="../research/iron-farm/12.webp" alt="" width="1288" height="616" decoding="async"></figure>
+<p>Теперь мы знаем, что такое ферма железа, как она работает и как её проектировать. Дальше — продвинутая часть.</p>
+<p>Как я коротко объяснил выше, у каждого жителя есть цикл обнаружения железных големов, заданный при загрузке его чанка. Цикл у всех 200 тиков, но когда «начались» 200 тиков каждого жителя — случайно. Поэтому, даже если предположить, что големов можно убрать через 1 тик после появления, когда 200-тиковый ритм обнаружения жителей плохо совпадает со 100-тиковым циклом попыток, интервал может сдвинуться до 200 тиков сверх 600.</p>
+<div class="beat" role="img" aria-label="Схема: как ритмы обнаружения 3 жителей делают интервал призыва 600 или 700 тиков">
+ <div class="bt-title">Ритм призыва железного голема</div>
+ <div class="bt-sub">600 или 700 тиков — в зависимости от того, срабатывают ли датчики обнаружения (каждые 200 тиков) 3 жителей до ухода голема</div>
+ <div class="bt-case">
+  <div class="bt-h">Хороший ритм</div>
+  <div class="bt-d good">Все три датчика срабатывают после ухода голема → память заканчивается у всех на 600 тиках → голем каждые 600 тиков</div>
+  <div class="bt-scroll"><div class="bt-chart">
+   <div class="bt-names"><span>Житель A</span><span>Житель B</span><span>Житель C</span></div>
+   <div class="bt-track">
+    <i class="g" style="left:12.5%"></i><i class="g d" style="left:25%"></i><i class="g" style="left:37.5%"></i><i class="g d" style="left:50%"></i><i class="g" style="left:62.5%"></i><i class="g d" style="left:75%"></i><i class="g" style="left:87.5%"></i>
+    <div class="zone" style="width:5.5%"></div>
+    <div class="zlab"><b></b><span>Голем в зоне (0–44 тика)</span></div>
+    <div class="mem r1" style="width:75%"></div>
+    <div class="mem r2" style="width:75%"><span>Память обнаружения 600 тиков</span></div>
+    <div class="mem r3" style="width:75%"></div>
+    <i class="s r1" style="left:7.5%"></i><i class="s r1" style="left:32.5%"></i><i class="s r1" style="left:57.5%"></i><i class="s r1" style="left:82.5%"></i>
+    <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
+    <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:75%"></i><span class="sumlab" style="left:75%">Призыв на 600 тиках</span>
+   </div>
+   <div class="bt-axis"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
+  </div></div>
+ </div>
+ <div class="bt-case">
+  <div class="bt-h">Плохой ритм</div>
+  <div class="bt-d bad">Датчик жителя A срабатывает до ухода голема (тик 30) → только память A длится до 630 → призыв на 700, следующей отметке 100 тиков</div>
+  <div class="bt-scroll"><div class="bt-chart">
+   <div class="bt-names"><span>Житель A</span><span>Житель B</span><span>Житель C</span></div>
+   <div class="bt-track">
+    <i class="g" style="left:12.5%"></i><i class="g d" style="left:25%"></i><i class="g" style="left:37.5%"></i><i class="g d" style="left:50%"></i><i class="g" style="left:62.5%"></i><i class="g d" style="left:75%"></i><i class="g" style="left:87.5%"></i>
+    <div class="zone" style="width:5.5%"></div>
+    <div class="zlab"><b></b><span>Голем в зоне (0–44 тика)</span></div>
+    <div class="mem r1" style="width:75%"><span class="hit">Снова видит на тике 30 → до 630</span></div><div class="ext r1" style="left:75%;width:3.75%"></div>
+    <div class="mem r2" style="width:75%"><span>Память обнаружения 600 тиков</span></div>
+    <div class="mem r3" style="width:75%"></div>
+    <i class="s r1 red" style="left:3.75%"></i><i class="s r1" style="left:28.75%"></i><i class="s r1" style="left:53.75%"></i><i class="s r1" style="left:78.75%"></i>
+    <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
+    <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:87.5%"></i><span class="sumlab l" style="left:87.5%">Призыв на 700 тиках</span>
+   </div>
+   <div class="bt-axis tall"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span class="fail" style="left:75%">600: неудача, A ещё помнит</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
+  </div></div>
+ </div>
+ <div class="bt-leg"><span><i class="ls"></i>Датчик жителя (ищет големов каждые 200 тиков)</span><span><i class="ls red"></i>Датчик, сработавший при големе рядом</span><span><i class="lm"></i>Память обнаружения 600 тиков</span><span><i class="ly"></i>Призыв (только на отметках 100 тиков)</span></div>
+ <div class="bt-note">Горизонтальная ось: тики с последнего призыва · Пунктир: отметки попыток призыва каждые 100 тиков · 44 тика = время ухода голема + до 20 тиков на обновление списка (примерные значения)</div>
+</div>
+
+<p>В одноядерной ферме с 3 жителями у каждого свой ритм, поэтому когда на самом деле будет следующий призыв, решают таймер жителя, который обновил обнаружение последним (или дольше всех), и 100-тиковый тик призыва. Никакой механизм этого не исправит, и даже если перезагружать мир, пока 3 ритма почти не совпадут, небольшие задержки на то, чтобы лечь в кровать и выйти из паники, оставляют постоянный интервал 600 тиков лишь теоретическим максимумом.</p>
+<p><br>И всё же чем меньше времени голем тратит на выход из зоны обнаружения, тем вероятнее, что цикл приблизится к 600, так что главное — как быстро голем может упасть сразу после появления.</p>
+<p>Следующая схема использует зону призыва 17×17 до предела: точка падения расположена прямо рядом с местом появления големов.</p>
+<figure><img src="../research/iron-farm/14.webp" alt="" width="1600" height="1471" decoding="async"><img src="../research/iron-farm/15.webp" alt="" width="1581" height="1545" decoding="async"></figure>
+<p>Комната жителей и зомби та же, но точка падения находится прямо рядом с 1-блочными местами появления, чтобы големы падали кратчайшим путём, а вода, которая их сталкивает, стоит на стекле посередине, чтобы ни один голем не появился в источнике воды и не застрял. </p>
+<p>Зону убийства пришлось сделать такой же широкой, как площадка, а самые дальние точки падения слева и справа выведены к источникам воды зоны убийства, чтобы предотвратить побеги.</p>
+<p>Эта ферма в среднем работает на 92,2 % от теоретического максимума, а при хорошем ритме обнаружения жителей я видел до 99,3 %.</p>
+<p>Но когда ферма становится такой большой, одно ядро всего на 3 жителях может показаться расточительством. Поэтому я сделал площадку чуть шире и спроектировал ферму на 4 ядра и 2 зомби, где два ядра делят одного зомби.<br>Я взял распространённую в интернете 4-ядерную схему, в которой ядра мешают зонам обнаружения друг друга, и сделал её настолько эффективной, насколько смог.</p>
+<figure><img src="../research/iron-farm/16.webp" alt="" width="1600" height="1680" decoding="async"></figure>
+<p>Вид сбоку. В отличие от одного ядра, её удалось сделать симметричной.</p>
+<figure><img src="../research/iron-farm/17.webp" alt="" width="1600" height="1566" decoding="async"></figure>
+<p>Площадка появления сверху.</p>
+<figure><img src="../research/iron-farm/18.webp" alt="" width="1600" height="1566" decoding="async"></figure><p>Все жители внутри 10-блочного параллелепипеда вокруг призывающего жителя считаются участниками призыва, поэтому, чтобы добавить ядра, между ними нужно было оставить не меньше 11 блоков. Кроме того, чтобы обойтись минимумом зомби, одного зомби видят сразу два ядра, а очень тонкая подгонка оставляет маленькую слепую зону, чтобы жители могли ложиться спать ночью.</p>
+<p>Так какова эффективность этой 4-ядерной фермы с помехами? Всего примерно в 1,5 раза больше одного ядра — это ужасно. Около 35 % от теоретического максимума, всего около 670 железа в час.</p>
+<p>Хотя время падения голема гораздо меньше, чем в гуляющих по интернету 4-ядерных фермах, из-за зон обнаружения остальные 3 ядра делят одно и то же время ожидания, так что, если тики случайно не совпадут и не появятся 2–4 голема сразу, она мало отличается от одного ядра.</p>
+<h2 id="s7">Продвинутый уровень, продвинутый уровень</h2>
+<h3>4 ядра без помех</h3>
+<p>Это мы уже выучили: чтобы несколько ядер работали правильно, их нужно достаточно разнести и особенно следить за тем, чтобы големы из каждого ядра никогда не попадали в зону обнаружения другого. Так как радиус обнаружения у некоторых жителей может доходить до 17,8 блока, надёжнее разносить ядра из расчёта 18 блоков, а не 16. На деле 8-ядерная ферма ниже построена с запасом в 17 блоков, и записи по тикам подтвердили, что голем из соседнего ядра сразу после появления касался жителя с радиусом 17,11 блока до 8 тиков. Но этот момент ни разу не совпал с ритмом обнаружения жителя, так что за 2 часа реальных обнаружений было 0.<br>Вот пример на 4 ядра.</p>
+<figure><img src="../research/iron-farm/19.webp" alt="" width="1600" height="958" decoding="async"></figure><p class="cap">Вся ферма (сбоку)</p>
+<figure><img src="../research/iron-farm/20.webp" alt="" width="1600" height="1577" decoding="async"></figure><p class="cap">Зона убийства</p>
+<figure><img src="../research/iron-farm/21.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Площадка появления</p>
+<figure><img src="../research/iron-farm/22.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Комната жителей и зомби</p>
+<figure><img src="../research/iron-farm/23.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Вся ферма (сверху)</p>
+<figure><img src="../research/iron-farm/24.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Зона, где могут появляться големы</p>
+<p>От каждого угла комнаты жителей можно было бы взять по 8 блоков во все стороны, но приходилось учитывать зону обнаружения, поэтому получилась такая необычная форма (凸).</p>
+<figure><img src="../research/iron-farm/25.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Зона обнаружения големов</p>
+<p>Каждое ядро вынесено довольно далеко от центра, чтобы ядра и зона убийства никогда не попадали в зоны друг друга. На хитбокс голема оставлен 1 блок запаса.</p>
+<figure><img src="../research/iron-farm/26.webp" alt="" width="1600" height="1588" decoding="async"></figure>
+<p>Области, обведённые белыми рамками, не заходят в зоны друг друга. Каждое ядро и зона убийства находятся вне зон обнаружения друг друга при базовом значении 16 блоков.</p>
+<p>Эта ферма не использует воду. Сталкивать големов водой в дыру посередине площадки 10×10, как в одноядерной (наземной) ферме, при такой широкой площадке слишком медленно и сильно влияет на следующий цикл, поэтому она использует то, что железные големы быстро двигаются, когда видят врага.<br>Я нашёл расстояние от точки падения по горизонтали и вертикали, на котором големы приманиваются, а зомби при этом остаётся вне досягаемости атак.</p>
+<p>В итоге получилось в среднем 88,6 % от теоретического максимума — вполне достойные ожидаемые 1700 железа в час.</p>
+<h2 id="s8">Продвинутый уровень ×3</h2>
+<h3>Цикл появления, обнаружения и призыва у жителей подробно</h3>
+<p>Выше я объяснил, что ритмы обнаружения 3 жителей задаются при загрузке чанка и что от них может зависеть эффективность. Это верно, но хочу объяснить подробнее.</p>
+<p>Возьмём жителей A, B и C, где момент обнаружения у A попадает до того, как призванный голем покинет зону, а у B — примерно через 100 тиков после A. Сначала A снова обнаруживает только что призванного голема, и с этого момента начинается новое ожидание в 600 тиков. Поэтому, когда проходят 600 тиков и B с C готовы к призыву, A должен подождать чуть дольше 600 тиков, а так как попытки бывают каждые 100 тиков, A, B и C могут призвать голема вместе только на 700 тиках. Но обнаружение идёт каждые 200 тиков, поэтому, когда интервал становится 700 тиков, момент обнаружения у всех жителей сдвигается на 100 тиков относительно призыва. На этот раз до ухода голема попадает уже момент B, поэтому, когда A и C готовы, опаздывает только B, и голем снова призывается на 700 тиках. Дальше A и B по очереди повторяют то же самое, так что интервал призыва застревает на 700 тиках, пока мир не перезагрузят и ритмы не сменятся. </p>
+<div class="beat" role="img" aria-label="Схема: как ритмы обнаружения 3 жителей делают интервал призыва 600 или 700 тиков">
+ <div class="bt-title">Ритм призыва железного голема</div>
+ <div class="bt-sub">600 или 700 тиков — в зависимости от того, срабатывают ли датчики обнаружения (каждые 200 тиков) 3 жителей до ухода голема</div>
+ <div class="bt-case">
+  <div class="bt-h">Хороший ритм</div>
+  <div class="bt-d good">Все три датчика срабатывают после ухода голема → память заканчивается у всех на 600 тиках → голем каждые 600 тиков</div>
+  <div class="bt-scroll"><div class="bt-chart">
+   <div class="bt-names"><span>Житель A</span><span>Житель B</span><span>Житель C</span></div>
+   <div class="bt-track">
+    <i class="g" style="left:12.5%"></i><i class="g d" style="left:25%"></i><i class="g" style="left:37.5%"></i><i class="g d" style="left:50%"></i><i class="g" style="left:62.5%"></i><i class="g d" style="left:75%"></i><i class="g" style="left:87.5%"></i>
+    <div class="zone" style="width:5.5%"></div>
+    <div class="zlab"><b></b><span>Голем в зоне (0–44 тика)</span></div>
+    <div class="mem r1" style="width:75%"></div>
+    <div class="mem r2" style="width:75%"><span>Память обнаружения 600 тиков</span></div>
+    <div class="mem r3" style="width:75%"></div>
+    <i class="s r1" style="left:7.5%"></i><i class="s r1" style="left:32.5%"></i><i class="s r1" style="left:57.5%"></i><i class="s r1" style="left:82.5%"></i>
+    <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
+    <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:75%"></i><span class="sumlab" style="left:75%">Призыв на 600 тиках</span>
+   </div>
+   <div class="bt-axis"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
+  </div></div>
+ </div>
+ <div class="bt-case">
+  <div class="bt-h">Плохой ритм</div>
+  <div class="bt-d bad">Датчик жителя A срабатывает до ухода голема (тик 30) → только память A длится до 630 → призыв на 700, следующей отметке 100 тиков</div>
+  <div class="bt-scroll"><div class="bt-chart">
+   <div class="bt-names"><span>Житель A</span><span>Житель B</span><span>Житель C</span></div>
+   <div class="bt-track">
+    <i class="g" style="left:12.5%"></i><i class="g d" style="left:25%"></i><i class="g" style="left:37.5%"></i><i class="g d" style="left:50%"></i><i class="g" style="left:62.5%"></i><i class="g d" style="left:75%"></i><i class="g" style="left:87.5%"></i>
+    <div class="zone" style="width:5.5%"></div>
+    <div class="zlab"><b></b><span>Голем в зоне (0–44 тика)</span></div>
+    <div class="mem r1" style="width:75%"><span class="hit">Снова видит на тике 30 → до 630</span></div><div class="ext r1" style="left:75%;width:3.75%"></div>
+    <div class="mem r2" style="width:75%"><span>Память обнаружения 600 тиков</span></div>
+    <div class="mem r3" style="width:75%"></div>
+    <i class="s r1 red" style="left:3.75%"></i><i class="s r1" style="left:28.75%"></i><i class="s r1" style="left:53.75%"></i><i class="s r1" style="left:78.75%"></i>
+    <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
+    <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:87.5%"></i><span class="sumlab l" style="left:87.5%">Призыв на 700 тиках</span>
+   </div>
+   <div class="bt-axis tall"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span class="fail" style="left:75%">600: неудача, A ещё помнит</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
+  </div></div>
+ </div>
+ <div class="bt-leg"><span><i class="ls"></i>Датчик жителя (ищет големов каждые 200 тиков)</span><span><i class="ls red"></i>Датчик, сработавший при големе рядом</span><span><i class="lm"></i>Память обнаружения 600 тиков</span><span><i class="ly"></i>Призыв (только на отметках 100 тиков)</span></div>
+ <div class="bt-note">Горизонтальная ось: тики с последнего призыва · Пунктир: отметки попыток призыва каждые 100 тиков · 44 тика = время ухода голема + до 20 тиков на обновление списка (примерные значения)</div>
+</div>
+
+<p>Поэтому распространённый совет, что чем короче время выхода, тем лучше, верен. Здесь время выхода — это время, за которое голем покидает зону обнаружения, плюс задержка до обновления списка ближайших сущностей у жителя (до 20 тиков). Если время выхода 100 тиков или меньше, застревание на 700 тиках бывает только при определённом совпадении циклов двух жителей, и его вероятность тем меньше, чем короче время выхода. Если же оно больше 100 тиков, достаточно сбоя цикла одного жителя, чтобы застрять на 800 тиках, и эффективность резко падает.</p>
+<p>Вот время выхода у ферм из этого текста. Время выхода — число тиков от призыва голема до того, как он покинет зоны обнаружения всех жителей.</p>
+<div class="tw"><table><th><tr><th>Ферма</th><th>Время выхода</th><th>Источник</th></tr></thead><tbody><tr><td>Одно ядро, наземная (площадка 10×10, дыра 2×2 посередине)</td><td>Около 80 тиков (42–186)</td><td>Измерено</td></tr><tr><td>Одно ядро, наземная, обновлённая (1-блочные места появления, сразу падение)</td><td>Около 44 тиков</td><td>Измерено</td></tr><tr><td>4 ядра с помехами</td><td>Около 42 тиков</td><td>Измерено</td></tr><tr><td>Этаж 1, 4 ядра с приманкой зомби</td><td>Около 85 тиков</td><td>Вычислено по эффективности</td></tr><tr><td>Этаж 2, приманка зомби</td><td>Около 280 тиков</td><td>Вычислено по эффективности</td></tr><tr><td>Этаж 2, приманка скелетом</td><td>Около 150 тиков (140–200)</td><td>Вычислено по эффективности</td></tr><tr><td>8 ядер, этаж 1 / этаж 2</td><td>Около 90 тиков / около 70 тиков</td><td>Вычислено по эффективности</td></tr><tr><td>8 ядер, обновлённая, этаж 1 / этаж 2</td><td>41–43 тика / 18–22 тика</td><td>Измерено</td></tr></tbody></table></div>
+<p>Вычисленные значения получены так: средняя эффективность для каждого времени выхода смоделирована тысячами случайных ритмов 3 жителей, а затем найдено время выхода, совпадающее с измеренной эффективностью. Другие потери, например отсутствие места появления (около 3 %), откалиброваны по измерениям обновлённой фермы. При времени выхода от 100 до 200 тиков эффективность почти не меняется и держится около 75 %, поэтому для приманки скелетом дан диапазон.</p>
+<p>На площадке 10×10 расстояние, на которое вода сдвигает голема до дыры, зависит от места его появления, поэтому время выхода неровное, а на 1-блочных местах появления голем падает сразу, так что оно почти постоянное. У 4-ядерной фермы с помехами то же время выхода, 42 тика, что и у обновлённого этажа 1, но эффективность держится около 40 %. Дело не во времени выхода, а в общем ожидании: в момент призыва голема жители соседних ядер тоже получают ожидание в 600 тиков.</p>
+<p>В следующей таблице — эффективность для каждого времени выхода голема (в тиках). Проектирование под меньше 100 тиков везде, где возможно, сильно помогает избежать застревания на 800.</p>
+<div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">Время в зоне w</p></td><td class="hl-gray"><p class="c">Средний интервал</p></td><td class="hl-gray"><p class="c">Эффективность</p></td><td class="hl-gray"><p class="c">Застревание на 600</p></td><td class="hl-gray"><p class="c">Застревание на 700</p></td><td class="hl-gray"><p class="c"><strong>Застревание на 800</strong></p></td></tr><tr><td><p class="c">30</p></td><td><p class="c">611.5</p></td><td><p class="c">98.1%</p></td><td><p class="c">88.5%</p></td><td><p class="c">11.5%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">40</p></td><td><p class="c">619.7</p></td><td><p class="c">96.8%</p></td><td><p class="c">80.3%</p></td><td><p class="c">19.7%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">50</p></td><td><p class="c">627.8</p></td><td><p class="c">95.6%</p></td><td><p class="c">72.2%</p></td><td><p class="c">27.8%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">60</p></td><td><p class="c">638.2</p></td><td><p class="c">94.0%</p></td><td><p class="c">61.8%</p></td><td><p class="c">38.2%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">70</p></td><td><p class="c">647.8</p></td><td><p class="c">92.6%</p></td><td><p class="c">52.2%</p></td><td><p class="c">47.8%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">80</p></td><td><p class="c">657.8</p></td><td><p class="c">91.2%</p></td><td><p class="c">42.2%</p></td><td><p class="c">57.8%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">90</p></td><td><p class="c">667.0</p></td><td><p class="c">90.0%</p></td><td><p class="c">33.0%</p></td><td><p class="c">67.0%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">100</p></td><td><p class="c">675.2</p></td><td><p class="c">88.9%</p></td><td><p class="c">24.8%</p></td><td><p class="c">75.2%</p></td><td><p class="c">0%</p></td></tr><tr><td class="hl-red"><p class="c">110</p></td><td class="hl-red"><p class="c">709.2</p></td><td class="hl-red"><p class="c">84.6%</p></td><td class="hl-red"><p class="c">18.3%</p></td><td class="hl-red"><p class="c">54.2%</p></td><td class="hl-red"><p class="c"><strong>27.5%</strong></p></td></tr><tr><td><p class="c">120</p></td><td><p class="c">736.3</p></td><td><p class="c">81.5%</p></td><td><p class="c">12.7%</p></td><td><p class="c">38.2%</p></td><td><p class="c"><strong>49.0%</strong></p></td></tr><tr><td><p class="c">130</p></td><td><p class="c">757.0</p></td><td><p class="c">79.3%</p></td><td><p class="c">8.7%</p></td><td><p class="c">25.6%</p></td><td><p class="c"><strong>65.7%</strong></p></td></tr><tr><td><p class="c">140</p></td><td><p class="c">773.4</p></td><td><p class="c">77.6%</p></td><td><p class="c">5.3%</p></td><td><p class="c">16.0%</p></td><td><p class="c"><strong>78.7%</strong></p></td></tr><tr><td><p class="c">150</p></td><td><p class="c">784.5</p></td><td><p class="c">76.5%</p></td><td><p class="c">3.0%</p></td><td><p class="c">9.4%</p></td><td><p class="c"><strong>87.6%</strong></p></td></tr><tr><td><p class="c">160</p></td><td><p class="c">792.3</p></td><td><p class="c">75.7%</p></td><td><p class="c">1.6%</p></td><td><p class="c">4.5%</p></td><td><p class="c"><strong>93.9%</strong></p></td></tr><tr><td><p class="c">170</p></td><td><p class="c">796.6</p></td><td><p class="c">75.3%</p></td><td><p class="c">0.7%</p></td><td><p class="c">2.0%</p></td><td><p class="c"><strong>97.3%</strong></p></td></tr><tr><td><p class="c">180</p></td><td><p class="c">799.0</p></td><td><p class="c">75.1%</p></td><td><p class="c">0.2%</p></td><td><p class="c">0.6%</p></td><td><p class="c"><strong>99.2%</strong></p></td></tr><tr><td><p class="c">190</p></td><td><p class="c">799.9</p></td><td><p class="c">75.0%</p></td><td><p class="c">0%</p></td><td><p class="c">0.1%</p></td><td><p class="c"><strong>99.9%</strong></p></td></tr></tbody></table></div>
+<h3>Гонка за 1 тик</h3>
+<p>Иногда 700 тиков бывает даже при хорошем ритме. Причина — порядок, в котором жители обрабатываются внутри одного тика.</p>
+<p>Даже внутри одного тика игра обрабатывает сущности по одной в постоянном порядке. Когда доходит очередь жителя, он сначала уменьшает память обнаружения железного голема на 1 тик (и стирает её, если она закончилась), а затем, если он в панике, пытается призвать голема. Если в порядке A → B → C голема призывает B, все трое в этот момент получают память на 600 тиков. A, чья очередь в этом тике уже прошла, и сам призвавший B не получают уменьшения, поэтому их память заканчивается через 600 тиков, а C, чья очередь ещё впереди, сразу теряет 1 тик, и его память заканчивается через 599 тиков.</p>
+<p>Когда через 600 тиков наступает тик попытки, память A и B стирается только в их собственную очередь. A стирает память в свою очередь и пытается призвать, но неудачно, потому что у B память ещё есть. В очередь B и A, и C свободны, поэтому B может преуспеть, как и C. То есть голем появляется на 600, только если житель, призвавший голема в прошлый раз, или тот, кто идёт после него в порядке, в этот момент в панике и пытается призвать. В частности, если в прошлый раз призывал последний из трёх по порядку, только он один и может сделать призыв успешным.</p>
+<p>По моим измерениям, если житель, призвавший голема в прошлый раз, был в панике на тике следующей попытки, доля неудач была 1,4 % (почти всё — нет места появления), а если он успокоился, она поднималась до 40 %. В отличие от застревания на 700 тиках из-за ритма обнаружения, эти 700 не продолжаются, а случаются то тут, то там во всех ядрах, и узкая комната жителей, где они постоянно в панике, снижает их частоту.</p>
+<h2 id="s9">Продвинутый уровень ×4</h2>
+<h3>8 ядер</h3>
+<p>Чтобы добавить к 4-ядерной ферме второй этаж, можно подумать, что достаточно построить то же самое ещё раз поверх этажа 1. </p>
+<figure><img src="../research/iron-farm/28.webp" alt="" width="1600" height="1447" decoding="async"></figure><p>Но тогда големы, падающие со второго этажа, попадут в зону обнаружения жителей первого этажа и создадут помехи.</p>
+<figure><img src="../research/iron-farm/29.webp" alt="" width="1600" height="1826" decoding="async"></figure><p>Поэтому форма площадки остаётся прежней, но големов ведут по дорожкам шириной 3 в форме креста и сбрасывают посередине. Сталкивать их водой с самого начала медленно, поэтому сначала их приманивают зомби, а потом сталкивают водой.</p>
+<p>Вот результат с 4 ядрами, расположенными так.</p>
+<div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">Этаж 2, приманка зомби</th></tr><tr><td><p>Големов в час</p></td><td><p>Эффективность от максимума</p></td><td><p>Железа в час</p></td></tr><tr><td><p class="c">321,5 голема</p></td><td><p class="c"><strong>67.0%</strong></p></td><td><p class="c">Около 1290</p></td></tr></tbody></table></div>
+<p>Падение быстро выводит големов из зоны, а сталкивание водой требует много времени на горизонтальное движение, что снижает эффективность. Другая важная причина — пройдя мимо зомби, голем разворачивается к нему и идёт против течения.</p>
+<p>Я перепробовал всё: чуть уменьшил площадку, расширил радиус приманки зомби, сделал водные каналы как можно короче и поставил скелетов ближе к центру, чтобы они атаковали големов и тянули их обратно к середине. В итоге удалось поднять эффективность примерно до 74 %.</p>
+<div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">Этаж 2, двухэтапная приманка скелетом</th></tr><tr><td><p>Големов в час</p></td><td><p>Эффективность от максимума</p></td><td><p>Железа в час</p></td></tr><tr><td><p>356 големов</p></td><td><p><strong>74.1%</strong></p></td><td><p>Около 1420</p></td></tr></tbody></table></div>
+<p>Но предел горизонтального движения преодолеть не удалось, и нужен был другой способ. Раз я решил не использовать редстоун и порталы в Незер, оставался пузырьковый столб.</p>
+<figure><img src="../research/iron-farm/30.webp" alt="" width="1496" height="920" decoding="async"></figure><p>Восходящий пузырьковый столб из песка душ может поднять почти любую сущность со скоростью до 15 блоков в секунду. С ним, в отличие от этажа 1, големов можно отправлять вверх, выше зоны обнаружения жителей.</p>
+<figure><img src="../research/iron-farm/31.webp" alt="" width="1600" height="1387" decoding="async"></figure>
+<figure><img src="../research/iron-farm/32.webp" alt="" width="1584" height="1350" decoding="async"></figure>
+<ol><li><p>Так как големы движутся вверх, комната жителей расположена как можно ниже (на 6 блоков ниже площадки).</p></li><li><p>Вода из столба не должна выливаться и сталкивать големов, но при этом вода на площадке должна давать големам добраться до пузырькового столба.</p></li><li><p>Големы не должны застревать у столба, не поднимаясь, а поднявшись, не должны попадать в зону обнаружения жителей.</p></li></ol>
+<p>Я спроектировал её так, чтобы выполнить все эти условия и оставить много места для появления. </p>
+<p>Исходные 4 ядра (этаж 1) приманивали големов зомби, чтобы упростить зону убийства и сделать площадку как можно больше, но это вовсе не обязательно, поэтому в этой 8-ядерной ферме этаж 1 тоже сталкивает големов водой и сбрасывает их посередине, как этаж 2.</p>
+<figure><img src="../research/iron-farm/33.webp" alt="" width="1600" height="1406" decoding="async"></figure>
+<figure><img src="../research/iron-farm/34.webp" alt="" width="1404" height="1194" decoding="async"></figure>
+<p>Площадки и комнаты жителей почти такие же, как у одного ядра (наземного), а площадка почти такая же, как у первых 4 ядер, так что объяснять тут больше нечего.</p>
+<p>Остаётся только соединить 4 ядра этажа 1 с другими 4, следя за каждой высотой.</p>
+<div class="tw"><table><tbody><tr><td>Жители этажа 1 ↔ площадка этажа 1</td><td>6 блоков ниже (предел появления −6)</td></tr><tr><td>Жители этажа 2 ↔ площадка этажа 2</td><td>6 блоков выше (предел появления +6)</td></tr><tr><td>Жители этажа 1 ↔ жители этажа 2</td><td>14 блоков</td></tr><tr><td>Жители этажа 1 ↔ площадка этажа 2 / жители этажа 2 ↔ площадка этажа 1</td><td>20 блоков</td></tr><tr><td>Площадка этажа 1 ↔ площадка этажа 2</td><td>26 блоков</td></tr><tr><td>Жители этажа 1 ↔ зона убийства этажа 1 / жители этажа 2 ↔ точка прибытия этажа 2</td><td>20 блоков</td></tr><tr><td>Жители ↔ площадка соседнего ядра на том же этаже (по горизонтали)</td><td>17 блоков</td></tr></tbody></table></div>
+<figure><img src="../research/iron-farm/35.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<p class="cap">Полный разрез 8 ядер</p>
+<figure><img src="../research/iron-farm/36.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<p class="cap">Зона обнаружения големов</p>
+<figure><img src="../research/iron-farm/37.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<p class="cap">Зона появления големов</p>
+<p>Эффективность этой 8-ядерной фермы такова.</p>
+<div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">8-ядерная ферма без помех</th></tr><tr><td></td><td>Эффективность от максимума</td><td>Железа в час</td></tr><tr><td>Этаж 2</td><td>90.7%</td><td>Около 1740</td></tr><tr><td>Этаж 1</td><td>85.8%</td><td>Около 1650</td></tr><tr><td>Итого</td><td>88.3%</td><td>Около 3390</td></tr></tbody></table></div>
+<figure><img src="../research/iron-farm/38.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/39.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/40.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/41.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/42.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/43.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/44.webp" alt="" width="1920" height="1080" decoding="async"></figure><p class="cap">Скриншоты из игры</p>
+<p>Это самая выгодная по затратам 8-ядерная ферма железа, которая приближается к максимальной эффективности без механизмов из редстоуна и порталов в Незер. Но если общей средней эффективности около 88 % вам мало, можно пожертвовать выгодой ради большей эффективности.</p>
+<h2 id="s10">Продвинутый уровень ×5</h2>
+<h3>8 ядер без помех, обновлённая</h3>
+<p>Проблема простая, и решение тоже. Если использовать 1-блочные места появления одноядерной (наземной) фермы, чтобы големы поднимались или падали сразу после появления или пройдя всего 1 блок, теоретически их можно вывести из зоны обнаружения меньше чем за 50 тиков.</p>
+<figure><img src="../research/iron-farm/45.webp" alt="" width="1600" height="1587" decoding="async"></figure><p class="cap">Полный разрез</p>
+<figure><img src="../research/iron-farm/46.webp" alt="" width="1600" height="1390" decoding="async"></figure>
+<p class="cap">Расположение песка душ на площадке этажа 2</p>
+<p>Големы, появившиеся на внешнем краю, могут застрять или сбежать наружу, поэтому по краю лежит песок душ, чтобы големы там не появлялись. (Сам песок душ появлению не мешает. Это блок, на котором големы могут появляться; он нужен для водяных столбов, а появление блокируется потому, что на высотах 2 и 3 места появления есть вода.)</p>
+<p>Песок душ внутри края уложен ходом коня (как конь в шахматах), поэтому пузырьковый столб находится в 1 блоке от любого места появления, и голем с хитбоксом шириной 1,4 блока начинает подниматься сразу после появления.</p>
+<figure><img src="../research/iron-farm/47.webp" alt="" width="1197" height="1033" decoding="async"></figure>
+<p class="cap">Пузырьковые столбы на площадке этажа 2</p>
+<p>В каждом блоке этого пространства площадки (во всём объёме) должен быть источник воды. Рекомендую ставить лёд по диагонали и ломать его; ламинария тоже подойдёт.</p>
+<figure><img src="../research/iron-farm/48.webp" alt="" width="1197" height="1033" decoding="async"></figure>
+<p class="cap">Расположение калиток на площадке этажа 2</p>
+<p>Эти калитки ставятся на высотах 2 и 3 над каждым местом появления на площадке, где нет пузырькового столба. Они нужны, чтобы на высотах 2 и 3 над площадкой не было воды; вместо них можно использовать таблички.</p>
+<figure><img src="../research/iron-farm/49.webp" alt="" width="1197" height="1545" decoding="async"></figure>
+<p class="cap">Верхняя транспортная система этажа 2</p>
+<p>Если поставить блоки так, чтобы вода не могла течь вниз или в стороны, затем налить воду в нужных местах и сломать блоки, можно как угодно задать верхний поток воды. Так големов собирают в середине и отправляют наружу.</p>
+<p>Площадка появления этажа 1</p>
+<figure><img src="../research/iron-farm/50.webp" alt="" width="1600" height="1351" decoding="async"></figure><p>На этаже 1 используется падение, поэтому пришлось освободить зону 2×2, через которую падают големы, и мест появления стало меньше. Только расширив площадку до 17 блоков, удалось перевалить за 80 — всего 85 мест появления.</p>
+<p>При примерно 85 местах появления вероятность того, что один выбор из 17×17 = 289 столбцов попадёт в подходящий столбец, около 29 %, а вероятность промахнуться все 10 раз — (1 − 85/289)^10 ≈ 3 %. То есть по расчёту около 97 % попыток призыва находят место. По измерениям моим модом записи доля попыток, которые выполнили все остальные условия, но не нашли места, составила 3,3 % — почти как в расчёте.</p>
+<p>По вертикальной оси использованы калитки с маленькой площадью, чтобы они не пересекались с хитбоксом голема, появившегося в соседнем месте. Остальной край — листва.</p>
+<p>Нижняя система убийства этажа 1</p>
+<figure><img src="../research/iron-farm/51.webp" alt="" width="1600" height="1351" decoding="async"></figure>
+<p>Все края окружены заборами с маленькой площадью, чтобы падающие големы не приземлялись на внешний край и не сходили с маршрута. После сбора большого количества данных с такой схемой она работала без проблем: ни одной записи о сходе с маршрута.</p>
+<figure><img src="../research/iron-farm/52.webp" alt="" width="1298" height="1260" decoding="async"></figure>
+<p>Кроме того, при большем пространстве появления, если комнату зомби закрыть только 1 блоком высоты сверху или снизу, под некоторыми углами големы замечают зомби и стараются не падать, что вызывает задержки в тиках. Поэтому на этаже 2 можно использовать эту схему как есть, а на этаже 1 комнату зомби нужно закрыть со всех сторон на высоту 2 блока, чтобы её не было видно снаружи (жителям она по-прежнему видна, всего 6 блоков).</p>
+<p>Эффективность этой обновлённой 8-ядерной фермы такова.</p>
+<div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">Показатель (/ч)</p></td><td class="hl-orange"><p class="c">До обновления</p></td><td class="hl-purple"><p class="c">После обновления</p></td></tr><tr><td><p class="c"><strong>Всего големов</strong></p></td><td><p class="c">847,2 голема (88,3 %)</p></td><td><p class="c"><strong>919,0 голема (95,7 %)</strong></p></td></tr><tr><td><p class="c">Этаж 1</p></td><td><p class="c">412,0 голема (85,8 %, ≈1650 железа)</p></td><td><p class="c">457,0 голема (95,2 %, ≈1830 железа)</p></td></tr><tr><td><p class="c">Этаж 2</p></td><td><p class="c">435,2 голема (90,7 %, ≈1740 железа)</p></td><td><p class="c">462,0 голема (96,3 %, ≈1850 железа)</p></td></tr><tr><td><p class="c"><strong>Железо всего</strong></p></td><td><p class="c">≈3390</p></td><td><p class="c"><strong>≈3680</strong> (≈408 железных блоков)</p></td></tr></tbody></table></div>
+<p>Изменение эффективности по сравнению с прежней фермой.</p>
+<div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">Показатель</p></td><td class="hl-gray"><p class="c">Прирост</p></td><td class="hl-gray"><p class="c">Изменение эффективности</p></td></tr><tr><td><p class="c">Этаж 1</p></td><td><p class="c"><strong>+10.9%</strong> (412.0 → 457.0)</p></td><td><p class="c">85.8% → <strong>95.2%</strong> (+9.4%p)</p></td></tr><tr><td><p class="c">Этаж 2</p></td><td><p class="c"><strong>+6.2%</strong> (435.2 → 462.0)</p></td><td><p class="c">90.7% → <strong>96.3%</strong> (+5.6%p)</p></td></tr><tr><td><p class="c">Итого</p></td><td><p class="c"><strong>+8.5%</strong> (847.2 → 919.0)</p></td><td><p class="c">88.3% → <strong>95.7%</strong> (+7.5%p)</p></td></tr></tbody></table></div>
+<p>На этаже 1 прирост заметно больше, около +11 %, чем на этаже 2. Этаж 2 требует много работы, так что вполне можно оставить его как есть и переделать только этаж 1; выбирайте ферму под себя.</p>
+<p>[Скриншоты из игры]</p>
+<figure><img src="../research/iron-farm/53.webp" alt="" width="1920" height="1080" decoding="async"></figure>
+<p>Кроме того, эта форма стала окончательным вариантом комнаты жителей. Когда жителей впервые заводят, блок у изголовья каждой кровати нужно убрать, чтобы они могли к ней привязаться; после привязки изголовье закрывают стеклом, чтобы уменьшить комнату.</p>
+<figure><img src="../research/iron-farm/54.webp" alt="" width="1197" height="905" decoding="async"><img src="../research/iron-farm/55.webp" alt="" width="1005" height="585" decoding="async"></figure>
+<figure><img src="../research/iron-farm/56.webp" alt="" width="1920" height="1080" decoding="async"></figure>
+<p>Чтобы ферма работала без сбоев, жители должны спать хотя бы раз в день, поэтому они должны оставаться в панике, но иногда на мгновение успокаиваться. В это мгновение житель может лечь в кровать, а лёжа снова видит зомби, паникует и встаёт.<br>В этой схеме, когда житель стоит на узком месте у края кровати, листва закрывает зомби, и паника на мгновение прекращается. Но я измерил, что когда иногда все 3 жителя вставали в это безопасное место вместе, ферма на время останавливалась. (158 неудачных призывов за 2 часа)<br>Один блок листвы у изножья кровати это предотвращает. Комната также сделана узкой, чтобы 3 жителя не могли встать рядом и всё время толкались, не задерживаясь на одном месте. (После изменения — 0 неудачных призывов по этой причине.)</p>
+<p>После перехода на окончательную комнату я измерил ещё 2 часа игрового времени своим модом записи, и все 8 ядер получили хорошие ритмы — до 943,5 голема в час (эффективность 98,3 %, около 3770 железа). Ритмы обнаружения задаются заново при каждой загрузке мира, так что эффективность этой фермы будет колебаться примерно от 93 % до 98 % в зависимости от удачи с ритмами.</p>
+<h2 id="s11">Как проводились измерения</h2>
+<p>Все цифры в этом тексте записаны прямо в игре. Сначала я использовал датапак, чтобы записывать время и место появления големов, положение жителей, память обнаружения голема, время последнего сна и прочее, и извлекал это из лог-файлов; позже я сделал собственный мод записи для Fabric с теми же функциями. Для каждой попытки призыва мод записывает, удалась ли она и почему не удалась (память обнаружения голема, история сна, мало жителей рядом, нет места появления), и сохраняет в CSV-файлы обнаружение големов, панику, сон, а также время движения и удаления големов.</p>
+<p>Чтобы сэкономить время, измерения шли с повышенной скоростью тиков, и все результаты указаны в игровом, а не реальном времени (72 000 тиков = 1 час). Эффективность — это число големов в час, делённое на теоретический максимум (120 на ядро в час), а железо считается по 4 в среднем на голема.</p>
+<h2 id="s12">В заключение</h2>
+<p>Без редстоуна и порталов в Незер ферма в итоге разрастается вот до такого грубого масштаба. Если хотите выйти на уровень 700 тиков, не увеличивая ферму, посмотрите W.A.I.F.U от автора Emdy. Развив этот подход, 8 ядер можно сжать примерно до одного чанка.</p>
+<p><a href="https://youtu.be/UBg8wPtk35U?si=6V7QKKJpjNP3COVK">Видео о схеме W.A.I.F.U (YouTube)</a></p>
+<p>Если вы дочитали до сюда, спасибо. Как обычного корейца, который играет в Minecraft для души, меня ничто не обрадует больше, чем если мои отчёты об экспериментах с разными фермами прочитает много людей.</p>
+<p>Это исследование фермы железа заняло больше двух недель моего времени. Было проанализировано в общей сложности 2,31 млн записей логов, включая около 44 400 записей о железных големах, с разбором причин и улучшений, пока результат не приблизился к максимуму. Проект оказался успешным, и текст написан так, чтобы можно было пройти исследование так, как оно шло, — от чистого листа до вывода.</p>
+<p>В это вложено много сил, времени и ресурсов, поэтому я не хочу, чтобы материалы этой страницы использовались без разрешения. Если используете их, пожалуйста, указывайте источник.</p>
+<p>Даже пока я пишу это, я продолжаю видеть видео, которые привлекают внимание невозможными цифрами вроде 8 ядер на одном этаже и 4500+ железа в час (теоретический максимум для 8 ядер — 960 големов, около 3840 железа в час). Я осуждаю практику зарабатывать на просмотрах непроверенными ложными утверждениями.</p>
+<p>Ещё раз спасибо, что заглянули и дочитали до конца.</p>
+<figure><img src="../research/iron-farm/57.webp" alt="" width="1208" height="824" decoding="async"></figure>
+
+
+<p class="date">Дата последнего изменения: 15.12.2026</p>
+</article>
+<div class="adslot" id="adslot" aria-label="ad"></div>
+<footer>
+  <nav><a href="about.html">О сайте</a> · <a href="guide-map.html">Как пользоваться картой</a> · <a href="guide-search.html">Как искать сиды</a> · <a href="guide-loot.html">Добыча в сундуках</a> · <a href="research-iron-farm.html">Исследование фермы железа</a> · <a href="../en/privacy.html" lang="en">Политика конфиденциальности (англ.)</a> · <a href="mailto:sunny.seption@gmail.com">Контакты</a></nav>
+  Карта сидов — неофициальный фанатский инструмент, не связанный с Mojang Studios или Microsoft. Minecraft — товарный знак Mojang Synergies AB.<br>
+  Генерация рельефа и строений: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (лицензия MIT, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (лицензия MIT)
+</footer>
+</body>
+</html>

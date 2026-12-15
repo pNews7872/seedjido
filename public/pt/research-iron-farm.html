@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estudo de Farm de Ferro: Como os Golens de Ferro Nascem na Java Edition e uma Farm de 8 Núcleos — Mapa de Seeds</title>
+<meta name="description" content="Um estudo de onde, quando e por que os golens de ferro nascem no Minecraft Java Edition, com dados medidos no jogo. Fala do ritmo de detecção dos aldeões, do tempo de saída e da eficiência de farms de ferro de 1 a 8 núcleos.">
+<link rel="canonical" href="https://seedjido.com/pt/research-iron-farm">
+<link rel="alternate" hreflang="ko" href="https://seedjido.com/research-iron-farm">
+<link rel="alternate" hreflang="en" href="https://seedjido.com/en/research-iron-farm">
+<link rel="alternate" hreflang="pt-BR" href="https://seedjido.com/pt/research-iron-farm">
+<link rel="alternate" hreflang="es" href="https://seedjido.com/es/research-iron-farm">
+<link rel="alternate" hreflang="ru" href="https://seedjido.com/ru/research-iron-farm">
+<link rel="alternate" hreflang="de" href="https://seedjido.com/de/research-iron-farm">
+<link rel="alternate" hreflang="fr" href="https://seedjido.com/fr/research-iron-farm">
+<link rel="alternate" hreflang="ja" href="https://seedjido.com/ja/research-iron-farm">
+<link rel="alternate" hreflang="x-default" href="https://seedjido.com/research-iron-farm">
+<meta property="og:title" content="Estudo de Farm de Ferro — Mapa de Seeds">
+<meta property="og:description" content="Como os golens de ferro nascem na Java Edition e uma farm de 8 núcleos, com dados medidos no jogo">
+<meta property="og:image" content="https://seedjido.com/research/iron-farm/53.webp">
+<link rel="stylesheet" href="../pages.css">
+<style>
+article { padding-bottom: 48px; }
+article h1 { margin-bottom: 28px; }
+article p { margin: 0 0 1.15em; }
+article h2 { margin: 72px 0 14px; padding-top: 26px; font-size: 22px; }
+article h3 { margin: 44px 0 10px; font-size: 18px; }
+article h2 + h3 { margin-top: 22px; }
+article figure { margin: 30px 0 30px; text-align: center; }
+article figure:has(+ .cap) { margin-bottom: 8px; }
+article figure img { max-width: 100%; height: auto; border-radius: 8px; display: inline-block; vertical-align: top; }
+article figure img + img { margin-top: 12px; }
+article .cap { max-width: none; text-align: center; color: var(--muted); font-size: 14px; margin: 0 0 40px; }
+article .c { max-width: none; text-align: center; }
+article .tw { overflow-x: auto; margin: 22px 0 30px; }
+article .tw table { margin: 0; }
+article th[colspan] { text-align: center; }
+article th.ttl { text-align: center; background: var(--chip); font-size: 15px; }
+article td.hl-gray, article th.hl-gray { background: var(--chip); }
+article td.hl-red { background: rgba(225,80,80,.16); }
+article td.hl-orange { background: rgba(230,140,80,.18); }
+article td.hl-purple { background: rgba(140,110,230,.16); }
+article td p, article th p { margin: 0; max-width: none; }
+article ol, article ul { margin: 0 0 1.4em; } article li { margin-bottom: .5em; }
+article .beat { margin: 30px 0 34px; }
+article .date { margin-top: 56px; }
+
+.beat { background:#0b0d12; color:#e6e9ef; border-radius:12px; padding:20px 20px 14px; margin:16px 0; font-size:13px; line-height:1.45; }
+.beat .bt-title { font-size:20px; font-weight:700; color:#fff; }
+.beat .bt-sub { color:#9aa3b2; margin:2px 0 6px; }
+.beat .bt-case { margin-top:14px; }
+.beat .bt-h { font-size:16px; font-weight:700; color:#fff; }
+.beat .bt-d.good { color:#3fd0a0; } .beat .bt-d.bad { color:#ff5a6a; }
+.beat .bt-scroll { overflow-x:auto; }
+.beat .bt-chart { display:grid; grid-template-columns:max-content 1fr; min-width:560px; margin-top:8px; }
+.beat .bt-names { padding-top:30px; } .beat .bt-names span { display:block; height:40px; line-height:40px; text-align:right; padding-right:10px; color:#c9cfda; white-space:nowrap; }
+.beat .bt-track { position:relative; height:150px; background:#121722; border-radius:8px; }
+.beat .bt-track i, .beat .bt-track div, .beat .bt-track .sumlab { position:absolute; }
+.beat .g { top:0; bottom:0; width:1px; background:#1f2736; } .beat .g.d { background:none; border-left:1px dashed #2a3344; }
+.beat .zone { left:0; top:0; bottom:0; background:rgba(240,130,60,.16); }
+.beat .zlab { left:0; top:6px; display:flex; align-items:center; gap:6px; color:#f39a52; white-space:nowrap; } .beat .zlab b { display:inline-block; width:30px; height:14px; background:#f0843c; border-radius:3px; }
+.beat .mem { left:0; height:24px; background:rgba(28,140,110,.28); border:1px solid rgba(60,190,150,.5); border-radius:4px; color:#9fe3c9; }
+.beat .mem > span { position:absolute; left:22%; top:50%; transform:translateY(-50%); white-space:nowrap; z-index:2; background:#15322c; padding:0 6px; border-radius:3px; }
+.beat .r1 { top:36px; } .beat .r2 { top:76px; } .beat .r3 { top:116px; }
+.beat .mem .hit { left:6.8%; background:#2a1c22; color:#ff6b7a; font-weight:700; white-space:nowrap; }
+.beat .ext { height:24px; background:repeating-linear-gradient(135deg,rgba(255,90,106,.55) 0 4px,transparent 4px 8px); border:1px solid #ff5a6a; }
+.beat .s { width:3px; height:32px; margin-left:-1px; margin-top:-4px; background:#36c8f0; border-radius:2px; } .beat .s.red { background:#ff4d5e; }
+.beat .sum { top:-4px; bottom:-4px; width:3px; margin-left:-1px; background:#f5c13d; }
+.beat .sumlab.l { margin-left:-8px; transform:translateX(-100%); }
+.beat .sumlab { top:4px; margin-left:8px; color:#f5c13d; font-weight:700; white-space:nowrap; }
+.beat .bt-axis { grid-column:2; position:relative; height:22px; color:#7d8696; }
+.beat .bt-axis span { position:absolute; top:4px; transform:translateX(-50%); white-space:nowrap; } .beat .bt-axis span:first-child { transform:none; } .beat .bt-axis span:last-child { transform:translateX(-100%); }
+.beat .bt-axis .fail { color:#ff5a6a; transform:translateX(-40%); top:18px; }
+.beat .bt-axis.tall { height:40px; }
+.beat .bt-leg { display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:8px; color:#c9cfda; }
+.beat .bt-leg i { display:inline-block; vertical-align:middle; margin-right:6px; }
+.beat .ls { width:3px; height:14px; background:#36c8f0; } .beat .ls.red { background:#ff4d5e; } .beat .lm { width:18px; height:12px; background:rgba(28,140,110,.4); border:1px solid rgba(60,190,150,.6); border-radius:3px; } .beat .ly { width:3px; height:14px; background:#f5c13d; }
+.beat .bt-note { color:#6f7888; font-size:12px; margin-top:6px; }
+</style>
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="apple-touch-icon" href="../favicon.png">
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1296263858590364" crossorigin="anonymous"></script>
+</head>
+<body>
+<div class="top"><a class="brand" href="./">Mapa de Seeds</a><a class="go" href="./#research" onclick="try{sessionStorage.setItem('openTab','research')}catch(e){}">Lista de estudos</a></div>
+<article>
+
+<h1>Farm de Ferro</h1>
+<ol><li><p>Se você perguntar qual recurso é o mais necessário e útil no começo do sobrevivência, quase todo jogador vai escolher o ferro. Com ele você faz ferramentas e armaduras logo abaixo do raro diamante, ele é usado em trocas com aldeões e entra em muitas máquinas de redstone. Conseguir ferro de forma rápida, fácil e em grande quantidade deixa o jogo mais fácil e muito mais confortável.</p></li><li><p>A maioria dos jogadores procura "farm de ferro fácil" no YouTube e copia do jeito que está, mas muitas dessas farms nunca produzem tanto ferro quanto prometem. Por isso, desta vez voltei ao básico para explicar onde e por que os golens de ferro nascem e como lidar com eles para conseguir alta eficiência.</p></li><li><p>Antes de começar: este texto foi escrito só para a Java Edition. A lógica de spawn muda muito entre as edições, e a Bedrock precisa ser construída com as próprias regras, então este texto não vai ajudar lá.</p></li></ol>
+<h2 id="s1">Antes de Começar</h2>
+<p>Na Java Edition, um golem de ferro pode nascer de quatro formas. </p>
+<figure><img src="../research/iron-farm/01.webp" alt="" width="1600" height="750" decoding="async"></figure>
+<p>A primeira é quando uma vila é gerada: um golem de ferro nasce perto do ponto de encontro (a praça com o sino). </p>
+<figure><img src="../research/iron-farm/02.webp" alt="" width="1552" height="736" decoding="async"></figure>
+<p>A segunda é quando o jogador o constrói com 4 blocos de ferro e 1 abóbora esculpida. </p>
+<figure><img src="../research/iron-farm/03.webp" alt="" width="1600" height="757" decoding="async"></figure>
+<p>A terceira é quando 5 aldeões se reúnem e fazem uma "reunião" que gera um golem de ferro. </p>
+<figure><img src="../research/iron-farm/04.webp" alt="" width="1600" height="757" decoding="async"></figure>
+<p>A última é quando um aldeão em pânico invoca um junto com os aldeões ao redor (3 contando com ele). </p>
+<p>As duas primeiras estão longe de servir para produção em massa, e a terceira é lenta. Então temos de usar a última, o pânico. As farms de ferro costumam ser feitas para que os aldeões fiquem vendo um zumbi, entrem em pânico e gerem golens de ferro ao redor.</p>
+<p>Os problemas são o espaço de spawn dos golens e o tempo de espera dos aldeões. Vamos ver um de cada vez.</p>
+<h2 id="s2">Onde os Aldeões Tentam Gerar Golens de Ferro</h2>
+<figure><img src="../research/iron-farm/05.webp" alt="" width="1600" height="888" decoding="async"></figure>
+<p>Primeiro, o espaço de spawn. Quando acontece uma tentativa, o jogo procura um lugar válido dentro de uma caixa centrada no bloco dos pés do aldeão que está invocando, com 8 blocos na horizontal e 6 na vertical, e tenta gerar o golem ali. </p>
+<figure><img src="../research/iron-farm/06.webp" alt="" width="1600" height="1566" decoding="async"></figure>
+<p>Ele não testa todos os blocos desse volume. Visto de cima, sorteia uma coluna do quadrado de 17×17 10 vezes (a mesma coluna pode sair de novo), e o golem aparece no primeiro lugar onde uma tentativa der certo.<br> Para cada coluna sorteada, ele desce um bloco por vez a partir dos pés do aldeão +6 (13 blocos no total, de +6 a −6). Ele tenta gerar quando o bloco é ar ou líquido e o bloco logo abaixo é um em que o golem pode nascer. O bloco do chão precisa ser um bloco inteiro; vidro (inclusive vidro tingido), folhas, gelo, pedra luminosa, lanternas do mar, TNT, sinalizadores e afins não contam. O bloco dos pés precisa ser ar ou líquido, então não pode ter um bloco que não seja ar, como placa, botão, tocha, tapete, alçapão ou portão. Os dois blocos acima (alturas 2 e 3) não podem ser blocos inteiros, fontes de energia de redstone, trilhos ou líquidos (incluindo blocos submersos), mas um portão aberto ou uma placa pode ficar ali. Por fim, o golem não pode se sobrepor a outra entidade. O jogo não verifica se o corpo do golem (1,4 de largura) invade os blocos vizinhos. Se a tentativa falhar, ele não desce mais; passa direto para a próxima coluna.</p>
+<h2 id="s3">Quanto Tempo os Aldeões Esperam Entre Golens</h2>
+<p>Agora o tempo de espera. Cada aldeão tem o próprio ritmo de detecção de golens de ferro, definido quando o mundo é carregado. O período é igual para todos, uma checagem a cada 200 ticks, mas o tick em que esse ciclo começou é diferente para cada aldeão. </p>
+<figure><img src="../research/iron-farm/07.webp" alt="" width="1600" height="1541" decoding="async"></figure>
+<p>Detecção aqui é uma caixa feita aumentando o corpo (hitbox) de cada aldeão em 16 blocos em todas as direções. Se qualquer parte da hitbox de um golem de ferro estiver dentro dela, o aldeão entende que há um golem por perto e só pode tentar gerar outro 600 ticks depois. Os 16 blocos são o valor base; o alcance real é sorteado dentro de ±11,5% quando o aldeão nasce, então varia um pouco de aldeão para aldeão, cerca de 14,2–17,8 blocos (os 24 aldeões que medi ficaram entre 14,23 e 17,11). Todos os alcances de detecção desenhados nas figuras deste texto usam o valor base de 16 blocos. Então uma farm de ferro eficiente, no básico, é aquela em que o golem já não é detectado na primeira vez em que algum dos três aldeões faz a detecção depois do spawn (no máximo 200 ticks depois). No momento em que um golem é invocado, todos os aldeões próximos recebem na hora a espera de 600 ticks, então quanto mais rápido o golem some depois de invocado, maior a chance de o intervalo ficar no mínimo de 600 ticks; com um ritmo ruim ele escorrega para 700–800 ticks.</p>
+<p>Além disso, um aldeão precisa ter dormido numa cama nos últimos 24.000 ticks (20 minutos) para tentar gerar um golem, e precisa haver pelo menos 3 aldeões que cumpram todas essas condições ao redor do aldeão que invoca (±10 blocos), contando com ele. Só o aldeão que está invocando precisa estar em pânico; os outros não.</p>
+<p>Por causa da espera de 600 ticks depois de cada golem, existe um número máximo de golens de ferro por hora, que vou chamar de máximo teórico. Com 3 aldeões, podem nascer no máximo 120 golens por hora, e como cada golem dropa de 3 a 5 barras de ferro, isso dá cerca de 480 de ferro em média.</p>
+<h3>Resumindo</h3>
+<ol><li><p>Um aldeão em pânico tenta gerar um golem de ferro a cada 100 ticks. Para isso, precisa haver pelo menos 3 aldeões num raio de 10 blocos, contando com ele, que tenham dormido nos últimos 20 minutos e não tenham detectado um golem de ferro.</p></li><li><p>Cada aldeão procura golens de ferro num raio de cerca de 16 blocos (mais ou menos 14–18 conforme o aldeão) a cada 200 ticks, cada um no próprio ritmo. Depois de um spawn, ele pode tentar de novo quando acabar a espera de 600 ticks e não houver golem detectado por perto.</p></li><li><p>Então, se o golem sai rápido do alcance de detecção, o intervalo entre spawns é a espera de 600 ticks mais um atraso de detecção de 0–200, entre 600 e 800 ticks. Se, ao contrário, o golem demora para morrer e fica dentro do alcance, o intervalo pode escorregar tanto quanto ele fica, até 1000 ticks ou mais.</p></li></ol>
+<h2 id="s4">Erros Comuns</h2>
+<figure><img src="../research/iron-farm/08.webp" alt="" width="1600" height="776" decoding="async"><img src="../research/iron-farm/09.webp" alt="" width="1600" height="665" decoding="async"></figure><p>Antes de seguir, vamos ver alguns designs simples de farm de ferro que dá para achar na internet.</p>
+<p>A maioria dessas farms tem os mesmos problemas.</p>
+<ol><li><p>A plataforma de spawn é pequena, então os spawns falham com frequência.</p></li><li><p>O golem demora bastante para chegar à lava e para morrer, então nos piores casos a detecção dos aldeões atrasa o próximo golem em até dois ciclos.</p></li><li><p>A farm para de dia ou à noite.</p></li></ol>
+<p>Isso quer dizer que o intervalo pode cair para 1000 ticks ou mais (uma perda de 40% ou mais). Então, para ter a eficiência máxima, o principal é quão rápido o golem sai do alcance de detecção dos aldeões depois de nascer. No começo do jogo não dá para usar máquinas de redstone nem portais do Nether, então a ferramenta que temos é a gravidade.</p>
+<p>Se você deixar 19 blocos de espaço abaixo dos aldeões (16 do alcance de detecção + cerca de 3 da hitbox do golem), o golem consegue sair do alcance, então ele não está mais na plataforma quando os aldeões fazem a detecção. Mesmo assim, contando com aldeões de alcance maior (até cerca de 17,8 blocos), é mais seguro colocar o lugar onde o golem fica parado 1–2 blocos mais para baixo. Aqui vão alguns exemplos.</p>
+<h2 id="s5">Farms de Ferro Eficientes</h2>
+<figure><img src="../research/iron-farm/10.webp" alt="" width="1600" height="1799" decoding="async"></figure><p class="cap">Farm de ferro eficiente (subterrânea)</p>
+<p>É a mais fácil de construir. Deixe 19 blocos de espaço abaixo da sala dos aldeões e do zumbi e mate os golens com lava. Na superfície, aplaine com a pá (caminho de terra) tudo menos a área que você realmente usa, para limitar onde os golens podem nascer.<br>Porém, os golens nascem em cima e passam pela altura dos aldeões ao cair, então o tempo médio de detecção pode ficar um pouco maior.</p>
+<figure><img src="../research/iron-farm/11.webp" alt="" width="1133" height="1929" decoding="async"></figure>
+<p class="cap">Farm de ferro eficiente (superfície)</p>
+<p>A sala dos aldeões fica acima da plataforma de spawn para reduzir ao mínimo o tempo de detecção dos golens. O bloco em que os aldeões pisam precisa ser ignorado pela busca de spawn e, ao mesmo tempo, ser um bloco inteiro que conta como sólido para sufocamento. Ou seja, os aldeões precisam poder entrar em pânico e andar em cima dele sem atrapalhar os spawns na plataforma de baixo; lanterna do mar, TNT e pedra luminosa são blocos assim. Eles são difíceis de conseguir no começo, então você pode usar qualquer bloco inteiro e colocar linha, tochas, botões e afins em cima dessa faixa de 1×3 para a busca ignorá-la.</p>
+<p><br>O motivo de deixar mais 3 blocos (6 no total) acima da lava, que fica 3 blocos acima do funil onde os golens caem no fim, é evitar o pequeno atraso em ticks para sair do alcance de detecção causado pelo jeito como a lava freia o golem na queda. Se você empurrar os golens para o lado com água e matá-los de lado, como na versão subterrânea acima, 19 blocos bastam em vez de 22.</p>
+<h2 id="s6">Avançado</h2>
+<figure><img src="../research/iron-farm/12.webp" alt="" width="1288" height="616" decoding="async"></figure>
+<p>Agora sabemos o que é uma farm de ferro, como funciona e como projetar uma. O que vem a seguir é a parte avançada.</p>
+<p>Como expliquei rapidamente acima, cada aldeão tem um ciclo de detecção de golens de ferro definido quando o chunk é carregado. O ciclo é de 200 ticks para todos, mas quando os 200 ticks de cada aldeão "começaram" é aleatório. Então, mesmo supondo que os golens possam ser removidos 1 tick depois de nascer, quando o ritmo de 200 ticks dos aldeões se encaixa mal no ciclo de 100 ticks das tentativas, o intervalo pode escorregar até 200 ticks além dos 600.</p>
+<div class="beat" role="img" aria-label="Diagrama: como os ritmos de detecção dos 3 aldeões deixam o intervalo de invocação em 600 ou 700 ticks">
+ <div class="bt-title">Ritmo de invocação do golem de ferro</div>
+ <div class="bt-sub">600 ou 700 ticks, dependendo de os sensores de detecção (a cada 200 ticks) dos 3 aldeões rodarem antes de o golem sair</div>
+ <div class="bt-case">
+  <div class="bt-h">Ritmo bom</div>
+  <div class="bt-d good">Os três sensores rodam depois que o golem saiu → as memórias acabam juntas em 600 ticks → um golem a cada 600 ticks</div>
+  <div class="bt-scroll"><div class="bt-chart">
+   <div class="bt-names"><span>Aldeão A</span><span>Aldeão B</span><span>Aldeão C</span></div>
+   <div class="bt-track">
+    <i class="g" style="left:12.5%"></i><i class="g d" style="left:25%"></i><i class="g" style="left:37.5%"></i><i class="g d" style="left:50%"></i><i class="g" style="left:62.5%"></i><i class="g d" style="left:75%"></i><i class="g" style="left:87.5%"></i>
+    <div class="zone" style="width:5.5%"></div>
+    <div class="zlab"><b></b><span>Golem no alcance (0–44 ticks)</span></div>
+    <div class="mem r1" style="width:75%"></div>
+    <div class="mem r2" style="width:75%"><span>Memória de detecção 600 ticks</span></div>
+    <div class="mem r3" style="width:75%"></div>
+    <i class="s r1" style="left:7.5%"></i><i class="s r1" style="left:32.5%"></i><i class="s r1" style="left:57.5%"></i><i class="s r1" style="left:82.5%"></i>
+    <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
+    <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:75%"></i><span class="sumlab" style="left:75%">Invocação em 600 ticks</span>
+   </div>
+   <div class="bt-axis"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
+  </div></div>
+ </div>
+ <div class="bt-case">
+  <div class="bt-h">Ritmo ruim</div>
+  <div class="bt-d bad">O sensor do aldeão A roda antes de o golem sair (tick 30) → só a memória de A dura até 630 → invocação em 700, a próxima marca de 100 ticks</div>
+  <div class="bt-scroll"><div class="bt-chart">
+   <div class="bt-names"><span>Aldeão A</span><span>Aldeão B</span><span>Aldeão C</span></div>
+   <div class="bt-track">
+    <i class="g" style="left:12.5%"></i><i class="g d" style="left:25%"></i><i class="g" style="left:37.5%"></i><i class="g d" style="left:50%"></i><i class="g" style="left:62.5%"></i><i class="g d" style="left:75%"></i><i class="g" style="left:87.5%"></i>
+    <div class="zone" style="width:5.5%"></div>
+    <div class="zlab"><b></b><span>Golem no alcance (0–44 ticks)</span></div>
+    <div class="mem r1" style="width:75%"><span class="hit">Vê de novo no tick 30 → até 630</span></div><div class="ext r1" style="left:75%;width:3.75%"></div>
+    <div class="mem r2" style="width:75%"><span>Memória de detecção 600 ticks</span></div>
+    <div class="mem r3" style="width:75%"></div>
+    <i class="s r1 red" style="left:3.75%"></i><i class="s r1" style="left:28.75%"></i><i class="s r1" style="left:53.75%"></i><i class="s r1" style="left:78.75%"></i>
+    <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
+    <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:87.5%"></i><span class="sumlab l" style="left:87.5%">Invocação em 700 ticks</span>
+   </div>
+   <div class="bt-axis tall"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span class="fail" style="left:75%">600: falha, A ainda lembra</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
+  </div></div>
+ </div>
+ <div class="bt-leg"><span><i class="ls"></i>Sensor do aldeão (procura golens a cada 200 ticks)</span><span><i class="ls red"></i>Sensor que rodou com um golem presente</span><span><i class="lm"></i>Memória de detecção 600 ticks</span><span><i class="ly"></i>Invocação (só tentada nas marcas de 100 ticks)</span></div>
+ <div class="bt-note">Eixo horizontal: ticks desde a última invocação · Linhas pontilhadas: marcas de tentativa a cada 100 ticks · 44 ticks = tempo para o golem sair + até 20 ticks para atualizar a lista (valores de exemplo)</div>
+</div>
+
+<p>Numa farm de núcleo único com 3 aldeões, cada um tem um ritmo diferente, então o temporizador do aldeão que atualizou a detecção por último (ou por mais tempo) e o tick de invocação de 100 ticks decidem quando a próxima invocação acontece de fato. Nenhuma máquina resolve isso, e mesmo que você recarregue o mundo até os 3 ritmos ficarem quase alinhados, os pequenos atrasos dos aldeões deitando na cama e saindo do pânico deixam um intervalo fixo de 600 ticks apenas como máximo teórico.</p>
+<p><br>Mesmo assim, quanto menor o tempo que o golem leva para sair do alcance de detecção, maior a chance de o ciclo de spawn chegar perto de 600, então o ponto é quão rápido o golem consegue cair logo depois de nascer.</p>
+<p>O próximo layout leva o alcance de invocação de 17×17 ao limite, colocando o ponto de queda logo ao lado de onde os golens nascem.</p>
+<figure><img src="../research/iron-farm/14.webp" alt="" width="1600" height="1471" decoding="async"><img src="../research/iron-farm/15.webp" alt="" width="1581" height="1545" decoding="async"></figure>
+<p>A sala dos aldeões e do zumbi é a mesma, mas o ponto de queda fica logo ao lado dos lugares de spawn de 1 bloco para os golens caírem pelo caminho mais curto, e a água que os empurra fica sobre o vidro no meio para nenhum golem nascer numa fonte de água e ficar preso. </p>
+<p>A área de abate teve de ficar tão larga quanto a plataforma, e os pontos de queda mais distantes à esquerda e à direita ficam ao lado das fontes de água da área de abate para evitar fugas.</p>
+<p>Esta farm roda em média a 92,2% do máximo teórico, e confirmei até 99,3% quando o ritmo de detecção dos aldeões é bom.</p>
+<p>Mas quando uma farm fica deste tamanho, um núcleo único com só 3 aldeões pode parecer desperdício. Então deixei a plataforma um pouco mais larga e projetei uma farm com 4 núcleos e 2 zumbis, em que dois núcleos dividem um zumbi.<br>Peguei o design comum de 4 núcleos da internet, em que os núcleos interferem nos alcances de detecção uns dos outros, e o deixei o mais eficiente que pude.</p>
+<figure><img src="../research/iron-farm/16.webp" alt="" width="1600" height="1680" decoding="async"></figure>
+<p>Vista lateral. Diferente do núcleo único, deu para fazer simétrico.</p>
+<figure><img src="../research/iron-farm/17.webp" alt="" width="1600" height="1566" decoding="async"></figure>
+<p>A plataforma de spawn vista de cima.</p>
+<figure><img src="../research/iron-farm/18.webp" alt="" width="1600" height="1566" decoding="async"></figure><p>Todo aldeão dentro da caixa de 10 blocos ao redor do aldeão que invoca conta como participante da invocação, então para adicionar núcleos foi preciso deixar pelo menos 11 blocos entre eles. Além disso, para usar o mínimo de zumbis, um zumbi fica visível para dois núcleos ao mesmo tempo, e ajustes bem finos deixam um pequeno ponto cego para os aldeões poderem deitar na cama à noite.</p>
+<p>Então, qual é a eficiência desta farm de 4 núcleos com interferência? Só cerca de 1,5 vez a de um núcleo único, o que é péssimo. São cerca de 35% do máximo teórico, apenas uns 670 de ferro por hora.</p>
+<p>Mesmo com o tempo de queda bem menor que o das farms de 4 núcleos que circulam pela internet, os alcances de detecção fazem os outros 3 núcleos dividirem o mesmo tempo de espera, então, a não ser que os ticks coincidam e 2–4 golens nasçam juntos, não fica muito diferente de um núcleo único.</p>
+<h2 id="s7">Avançado, Avançado</h2>
+<h3>4 núcleos sem interferência</h3>
+<p>Isto já aprendemos: para vários núcleos funcionarem direito, eles precisam ficar bem afastados, com cuidado especial para os golens de cada núcleo nunca entrarem no alcance de detecção de outro núcleo. Como o alcance pode chegar a cerca de 17,8 blocos em alguns aldeões, o mais seguro é espaçar os núcleos para 18 blocos em vez de 16. Na prática, a farm de 8 núcleos mais adiante foi feita com 17 blocos de margem, e registros tick a tick confirmaram que um golem do núcleo vizinho tocou um aldeão com alcance de 17,11 blocos por até 8 ticks logo depois de nascer. Mas esse momento nunca coincidiu com o ritmo de detecção do aldeão, então em 2 horas ele foi detectado de fato 0 vezes.<br>Aqui está um exemplo com 4 núcleos.</p>
+<figure><img src="../research/iron-farm/19.webp" alt="" width="1600" height="958" decoding="async"></figure><p class="cap">Farm inteira (lado)</p>
+<figure><img src="../research/iron-farm/20.webp" alt="" width="1600" height="1577" decoding="async"></figure><p class="cap">Área de abate</p>
+<figure><img src="../research/iron-farm/21.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Plataforma de spawn</p>
+<figure><img src="../research/iron-farm/22.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Sala dos aldeões e do zumbi</p>
+<figure><img src="../research/iron-farm/23.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Farm inteira (cima)</p>
+<figure><img src="../research/iron-farm/24.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Área onde os golens podem ser gerados</p>
+<p>Daria para ir até 8 blocos em todas as direções a partir de cada canto da sala dos aldeões, mas era preciso pensar no alcance de detecção, por isso ficou com este formato incomum (凸).</p>
+<figure><img src="../research/iron-farm/25.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Área de detecção dos golens</p>
+<p>Cada núcleo ficou bem longe do centro para que os núcleos e a área de abate nunca entrem no alcance uns dos outros. Ficou 1 bloco de margem para a hitbox do golem.</p>
+<figure><img src="../research/iron-farm/26.webp" alt="" width="1600" height="1588" decoding="async"></figure>
+<p>As áreas marcadas com bordas brancas são as que não entram no alcance umas das outras. Cada núcleo e a área de abate ficam fora do alcance de detecção uns dos outros, usando o valor base de 16 blocos.</p>
+<p>Esta farm não usa água. Empurrar golens com água por um buraco no meio de uma plataforma de 10×10, como na farm de núcleo único (superfície), é lento demais com uma plataforma tão larga e afeta muito o próximo ciclo, então ela usa o fato de os golens de ferro andarem rápido quando veem um inimigo.<br>Achei uma distância horizontal e vertical do ponto de queda que atrai os golens e ao mesmo tempo mantém o zumbi longe dos ataques.</p>
+<p>No fim, ela chegou a uma média de 88,6% do máximo teórico, um rendimento esperado satisfatório de cerca de 1.700 de ferro por hora.</p>
+<h2 id="s8">Avançado, Avançado, Avançado</h2>
+<h3>O ciclo de spawn, detecção e invocação dos aldeões em detalhe</h3>
+<p>Acima expliquei que os ritmos de detecção dos 3 aldeões são definidos quando o chunk é carregado e que a eficiência pode variar por causa deles. Isso não está errado, mas quero explicar com mais detalhe.</p>
+<p>Pense nos aldeões A, B e C, em que o momento de detecção de A cai antes de o golem sair do alcance depois de invocado, e o de B vem cerca de 100 ticks depois do de A. Primeiro, A detecta de novo o golem que acabou de nascer, e uma nova espera de 600 ticks começa a partir dali. Então, quando passam 600 ticks e B e C estão prontos, A precisa esperar um pouco mais que 600 ticks, e como as tentativas acontecem a cada 100 ticks, A, B e C só conseguem invocar juntos em 700 ticks. Mas a detecção roda a cada 200 ticks, então quando o intervalo vira 700 ticks, o momento de detecção de todos os aldeões se desloca 100 ticks em relação à invocação. Desta vez o momento de B cai antes de o golem sair, então quando A e C estão prontos, só B se atrasa, e o golem é invocado de novo em 700 ticks. Depois disso, A e B se revezam fazendo a mesma coisa, então o intervalo fica travado em 700 ticks até o mundo ser recarregado e os ritmos mudarem. </p>
+<div class="beat" role="img" aria-label="Diagrama: como os ritmos de detecção dos 3 aldeões deixam o intervalo de invocação em 600 ou 700 ticks">
+ <div class="bt-title">Ritmo de invocação do golem de ferro</div>
+ <div class="bt-sub">600 ou 700 ticks, dependendo de os sensores de detecção (a cada 200 ticks) dos 3 aldeões rodarem antes de o golem sair</div>
+ <div class="bt-case">
+  <div class="bt-h">Ritmo bom</div>
+  <div class="bt-d good">Os três sensores rodam depois que o golem saiu → as memórias acabam juntas em 600 ticks → um golem a cada 600 ticks</div>
+  <div class="bt-scroll"><div class="bt-chart">
+   <div class="bt-names"><span>Aldeão A</span><span>Aldeão B</span><span>Aldeão C</span></div>
+   <div class="bt-track">
+    <i class="g" style="left:12.5%"></i><i class="g d" style="left:25%"></i><i class="g" style="left:37.5%"></i><i class="g d" style="left:50%"></i><i class="g" style="left:62.5%"></i><i class="g d" style="left:75%"></i><i class="g" style="left:87.5%"></i>
+    <div class="zone" style="width:5.5%"></div>
+    <div class="zlab"><b></b><span>Golem no alcance (0–44 ticks)</span></div>
+    <div class="mem r1" style="width:75%"></div>
+    <div class="mem r2" style="width:75%"><span>Memória de detecção 600 ticks</span></div>
+    <div class="mem r3" style="width:75%"></div>
+    <i class="s r1" style="left:7.5%"></i><i class="s r1" style="left:32.5%"></i><i class="s r1" style="left:57.5%"></i><i class="s r1" style="left:82.5%"></i>
+    <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
+    <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:75%"></i><span class="sumlab" style="left:75%">Invocação em 600 ticks</span>
+   </div>
+   <div class="bt-axis"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
+  </div></div>
+ </div>
+ <div class="bt-case">
+  <div class="bt-h">Ritmo ruim</div>
+  <div class="bt-d bad">O sensor do aldeão A roda antes de o golem sair (tick 30) → só a memória de A dura até 630 → invocação em 700, a próxima marca de 100 ticks</div>
+  <div class="bt-scroll"><div class="bt-chart">
+   <div class="bt-names"><span>Aldeão A</span><span>Aldeão B</span><span>Aldeão C</span></div>
+   <div class="bt-track">
+    <i class="g" style="left:12.5%"></i><i class="g d" style="left:25%"></i><i class="g" style="left:37.5%"></i><i class="g d" style="left:50%"></i><i class="g" style="left:62.5%"></i><i class="g d" style="left:75%"></i><i class="g" style="left:87.5%"></i>
+    <div class="zone" style="width:5.5%"></div>
+    <div class="zlab"><b></b><span>Golem no alcance (0–44 ticks)</span></div>
+    <div class="mem r1" style="width:75%"><span class="hit">Vê de novo no tick 30 → até 630</span></div><div class="ext r1" style="left:75%;width:3.75%"></div>
+    <div class="mem r2" style="width:75%"><span>Memória de detecção 600 ticks</span></div>
+    <div class="mem r3" style="width:75%"></div>
+    <i class="s r1 red" style="left:3.75%"></i><i class="s r1" style="left:28.75%"></i><i class="s r1" style="left:53.75%"></i><i class="s r1" style="left:78.75%"></i>
+    <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
+    <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:87.5%"></i><span class="sumlab l" style="left:87.5%">Invocação em 700 ticks</span>
+   </div>
+   <div class="bt-axis tall"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span class="fail" style="left:75%">600: falha, A ainda lembra</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
+  </div></div>
+ </div>
+ <div class="bt-leg"><span><i class="ls"></i>Sensor do aldeão (procura golens a cada 200 ticks)</span><span><i class="ls red"></i>Sensor que rodou com um golem presente</span><span><i class="lm"></i>Memória de detecção 600 ticks</span><span><i class="ly"></i>Invocação (só tentada nas marcas de 100 ticks)</span></div>
+ <div class="bt-note">Eixo horizontal: ticks desde a última invocação · Linhas pontilhadas: marcas de tentativa a cada 100 ticks · 44 ticks = tempo para o golem sair + até 20 ticks para atualizar a lista (valores de exemplo)</div>
+</div>
+
+<p>Então o conselho comum de que um tempo de saída menor é melhor está correto. Aqui, o tempo de saída é o tempo que o golem leva para sair do alcance de detecção mais o atraso até a lista de entidades próximas do aldeão ser atualizada (até 20 ticks). Se o tempo de saída for de 100 ticks ou menos, a trava em 700 ticks só acontece quando os ciclos de dois aldeões se encaixam de um jeito específico, e a chance diminui quanto menor o tempo de saída. Se passar de 100 ticks, basta o ciclo de um aldeão estar desalinhado para causar uma trava em 800 ticks, e a eficiência cai muito.</p>
+<p>Estes são os tempos de saída das farms deste texto. O tempo de saída é o número de ticks do momento em que o golem é invocado até ele sair do alcance de detecção de todos os aldeões.</p>
+<div class="tw"><table><th><tr><th>Farm</th><th>Tempo de saída</th><th>Fonte</th></tr></thead><tbody><tr><td>Núcleo único, superfície (plataforma 10×10, buraco 2×2 no meio)</td><td>Cerca de 80 ticks (42–186)</td><td>Medido</td></tr><tr><td>Núcleo único, superfície, renovada (spawn em blocos únicos, queda imediata)</td><td>Cerca de 44 ticks</td><td>Medido</td></tr><tr><td>4 núcleos com interferência</td><td>Cerca de 42 ticks</td><td>Medido</td></tr><tr><td>Andar 1, 4 núcleos com atração por zumbi</td><td>Cerca de 85 ticks</td><td>Calculado a partir da eficiência</td></tr><tr><td>Andar 2, atração por zumbi</td><td>Cerca de 280 ticks</td><td>Calculado a partir da eficiência</td></tr><tr><td>Andar 2, atração por esqueleto</td><td>Cerca de 150 ticks (140–200)</td><td>Calculado a partir da eficiência</td></tr><tr><td>8 núcleos, andar 1 / andar 2</td><td>Cerca de 90 ticks / cerca de 70 ticks</td><td>Calculado a partir da eficiência</td></tr><tr><td>8 núcleos renovada, andar 1 / andar 2</td><td>41–43 ticks / 18–22 ticks</td><td>Medido</td></tr></tbody></table></div>
+<p>Os valores calculados vêm de simular a eficiência média para cada tempo de saída sorteando milhares de vezes os ritmos dos 3 aldeões e depois achar o tempo de saída que bate com a eficiência medida. Outras perdas, como falta de lugar de spawn (cerca de 3%), foram calibradas com as medições da farm renovada. Entre 100 e 200 ticks de tempo de saída a eficiência quase não muda, perto de 75%, então a atração por esqueleto aparece como faixa.</p>
+<p>Numa plataforma de 10×10, a distância que a água empurra o golem até o buraco depende de onde ele nasceu, então o tempo de saída é irregular, enquanto o spawn em blocos únicos derruba o golem assim que ele nasce, então é quase constante. A farm de 4 núcleos com interferência tem o mesmo tempo de saída de 42 ticks do andar 1 renovado, mas a eficiência fica em torno de 40%. Não é por causa do tempo de saída, e sim da espera compartilhada: no momento em que um golem é invocado, os aldeões dos núcleos vizinhos também recebem a espera de 600 ticks.</p>
+<p>A próxima tabela mostra a eficiência para cada tempo de saída do golem (em ticks). Projetar para menos de 100 ticks sempre que possível ajuda muito a evitar a trava em 800.</p>
+<div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">Tempo no alcance w</p></td><td class="hl-gray"><p class="c">Intervalo médio</p></td><td class="hl-gray"><p class="c">Eficiência</p></td><td class="hl-gray"><p class="c">Travado em 600</p></td><td class="hl-gray"><p class="c">Travado em 700</p></td><td class="hl-gray"><p class="c"><strong>Travado em 800</strong></p></td></tr><tr><td><p class="c">30</p></td><td><p class="c">611.5</p></td><td><p class="c">98.1%</p></td><td><p class="c">88.5%</p></td><td><p class="c">11.5%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">40</p></td><td><p class="c">619.7</p></td><td><p class="c">96.8%</p></td><td><p class="c">80.3%</p></td><td><p class="c">19.7%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">50</p></td><td><p class="c">627.8</p></td><td><p class="c">95.6%</p></td><td><p class="c">72.2%</p></td><td><p class="c">27.8%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">60</p></td><td><p class="c">638.2</p></td><td><p class="c">94.0%</p></td><td><p class="c">61.8%</p></td><td><p class="c">38.2%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">70</p></td><td><p class="c">647.8</p></td><td><p class="c">92.6%</p></td><td><p class="c">52.2%</p></td><td><p class="c">47.8%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">80</p></td><td><p class="c">657.8</p></td><td><p class="c">91.2%</p></td><td><p class="c">42.2%</p></td><td><p class="c">57.8%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">90</p></td><td><p class="c">667.0</p></td><td><p class="c">90.0%</p></td><td><p class="c">33.0%</p></td><td><p class="c">67.0%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">100</p></td><td><p class="c">675.2</p></td><td><p class="c">88.9%</p></td><td><p class="c">24.8%</p></td><td><p class="c">75.2%</p></td><td><p class="c">0%</p></td></tr><tr><td class="hl-red"><p class="c">110</p></td><td class="hl-red"><p class="c">709.2</p></td><td class="hl-red"><p class="c">84.6%</p></td><td class="hl-red"><p class="c">18.3%</p></td><td class="hl-red"><p class="c">54.2%</p></td><td class="hl-red"><p class="c"><strong>27.5%</strong></p></td></tr><tr><td><p class="c">120</p></td><td><p class="c">736.3</p></td><td><p class="c">81.5%</p></td><td><p class="c">12.7%</p></td><td><p class="c">38.2%</p></td><td><p class="c"><strong>49.0%</strong></p></td></tr><tr><td><p class="c">130</p></td><td><p class="c">757.0</p></td><td><p class="c">79.3%</p></td><td><p class="c">8.7%</p></td><td><p class="c">25.6%</p></td><td><p class="c"><strong>65.7%</strong></p></td></tr><tr><td><p class="c">140</p></td><td><p class="c">773.4</p></td><td><p class="c">77.6%</p></td><td><p class="c">5.3%</p></td><td><p class="c">16.0%</p></td><td><p class="c"><strong>78.7%</strong></p></td></tr><tr><td><p class="c">150</p></td><td><p class="c">784.5</p></td><td><p class="c">76.5%</p></td><td><p class="c">3.0%</p></td><td><p class="c">9.4%</p></td><td><p class="c"><strong>87.6%</strong></p></td></tr><tr><td><p class="c">160</p></td><td><p class="c">792.3</p></td><td><p class="c">75.7%</p></td><td><p class="c">1.6%</p></td><td><p class="c">4.5%</p></td><td><p class="c"><strong>93.9%</strong></p></td></tr><tr><td><p class="c">170</p></td><td><p class="c">796.6</p></td><td><p class="c">75.3%</p></td><td><p class="c">0.7%</p></td><td><p class="c">2.0%</p></td><td><p class="c"><strong>97.3%</strong></p></td></tr><tr><td><p class="c">180</p></td><td><p class="c">799.0</p></td><td><p class="c">75.1%</p></td><td><p class="c">0.2%</p></td><td><p class="c">0.6%</p></td><td><p class="c"><strong>99.2%</strong></p></td></tr><tr><td><p class="c">190</p></td><td><p class="c">799.9</p></td><td><p class="c">75.0%</p></td><td><p class="c">0%</p></td><td><p class="c">0.1%</p></td><td><p class="c"><strong>99.9%</strong></p></td></tr></tbody></table></div>
+<h3>A disputa de 1 tick</h3>
+<p>Às vezes aparecem 700 ticks mesmo com um ritmo bom. Isso vem da ordem em que os aldeões são processados dentro de um tick.</p>
+<p>Mesmo dentro de um tick, o jogo processa as entidades uma por vez numa ordem fixa. Quando chega a vez de um aldeão, ele primeiro reduz em 1 tick a memória de detecção de golem (e a apaga se acabou) e depois, se estiver em pânico, tenta invocar. Se B invocar um golem na ordem A → B → C, os três recebem nesse momento uma memória de 600 ticks. A, cuja vez neste tick já passou, e B, que invocou, não têm a redução, então a memória deles acaba 600 ticks depois, enquanto C, cuja vez ainda vem, perde 1 tick na hora e a memória acaba 599 ticks depois.</p>
+<p>Quando chega o tick de tentativa 600 ticks depois, as memórias de A e B só são apagadas na vez de cada um. A apaga a memória na sua vez e tenta invocar, mas falha porque B ainda tem a memória. Na vez de B, A e C estão livres, então B pode conseguir, e C também. Ou seja, o golem só nasce em 600 se o aldeão que invocou da última vez, ou um depois dele na ordem, estiver em pânico naquele momento e tentar invocar. Em especial, se o aldeão que invocou da última vez era o último dos três na ordem, só ele pode fazer a invocação dar certo.</p>
+<p>Nas minhas medições, se o aldeão que invocou da última vez estava em pânico no tick da próxima tentativa, a taxa de falha era de 1,4% (quase tudo por falta de lugar de spawn), mas se ele tinha se acalmado, a taxa subia para 40%. Diferente da trava em 700 ticks causada pelo ritmo de detecção, esses 700 não continuam; aparecem aqui e ali em todos os núcleos, e deixar a sala dos aldeões estreita para eles continuarem em pânico reduz a frequência.</p>
+<h2 id="s9">Avançado, Avançado, Avançado, Avançado</h2>
+<h3>8 núcleos</h3>
+<p>Para colocar um segundo andar na farm de 4 núcleos, você pode pensar que basta construir a mesma estrutura de novo em cima do andar 1. </p>
+<figure><img src="../research/iron-farm/28.webp" alt="" width="1600" height="1447" decoding="async"></figure><p>Mas aí os golens caindo do andar 2 entrariam no alcance de detecção dos aldeões do andar 1 e causariam interferência.</p>
+<figure><img src="../research/iron-farm/29.webp" alt="" width="1600" height="1826" decoding="async"></figure><p>Então o formato da plataforma continua o mesmo, mas os golens são levados por caminhos de 3 de largura em forma de cruz e caem no meio. Empurrar com água desde o início é lento, então eles são atraídos primeiro com zumbis e depois empurrados com água.</p>
+<p>Este é o resultado com 4 núcleos dispostos assim.</p>
+<div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">Andar 2, atração por zumbi</th></tr><tr><td><p>Golens por hora</p></td><td><p>Eficiência vs. máximo</p></td><td><p>Ferro por hora</p></td></tr><tr><td><p class="c">321,5 golens</p></td><td><p class="c"><strong>67.0%</strong></p></td><td><p class="c">Cerca de 1.290</p></td></tr></tbody></table></div>
+<p>Cair tira os golens do alcance rápido, mas empurrar com água gasta muito tempo no movimento horizontal, o que baixa a eficiência. Outro motivo grande é que, depois de passar pelo zumbi, o golem se vira para ele e anda contra a corrente.</p>
+<p>Tentei de tudo: deixar a plataforma um pouco menor, aumentar o raio de atração do zumbi, deixar os canais de água o mais curtos possível e colocar esqueletos perto do centro para atacarem os golens e puxá-los de volta para o meio. No fim, consegui subir a eficiência para cerca de 74%.</p>
+<div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">Andar 2, atração em duas etapas com esqueleto</th></tr><tr><td><p>Golens por hora</p></td><td><p>Eficiência vs. máximo</p></td><td><p>Ferro por hora</p></td></tr><tr><td><p>356 golens</p></td><td><p><strong>74.1%</strong></p></td><td><p>Cerca de 1.420</p></td></tr></tbody></table></div>
+<p>Mas não dava para passar do limite do movimento horizontal, então precisei de outro método. Como eu tinha decidido não usar redstone nem portais do Nether, a opção que sobrou foi a coluna de bolhas.</p>
+<figure><img src="../research/iron-farm/30.webp" alt="" width="1496" height="920" decoding="async"></figure><p>Uma coluna de bolhas para cima feita com areia das almas consegue levantar quase qualquer entidade, a até 15 blocos por segundo. Com ela, ao contrário do andar 1, os golens podem ser mandados para cima do alcance de detecção dos aldeões.</p>
+<figure><img src="../research/iron-farm/31.webp" alt="" width="1600" height="1387" decoding="async"></figure>
+<figure><img src="../research/iron-farm/32.webp" alt="" width="1584" height="1350" decoding="async"></figure>
+<ol><li><p>Como os golens sobem, a sala dos aldeões fica o mais baixo possível (6 blocos abaixo da plataforma).</p></li><li><p>A água da coluna não pode vazar e empurrar os golens, mas ao mesmo tempo a água da plataforma precisa deixar os golens chegarem até a coluna de bolhas.</p></li><li><p>Os golens não podem ficar presos na coluna sem subir e, lá em cima, não podem entrar no alcance de detecção dos aldeões.</p></li></ol>
+<p>Projetei para cumprir todas essas condições e ainda ter bastante espaço de spawn. </p>
+<p>Os 4 núcleos originais (andar 1) atraíam os golens com zumbis para simplificar a área de abate e ter a maior plataforma possível, mas isso não é obrigatório, então nesta farm de 8 núcleos o andar 1 também empurra os golens com água e os derruba no meio, igual ao andar 2.</p>
+<figure><img src="../research/iron-farm/33.webp" alt="" width="1600" height="1406" decoding="async"></figure>
+<figure><img src="../research/iron-farm/34.webp" alt="" width="1404" height="1194" decoding="async"></figure>
+<p>As plataformas e salas dos aldeões são quase iguais às do núcleo único (superfície), e a plataforma é quase igual à dos primeiros 4 núcleos, então não há mais o que explicar sobre elas.</p>
+<p>Agora é só juntar os 4 núcleos do andar 1 com os outros 4, prestando atenção a cada altura.</p>
+<div class="tw"><table><tbody><tr><td>Aldeões do andar 1 ↔ plataforma do andar 1</td><td>6 blocos abaixo (limite de spawn −6)</td></tr><tr><td>Aldeões do andar 2 ↔ plataforma do andar 2</td><td>6 blocos acima (limite de spawn +6)</td></tr><tr><td>Aldeões do andar 1 ↔ aldeões do andar 2</td><td>14 blocos</td></tr><tr><td>Aldeões do andar 1 ↔ plataforma do andar 2 / aldeões do andar 2 ↔ plataforma do andar 1</td><td>20 blocos</td></tr><tr><td>Plataforma do andar 1 ↔ plataforma do andar 2</td><td>26 blocos</td></tr><tr><td>Aldeões do andar 1 ↔ área de abate do andar 1 / aldeões do andar 2 ↔ ponto de chegada do andar 2</td><td>20 blocos</td></tr><tr><td>Aldeões ↔ plataforma do núcleo vizinho no mesmo andar (horizontal)</td><td>17 blocos</td></tr></tbody></table></div>
+<figure><img src="../research/iron-farm/35.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<p class="cap">Corte completo dos 8 núcleos</p>
+<figure><img src="../research/iron-farm/36.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<p class="cap">Alcance de detecção dos golens</p>
+<figure><img src="../research/iron-farm/37.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<p class="cap">Alcance de spawn dos golens</p>
+<p>A eficiência desta farm de 8 núcleos é a seguinte.</p>
+<div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">Farm de 8 núcleos sem interferência</th></tr><tr><td></td><td>Eficiência vs. máximo</td><td>Ferro por hora</td></tr><tr><td>Andar 2</td><td>90.7%</td><td>Cerca de 1.740</td></tr><tr><td>Andar 1</td><td>85.8%</td><td>Cerca de 1.650</td></tr><tr><td>Total</td><td>88.3%</td><td>Cerca de 3.390</td></tr></tbody></table></div>
+<figure><img src="../research/iron-farm/38.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/39.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/40.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/41.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/42.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/43.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/44.webp" alt="" width="1920" height="1080" decoding="async"></figure><p class="cap">Imagens do jogo</p>
+<p>Esta é a farm de ferro de 8 núcleos com melhor custo-benefício que chega perto da eficiência máxima sem máquinas de redstone nem portais do Nether. Mas, se uma eficiência média de cerca de 88% não basta para você, dá para abrir mão de custo-benefício em troca de mais eficiência.</p>
+<h2 id="s10">Avançado, Avançado, Avançado, Avançado, Avançado</h2>
+<h3>8 núcleos sem interferência, renovada</h3>
+<p>O problema é simples, e a solução também. Se você usar o design de spawn em blocos únicos do núcleo único (superfície) para os golens subirem ou caírem logo depois de nascer, ou depois de andar só 1 bloco, eles podem, em teoria, sair do alcance de detecção em menos de 50 ticks.</p>
+<figure><img src="../research/iron-farm/45.webp" alt="" width="1600" height="1587" decoding="async"></figure><p class="cap">Corte completo</p>
+<figure><img src="../research/iron-farm/46.webp" alt="" width="1600" height="1390" decoding="async"></figure>
+<p class="cap">Posições da areia das almas na plataforma do andar 2</p>
+<p>Golens que nascem na borda externa podem ficar presos ou escapar para fora, então há areia das almas na borda para impedir spawns ali. (A areia das almas em si não bloqueia o spawn. Ela é um bloco em que os golens podem nascer; está lá por causa das colunas de água, e o spawn é bloqueado porque há água nas alturas 2 e 3 do espaço de spawn.)</p>
+<p>A areia das almas dentro da borda fica num padrão de movimento de cavalo (como o cavalo do xadrez), então há uma coluna de bolhas a até 1 bloco de qualquer lugar de spawn e o golem, cuja hitbox tem 1,4 bloco de largura, começa a subir assim que nasce.</p>
+<figure><img src="../research/iron-farm/47.webp" alt="" width="1197" height="1033" decoding="async"></figure>
+<p class="cap">Colunas de bolhas na plataforma do andar 2</p>
+<p>Todo bloco desse espaço da plataforma (o volume inteiro) precisa ter uma fonte de água. Recomendo colocar gelo na diagonal e quebrá-lo; alga também funciona.</p>
+<figure><img src="../research/iron-farm/48.webp" alt="" width="1197" height="1033" decoding="async"></figure>
+<p class="cap">Posições dos portões na plataforma do andar 2</p>
+<p>Esses portões vão nas alturas 2 e 3 acima de todo lugar de spawn da plataforma que não seja coluna de bolhas. Eles servem para manter a água fora das alturas 2 e 3 acima da plataforma, e dá para usar placas no lugar.</p>
+<figure><img src="../research/iron-farm/49.webp" alt="" width="1197" height="1545" decoding="async"></figure>
+<p class="cap">Sistema de transporte superior do andar 2</p>
+<p>Se você colocar blocos para a água não descer nem escorrer para os lados, depois colocar água em pontos específicos e quebrar os blocos, dá para moldar o fluxo de cima da água como quiser. Isso é usado para juntar os golens no meio e mandá-los para fora.</p>
+<p>Plataforma de spawn do andar 1</p>
+<figure><img src="../research/iron-farm/50.webp" alt="" width="1600" height="1351" decoding="async"></figure><p>O andar 1 usa queda, então foi preciso abrir uma área de 2×2 por onde os golens possam cair, o que reduziu o número de lugares de spawn. Só depois de alargar para 17 blocos passou de 80, num total de 85 lugares de spawn.</p>
+<p>Com cerca de 85 lugares de spawn, a chance de um sorteio entre as 17×17 = 289 colunas cair numa coluna válida é de cerca de 29%, e a chance de os 10 sorteios errarem é (1 − 85/289)^10 ≈ 3%. Ou seja, pelo cálculo, cerca de 97% das tentativas acham um lugar de spawn. Medindo com meu mod de registro, a parcela de tentativas que cumpriam todas as outras condições mas falharam por não achar lugar foi de 3,3%, quase igual ao cálculo.</p>
+<p>No eixo vertical, foram usados portões com área pequena para não se sobreporem à hitbox de um golem gerado no lugar ao lado. O resto da borda é de folhas.</p>
+<p>Sistema de abate inferior do andar 1</p>
+<figure><img src="../research/iron-farm/51.webp" alt="" width="1600" height="1351" decoding="async"></figure>
+<p>Todas as bordas são cercadas com cercas de área pequena para os golens que caem não pararem na borda externa e saírem da rota. Depois de coletar muitos dados com esse design, ela funcionou sem problemas, com zero registros de saída de rota.</p>
+<figure><img src="../research/iron-farm/52.webp" alt="" width="1298" height="1260" decoding="async"></figure>
+<p>Além disso, com um espaço de spawn maior, se a sala do zumbi for fechada com só 1 bloco de altura em cima ou embaixo, em certos ângulos os golens notam o zumbi e tentam não cair, o que causa atraso em ticks. Então o andar 2 pode usar este layout como está, mas no andar 1 a sala do zumbi precisa ser fechada com 2 blocos de altura em todos os lados para não ficar visível de fora (ainda visível para os aldeões, 6 blocos no total).</p>
+<p>A eficiência desta farm de 8 núcleos renovada é a seguinte.</p>
+<div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">Categoria (/h)</p></td><td class="hl-orange"><p class="c">Antes da renovação</p></td><td class="hl-purple"><p class="c">Depois da renovação</p></td></tr><tr><td><p class="c"><strong>Total de golens</strong></p></td><td><p class="c">847,2 golens (88,3%)</p></td><td><p class="c"><strong>919,0 golens (95,7%)</strong></p></td></tr><tr><td><p class="c">Andar 1</p></td><td><p class="c">412,0 golens (85,8%, ≈1.650 de ferro)</p></td><td><p class="c">457,0 golens (95,2%, ≈1.830 de ferro)</p></td></tr><tr><td><p class="c">Andar 2</p></td><td><p class="c">435,2 golens (90,7%, ≈1.740 de ferro)</p></td><td><p class="c">462,0 golens (96,3%, ≈1.850 de ferro)</p></td></tr><tr><td><p class="c"><strong>Ferro total</strong></p></td><td><p class="c">≈3.390</p></td><td><p class="c"><strong>≈3.680</strong> (≈408 blocos de ferro)</p></td></tr></tbody></table></div>
+<p>Mudança de eficiência em relação à farm anterior.</p>
+<div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">Categoria</p></td><td class="hl-gray"><p class="c">Aumento</p></td><td class="hl-gray"><p class="c">Mudança de eficiência</p></td></tr><tr><td><p class="c">Andar 1</p></td><td><p class="c"><strong>+10.9%</strong> (412.0 → 457.0)</p></td><td><p class="c">85.8% → <strong>95.2%</strong> (+9.4%p)</p></td></tr><tr><td><p class="c">Andar 2</p></td><td><p class="c"><strong>+6.2%</strong> (435.2 → 462.0)</p></td><td><p class="c">90.7% → <strong>96.3%</strong> (+5.6%p)</p></td></tr><tr><td><p class="c">Total</p></td><td><p class="c"><strong>+8.5%</strong> (847.2 → 919.0)</p></td><td><p class="c">88.3% → <strong>95.7%</strong> (+7.5%p)</p></td></tr></tbody></table></div>
+<p>O ganho é bem mais visível no andar 1, cerca de +11%, do que no andar 2. O andar 2 dá muito trabalho, então tudo bem deixá-lo como está e refazer só o andar 1; escolha a farm que combina com você.</p>
+<p>[Imagens do jogo]</p>
+<figure><img src="../research/iron-farm/53.webp" alt="" width="1920" height="1080" decoding="async"></figure>
+<p>Além disso, este formato virou a versão final da sala dos aldeões. Ao colocar os aldeões pela primeira vez, é preciso tirar o bloco na cabeceira de cada cama para eles se vincularem a ela; depois de vinculados, a cabeceira é fechada com vidro para deixar a sala menor.</p>
+<figure><img src="../research/iron-farm/54.webp" alt="" width="1197" height="905" decoding="async"><img src="../research/iron-farm/55.webp" alt="" width="1005" height="585" decoding="async"></figure>
+<figure><img src="../research/iron-farm/56.webp" alt="" width="1920" height="1080" decoding="async"></figure>
+<p>Os aldeões precisam dormir pelo menos uma vez por dia para a farm continuar funcionando sem quebrar, então eles precisam ficar em pânico mas, de vez em quando, se acalmar por um instante. Nesse instante o aldeão pode deitar na cama e, deitado, vê o zumbi de novo, entra em pânico e levanta.<br>Neste design, quando um aldeão fica num ponto estreito na ponta da cama, as folhas escondem o zumbi e o pânico para por um momento. Mas medi que, quando às vezes os 3 aldeões ficavam juntos nesse ponto seguro, a farm parava por um tempo. (158 invocações falhas em 2 horas)<br>O único bloco de folhas no pé da cama evita isso. A sala também é estreita para os 3 aldeões não conseguirem ficar lado a lado e para eles viverem esbarrando uns nos outros sem conseguir ficar parados. (Depois da mudança, 0 invocações falhas por esse motivo.)</p>
+<p>Depois de trocar para a sala final, medi mais 2 horas de tempo de jogo com meu próprio mod de registro, e os 8 núcleos pegaram ritmos bons, chegando a 943,5 golens por hora (98,3% de eficiência, cerca de 3.770 de ferro). Os ritmos de detecção são definidos de novo toda vez que o mundo é carregado, então dá para esperar que a eficiência desta farm fique entre cerca de 93% e 98%, conforme a sorte dos ritmos.</p>
+<h2 id="s11">Como Foi Medido</h2>
+<p>Todos os números deste texto foram registrados diretamente no jogo. No começo usei um datapack para registrar os momentos e posições de spawn dos golens, as posições dos aldeões, a memória de detecção de golem, a hora do último sono e outras coisas, e extraí tudo dos arquivos de log; depois criei meu próprio mod Fabric de registro com as mesmas funções. A cada tentativa de invocação, o mod registra se deu certo e por que falhou (memória de detecção de golem, histórico de sono, poucos aldeões por perto, sem lugar de spawn), e salva em arquivos CSV a detecção de golens, o pânico, o sono e os momentos de movimento e remoção dos golens.</p>
+<p>Para poupar tempo, as medições rodaram com a taxa de ticks aumentada, e todo resultado está em tempo de jogo, não em tempo real (72.000 ticks = 1 hora). A eficiência é o número de golens por hora dividido pelo máximo teórico (120 por núcleo por hora), e as contas de ferro supõem uma média de 4 por golem.</p>
+<h2 id="s12">Conclusão</h2>
+<p>Sem redstone e portais do Nether, é assim que uma farm acaba crescendo até uma escala tão bruta. Se você quer chegar à faixa de 700 ticks sem aumentar a farm, veja a W.A.I.F.U, projetada por Emdy. Partindo dessa ideia, os 8 núcleos podem ser comprimidos em mais ou menos um chunk.</p>
+<p><a href="https://youtu.be/UBg8wPtk35U?si=6V7QKKJpjNP3COVK">Vídeo do design W.A.I.F.U (YouTube)</a></p>
+<p>Se você leu até aqui, obrigado. Como um coreano comum que joga Minecraft por hobby, nada me deixaria mais feliz do que muita gente lendo meus relatórios de experimentos com várias farms.</p>
+<p>Este estudo de farm de ferro levou mais de duas semanas do meu tempo. Ele analisou 2,31 milhões de registros de log, incluindo cerca de 44.400 registros de golens de ferro, investigando causas e melhorias até chegar muito perto do máximo. Foi um projeto bem-sucedido, e o texto foi escrito para você acompanhar a pesquisa como ela aconteceu, da página em branco até a conclusão.</p>
+<p>Muito esforço, tempo e recursos foram gastos nisto, então não quero que o material desta página seja usado sem permissão. Se for usar, por favor cite a fonte.</p>
+<p>Mesmo enquanto escrevo, continuo vendo vídeos que chamam atenção com números impossíveis, como colocar 8 núcleos num só andar para 4.500+ de ferro por hora (o máximo teórico de 8 núcleos é de 960 golens, cerca de 3.840 de ferro por hora). Condeno a prática de lucrar com visualizações à custa de afirmações falsas e não verificadas.</p>
+<p>Mais uma vez, obrigado pela visita e por ler até aqui.</p>
+<figure><img src="../research/iron-farm/57.webp" alt="" width="1208" height="824" decoding="async"></figure>
+
+
+<p class="date">Última modificação: 15/12/2026</p>
+</article>
+<div class="adslot" id="adslot" aria-label="ad"></div>
+<footer>
+  <nav><a href="about.html">Sobre</a> · <a href="guide-map.html">Guia do mapa</a> · <a href="guide-search.html">Guia do buscador</a> · <a href="guide-loot.html">Guia do loot dos baús</a> · <a href="research-iron-farm.html">Estudo de farm de ferro</a> · <a href="../en/privacy.html" lang="en">Política de privacidade (inglês)</a> · <a href="mailto:sunny.seption@gmail.com">Contato</a></nav>
+  O Mapa de Seeds é uma ferramenta não oficial feita por fãs, sem relação com a Mojang Studios ou a Microsoft. Minecraft é marca registrada da Mojang Synergies AB.<br>
+  Geração de terreno e estruturas: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (licença MIT, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (licença MIT)
+</footer>
+</body>
+</html>

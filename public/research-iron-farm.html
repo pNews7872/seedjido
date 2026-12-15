@@ -7,6 +7,14 @@
 <meta name="description" content="마인크래프트 자바 에디션 철 골렘이 어디에, 언제, 왜 생기는지 직접 측정한 데이터로 정리한 연구예요. 주민 감지 박자, 탈출 시간, 1코어부터 8코어 철공장까지의 효율을 다뤄요.">
 <link rel="canonical" href="https://seedjido.com/research-iron-farm">
 <link rel="alternate" hreflang="ko" href="https://seedjido.com/research-iron-farm">
+<link rel="alternate" hreflang="en" href="https://seedjido.com/en/research-iron-farm">
+<link rel="alternate" hreflang="pt-BR" href="https://seedjido.com/pt/research-iron-farm">
+<link rel="alternate" hreflang="es" href="https://seedjido.com/es/research-iron-farm">
+<link rel="alternate" hreflang="ru" href="https://seedjido.com/ru/research-iron-farm">
+<link rel="alternate" hreflang="de" href="https://seedjido.com/de/research-iron-farm">
+<link rel="alternate" hreflang="fr" href="https://seedjido.com/fr/research-iron-farm">
+<link rel="alternate" hreflang="ja" href="https://seedjido.com/ja/research-iron-farm">
+<link rel="alternate" hreflang="x-default" href="https://seedjido.com/research-iron-farm">
 <meta property="og:title" content="철공장 연구 — 시드 지도">
 <meta property="og:description" content="자바 에디션 철 골렘 생성 원리와 8코어 철공장, 직접 측정한 데이터로 정리한 연구">
 <meta property="og:image" content="https://seedjido.com/research/iron-farm/53.webp">
@@ -44,7 +52,7 @@ article .date { margin-top: 56px; }
 .beat .bt-h { font-size:16px; font-weight:700; color:#fff; }
 .beat .bt-d.good { color:#3fd0a0; } .beat .bt-d.bad { color:#ff5a6a; }
 .beat .bt-scroll { overflow-x:auto; }
-.beat .bt-chart { display:grid; grid-template-columns:56px 1fr; min-width:560px; margin-top:8px; }
+.beat .bt-chart { display:grid; grid-template-columns:max-content 1fr; min-width:560px; margin-top:8px; }
 .beat .bt-names { padding-top:30px; } .beat .bt-names span { display:block; height:40px; line-height:40px; text-align:right; padding-right:10px; color:#c9cfda; white-space:nowrap; }
 .beat .bt-track { position:relative; height:150px; background:#121722; border-radius:8px; }
 .beat .bt-track i, .beat .bt-track div, .beat .bt-track .sumlab { position:absolute; }
@@ -52,12 +60,13 @@ article .date { margin-top: 56px; }
 .beat .zone { left:0; top:0; bottom:0; background:rgba(240,130,60,.16); }
 .beat .zlab { left:0; top:6px; display:flex; align-items:center; gap:6px; color:#f39a52; white-space:nowrap; } .beat .zlab b { display:inline-block; width:30px; height:14px; background:#f0843c; border-radius:3px; }
 .beat .mem { left:0; height:24px; background:rgba(28,140,110,.28); border:1px solid rgba(60,190,150,.5); border-radius:4px; color:#9fe3c9; }
-.beat .mem > span { position:absolute; left:22%; top:50%; transform:translateY(-50%); white-space:nowrap; }
+.beat .mem > span { position:absolute; left:22%; top:50%; transform:translateY(-50%); white-space:nowrap; z-index:2; background:#15322c; padding:0 6px; border-radius:3px; }
 .beat .r1 { top:36px; } .beat .r2 { top:76px; } .beat .r3 { top:116px; }
-.beat .mem .hit { left:6.8%; color:#ff6b7a; font-weight:700; white-space:nowrap; }
+.beat .mem .hit { left:6.8%; background:#2a1c22; color:#ff6b7a; font-weight:700; white-space:nowrap; }
 .beat .ext { height:24px; background:repeating-linear-gradient(135deg,rgba(255,90,106,.55) 0 4px,transparent 4px 8px); border:1px solid #ff5a6a; }
 .beat .s { width:3px; height:32px; margin-left:-1px; margin-top:-4px; background:#36c8f0; border-radius:2px; } .beat .s.red { background:#ff4d5e; }
 .beat .sum { top:-4px; bottom:-4px; width:3px; margin-left:-1px; background:#f5c13d; }
+.beat .sumlab.l { margin-left:-8px; transform:translateX(-100%); }
 .beat .sumlab { top:4px; margin-left:8px; color:#f5c13d; font-weight:700; white-space:nowrap; }
 .beat .bt-axis { grid-column:2; position:relative; height:22px; color:#7d8696; }
 .beat .bt-axis span { position:absolute; top:4px; transform:translateX(-50%); white-space:nowrap; } .beat .bt-axis span:first-child { transform:none; } .beat .bt-axis span:last-child { transform:translateX(-100%); }
@@ -158,7 +167,7 @@ article .date { margin-top: 56px; }
     <i class="s r1 red" style="left:3.75%"></i><i class="s r1" style="left:28.75%"></i><i class="s r1" style="left:53.75%"></i><i class="s r1" style="left:78.75%"></i>
     <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
     <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
-    <i class="sum" style="left:0"></i><i class="sum" style="left:87.5%"></i><span class="sumlab" style="left:87.5%">700틱 소환</span>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:87.5%"></i><span class="sumlab l" style="left:87.5%">700틱 소환</span>
    </div>
    <div class="bt-axis tall"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span class="fail" style="left:75%">600: A가 아직 기억 중이라 실패</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
   </div></div>
@@ -240,7 +249,7 @@ article .date { margin-top: 56px; }
     <i class="s r1 red" style="left:3.75%"></i><i class="s r1" style="left:28.75%"></i><i class="s r1" style="left:53.75%"></i><i class="s r1" style="left:78.75%"></i>
     <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
     <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
-    <i class="sum" style="left:0"></i><i class="sum" style="left:87.5%"></i><span class="sumlab" style="left:87.5%">700틱 소환</span>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:87.5%"></i><span class="sumlab l" style="left:87.5%">700틱 소환</span>
    </div>
    <div class="bt-axis tall"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span class="fail" style="left:75%">600: A가 아직 기억 중이라 실패</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
   </div></div>

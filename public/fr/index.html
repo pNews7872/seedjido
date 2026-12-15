@@ -36,8 +36,8 @@
   <header class="hd">
     <details class="langdd"><summary><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1.8 8h12.4M8 1.7c-2.3 2.6-2.3 10 0 12.6M8 1.7c2.3 2.6 2.3 10 0 12.6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>FR</summary><nav class="langmenu" aria-label="Language"><a href="../" hreflang="ko" lang="ko">한국어</a><a href="../en/" hreflang="en" lang="en">English</a><a href="../pt/" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="../es/" hreflang="es" lang="es">Español</a><a href="../ru/" hreflang="ru" lang="ru">Русский</a><a href="../de/" hreflang="de" lang="de">Deutsch</a><a href="../fr/" hreflang="fr" lang="fr" aria-current="page">Français</a><a href="../ja/" hreflang="ja" lang="ja">日本語</a></nav></details>
     <div class="hcard">
-      <h1 class="htitle" role="tablist" aria-label="Choisir l’écran"><button role="tab" id="tabMap" aria-selected="true" aria-controls="viewMap" type="button">Carte des graines</button><button role="tab" id="tabSearch" aria-selected="false" aria-controls="viewSearch" type="button">Chercheur de graines</button></h1>
-      <div class="hdescs"><p class="hdesc" data-for="map"><span id="verText">Édition Java 26.3</span> – graines : biomes, structures et terrain calculés directement dans votre navigateur et affichés sur une carte.</p><p class="hdesc" data-for="search" hidden>Trouve des graines où les biomes et structures voulus sont près du point d’apparition, grâce au processeur et à la carte graphique.</p></div>
+      <h1 class="htitle pill" role="tablist" aria-label="Choisir l’écran"><button role="tab" id="tabMap" aria-selected="true" aria-controls="viewMap" type="button">Carte des graines</button><button role="tab" id="tabSearch" aria-selected="false" aria-controls="viewSearch" type="button">Chercheur de graines</button><button role="tab" id="tabResearch" aria-selected="false" aria-controls="viewResearch" type="button">Études</button></h1>
+      <div class="hdescs"><p class="hdesc" data-for="map"><span id="verText">Édition Java 26.3</span> – graines : biomes, structures et terrain calculés directement dans votre navigateur et affichés sur une carte.</p><p class="hdesc" data-for="search" hidden>Trouve des graines où les biomes et structures voulus sont près du point d’apparition, grâce au processeur et à la carte graphique.</p><p class="hdesc" data-for="research" hidden>Des études de fermes Minecraft, construites et mesurées en jeu.</p></div>
     </div>
     <div class="hbar">
       <div class="seedbar hseed"><span class="hlab">Graine</span><div class="seedin"><input id="mapSeed" type="text" inputmode="numeric" value="7387" aria-label="Graine" spellcheck="false" autocomplete="off"><button id="mapRand" class="seedrand" type="button" title="Ouvrir une graine au hasard" aria-label="Ouvrir une graine au hasard"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="6.6" cy="6.6" r="1.35" fill="currentColor"/><circle cx="13.4" cy="6.6" r="1.35" fill="currentColor"/><circle cx="10" cy="10" r="1.35" fill="currentColor"/><circle cx="6.6" cy="13.4" r="1.35" fill="currentColor"/><circle cx="13.4" cy="13.4" r="1.35" fill="currentColor"/></svg></button></div><span class="qm" tabindex="0" aria-label="Aide">?<span class="tipbox">Saisissez une graine numérique ou textuelle, le calcul démarre aussitôt (Entrée pour tout de suite). Les graines textuelles sont converties en nombres comme dans le jeu.<br><br>Faites glisser pour déplacer la carte ; zoomez avec la molette, deux doigts ou les boutons +/−. Cliquez sur une icône pour ses coordonnées et détails. ⛶ passe en plein écran.</span></span></div>
@@ -146,6 +146,16 @@
     </div>
   </div>
 
+  <!-- ================= RESEARCH ================= -->
+  <div class="view" id="viewResearch" role="tabpanel" hidden>
+    <div class="rlist">
+      <a class="rcard" href="research-iron-farm.html">
+        <img src="../research/iron-farm/53.webp" alt="" loading="lazy" decoding="async">
+        <span class="rbody"><span class="rtitle">Étude de ferme à fer</span><span class="rdesc">Où, quand et pourquoi les golems de fer apparaissent en Java Edition, mesuré en jeu. Du rythme de détection des villageois et du temps de sortie à la conception et à l’efficacité des fermes à fer à 1, 4 et 8 cœurs.</span><span class="rgo">Lire →</span></span>
+      </a>
+    </div>
+  </div>
+
   <!-- ================= MAP ================= -->
   <div class="view" id="viewMap" role="tabpanel">
     <div class="mapgrid2">
@@ -225,7 +235,7 @@
 <section class="siteintro"><h2>Qu’est-ce que la Carte des graines ?</h2><p>La Carte des graines est un outil gratuit : entrez une graine de Minecraft Java Edition ou Bedrock Edition et il calcule les biomes, structures, butin des coffres, grottes et terrain directement dans votre navigateur, puis les affiche sur une carte. Dans l’onglet de recherche, choisissez des conditions comme « un village et une cerisaie près du spawn » pour trouver des graines qui conviennent.</p><p>Tout est calculé dans votre propre navigateur, et les résultats ont été vérifiés un par un avec de vrais fichiers de monde. Par exemple, les coffres de donjon Bedrock correspondaient aux 115 coffres comparés. Les guides ci-dessous expliquent chaque fonction.</p></section>
 <div class="adslot" id="adslot" aria-label="Publicité"></div>
 <footer class="sitefoot">
-  <nav class="footnav"><a href="about.html">À propos</a> · <a href="guide-map.html">Guide de la carte</a> · <a href="guide-search.html">Guide du chercheur</a> · <a href="guide-loot.html">Guide du butin</a> · <a href="../en/privacy.html" lang="en">Confidentialité (anglais)</a> · <a href="mailto:sunny.seption@gmail.com">Contact</a> · <a href="#" class="verlink" data-clog>Version</a></nav>
+  <nav class="footnav"><a href="about.html">À propos</a> · <a href="guide-map.html">Guide de la carte</a> · <a href="guide-search.html">Guide du chercheur</a> · <a href="guide-loot.html">Guide du butin</a> · <a href="research-iron-farm.html">Étude de ferme à fer</a> · <a href="../en/privacy.html" lang="en">Confidentialité (anglais)</a> · <a href="mailto:sunny.seption@gmail.com">Contact</a> · <a href="#" class="verlink" data-clog>Version</a></nav>
   La Carte des graines est un outil de fan non officiel, sans lien avec Mojang Studios ni Microsoft. Minecraft est une marque de Mojang Synergies AB.<br>
   Génération du terrain et des structures: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (licence MIT, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (licence MIT)
 </footer>

@@ -36,8 +36,8 @@
   <header class="hd">
     <details class="langdd"><summary><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1.8 8h12.4M8 1.7c-2.3 2.6-2.3 10 0 12.6M8 1.7c2.3 2.6 2.3 10 0 12.6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>日本語</summary><nav class="langmenu" aria-label="Language"><a href="../" hreflang="ko" lang="ko">한국어</a><a href="../en/" hreflang="en" lang="en">English</a><a href="../pt/" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="../es/" hreflang="es" lang="es">Español</a><a href="../ru/" hreflang="ru" lang="ru">Русский</a><a href="../de/" hreflang="de" lang="de">Deutsch</a><a href="../fr/" hreflang="fr" lang="fr">Français</a><a href="../ja/" hreflang="ja" lang="ja" aria-current="page">日本語</a></nav></details>
     <div class="hcard">
-      <h1 class="htitle" role="tablist" aria-label="画面を選ぶ"><button role="tab" id="tabMap" aria-selected="true" aria-controls="viewMap" type="button">シードマップ</button><button role="tab" id="tabSearch" aria-selected="false" aria-controls="viewSearch" type="button">シード検索</button></h1>
-      <div class="hdescs"><p class="hdesc" data-for="map"><span id="verText">Java Edition 26.3</span> のシードのバイオーム・構造物・地形をブラウザ内で計算して地図に表示します。</p><p class="hdesc" data-for="search" hidden>欲しいバイオームや構造物がスポーン近くにあるシードを、CPUとグラフィックカードで探します。</p></div>
+      <h1 class="htitle pill" role="tablist" aria-label="画面を選ぶ"><button role="tab" id="tabMap" aria-selected="true" aria-controls="viewMap" type="button">シードマップ</button><button role="tab" id="tabSearch" aria-selected="false" aria-controls="viewSearch" type="button">シード検索</button><button role="tab" id="tabResearch" aria-selected="false" aria-controls="viewResearch" type="button">研究</button></h1>
+      <div class="hdescs"><p class="hdesc" data-for="map"><span id="verText">Java Edition 26.3</span> のシードのバイオーム・構造物・地形をブラウザ内で計算して地図に表示します。</p><p class="hdesc" data-for="search" hidden>欲しいバイオームや構造物がスポーン近くにあるシードを、CPUとグラフィックカードで探します。</p><p class="hdesc" data-for="research" hidden>ゲーム内で作って測ったマインクラフトのトラップ研究をまとめています。</p></div>
     </div>
     <div class="hbar">
       <div class="seedbar hseed"><span class="hlab">シード</span><div class="seedin"><input id="mapSeed" type="text" inputmode="numeric" value="7387" aria-label="シード" spellcheck="false" autocomplete="off"><button id="mapRand" class="seedrand" type="button" title="ランダムなシードを開く" aria-label="ランダムなシードを開く"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="6.6" cy="6.6" r="1.35" fill="currentColor"/><circle cx="13.4" cy="6.6" r="1.35" fill="currentColor"/><circle cx="10" cy="10" r="1.35" fill="currentColor"/><circle cx="6.6" cy="13.4" r="1.35" fill="currentColor"/><circle cx="13.4" cy="13.4" r="1.35" fill="currentColor"/></svg></button></div><span class="qm" tabindex="0" aria-label="ヘルプ">?<span class="tipbox">数字や文字のシードを入力すると少し後に計算が始まります(Enterですぐ開始)。文字のシードはゲームと同じ方法で数字に変換されます。<br><br>ドラッグで地図を移動、ホイール・2本指・+/−ボタンで拡大縮小。アイコンをクリックすると座標と詳細が出ます。⛶は全画面です。</span></span></div>
@@ -146,6 +146,16 @@
     </div>
   </div>
 
+  <!-- ================= RESEARCH ================= -->
+  <div class="view" id="viewResearch" role="tabpanel" hidden>
+    <div class="rlist">
+      <a class="rcard" href="research-iron-farm.html">
+        <img src="../research/iron-farm/53.webp" alt="" loading="lazy" decoding="async">
+        <span class="rbody"><span class="rtitle">鉄トラップの研究</span><span class="rdesc">Java Editionでアイアンゴーレムがどこに、いつ、なぜスポーンするのかをゲーム内で測ってまとめました。村人の検知タイミングと脱出時間から、1コア・4コア・8コアの鉄トラップの設計と効率まで扱います。</span><span class="rgo">読む →</span></span>
+      </a>
+    </div>
+  </div>
+
   <!-- ================= MAP ================= -->
   <div class="view" id="viewMap" role="tabpanel">
     <div class="mapgrid2">
@@ -225,7 +235,7 @@
 <section class="siteintro"><h2>シードマップとは</h2><p>シードマップは、Minecraft Java版・統合版(Bedrock)のシードを入れると、バイオーム、構造物、チェストの中身、洞窟や地形をブラウザ上ですぐに計算して地図に表示する無料ツールです。シード検索タブでは「スポーン近くに村と桜の林があるシード」のように条件を選んでシードを探せます。</p><p>計算はすべてあなたのブラウザ内で行われ、結果は実際のワールドファイルと一つずつ照合して直してきました。たとえば統合版のダンジョンのチェストは、比較した実際のチェスト115個すべてと中身が一致しました。使い方は下のガイドにまとめています。</p></section>
 <div class="adslot" id="adslot" aria-label="広告"></div>
 <footer class="sitefoot">
-  <nav class="footnav"><a href="about.html">このサイトについて</a> · <a href="guide-map.html">地図の使い方</a> · <a href="guide-search.html">シード検索の使い方</a> · <a href="guide-loot.html">チェストの中身の見方</a> · <a href="../en/privacy.html" lang="en">プライバシーポリシー(英語)</a> · <a href="mailto:sunny.seption@gmail.com">お問い合わせ</a> · <a href="#" class="verlink" data-clog>バージョン</a></nav>
+  <nav class="footnav"><a href="about.html">このサイトについて</a> · <a href="guide-map.html">地図の使い方</a> · <a href="guide-search.html">シード検索の使い方</a> · <a href="guide-loot.html">チェストの中身の見方</a> · <a href="research-iron-farm.html">鉄トラップの研究</a> · <a href="../en/privacy.html" lang="en">プライバシーポリシー(英語)</a> · <a href="mailto:sunny.seption@gmail.com">お問い合わせ</a> · <a href="#" class="verlink" data-clog>バージョン</a></nav>
   シードマップはMojang Studios・Microsoftとは関係のない非公式のファンツールです。MinecraftはMojang Synergies ABの商標です。<br>
   地形・構造物の計算: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (MITライセンス, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (MITライセンス)
 </footer>

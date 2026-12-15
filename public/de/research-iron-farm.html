@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eisenfarm-Studie: Wie Eisengolems in der Java Edition erscheinen und eine 8-Kern-Eisenfarm — Seed-Karte</title>
+<meta name="description" content="Eine Studie darüber, wo, wann und warum Eisengolems in Minecraft Java Edition erscheinen, auf Grundlage von im Spiel gemessenen Daten. Mit Erkennungstakt der Dorfbewohner, Fluchtzeit und Effizienz von Eisenfarmen mit 1 bis 8 Kernen.">
+<link rel="canonical" href="https://seedjido.com/de/research-iron-farm">
+<link rel="alternate" hreflang="ko" href="https://seedjido.com/research-iron-farm">
+<link rel="alternate" hreflang="en" href="https://seedjido.com/en/research-iron-farm">
+<link rel="alternate" hreflang="pt-BR" href="https://seedjido.com/pt/research-iron-farm">
+<link rel="alternate" hreflang="es" href="https://seedjido.com/es/research-iron-farm">
+<link rel="alternate" hreflang="ru" href="https://seedjido.com/ru/research-iron-farm">
+<link rel="alternate" hreflang="de" href="https://seedjido.com/de/research-iron-farm">
+<link rel="alternate" hreflang="fr" href="https://seedjido.com/fr/research-iron-farm">
+<link rel="alternate" hreflang="ja" href="https://seedjido.com/ja/research-iron-farm">
+<link rel="alternate" hreflang="x-default" href="https://seedjido.com/research-iron-farm">
+<meta property="og:title" content="Eisenfarm-Studie — Seed-Karte">
+<meta property="og:description" content="Wie Eisengolems in der Java Edition erscheinen und eine 8-Kern-Eisenfarm, mit im Spiel gemessenen Daten">
+<meta property="og:image" content="https://seedjido.com/research/iron-farm/53.webp">
+<link rel="stylesheet" href="../pages.css">
+<style>
+article { padding-bottom: 48px; }
+article h1 { margin-bottom: 28px; }
+article p { margin: 0 0 1.15em; }
+article h2 { margin: 72px 0 14px; padding-top: 26px; font-size: 22px; }
+article h3 { margin: 44px 0 10px; font-size: 18px; }
+article h2 + h3 { margin-top: 22px; }
+article figure { margin: 30px 0 30px; text-align: center; }
+article figure:has(+ .cap) { margin-bottom: 8px; }
+article figure img { max-width: 100%; height: auto; border-radius: 8px; display: inline-block; vertical-align: top; }
+article figure img + img { margin-top: 12px; }
+article .cap { max-width: none; text-align: center; color: var(--muted); font-size: 14px; margin: 0 0 40px; }
+article .c { max-width: none; text-align: center; }
+article .tw { overflow-x: auto; margin: 22px 0 30px; }
+article .tw table { margin: 0; }
+article th[colspan] { text-align: center; }
+article th.ttl { text-align: center; background: var(--chip); font-size: 15px; }
+article td.hl-gray, article th.hl-gray { background: var(--chip); }
+article td.hl-red { background: rgba(225,80,80,.16); }
+article td.hl-orange { background: rgba(230,140,80,.18); }
+article td.hl-purple { background: rgba(140,110,230,.16); }
+article td p, article th p { margin: 0; max-width: none; }
+article ol, article ul { margin: 0 0 1.4em; } article li { margin-bottom: .5em; }
+article .beat { margin: 30px 0 34px; }
+article .date { margin-top: 56px; }
+
+.beat { background:#0b0d12; color:#e6e9ef; border-radius:12px; padding:20px 20px 14px; margin:16px 0; font-size:13px; line-height:1.45; }
+.beat .bt-title { font-size:20px; font-weight:700; color:#fff; }
+.beat .bt-sub { color:#9aa3b2; margin:2px 0 6px; }
+.beat .bt-case { margin-top:14px; }
+.beat .bt-h { font-size:16px; font-weight:700; color:#fff; }
+.beat .bt-d.good { color:#3fd0a0; } .beat .bt-d.bad { color:#ff5a6a; }
+.beat .bt-scroll { overflow-x:auto; }
+.beat .bt-chart { display:grid; grid-template-columns:max-content 1fr; min-width:560px; margin-top:8px; }
+.beat .bt-names { padding-top:30px; } .beat .bt-names span { display:block; height:40px; line-height:40px; text-align:right; padding-right:10px; color:#c9cfda; white-space:nowrap; }
+.beat .bt-track { position:relative; height:150px; background:#121722; border-radius:8px; }
+.beat .bt-track i, .beat .bt-track div, .beat .bt-track .sumlab { position:absolute; }
+.beat .g { top:0; bottom:0; width:1px; background:#1f2736; } .beat .g.d { background:none; border-left:1px dashed #2a3344; }
+.beat .zone { left:0; top:0; bottom:0; background:rgba(240,130,60,.16); }
+.beat .zlab { left:0; top:6px; display:flex; align-items:center; gap:6px; color:#f39a52; white-space:nowrap; } .beat .zlab b { display:inline-block; width:30px; height:14px; background:#f0843c; border-radius:3px; }
+.beat .mem { left:0; height:24px; background:rgba(28,140,110,.28); border:1px solid rgba(60,190,150,.5); border-radius:4px; color:#9fe3c9; }
+.beat .mem > span { position:absolute; left:22%; top:50%; transform:translateY(-50%); white-space:nowrap; z-index:2; background:#15322c; padding:0 6px; border-radius:3px; }
+.beat .r1 { top:36px; } .beat .r2 { top:76px; } .beat .r3 { top:116px; }
+.beat .mem .hit { left:6.8%; background:#2a1c22; color:#ff6b7a; font-weight:700; white-space:nowrap; }
+.beat .ext { height:24px; background:repeating-linear-gradient(135deg,rgba(255,90,106,.55) 0 4px,transparent 4px 8px); border:1px solid #ff5a6a; }
+.beat .s { width:3px; height:32px; margin-left:-1px; margin-top:-4px; background:#36c8f0; border-radius:2px; } .beat .s.red { background:#ff4d5e; }
+.beat .sum { top:-4px; bottom:-4px; width:3px; margin-left:-1px; background:#f5c13d; }
+.beat .sumlab.l { margin-left:-8px; transform:translateX(-100%); }
+.beat .sumlab { top:4px; margin-left:8px; color:#f5c13d; font-weight:700; white-space:nowrap; }
+.beat .bt-axis { grid-column:2; position:relative; height:22px; color:#7d8696; }
+.beat .bt-axis span { position:absolute; top:4px; transform:translateX(-50%); white-space:nowrap; } .beat .bt-axis span:first-child { transform:none; } .beat .bt-axis span:last-child { transform:translateX(-100%); }
+.beat .bt-axis .fail { color:#ff5a6a; transform:translateX(-40%); top:18px; }
+.beat .bt-axis.tall { height:40px; }
+.beat .bt-leg { display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:8px; color:#c9cfda; }
+.beat .bt-leg i { display:inline-block; vertical-align:middle; margin-right:6px; }
+.beat .ls { width:3px; height:14px; background:#36c8f0; } .beat .ls.red { background:#ff4d5e; } .beat .lm { width:18px; height:12px; background:rgba(28,140,110,.4); border:1px solid rgba(60,190,150,.6); border-radius:3px; } .beat .ly { width:3px; height:14px; background:#f5c13d; }
+.beat .bt-note { color:#6f7888; font-size:12px; margin-top:6px; }
+</style>
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="apple-touch-icon" href="../favicon.png">
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1296263858590364" crossorigin="anonymous"></script>
+</head>
+<body>
+<div class="top"><a class="brand" href="./">Seed-Karte</a><a class="go" href="./#research" onclick="try{sessionStorage.setItem('openTab','research')}catch(e){}">Studienliste</a></div>
+<article>
+
+<h1>Eisenfarm</h1>
+<ol><li><p>Fragt man, welche Ressource man zu Beginn im Überlebensmodus am dringendsten braucht und am nützlichsten findet, wählen fast alle Spieler Eisen. Daraus macht man Werkzeuge und Rüstungen eine Stufe unter dem seltenen Diamanten, man braucht es beim Handel mit Dorfbewohnern, und es steckt in vielen Redstone-Schaltungen. Eisen schnell, einfach und in großen Mengen zu bekommen, macht das Spiel leichter und deutlich angenehmer.</p></li><li><p>Die meisten suchen auf YouTube nach einer „einfachen Eisenfarm“ und bauen sie eins zu eins nach, doch viele dieser Farmen liefern nie so viel Eisen wie versprochen. Deshalb gehe ich diesmal zurück zu den Grundlagen und erkläre, wo und warum Eisengolems erscheinen und wie man mit ihnen umgeht, um eine hohe Effizienz zu erreichen.</p></li><li><p>Vorweg: Dieser Text gilt nur für die Java Edition. Die Spawn-Logik unterscheidet sich je nach Edition stark, und in Bedrock muss man nach deren eigenen Regeln bauen, daher hilft dieser Text dort nicht.</p></li></ol>
+<h2 id="s1">Vorweg</h2>
+<p>In der Java Edition kann ein Eisengolem auf vier Arten erscheinen. </p>
+<figure><img src="../research/iron-farm/01.webp" alt="" width="1600" height="750" decoding="async"></figure>
+<p>Erstens beim Generieren eines Dorfes: Ein Eisengolem erscheint nahe dem Treffpunkt (dem Platz mit der Glocke). </p>
+<figure><img src="../research/iron-farm/02.webp" alt="" width="1552" height="736" decoding="async"></figure>
+<p>Zweitens, wenn der Spieler ihn selbst aus 4 Eisenblöcken und 1 geschnitztem Kürbis baut. </p>
+<figure><img src="../research/iron-farm/03.webp" alt="" width="1600" height="757" decoding="async"></figure>
+<p>Drittens, wenn sich 5 Dorfbewohner treffen und in einer „Versammlung“ einen Eisengolem rufen. </p>
+<figure><img src="../research/iron-farm/04.webp" alt="" width="1600" height="757" decoding="async"></figure>
+<p>Und schließlich, wenn ein verängstigter Dorfbewohner zusammen mit den Dorfbewohnern um ihn herum (3 einschließlich ihm selbst) einen ruft. </p>
+<p>Die ersten beiden taugen nicht zur Massenproduktion, und die dritte ist langsam. Also müssen wir die letzte nutzen, die Panik. Eisenfarmen werden meist so gebaut, dass die Dorfbewohner ständig einen Zombie sehen, in Panik geraten und um sich herum Eisengolems rufen.</p>
+<p>Die Probleme liegen im Spawn-Bereich der Golems und in der Wartezeit der Dorfbewohner. Sehen wir sie uns nacheinander an.</p>
+<h2 id="s2">Wo Dorfbewohner Eisengolems zu spawnen versuchen</h2>
+<figure><img src="../research/iron-farm/05.webp" alt="" width="1600" height="888" decoding="async"></figure>
+<p>Zuerst der Spawn-Bereich. Bei einem Spawn-Versuch sucht das Spiel in einem Quader um den Block unter den Füßen des rufenden Dorfbewohners – 8 Blöcke horizontal und 6 Blöcke vertikal – nach einem gültigen Platz und versucht dort zu spawnen. </p>
+<figure><img src="../research/iron-farm/06.webp" alt="" width="1600" height="1566" decoding="async"></figure>
+<p>Es prüft nicht jeden Block dieses Volumens. Von oben betrachtet wählt es 10-mal zufällig eine Säule aus dem 17×17-Quadrat (dieselbe Säule kann erneut gewählt werden), und der Golem erscheint am ersten Platz, an dem ein Versuch gelingt.<br> In jeder gewählten Säule geht es von Fußhöhe des Dorfbewohners +6 aus Block für Block nach unten (insgesamt 13 Blöcke, von +6 bis −6). Ein Versuch erfolgt, wenn der Block Luft oder Flüssigkeit ist und der Block direkt darunter einer ist, auf dem ein Golem spawnen kann. Der Bodenblock muss ein voller Block sein; Glas (auch gefärbtes), Laub, Eis, Leuchtstein, Seelaternen, TNT, Leuchtfeuer usw. zählen nicht. Der Fußblock muss Luft oder Flüssigkeit sein, darf also keinen Block außer Luft enthalten, etwa ein Schild, einen Knopf, eine Fackel, einen Teppich, eine Falltür oder ein Zauntor. Die zwei Blöcke darüber (Höhe 2 und 3) dürfen keine vollen Blöcke, Redstone-Energiequellen, Schienen oder Flüssigkeiten (auch wassergeflutete Blöcke) sein, ein offenes Zauntor oder ein Schild ist aber erlaubt. Zuletzt darf der Golem keine andere Entität überlappen. Ob der Körper des Golems (1,4 breit) in Nachbarblöcke ragt, prüft das Spiel nicht. Scheitert ein Versuch, geht es nicht weiter nach unten, sondern direkt zur nächsten Säule.</p>
+<h2 id="s3">Wie lange Dorfbewohner zwischen Golems warten</h2>
+<p>Als Nächstes die Wartezeit. Jeder Dorfbewohner hat einen eigenen Takt zur Erkennung von Eisengolems, der beim Laden der Welt festgelegt wird. Die Periode ist für alle gleich, eine Prüfung alle 200 Ticks, aber der Tick, an dem dieser Zyklus begann, ist bei jedem Dorfbewohner anders. </p>
+<figure><img src="../research/iron-farm/07.webp" alt="" width="1600" height="1541" decoding="async"></figure>
+<p>Erkennung bedeutet hier einen Quader, der entsteht, wenn man den Körper (die Hitbox) jedes Dorfbewohners in alle Richtungen um 16 Blöcke vergrößert. Ragt auch nur ein Teil der Hitbox eines Eisengolems hinein, geht der Dorfbewohner von einem Golem in der Nähe aus und kann erst 600 Ticks später wieder versuchen, einen zu spawnen. Die 16 Blöcke sind der Grundwert; die tatsächliche Reichweite wird bei der Geburt des Dorfbewohners zufällig innerhalb von ±11,5 % festgelegt und ist daher von Dorfbewohner zu Dorfbewohner leicht verschieden, etwa 14,2–17,8 Blöcke (die 24 von mir gemessenen lagen zwischen 14,23 und 17,11). Alle in den Abbildungen dieses Textes gezeichneten Erkennungsbereiche verwenden den Grundwert von 16 Blöcken. Eine grundsätzlich effiziente Eisenfarm ist also eine, bei der der Golem beim ersten Erkennungsdurchlauf eines der drei Dorfbewohner nach dem Spawn (spätestens 200 Ticks später) nicht mehr erkannt wird. Sobald ein Golem gerufen wird, erhalten alle Dorfbewohner in der Nähe sofort die 600-Tick-Wartezeit; je schneller der Golem danach verschwindet, desto eher liegt der Abstand beim Minimum von 600 Ticks, bei schlechtem Takt rutscht er auf 700–800 Ticks.</p>
+<p>Außerdem muss ein Dorfbewohner in den letzten 24.000 Ticks (20 Minuten) in einem Bett geschlafen haben, um einen Golem zu rufen, und um den rufenden Dorfbewohner (±10 Blöcke) müssen mindestens 3 Dorfbewohner, ihn eingeschlossen, alle diese Bedingungen erfüllen. Nur der rufende Dorfbewohner muss in Panik sein, die anderen nicht.</p>
+<p>Wegen der 600-Tick-Wartezeit nach jedem Golem gibt es eine Höchstzahl an Eisengolems pro Stunde, die ich das theoretische Maximum nenne. Mit 3 Dorfbewohnern können höchstens 120 Golems pro Stunde erscheinen, und da jeder Golem 3–5 Eisenbarren fallen lässt, sind das im Schnitt etwa 480 Eisen.</p>
+<h3>Kurz gesagt</h3>
+<ol><li><p>Ein Dorfbewohner in Panik versucht alle 100 Ticks, einen Eisengolem zu spawnen. Dafür müssen im Umkreis von 10 Blöcken mindestens 3 Dorfbewohner, ihn eingeschlossen, in den letzten 20 Minuten geschlafen und keinen Eisengolem erkannt haben.</p></li><li><p>Jeder Dorfbewohner sucht alle 200 Ticks in seinem eigenen Takt nach Eisengolems im Umkreis von etwa 16 Blöcken (je nach Dorfbewohner etwa 14–18). Nach einem Spawn kann er es erneut versuchen, sobald die 600-Tick-Wartezeit vorbei ist und kein Golem in der Nähe erkannt wird.</p></li><li><p>Verlässt der Golem den Erkennungsbereich also schnell, beträgt der Spawn-Abstand 600 Ticks Wartezeit plus 0–200 Ticks Erkennungsverzögerung, also 600 bis 800 Ticks. Braucht der Golem dagegen lange zum Sterben und bleibt im Erkennungsbereich, verschiebt sich der Abstand um so viel, wie er dort bleibt – auf 1000 Ticks oder mehr.</p></li></ol>
+<h2 id="s4">Häufige Fehler</h2>
+<figure><img src="../research/iron-farm/08.webp" alt="" width="1600" height="776" decoding="async"><img src="../research/iron-farm/09.webp" alt="" width="1600" height="665" decoding="async"></figure><p>Bevor es weitergeht, schauen wir uns ein paar einfache Eisenfarmen an, die man im Internet findet.</p>
+<p>Die meisten dieser Farmen haben dieselben Probleme.</p>
+<ol><li><p>Die Spawn-Plattform ist klein, daher scheitern Spawns oft.</p></li><li><p>Der Golem braucht ziemlich lange bis zur Lava und bis zum Tod, sodass die Erkennung der Dorfbewohner den nächsten Golem im schlimmsten Fall um bis zu zwei Zyklen verschiebt.</p></li><li><p>Die Farm steht tagsüber oder nachts still.</p></li></ol>
+<p>Das heißt, der Spawn-Abstand kann auf 1000 Ticks oder mehr fallen (ein Verlust von 40 % oder mehr). Für maximale Effizienz ist also entscheidend, wie schnell der Golem nach dem Spawn den Erkennungsbereich der Dorfbewohner verlässt. Früh im Spiel kann man weder Redstone-Schaltungen noch Netherportale nutzen, also bleibt uns die Schwerkraft.</p>
+<p>Lässt man unter den Dorfbewohnern 19 Blöcke Platz (16 für den Erkennungsbereich + etwa 3 für die Hitbox des Golems), kann der Golem den Erkennungsbereich verlassen und steht nicht mehr auf der Plattform, wenn die Dorfbewohner ihre Erkennung durchführen. Berücksichtigt man aber Dorfbewohner mit größerer Reichweite (bis etwa 17,8 Blöcke), ist es sicherer, den Ort, an dem der Golem verweilt, noch 1–2 Blöcke tiefer zu legen. Hier ein paar Beispiele.</p>
+<h2 id="s5">Effiziente Eisenfarmen</h2>
+<figure><img src="../research/iron-farm/10.webp" alt="" width="1600" height="1799" decoding="async"></figure><p class="cap">Effiziente Eisenfarm (unterirdisch)</p>
+<p>Die am einfachsten zu bauende Form. Lass unter dem Raum mit den Dorfbewohnern und dem Zombie 19 Blöcke Platz und töte die Golems mit Lava. An der Oberfläche machst du mit der Schaufel alles außer der tatsächlich genutzten Fläche zu Trampelpfad, um die Spawn-Orte der Golems zu begrenzen.<br>Da die Golems aber oben spawnen und beim Fallen an der Höhe der Dorfbewohner vorbeikommen, kann die durchschnittliche Erkennungszeit etwas höher sein.</p>
+<figure><img src="../research/iron-farm/11.webp" alt="" width="1133" height="1929" decoding="async"></figure>
+<p class="cap">Effiziente Eisenfarm (oberirdisch)</p>
+<p>Der Raum der Dorfbewohner liegt über der Spawn-Plattform, um die Erkennungszeit der Golems möglichst kurz zu halten. Der Block, auf dem die Dorfbewohner stehen, muss von der Spawn-Suche übersprungen werden und zugleich ein voller Block sein, in dem man ersticken kann. Die Dorfbewohner müssen also darauf in Panik herumlaufen können, ohne die Spawns auf der Plattform darunter zu blockieren; Seelaternen, TNT und Leuchtstein sind solche Blöcke. Die sind früh im Spiel schwer zu bekommen, daher kann man einen beliebigen vollen Block nehmen und Faden, Fackeln, Knöpfe oder Ähnliches auf diesen 1×3-Streifen setzen, damit die Suche ihn überspringt.</p>
+<p><br>Über der Lava, die 3 Blöcke über dem Trichter liegt, in dem die Golems schließlich landen, lässt man weitere 3 Blöcke (insgesamt 6) frei, um die winzige Tick-Verzögerung beim Verlassen des Erkennungsbereichs zu vermeiden, die entsteht, weil Lava den fallenden Golem abbremst. Schiebt man die Golems wie in der unterirdischen Version oben mit Wasser zur Seite und tötet sie seitlich, reichen 19 statt 22 Blöcke.</p>
+<h2 id="s6">Fortgeschritten</h2>
+<figure><img src="../research/iron-farm/12.webp" alt="" width="1288" height="616" decoding="async"></figure>
+<p>Jetzt wissen wir, was eine Eisenfarm ist, wie sie funktioniert und wie man sie plant. Was folgt, ist der fortgeschrittene Teil.</p>
+<p>Wie oben kurz erklärt, hat jeder Dorfbewohner einen Erkennungszyklus für Eisengolems, der beim Laden seines Chunks festgelegt wird. Der Zyklus beträgt bei allen 200 Ticks, aber wann die 200 Ticks jedes Dorfbewohners „begonnen“ haben, ist zufällig. Selbst wenn man annimmt, dass Golems 1 Tick nach dem Spawn entfernt werden können, kann sich der Abstand um bis zu 200 Ticks über 600 hinaus verschieben, wenn der 200-Tick-Erkennungstakt der Dorfbewohner schlecht zum 100-Tick-Zyklus der Spawn-Versuche passt.</p>
+<div class="beat" role="img" aria-label="Diagramm: wie die Erkennungstakte der 3 Dorfbewohner den Rufabstand auf 600 oder 700 Ticks bringen">
+ <div class="bt-title">Ruftakt der Eisengolems</div>
+ <div class="bt-sub">600 oder 700 Ticks, je nachdem, ob die Golem-Sensoren (alle 200 Ticks) der 3 Dorfbewohner vor dem Abgang des Golems laufen</div>
+ <div class="bt-case">
+  <div class="bt-h">Guter Takt</div>
+  <div class="bt-d good">Alle drei Sensoren laufen nach dem Abgang des Golems → die Erinnerungen enden gemeinsam bei 600 Ticks → alle 600 Ticks ein Golem</div>
+  <div class="bt-scroll"><div class="bt-chart">
+   <div class="bt-names"><span>Dorfbewohner A</span><span>Dorfbewohner B</span><span>Dorfbewohner C</span></div>
+   <div class="bt-track">
+    <i class="g" style="left:12.5%"></i><i class="g d" style="left:25%"></i><i class="g" style="left:37.5%"></i><i class="g d" style="left:50%"></i><i class="g" style="left:62.5%"></i><i class="g d" style="left:75%"></i><i class="g" style="left:87.5%"></i>
+    <div class="zone" style="width:5.5%"></div>
+    <div class="zlab"><b></b><span>Golem im Bereich (0–44 Ticks)</span></div>
+    <div class="mem r1" style="width:75%"></div>
+    <div class="mem r2" style="width:75%"><span>Erkennungserinnerung 600 Ticks</span></div>
+    <div class="mem r3" style="width:75%"></div>
+    <i class="s r1" style="left:7.5%"></i><i class="s r1" style="left:32.5%"></i><i class="s r1" style="left:57.5%"></i><i class="s r1" style="left:82.5%"></i>
+    <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
+    <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:75%"></i><span class="sumlab" style="left:75%">Ruf bei 600 Ticks</span>
+   </div>
+   <div class="bt-axis"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
+  </div></div>
+ </div>
+ <div class="bt-case">
+  <div class="bt-h">Schlechter Takt</div>
+  <div class="bt-d bad">Der Sensor von Dorfbewohner A läuft vor dem Abgang des Golems (Tick 30) → nur A erinnert sich bis 630 → Ruf bei 700, der nächsten 100-Tick-Marke</div>
+  <div class="bt-scroll"><div class="bt-chart">
+   <div class="bt-names"><span>Dorfbewohner A</span><span>Dorfbewohner B</span><span>Dorfbewohner C</span></div>
+   <div class="bt-track">
+    <i class="g" style="left:12.5%"></i><i class="g d" style="left:25%"></i><i class="g" style="left:37.5%"></i><i class="g d" style="left:50%"></i><i class="g" style="left:62.5%"></i><i class="g d" style="left:75%"></i><i class="g" style="left:87.5%"></i>
+    <div class="zone" style="width:5.5%"></div>
+    <div class="zlab"><b></b><span>Golem im Bereich (0–44 Ticks)</span></div>
+    <div class="mem r1" style="width:75%"><span class="hit">Sieht ihn bei Tick 30 erneut → bis 630</span></div><div class="ext r1" style="left:75%;width:3.75%"></div>
+    <div class="mem r2" style="width:75%"><span>Erkennungserinnerung 600 Ticks</span></div>
+    <div class="mem r3" style="width:75%"></div>
+    <i class="s r1 red" style="left:3.75%"></i><i class="s r1" style="left:28.75%"></i><i class="s r1" style="left:53.75%"></i><i class="s r1" style="left:78.75%"></i>
+    <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
+    <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:87.5%"></i><span class="sumlab l" style="left:87.5%">Ruf bei 700 Ticks</span>
+   </div>
+   <div class="bt-axis tall"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span class="fail" style="left:75%">600: scheitert, A erinnert sich noch</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
+  </div></div>
+ </div>
+ <div class="bt-leg"><span><i class="ls"></i>Sensor des Dorfbewohners (sucht alle 200 Ticks Golems)</span><span><i class="ls red"></i>Sensor, der lief, während ein Golem da war</span><span><i class="lm"></i>Erkennungserinnerung 600 Ticks</span><span><i class="ly"></i>Ruf (nur an 100-Tick-Marken versucht)</span></div>
+ <div class="bt-note">Waagerechte Achse: Ticks seit dem letzten Ruf · Gepunktete Linien: 100-Tick-Marken für Rufversuche · 44 Ticks = Zeit bis der Golem weg ist + bis zu 20 Ticks für die Aktualisierung der Liste (Beispielwerte)</div>
+</div>
+
+<p>In einer Einkern-Farm mit 3 Dorfbewohnern hat jeder einen anderen Takt, daher bestimmen der Timer des Dorfbewohners, der seine Golem-Erkennung zuletzt (oder am längsten) erneuert hat, und der 100-Tick-Ruftick, wann der nächste Ruf tatsächlich stattfindet. Keine Schaltung kann das beheben, und selbst wenn man die Welt neu lädt, bis die 3 Takte fast übereinstimmen, bleibt ein fester Abstand von 600 Ticks wegen der kleinen Verzögerungen beim Hinlegen ins Bett und beim Abklingen der Panik nur ein theoretisches Maximum.</p>
+<p><br>Trotzdem gilt: Je kürzer der Golem braucht, um den Erkennungsbereich zu verlassen, desto eher nähert sich der Zyklus 600, entscheidend ist also, wie schnell der Golem direkt nach dem Spawn fallen kann.</p>
+<p>Die nächste Anordnung reizt den 17×17-Rufbereich aus, indem sie die Fallstelle direkt neben die Spawn-Plätze der Golems legt.</p>
+<figure><img src="../research/iron-farm/14.webp" alt="" width="1600" height="1471" decoding="async"><img src="../research/iron-farm/15.webp" alt="" width="1581" height="1545" decoding="async"></figure>
+<p>Der Raum für Dorfbewohner und Zombie ist derselbe, aber die Fallstelle liegt direkt neben den 1-Block-Spawn-Plätzen, damit die Golems auf kürzestem Weg fallen, und das Wasser, das sie schiebt, liegt auf dem Glas in der Mitte, damit kein Golem in einer Wasserquelle spawnt und stehen bleibt. </p>
+<p>Der Tötungsbereich musste so breit werden wie die Plattform, und die am weitesten entfernten Fallstellen links und rechts enden neben den Wasserquellen des Tötungsbereichs, um ein Entkommen zu verhindern.</p>
+<p>Diese Farm läuft im Schnitt mit 92,2 % des theoretischen Maximums, und bei gutem Erkennungstakt der Dorfbewohner habe ich bis zu 99,3 % gemessen.</p>
+<p>Wird eine Farm so groß, wirkt ein einzelner Kern mit nur 3 Dorfbewohnern aber fast verschwenderisch. Also habe ich die Plattform etwas breiter gemacht und eine Farm mit 4 Kernen und 2 Zombies entworfen, bei der sich zwei Kerne einen Zombie teilen.<br>Ich habe das im Internet übliche 4-Kern-Design, bei dem sich die Kerne gegenseitig in den Erkennungsbereich kommen, so effizient gemacht, wie es ging.</p>
+<figure><img src="../research/iron-farm/16.webp" alt="" width="1600" height="1680" decoding="async"></figure>
+<p>Seitenansicht. Anders als der Einzelkern ließ sie sich symmetrisch bauen.</p>
+<figure><img src="../research/iron-farm/17.webp" alt="" width="1600" height="1566" decoding="async"></figure>
+<p>Die Spawn-Plattform von oben.</p>
+<figure><img src="../research/iron-farm/18.webp" alt="" width="1600" height="1566" decoding="async"></figure><p>Alle Dorfbewohner im 10-Block-Quader um den rufenden Dorfbewohner zählen als Teilnehmer am Ruf, daher mussten zwischen den Kernen mindestens 11 Blöcke liegen. Um möglichst wenige Zombies zu brauchen, ist ein Zombie für zwei Kerne gleichzeitig sichtbar, und sehr feine Anpassungen lassen einen kleinen toten Winkel, damit sich die Dorfbewohner nachts ins Bett legen können.</p>
+<p>Wie effizient ist diese 4-Kern-Farm mit Überschneidungen also? Nur etwa 1,5-mal so effizient wie ein Einzelkern – wirklich miserabel. Das sind etwa 35 % des theoretischen Maximums, gerade einmal rund 670 Eisen pro Stunde.</p>
+<p>Obwohl die Fallzeit der Golems viel kürzer ist als bei den 4-Kern-Farmen aus dem Internet, teilen sich die übrigen 3 Kerne wegen der Erkennungsbereiche dieselbe Wartezeit, sodass sie sich kaum von einem Einzelkern unterscheidet, solange nicht zufällig die Ticks zusammenfallen und 2–4 Golems gleichzeitig erscheinen.</p>
+<h2 id="s7">Fortgeschritten, fortgeschritten</h2>
+<h3>4 Kerne ohne Überschneidung</h3>
+<p>Das haben wir schon gelernt: Damit mehrere Kerne richtig funktionieren, müssen sie weit genug auseinanderliegen, und man muss besonders darauf achten, dass die Golems eines Kerns nie in den Erkennungsbereich eines anderen geraten. Da die Reichweite bei manchen Dorfbewohnern bis etwa 17,8 Blöcke betragen kann, ist es am sichersten, die Kerne für 18 statt 16 Blöcke auszulegen. Tatsächlich wurde die 8-Kern-Farm weiter unten mit 17 Blöcken Abstand gebaut, und tickgenaue Aufzeichnungen bestätigten, dass ein Golem des Nachbarkerns direkt nach dem Spawn bis zu 8 Ticks lang einen Dorfbewohner mit 17,11 Blöcken Reichweite berührte. Dieser Moment fiel aber nie mit dem Erkennungstakt des Dorfbewohners zusammen, daher wurde er in 2 Stunden tatsächlich 0-mal erkannt.<br>Hier ein Beispiel mit 4 Kernen.</p>
+<figure><img src="../research/iron-farm/19.webp" alt="" width="1600" height="958" decoding="async"></figure><p class="cap">Gesamtansicht (Seite)</p>
+<figure><img src="../research/iron-farm/20.webp" alt="" width="1600" height="1577" decoding="async"></figure><p class="cap">Tötungsbereich</p>
+<figure><img src="../research/iron-farm/21.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Spawn-Plattform</p>
+<figure><img src="../research/iron-farm/22.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Raum für Dorfbewohner und Zombie</p>
+<figure><img src="../research/iron-farm/23.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Gesamtansicht (oben)</p>
+<figure><img src="../research/iron-farm/24.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Bereich, in dem Golems gespawnt werden können</p>
+<p>Von jeder Ecke des Dorfbewohnerraums aus wären 8 Blöcke in alle Richtungen möglich gewesen, aber der Erkennungsbereich musste berücksichtigt werden, daher entstand diese ungewöhnliche (凸) Form.</p>
+<figure><img src="../research/iron-farm/25.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Golem-Erkennungsbereich</p>
+<p>Jeder Kern liegt recht weit von der Mitte entfernt, damit sich Kerne und Tötungsbereich nie gegenseitig in die Bereiche kommen. Für die Hitbox des Golems wurde 1 Block Spielraum gelassen.</p>
+<figure><img src="../research/iron-farm/26.webp" alt="" width="1600" height="1588" decoding="async"></figure>
+<p>Die weiß umrandeten Flächen sind die Bereiche, die sich nicht überschneiden. Jeder Kern und der Tötungsbereich liegen beim Grundwert von 16 Blöcken außerhalb der Erkennungsbereiche der anderen.</p>
+<p>Diese Farm benutzt kein Wasser. Golems wie bei der oberirdischen Einkern-Farm mit Wasser durch ein Loch in der Mitte einer 10×10-Plattform zu schieben, ist bei einer so breiten Plattform zu langsam und beeinflusst den nächsten Zyklus stark, daher nutzt sie aus, dass sich Eisengolems schnell bewegen, wenn sie einen Feind sehen.<br>Ich habe einen horizontalen und vertikalen Abstand zur Fallstelle gefunden, der die Golems anlockt und den Zombie zugleich außer Reichweite ihrer Angriffe hält.</p>
+<p>Am Ende kam sie auf durchschnittlich 88,6 % des theoretischen Maximums, ein zufriedenstellender Erwartungswert von etwa 1.700 Eisen pro Stunde.</p>
+<h2 id="s8">Fortgeschritten, fortgeschritten, fortgeschritten</h2>
+<h3>Spawn-, Erkennungs- und Rufzyklus der Dorfbewohner im Detail</h3>
+<p>Oben habe ich erklärt, dass die Erkennungstakte der 3 Dorfbewohner beim Laden des Chunks festgelegt werden und die Effizienz davon abhängen kann. Das ist nicht falsch, aber ich möchte es genauer erklären.</p>
+<p>Nehmen wir die Dorfbewohner A, B und C, wobei A seine Erkennung macht, bevor der gerufene Golem den Erkennungsbereich verlassen hat, und B etwa 100 Ticks nach A. Zuerst erkennt A den gerade gerufenen Golem noch einmal, und ab diesem Moment beginnt eine neue Wartezeit von 600 Ticks. Wenn also 600 Ticks vergangen sind und B und C bereit sind, muss A etwas länger als 600 Ticks warten, und da Rufversuche alle 100 Ticks stattfinden, können A, B und C erst bei 700 Ticks gemeinsam einen Golem rufen. Die Erkennung läuft aber alle 200 Ticks, sodass sich bei einem Abstand von 700 Ticks der Erkennungszeitpunkt aller Dorfbewohner relativ zum Ruf um 100 Ticks verschiebt. Diesmal liegt der Zeitpunkt von B vor dem Abgang des Golems, sodass B als einziger zu spät ist, wenn A und C bereit sind, und der Golem wieder bei 700 Ticks gerufen wird. Danach wiederholen A und B abwechselnd dasselbe, sodass der Rufabstand bei 700 Ticks feststeckt, bis die Welt neu geladen wird und sich die Takte ändern. </p>
+<div class="beat" role="img" aria-label="Diagramm: wie die Erkennungstakte der 3 Dorfbewohner den Rufabstand auf 600 oder 700 Ticks bringen">
+ <div class="bt-title">Ruftakt der Eisengolems</div>
+ <div class="bt-sub">600 oder 700 Ticks, je nachdem, ob die Golem-Sensoren (alle 200 Ticks) der 3 Dorfbewohner vor dem Abgang des Golems laufen</div>
+ <div class="bt-case">
+  <div class="bt-h">Guter Takt</div>
+  <div class="bt-d good">Alle drei Sensoren laufen nach dem Abgang des Golems → die Erinnerungen enden gemeinsam bei 600 Ticks → alle 600 Ticks ein Golem</div>
+  <div class="bt-scroll"><div class="bt-chart">
+   <div class="bt-names"><span>Dorfbewohner A</span><span>Dorfbewohner B</span><span>Dorfbewohner C</span></div>
+   <div class="bt-track">
+    <i class="g" style="left:12.5%"></i><i class="g d" style="left:25%"></i><i class="g" style="left:37.5%"></i><i class="g d" style="left:50%"></i><i class="g" style="left:62.5%"></i><i class="g d" style="left:75%"></i><i class="g" style="left:87.5%"></i>
+    <div class="zone" style="width:5.5%"></div>
+    <div class="zlab"><b></b><span>Golem im Bereich (0–44 Ticks)</span></div>
+    <div class="mem r1" style="width:75%"></div>
+    <div class="mem r2" style="width:75%"><span>Erkennungserinnerung 600 Ticks</span></div>
+    <div class="mem r3" style="width:75%"></div>
+    <i class="s r1" style="left:7.5%"></i><i class="s r1" style="left:32.5%"></i><i class="s r1" style="left:57.5%"></i><i class="s r1" style="left:82.5%"></i>
+    <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
+    <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:75%"></i><span class="sumlab" style="left:75%">Ruf bei 600 Ticks</span>
+   </div>
+   <div class="bt-axis"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
+  </div></div>
+ </div>
+ <div class="bt-case">
+  <div class="bt-h">Schlechter Takt</div>
+  <div class="bt-d bad">Der Sensor von Dorfbewohner A läuft vor dem Abgang des Golems (Tick 30) → nur A erinnert sich bis 630 → Ruf bei 700, der nächsten 100-Tick-Marke</div>
+  <div class="bt-scroll"><div class="bt-chart">
+   <div class="bt-names"><span>Dorfbewohner A</span><span>Dorfbewohner B</span><span>Dorfbewohner C</span></div>
+   <div class="bt-track">
+    <i class="g" style="left:12.5%"></i><i class="g d" style="left:25%"></i><i class="g" style="left:37.5%"></i><i class="g d" style="left:50%"></i><i class="g" style="left:62.5%"></i><i class="g d" style="left:75%"></i><i class="g" style="left:87.5%"></i>
+    <div class="zone" style="width:5.5%"></div>
+    <div class="zlab"><b></b><span>Golem im Bereich (0–44 Ticks)</span></div>
+    <div class="mem r1" style="width:75%"><span class="hit">Sieht ihn bei Tick 30 erneut → bis 630</span></div><div class="ext r1" style="left:75%;width:3.75%"></div>
+    <div class="mem r2" style="width:75%"><span>Erkennungserinnerung 600 Ticks</span></div>
+    <div class="mem r3" style="width:75%"></div>
+    <i class="s r1 red" style="left:3.75%"></i><i class="s r1" style="left:28.75%"></i><i class="s r1" style="left:53.75%"></i><i class="s r1" style="left:78.75%"></i>
+    <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
+    <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:87.5%"></i><span class="sumlab l" style="left:87.5%">Ruf bei 700 Ticks</span>
+   </div>
+   <div class="bt-axis tall"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span class="fail" style="left:75%">600: scheitert, A erinnert sich noch</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
+  </div></div>
+ </div>
+ <div class="bt-leg"><span><i class="ls"></i>Sensor des Dorfbewohners (sucht alle 200 Ticks Golems)</span><span><i class="ls red"></i>Sensor, der lief, während ein Golem da war</span><span><i class="lm"></i>Erkennungserinnerung 600 Ticks</span><span><i class="ly"></i>Ruf (nur an 100-Tick-Marken versucht)</span></div>
+ <div class="bt-note">Waagerechte Achse: Ticks seit dem letzten Ruf · Gepunktete Linien: 100-Tick-Marken für Rufversuche · 44 Ticks = Zeit bis der Golem weg ist + bis zu 20 Ticks für die Aktualisierung der Liste (Beispielwerte)</div>
+</div>
+
+<p>Der übliche Rat, dass eine kürzere Fluchtzeit besser ist, stimmt also. Fluchtzeit meint hier die Zeit, die der Golem braucht, um den Erkennungsbereich zu verlassen, plus die Verzögerung, bis die Liste der Entitäten in der Nähe des Dorfbewohners aktualisiert wird (bis zu 20 Ticks). Beträgt die Fluchtzeit 100 Ticks oder weniger, entsteht ein Festhängen bei 700 Ticks nur, wenn die Zyklen zweier Dorfbewohner auf bestimmte Weise zusammenfallen, und die Wahrscheinlichkeit sinkt, je kürzer die Fluchtzeit ist. Liegt sie über 100 Ticks, genügt ein einziger verschobener Zyklus, um bei 800 Ticks festzuhängen, und die Effizienz bricht ein.</p>
+<p>Hier die Fluchtzeiten der Farmen aus diesem Text. Die Fluchtzeit ist die Anzahl der Ticks vom Ruf eines Golems, bis er die Erkennungsbereiche aller Dorfbewohner verlassen hat.</p>
+<div class="tw"><table><th><tr><th>Farm</th><th>Fluchtzeit</th><th>Quelle</th></tr></thead><tbody><tr><td>Einzelkern, oberirdisch (10×10-Plattform, 2×2-Loch in der Mitte)</td><td>Etwa 80 Ticks (42–186)</td><td>Gemessen</td></tr><tr><td>Einzelkern, oberirdisch, überarbeitet (1-Block-Spawn-Plätze, sofortiger Fall)</td><td>Etwa 44 Ticks</td><td>Gemessen</td></tr><tr><td>4 Kerne mit Überschneidung</td><td>Etwa 42 Ticks</td><td>Gemessen</td></tr><tr><td>Etage 1, 4 Kerne mit Zombie-Köder</td><td>Etwa 85 Ticks</td><td>Aus der Effizienz zurückgerechnet</td></tr><tr><td>Etage 2, Zombie-Köder</td><td>Etwa 280 Ticks</td><td>Aus der Effizienz zurückgerechnet</td></tr><tr><td>Etage 2, Skelett-Köder</td><td>Etwa 150 Ticks (140–200)</td><td>Aus der Effizienz zurückgerechnet</td></tr><tr><td>8 Kerne, Etage 1 / Etage 2</td><td>Etwa 90 Ticks / etwa 70 Ticks</td><td>Aus der Effizienz zurückgerechnet</td></tr><tr><td>8 Kerne überarbeitet, Etage 1 / Etage 2</td><td>41–43 Ticks / 18–22 Ticks</td><td>Gemessen</td></tr></tbody></table></div>
+<p>Die zurückgerechneten Werte stammen aus einer Simulation der durchschnittlichen Effizienz je Fluchtzeit, für die die Takte der 3 Dorfbewohner tausendfach zufällig gezogen wurden; danach wurde die Fluchtzeit gesucht, die zur gemessenen Effizienz passt. Andere Verluste wie fehlende Spawn-Plätze (etwa 3 %) wurden mit den Messungen der überarbeiteten Farm kalibriert. Zwischen 100 und 200 Ticks Fluchtzeit ändert sich die Effizienz bei rund 75 % kaum, daher ist der Skelett-Köder als Bereich angegeben.</p>
+<p>Auf einer 10×10-Plattform hängt die Strecke, die das Wasser den Golem bis zum Loch schiebt, von seinem Spawn-Platz ab, daher ist die Fluchtzeit ungleichmäßig, während 1-Block-Spawn-Plätze den Golem sofort fallen lassen, sodass sie fast konstant ist. Die 4-Kern-Farm mit Überschneidung hat mit 42 Ticks dieselbe Fluchtzeit wie die überarbeitete Etage 1, bleibt aber bei rund 40 % Effizienz. Das liegt nicht an der Fluchtzeit, sondern an der geteilten Wartezeit: Sobald ein Golem gerufen wird, erhalten auch die Dorfbewohner der Nachbarkerne die 600-Tick-Wartezeit.</p>
+<p>Die nächste Tabelle zeigt die Effizienz je Fluchtzeit des Golems (in Ticks). Wo immer möglich auf unter 100 Ticks zu planen, hilft stark dabei, das Festhängen bei 800 zu vermeiden.</p>
+<div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">Zeit im Bereich w</p></td><td class="hl-gray"><p class="c">Mittlerer Abstand</p></td><td class="hl-gray"><p class="c">Effizienz</p></td><td class="hl-gray"><p class="c">Fest bei 600</p></td><td class="hl-gray"><p class="c">Fest bei 700</p></td><td class="hl-gray"><p class="c"><strong>Fest bei 800</strong></p></td></tr><tr><td><p class="c">30</p></td><td><p class="c">611.5</p></td><td><p class="c">98.1%</p></td><td><p class="c">88.5%</p></td><td><p class="c">11.5%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">40</p></td><td><p class="c">619.7</p></td><td><p class="c">96.8%</p></td><td><p class="c">80.3%</p></td><td><p class="c">19.7%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">50</p></td><td><p class="c">627.8</p></td><td><p class="c">95.6%</p></td><td><p class="c">72.2%</p></td><td><p class="c">27.8%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">60</p></td><td><p class="c">638.2</p></td><td><p class="c">94.0%</p></td><td><p class="c">61.8%</p></td><td><p class="c">38.2%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">70</p></td><td><p class="c">647.8</p></td><td><p class="c">92.6%</p></td><td><p class="c">52.2%</p></td><td><p class="c">47.8%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">80</p></td><td><p class="c">657.8</p></td><td><p class="c">91.2%</p></td><td><p class="c">42.2%</p></td><td><p class="c">57.8%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">90</p></td><td><p class="c">667.0</p></td><td><p class="c">90.0%</p></td><td><p class="c">33.0%</p></td><td><p class="c">67.0%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">100</p></td><td><p class="c">675.2</p></td><td><p class="c">88.9%</p></td><td><p class="c">24.8%</p></td><td><p class="c">75.2%</p></td><td><p class="c">0%</p></td></tr><tr><td class="hl-red"><p class="c">110</p></td><td class="hl-red"><p class="c">709.2</p></td><td class="hl-red"><p class="c">84.6%</p></td><td class="hl-red"><p class="c">18.3%</p></td><td class="hl-red"><p class="c">54.2%</p></td><td class="hl-red"><p class="c"><strong>27.5%</strong></p></td></tr><tr><td><p class="c">120</p></td><td><p class="c">736.3</p></td><td><p class="c">81.5%</p></td><td><p class="c">12.7%</p></td><td><p class="c">38.2%</p></td><td><p class="c"><strong>49.0%</strong></p></td></tr><tr><td><p class="c">130</p></td><td><p class="c">757.0</p></td><td><p class="c">79.3%</p></td><td><p class="c">8.7%</p></td><td><p class="c">25.6%</p></td><td><p class="c"><strong>65.7%</strong></p></td></tr><tr><td><p class="c">140</p></td><td><p class="c">773.4</p></td><td><p class="c">77.6%</p></td><td><p class="c">5.3%</p></td><td><p class="c">16.0%</p></td><td><p class="c"><strong>78.7%</strong></p></td></tr><tr><td><p class="c">150</p></td><td><p class="c">784.5</p></td><td><p class="c">76.5%</p></td><td><p class="c">3.0%</p></td><td><p class="c">9.4%</p></td><td><p class="c"><strong>87.6%</strong></p></td></tr><tr><td><p class="c">160</p></td><td><p class="c">792.3</p></td><td><p class="c">75.7%</p></td><td><p class="c">1.6%</p></td><td><p class="c">4.5%</p></td><td><p class="c"><strong>93.9%</strong></p></td></tr><tr><td><p class="c">170</p></td><td><p class="c">796.6</p></td><td><p class="c">75.3%</p></td><td><p class="c">0.7%</p></td><td><p class="c">2.0%</p></td><td><p class="c"><strong>97.3%</strong></p></td></tr><tr><td><p class="c">180</p></td><td><p class="c">799.0</p></td><td><p class="c">75.1%</p></td><td><p class="c">0.2%</p></td><td><p class="c">0.6%</p></td><td><p class="c"><strong>99.2%</strong></p></td></tr><tr><td><p class="c">190</p></td><td><p class="c">799.9</p></td><td><p class="c">75.0%</p></td><td><p class="c">0%</p></td><td><p class="c">0.1%</p></td><td><p class="c"><strong>99.9%</strong></p></td></tr></tbody></table></div>
+<h3>Das 1-Tick-Rennen</h3>
+<p>Manchmal entstehen auch bei gutem Takt 700 Ticks. Das liegt an der Reihenfolge, in der die Dorfbewohner innerhalb eines Ticks verarbeitet werden.</p>
+<p>Auch innerhalb eines Ticks verarbeitet das Spiel Entitäten einzeln in fester Reihenfolge. Ist ein Dorfbewohner an der Reihe, verringert er zuerst seine Golem-Erkennungserinnerung um 1 Tick (und löscht sie, wenn sie abgelaufen ist) und versucht dann, falls er in Panik ist, einen Golem zu rufen. Ruft in der Reihenfolge A → B → C der Dorfbewohner B einen Golem, erhalten alle drei in diesem Moment eine Erinnerung von 600 Ticks. A, dessen Zug in diesem Tick schon vorbei ist, und B, der gerufen hat, bekommen keinen Abzug, ihre Erinnerung endet also 600 Ticks später, während C, dessen Zug noch kommt, sofort 1 Tick verliert und dessen Erinnerung 599 Ticks später endet.</p>
+<p>Kommt 600 Ticks später der Tick des Rufversuchs, werden die Erinnerungen von A und B erst in ihrem eigenen Zug gelöscht. A löscht seine Erinnerung in seinem Zug und versucht zu rufen, scheitert aber, weil B noch eine Erinnerung hat. In Bs Zug sind A und C frei, daher kann B Erfolg haben, ebenso C. Der Golem erscheint also nur bei 600, wenn der Dorfbewohner, der zuletzt gerufen hat, oder einer nach ihm in der Reihenfolge in diesem Moment in Panik ist und zu rufen versucht. Insbesondere wenn der zuletzt Rufende der letzte der drei in der Reihenfolge war, kann nur er allein den Ruf gelingen lassen.</p>
+<p>In meinen Messungen lag die Fehlerquote bei 1,4 % (meist fehlende Spawn-Plätze), wenn der Dorfbewohner, der zuletzt gerufen hatte, beim nächsten Versuchstick in Panik war; hatte er sich beruhigt, stieg sie auf 40 %. Anders als das Festhängen bei 700 Ticks durch den Erkennungstakt setzen sich diese 700er nicht fort, sondern treten hier und da in allen Kernen auf, und ein enger Dorfbewohnerraum, in dem die Dorfbewohner in Panik bleiben, verringert ihre Häufigkeit.</p>
+<h2 id="s9">Fortgeschritten ×4</h2>
+<h3>8 Kerne</h3>
+<p>Um der 4-Kern-Farm eine zweite Etage hinzuzufügen, könnte man meinen, es genüge, denselben Aufbau noch einmal auf Etage 1 zu setzen. </p>
+<figure><img src="../research/iron-farm/28.webp" alt="" width="1600" height="1447" decoding="async"></figure><p>Dann würden die von Etage 2 fallenden Golems aber in den Erkennungsbereich der Dorfbewohner auf Etage 1 geraten und Überschneidungen verursachen.</p>
+<figure><img src="../research/iron-farm/29.webp" alt="" width="1600" height="1826" decoding="async"></figure><p>Die Form der Plattform bleibt daher gleich, aber die Golems werden über 3 Blöcke breite Wege in Kreuzform transportiert und in der Mitte fallen gelassen. Sie von Anfang an mit Wasser zu schieben, ist langsam, daher werden sie zuerst mit Zombies angelockt und dann mit Wasser geschoben.</p>
+<p>Hier das Ergebnis mit 4 so angeordneten Kernen.</p>
+<div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">Etage 2, Zombie-Köder</th></tr><tr><td><p>Golems pro Stunde</p></td><td><p>Effizienz ggü. Maximum</p></td><td><p>Eisen pro Stunde</p></td></tr><tr><td><p class="c">321,5 Golems</p></td><td><p class="c"><strong>67.0%</strong></p></td><td><p class="c">Etwa 1.290</p></td></tr></tbody></table></div>
+<p>Fallen bringt Golems schnell aus dem Bereich, aber Schieben mit Wasser kostet viel Zeit für die horizontale Bewegung, was die Effizienz senkt. Ein weiterer wichtiger Grund ist, dass sich der Golem, nachdem er den Zombie passiert hat, wieder zu ihm umdreht und gegen die Strömung läuft.</p>
+<p>Ich habe alles versucht: die Plattform etwas verkleinert, den Köderradius des Zombies vergrößert, die Wasserkanäle so kurz wie möglich gemacht und Skelette nahe der Mitte platziert, die die Golems angreifen und zurück in die Mitte locken. Am Ende konnte ich die Effizienz auf etwa 74 % steigern.</p>
+<div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">Etage 2, zweistufiger Skelett-Köder</th></tr><tr><td><p>Golems pro Stunde</p></td><td><p>Effizienz ggü. Maximum</p></td><td><p>Eisen pro Stunde</p></td></tr><tr><td><p>356 Golems</p></td><td><p><strong>74.1%</strong></p></td><td><p>Etwa 1.420</p></td></tr></tbody></table></div>
+<p>Die Grenze der horizontalen Bewegung ließ sich aber nicht überwinden, also brauchte ich eine andere Methode. Da ich weder Redstone noch Netherportale verwenden wollte, blieb die Blasensäule.</p>
+<figure><img src="../research/iron-farm/30.webp" alt="" width="1496" height="920" decoding="async"></figure><p>Eine aufsteigende Blasensäule aus Seelensand kann fast jede Entität mit bis zu 15 Blöcken pro Sekunde nach oben tragen. Damit lassen sich die Golems, anders als auf Etage 1, nach oben über den Erkennungsbereich der Dorfbewohner hinaus schicken.</p>
+<figure><img src="../research/iron-farm/31.webp" alt="" width="1600" height="1387" decoding="async"></figure>
+<figure><img src="../research/iron-farm/32.webp" alt="" width="1584" height="1350" decoding="async"></figure>
+<ol><li><p>Da die Golems nach oben gehen, liegt der Dorfbewohnerraum so tief wie möglich (6 Blöcke unter der Plattform).</p></li><li><p>Das Wasser der Säule darf nicht auslaufen und die Golems wegschieben, gleichzeitig muss das Wasser auf der Plattform die Golems zur Blasensäule bringen.</p></li><li><p>Die Golems dürfen nicht an der Säule hängen bleiben, ohne aufzusteigen, und oben angekommen dürfen sie nicht in den Erkennungsbereich der Dorfbewohner geraten.</p></li></ol>
+<p>Ich habe sie so entworfen, dass alle diese Bedingungen erfüllt sind und trotzdem viel Spawn-Platz bleibt. </p>
+<p>Die ursprünglichen 4 Kerne (Etage 1) lockten die Golems mit Zombies, um den Tötungsbereich einfach und die Plattform möglichst groß zu halten, aber das ist keineswegs Pflicht, daher schiebt in dieser 8-Kern-Farm auch Etage 1 die Golems mit Wasser und lässt sie in der Mitte fallen, genau wie Etage 2.</p>
+<figure><img src="../research/iron-farm/33.webp" alt="" width="1600" height="1406" decoding="async"></figure>
+<figure><img src="../research/iron-farm/34.webp" alt="" width="1404" height="1194" decoding="async"></figure>
+<p>Spawn-Plattformen und Dorfbewohnerräume sind fast dieselben wie beim oberirdischen Einzelkern, und die Plattform entspricht fast der der ersten 4 Kerne, daher gibt es dazu nichts weiter zu erklären.</p>
+<p>Jetzt muss man nur noch die 4 Kerne von Etage 1 mit den anderen 4 kombinieren und dabei auf jede Höhe achten.</p>
+<div class="tw"><table><tbody><tr><td>Dorfbewohner Etage 1 ↔ Plattform Etage 1</td><td>6 Blöcke darunter (Spawn-Grenze −6)</td></tr><tr><td>Dorfbewohner Etage 2 ↔ Plattform Etage 2</td><td>6 Blöcke darüber (Spawn-Grenze +6)</td></tr><tr><td>Dorfbewohner Etage 1 ↔ Dorfbewohner Etage 2</td><td>14 Blöcke</td></tr><tr><td>Dorfbewohner Etage 1 ↔ Plattform Etage 2 / Dorfbewohner Etage 2 ↔ Plattform Etage 1</td><td>20 Blöcke</td></tr><tr><td>Plattform Etage 1 ↔ Plattform Etage 2</td><td>26 Blöcke</td></tr><tr><td>Dorfbewohner Etage 1 ↔ Tötungsbereich Etage 1 / Dorfbewohner Etage 2 ↔ Ankunftspunkt Etage 2</td><td>20 Blöcke</td></tr><tr><td>Dorfbewohner ↔ Plattform des Nachbarkerns auf derselben Etage (horizontal)</td><td>17 Blöcke</td></tr></tbody></table></div>
+<figure><img src="../research/iron-farm/35.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<p class="cap">Vollständiger Querschnitt der 8 Kerne</p>
+<figure><img src="../research/iron-farm/36.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<p class="cap">Golem-Erkennungsbereich</p>
+<figure><img src="../research/iron-farm/37.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<p class="cap">Golem-Spawn-Bereich</p>
+<p>Die Effizienz dieser 8-Kern-Farm ist wie folgt.</p>
+<div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">8-Kern-Farm ohne Überschneidung</th></tr><tr><td></td><td>Effizienz ggü. Maximum</td><td>Eisen pro Stunde</td></tr><tr><td>Etage 2</td><td>90.7%</td><td>Etwa 1.740</td></tr><tr><td>Etage 1</td><td>85.8%</td><td>Etwa 1.650</td></tr><tr><td>Gesamt</td><td>88.3%</td><td>Etwa 3.390</td></tr></tbody></table></div>
+<figure><img src="../research/iron-farm/38.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/39.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/40.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/41.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/42.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/43.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/44.webp" alt="" width="1920" height="1080" decoding="async"></figure><p class="cap">Bilder aus dem Spiel</p>
+<p>Das ist die kostengünstigste 8-Kern-Eisenfarm, die ohne Redstone-Schaltungen und Netherportale nahe an die maximale Effizienz herankommt. Reicht dir eine durchschnittliche Gesamteffizienz von etwa 88 % nicht, kannst du etwas Kosteneffizienz für mehr Effizienz opfern.</p>
+<h2 id="s10">Fortgeschritten ×5</h2>
+<h3>8 Kerne ohne Überschneidung, überarbeitet</h3>
+<p>Das Problem ist einfach, und die Lösung auch. Verwendet man das 1-Block-Spawn-Platz-Design des oberirdischen Einzelkerns, sodass die Golems direkt nach dem Spawn oder nach nur 1 Block Bewegung steigen oder fallen, lassen sie sich theoretisch in weniger als 50 Ticks aus dem Erkennungsbereich bringen.</p>
+<figure><img src="../research/iron-farm/45.webp" alt="" width="1600" height="1587" decoding="async"></figure><p class="cap">Vollständiger Querschnitt</p>
+<figure><img src="../research/iron-farm/46.webp" alt="" width="1600" height="1390" decoding="async"></figure>
+<p class="cap">Seelensand-Positionen auf der Plattform von Etage 2</p>
+<p>Golems, die am äußeren Rand spawnen, können stecken bleiben oder nach außen entkommen, daher liegt am Rand Seelensand, damit dort keine Golems spawnen. (Seelensand selbst verhindert das Spawnen nicht. Er ist ein Block, auf dem Golems spawnen können; er ist für die Wassersäulen da, und das Spawnen wird verhindert, weil sich in Höhe 2 und 3 des Spawn-Raums Wasser befindet.)</p>
+<p>Der Seelensand innerhalb des Randes liegt im Rösselsprung-Muster (wie der Springer beim Schach), sodass sich von jedem Spawn-Platz aus eine Blasensäule im Abstand von 1 Block befindet und der Golem, dessen Hitbox 1,4 Blöcke breit ist, sofort nach dem Spawn aufsteigt.</p>
+<figure><img src="../research/iron-farm/47.webp" alt="" width="1197" height="1033" decoding="async"></figure>
+<p class="cap">Blasensäulen auf der Plattform von Etage 2</p>
+<p>Jeder Block dieses Plattformraums (das gesamte Volumen) muss eine Wasserquelle enthalten. Empfohlen ist, Eis diagonal zu setzen und abzubauen; Seetang geht auch.</p>
+<figure><img src="../research/iron-farm/48.webp" alt="" width="1197" height="1033" decoding="async"></figure>
+<p class="cap">Zauntor-Positionen auf der Plattform von Etage 2</p>
+<p>Diese Zauntore kommen in Höhe 2 und 3 über jeden spawnbaren Platz der Plattform, der keine Blasensäule ist. Sie halten das Wasser aus Höhe 2 und 3 über der Plattform fern; stattdessen kann man auch Schilder verwenden.</p>
+<figure><img src="../research/iron-farm/49.webp" alt="" width="1197" height="1545" decoding="async"></figure>
+<p class="cap">Oberes Transportsystem von Etage 2</p>
+<p>Setzt man Blöcke so, dass Wasser weder nach unten noch zur Seite fließen kann, platziert dann an bestimmten Stellen Wasser und baut die Blöcke ab, lässt sich die obere Strömung des Wassers beliebig formen. So werden die Golems in der Mitte gesammelt und hinausgeschickt.</p>
+<p>Spawn-Plattform von Etage 1</p>
+<figure><img src="../research/iron-farm/50.webp" alt="" width="1600" height="1351" decoding="async"></figure><p>Etage 1 nutzt das Fallen, daher musste Platz für eine 2×2-Fläche geschaffen werden, durch die die Golems fallen, wodurch die Zahl der Spawn-Plätze sank. Erst nach Verbreiterung auf 17 Blöcke ging sie über 80, insgesamt 85 Spawn-Plätze.</p>
+<p>Bei etwa 85 Spawn-Plätzen liegt die Chance, dass eine Wahl aus den 17×17 = 289 Säulen eine gültige Säule trifft, bei etwa 29 %, und die Chance, dass alle 10 Wahlen danebengehen, bei (1 − 85/289)^10 ≈ 3 %. Rechnerisch finden also etwa 97 % der Rufversuche einen Spawn-Platz. Mit meiner Aufzeichnungs-Mod gemessen lag der Anteil der Versuche, die alle anderen Bedingungen erfüllten, aber keinen Spawn-Platz fanden, bei 3,3 % – fast genau wie berechnet.</p>
+<p>Entlang der senkrechten Achse wurden Zauntore mit kleiner Grundfläche verwendet, damit sie die Hitbox eines Golems auf dem Nachbarplatz nicht überlappen. Der übrige Rand ist Laub.</p>
+<p>Unteres Tötungssystem von Etage 1</p>
+<figure><img src="../research/iron-farm/51.webp" alt="" width="1600" height="1351" decoding="async"></figure>
+<p>Alle Ränder sind mit Zäunen kleiner Grundfläche umgeben, damit fallende Golems nicht auf dem äußeren Rand landen und von der Route abkommen. Nach vielen gesammelten Daten mit diesem Design lief sie problemlos, mit null Aufzeichnungen von Routenabweichungen.</p>
+<figure><img src="../research/iron-farm/52.webp" alt="" width="1298" height="1260" decoding="async"></figure>
+<p>Außerdem gilt bei größerem Spawn-Raum: Wird der Zombieraum oben oder unten nur 1 Block hoch abgeschlossen, bemerken die Golems den Zombie aus bestimmten Winkeln und versuchen, nicht zu fallen, was Tick-Verzögerungen verursacht. Etage 2 kann diese Anordnung daher so übernehmen, auf Etage 1 aber muss der Zombieraum rundum 2 Blöcke hoch eingeschlossen werden, damit er von außen nicht sichtbar ist (für die Dorfbewohner weiter sichtbar, insgesamt 6 Blöcke).</p>
+<p>Die Effizienz dieser überarbeiteten 8-Kern-Farm ist wie folgt.</p>
+<div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">Kategorie (/h)</p></td><td class="hl-orange"><p class="c">Vor der Überarbeitung</p></td><td class="hl-purple"><p class="c">Nach der Überarbeitung</p></td></tr><tr><td><p class="c"><strong>Golems gesamt</strong></p></td><td><p class="c">847,2 Golems (88,3 %)</p></td><td><p class="c"><strong>919,0 Golems (95,7 %)</strong></p></td></tr><tr><td><p class="c">Etage 1</p></td><td><p class="c">412,0 Golems (85,8 %, ≈1.650 Eisen)</p></td><td><p class="c">457,0 Golems (95,2 %, ≈1.830 Eisen)</p></td></tr><tr><td><p class="c">Etage 2</p></td><td><p class="c">435,2 Golems (90,7 %, ≈1.740 Eisen)</p></td><td><p class="c">462,0 Golems (96,3 %, ≈1.850 Eisen)</p></td></tr><tr><td><p class="c"><strong>Eisen gesamt</strong></p></td><td><p class="c">≈3.390</p></td><td><p class="c"><strong>≈3.680</strong> (≈408 Eisenblöcke)</p></td></tr></tbody></table></div>
+<p>Veränderung der Effizienz gegenüber der vorherigen Farm.</p>
+<div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">Kategorie</p></td><td class="hl-gray"><p class="c">Zuwachs</p></td><td class="hl-gray"><p class="c">Veränderung der Effizienz</p></td></tr><tr><td><p class="c">Etage 1</p></td><td><p class="c"><strong>+10.9%</strong> (412.0 → 457.0)</p></td><td><p class="c">85.8% → <strong>95.2%</strong> (+9.4%p)</p></td></tr><tr><td><p class="c">Etage 2</p></td><td><p class="c"><strong>+6.2%</strong> (435.2 → 462.0)</p></td><td><p class="c">90.7% → <strong>96.3%</strong> (+5.6%p)</p></td></tr><tr><td><p class="c">Gesamt</p></td><td><p class="c"><strong>+8.5%</strong> (847.2 → 919.0)</p></td><td><p class="c">88.3% → <strong>95.7%</strong> (+7.5%p)</p></td></tr></tbody></table></div>
+<p>Auf Etage 1 ist der Zuwachs mit etwa +11 % deutlich größer als auf Etage 2. Etage 2 macht viel Arbeit, daher kann man sie auch so lassen und nur Etage 1 umbauen; such dir die Farm aus, die zu dir passt.</p>
+<p>[Bilder aus dem Spiel]</p>
+<figure><img src="../research/iron-farm/53.webp" alt="" width="1920" height="1080" decoding="async"></figure>
+<p>Außerdem wurde diese Form zur endgültigen Version des Dorfbewohnerraums. Beim ersten Einsetzen der Dorfbewohner muss der Block am Kopfende jedes Betts entfernt werden, damit sie sich mit ihm verbinden können; danach wird das Kopfende mit Glas verschlossen, um den Raum zu verkleinern.</p>
+<figure><img src="../research/iron-farm/54.webp" alt="" width="1197" height="905" decoding="async"><img src="../research/iron-farm/55.webp" alt="" width="1005" height="585" decoding="async"></figure>
+<figure><img src="../research/iron-farm/56.webp" alt="" width="1920" height="1080" decoding="async"></figure>
+<p>Die Dorfbewohner müssen mindestens einmal am Tag schlafen, damit die Farm ohne Ausfall weiterläuft, also müssen sie in Panik bleiben, sich aber ab und zu für einen kurzen Moment beruhigen. In diesem Moment kann sich ein Dorfbewohner ins Bett legen, sieht im Liegen wieder den Zombie, gerät in Panik und steht auf.<br>In diesem Design verdeckt das Laub den Zombie, wenn ein Dorfbewohner an einer schmalen Stelle am Bettende steht, und die Panik hört kurz auf. Ich habe aber gemessen, dass die Farm eine Zeit lang stillstand, wenn sich manchmal alle 3 Dorfbewohner gemeinsam an diese sichere Stelle stellten. (158 gescheiterte Rufe in 2 Stunden)<br>Der einzelne Laubblock am Fußende des Betts verhindert das. Der Raum ist außerdem schmal, damit die 3 Dorfbewohner nicht nebeneinander stehen können und ständig aneinanderstoßen, statt still an einer Stelle zu bleiben. (Nach der Änderung 0 gescheiterte Rufe aus diesem Grund.)</p>
+<p>Nach dem Wechsel zum endgültigen Dorfbewohnerraum habe ich mit meiner eigenen Aufzeichnungs-Mod noch einmal 2 Stunden Spielzeit gemessen, und alle 8 Kerne hatten gute Erkennungstakte, mit bis zu 943,5 Golems pro Stunde (98,3 % Effizienz, etwa 3.770 Eisen). Die Erkennungstakte werden bei jedem Laden der Welt neu festgelegt, daher bewegt sich die Effizienz dieser Farm je nach Glück mit den Takten etwa zwischen 93 % und 98 %.</p>
+<h2 id="s11">Wie gemessen wurde</h2>
+<p>Alle Zahlen in diesem Text wurden direkt im Spiel aufgezeichnet. Anfangs habe ich mit einem Datapack Spawn-Zeitpunkte und -Positionen der Golems, die Positionen der Dorfbewohner, die Golem-Erkennungserinnerung, die letzte Schlafzeit usw. aufgezeichnet und aus Logdateien ausgelesen; später habe ich eine eigene Fabric-Aufzeichnungs-Mod mit denselben Funktionen gebaut. Für jeden Rufversuch hält die Mod fest, ob er gelang und warum er scheiterte (Golem-Erkennungserinnerung, Schlafverlauf, zu wenige Dorfbewohner in der Nähe, kein Spawn-Platz), und speichert Golem-Erkennung, Panik, Schlaf sowie Bewegungs- und Entfernungszeitpunkte der Golems in CSV-Dateien.</p>
+<p>Um Zeit zu sparen, liefen die Messungen mit erhöhter Tickrate, und alle Ergebnisse beziehen sich auf Spielzeit, nicht auf Echtzeit (72.000 Ticks = 1 Stunde). Die Effizienz ist die Zahl der Golems pro Stunde geteilt durch das theoretische Maximum (120 pro Kern und Stunde), und beim Eisen wird mit durchschnittlich 4 pro Golem gerechnet.</p>
+<h2 id="s12">Zum Schluss</h2>
+<p>Ohne Redstone und Netherportale wächst eine Farm am Ende eben zu einer so groben Größe an. Wer ohne größere Farm in den Bereich von 700 Ticks kommen will, sollte sich W.A.I.F.U von Emdy ansehen. Baut man auf diesem Ansatz auf, lassen sich die 8 Kerne auf etwa einen Chunk verdichten.</p>
+<p><a href="https://youtu.be/UBg8wPtk35U?si=6V7QKKJpjNP3COVK">Video zum W.A.I.F.U-Design (YouTube)</a></p>
+<p>Wenn du bis hierhin gelesen hast: danke. Als ganz normaler Koreaner, der Minecraft als Hobby spielt, würde mich nichts mehr freuen, als wenn viele Leute meine Versuchsberichte über verschiedene Farmen lesen.</p>
+<p>Diese Eisenfarm-Studie hat mehr als zwei Wochen meiner Freizeit gekostet. Sie hat insgesamt 2,31 Millionen Logeinträge ausgewertet, darunter etwa 44.400 Einträge zu Eisengolems, und Ursachen und Verbesserungen verfolgt, bis sie dem Maximum sehr nahe kam. Es war ein erfolgreiches Projekt, und der Text ist so geschrieben, dass man die Forschung so nachvollziehen kann, wie sie ablief – vom leeren Blatt bis zum Ergebnis.</p>
+<p>Da viel Mühe, Zeit und Aufwand darin steckt, möchte ich nicht, dass die Inhalte dieser Seite ohne Erlaubnis verwendet werden. Wenn du sie nutzt, gib bitte die Quelle an.</p>
+<p>Selbst während ich das schreibe, sehe ich immer wieder Videos, die mit unmöglichen Zahlen Aufmerksamkeit erregen, etwa 8 Kerne auf einer Etage für 4.500+ Eisen pro Stunde (das theoretische Maximum für 8 Kerne liegt bei 960 Golems, etwa 3.840 Eisen pro Stunde). Ich verurteile die Praxis, mit unbelegten Falschbehauptungen Aufrufe und damit Geld zu machen.</p>
+<p>Noch einmal vielen Dank für deinen Besuch und fürs Lesen bis hierhin.</p>
+<figure><img src="../research/iron-farm/57.webp" alt="" width="1208" height="824" decoding="async"></figure>
+
+
+<p class="date">Zuletzt geändert: 15.12.2026</p>
+</article>
+<div class="adslot" id="adslot" aria-label="ad"></div>
+<footer>
+  <nav><a href="about.html">Über</a> · <a href="guide-map.html">Karten-Anleitung</a> · <a href="guide-search.html">Seed-Finder-Anleitung</a> · <a href="guide-loot.html">Truheninhalte</a> · <a href="research-iron-farm.html">Eisenfarm-Studie</a> · <a href="../en/privacy.html" lang="en">Datenschutz (Englisch)</a> · <a href="mailto:sunny.seption@gmail.com">Kontakt</a></nav>
+  Seed-Karte ist ein inoffizielles Fan-Tool und steht in keiner Verbindung zu Mojang Studios oder Microsoft. Minecraft ist eine Marke von Mojang Synergies AB.<br>
+  Gelände- und Bauwerksgenerierung: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (MIT-Lizenz, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (MIT-Lizenz)
+</footer>
+</body>
+</html>

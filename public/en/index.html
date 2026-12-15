@@ -36,8 +36,8 @@
   <header class="hd">
     <details class="langdd"><summary><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1.8 8h12.4M8 1.7c-2.3 2.6-2.3 10 0 12.6M8 1.7c2.3 2.6 2.3 10 0 12.6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>EN</summary><nav class="langmenu" aria-label="Language"><a href="../" hreflang="ko" lang="ko">한국어</a><a href="../en/" hreflang="en" lang="en" aria-current="page">English</a><a href="../pt/" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="../es/" hreflang="es" lang="es">Español</a><a href="../ru/" hreflang="ru" lang="ru">Русский</a><a href="../de/" hreflang="de" lang="de">Deutsch</a><a href="../fr/" hreflang="fr" lang="fr">Français</a><a href="../ja/" hreflang="ja" lang="ja">日本語</a></nav></details>
     <div class="hcard">
-      <h1 class="htitle" role="tablist" aria-label="Choose screen"><button role="tab" id="tabMap" aria-selected="true" aria-controls="viewMap" type="button">Seed Map</button><button role="tab" id="tabSearch" aria-selected="false" aria-controls="viewSearch" type="button">Seed Finder</button></h1>
-      <div class="hdescs"><p class="hdesc" data-for="map"><span id="verText">Java Edition 26.3</span> seeds: biomes, structures and terrain computed right in your browser and shown on a map.</p><p class="hdesc" data-for="search" hidden>Finds seeds where the biomes and structures you want are close to spawn, using your CPU and graphics card.</p></div>
+      <h1 class="htitle pill" role="tablist" aria-label="Choose screen"><button role="tab" id="tabMap" aria-selected="true" aria-controls="viewMap" type="button">Seed Map</button><button role="tab" id="tabSearch" aria-selected="false" aria-controls="viewSearch" type="button">Seed Finder</button><button role="tab" id="tabResearch" aria-selected="false" aria-controls="viewResearch" type="button">Research</button></h1>
+      <div class="hdescs"><p class="hdesc" data-for="map"><span id="verText">Java Edition 26.3</span> seeds: biomes, structures and terrain computed right in your browser and shown on a map.</p><p class="hdesc" data-for="search" hidden>Finds seeds where the biomes and structures you want are close to spawn, using your CPU and graphics card.</p><p class="hdesc" data-for="research" hidden>Minecraft farm studies, built and measured in game.</p></div>
     </div>
     <div class="hbar">
       <div class="seedbar hseed"><span class="hlab">Seed</span><div class="seedin"><input id="mapSeed" type="text" inputmode="numeric" value="7387" aria-label="Seed" spellcheck="false" autocomplete="off"><button id="mapRand" class="seedrand" type="button" title="Open a random seed" aria-label="Open a random seed"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="6.6" cy="6.6" r="1.35" fill="currentColor"/><circle cx="13.4" cy="6.6" r="1.35" fill="currentColor"/><circle cx="10" cy="10" r="1.35" fill="currentColor"/><circle cx="6.6" cy="13.4" r="1.35" fill="currentColor"/><circle cx="13.4" cy="13.4" r="1.35" fill="currentColor"/></svg></button></div><span class="qm" tabindex="0" aria-label="Help">?<span class="tipbox">Enter a number or text seed and it computes after a moment (Enter starts right away). Text seeds are turned into numbers the same way the game does.<br><br>Drag to move the map; zoom with the wheel, two fingers or the +/− buttons. Click an icon for its coordinates and details. ⛶ is full screen.</span></span></div>
@@ -146,6 +146,16 @@
     </div>
   </div>
 
+  <!-- ================= RESEARCH ================= -->
+  <div class="view" id="viewResearch" role="tabpanel" hidden>
+    <div class="rlist">
+      <a class="rcard" href="research-iron-farm.html">
+        <img src="../research/iron-farm/53.webp" alt="" loading="lazy" decoding="async">
+        <span class="rbody"><span class="rtitle">Iron Farm Study</span><span class="rdesc">A study of where, when and why iron golems spawn in Java Edition, measured in game. From villager detection beats and escape time to the design and efficiency of 1-, 4- and 8-core iron farms.</span><span class="rgo">Read →</span></span>
+      </a>
+    </div>
+  </div>
+
   <!-- ================= MAP ================= -->
   <div class="view" id="viewMap" role="tabpanel">
     <div class="mapgrid2">
@@ -225,7 +235,7 @@
 <section class="siteintro"><h2>What is Seed Map?</h2><p>Seed Map is a free tool that takes a Minecraft Java Edition or Bedrock Edition seed and calculates its biomes, structures, chest loot, caves and terrain right in your browser, showing them on a map. In the seed finder tab you can pick conditions such as "a village and a cherry grove near spawn" and find seeds that match.</p><p>Everything is computed in your own browser, and the results have been checked one by one against real game world files. For example, Bedrock dungeon chests matched all 115 chests compared from real worlds. The guides below explain how to use each feature.</p></section>
 <div class="adslot" id="adslot" aria-label="Advertisement"></div>
 <footer class="sitefoot">
-  <nav class="footnav"><a href="about.html">About</a> · <a href="guide-map.html">Map guide</a> · <a href="guide-search.html">Seed finder guide</a> · <a href="guide-loot.html">Chest loot guide</a> · <a href="privacy.html">Privacy policy</a> · <a href="mailto:sunny.seption@gmail.com">Contact</a> · <a href="#" class="verlink" data-clog>Version and updates</a></nav>
+  <nav class="footnav"><a href="about.html">About</a> · <a href="guide-map.html">Map guide</a> · <a href="guide-search.html">Seed finder guide</a> · <a href="guide-loot.html">Chest loot guide</a> · <a href="research-iron-farm.html">Iron farm study</a> · <a href="privacy.html">Privacy policy</a> · <a href="mailto:sunny.seption@gmail.com">Contact</a> · <a href="#" class="verlink" data-clog>Version and updates</a></nav>
   Seed Map is an unofficial fan tool, not affiliated with Mojang Studios or Microsoft. Minecraft is a trademark of Mojang Synergies AB.<br>
   Terrain and structure generation: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (MIT license, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (MIT license)
 </footer>

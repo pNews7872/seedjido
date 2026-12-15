@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estudio de Granja de Hierro: Cómo Aparecen los Gólems de Hierro en Java Edition y una Granja de 8 Núcleos — Mapa de Semillas</title>
+<meta name="description" content="Un estudio de dónde, cuándo y por qué aparecen los gólems de hierro en Minecraft Java Edition, con datos medidos en el juego. Trata el ritmo de detección de los aldeanos, el tiempo de salida y la eficiencia de granjas de hierro de 1 a 8 núcleos.">
+<link rel="canonical" href="https://seedjido.com/es/research-iron-farm">
+<link rel="alternate" hreflang="ko" href="https://seedjido.com/research-iron-farm">
+<link rel="alternate" hreflang="en" href="https://seedjido.com/en/research-iron-farm">
+<link rel="alternate" hreflang="pt-BR" href="https://seedjido.com/pt/research-iron-farm">
+<link rel="alternate" hreflang="es" href="https://seedjido.com/es/research-iron-farm">
+<link rel="alternate" hreflang="ru" href="https://seedjido.com/ru/research-iron-farm">
+<link rel="alternate" hreflang="de" href="https://seedjido.com/de/research-iron-farm">
+<link rel="alternate" hreflang="fr" href="https://seedjido.com/fr/research-iron-farm">
+<link rel="alternate" hreflang="ja" href="https://seedjido.com/ja/research-iron-farm">
+<link rel="alternate" hreflang="x-default" href="https://seedjido.com/research-iron-farm">
+<meta property="og:title" content="Estudio de Granja de Hierro — Mapa de Semillas">
+<meta property="og:description" content="Cómo aparecen los gólems de hierro en Java Edition y una granja de 8 núcleos, con datos medidos en el juego">
+<meta property="og:image" content="https://seedjido.com/research/iron-farm/53.webp">
+<link rel="stylesheet" href="../pages.css">
+<style>
+article { padding-bottom: 48px; }
+article h1 { margin-bottom: 28px; }
+article p { margin: 0 0 1.15em; }
+article h2 { margin: 72px 0 14px; padding-top: 26px; font-size: 22px; }
+article h3 { margin: 44px 0 10px; font-size: 18px; }
+article h2 + h3 { margin-top: 22px; }
+article figure { margin: 30px 0 30px; text-align: center; }
+article figure:has(+ .cap) { margin-bottom: 8px; }
+article figure img { max-width: 100%; height: auto; border-radius: 8px; display: inline-block; vertical-align: top; }
+article figure img + img { margin-top: 12px; }
+article .cap { max-width: none; text-align: center; color: var(--muted); font-size: 14px; margin: 0 0 40px; }
+article .c { max-width: none; text-align: center; }
+article .tw { overflow-x: auto; margin: 22px 0 30px; }
+article .tw table { margin: 0; }
+article th[colspan] { text-align: center; }
+article th.ttl { text-align: center; background: var(--chip); font-size: 15px; }
+article td.hl-gray, article th.hl-gray { background: var(--chip); }
+article td.hl-red { background: rgba(225,80,80,.16); }
+article td.hl-orange { background: rgba(230,140,80,.18); }
+article td.hl-purple { background: rgba(140,110,230,.16); }
+article td p, article th p { margin: 0; max-width: none; }
+article ol, article ul { margin: 0 0 1.4em; } article li { margin-bottom: .5em; }
+article .beat { margin: 30px 0 34px; }
+article .date { margin-top: 56px; }
+
+.beat { background:#0b0d12; color:#e6e9ef; border-radius:12px; padding:20px 20px 14px; margin:16px 0; font-size:13px; line-height:1.45; }
+.beat .bt-title { font-size:20px; font-weight:700; color:#fff; }
+.beat .bt-sub { color:#9aa3b2; margin:2px 0 6px; }
+.beat .bt-case { margin-top:14px; }
+.beat .bt-h { font-size:16px; font-weight:700; color:#fff; }
+.beat .bt-d.good { color:#3fd0a0; } .beat .bt-d.bad { color:#ff5a6a; }
+.beat .bt-scroll { overflow-x:auto; }
+.beat .bt-chart { display:grid; grid-template-columns:max-content 1fr; min-width:560px; margin-top:8px; }
+.beat .bt-names { padding-top:30px; } .beat .bt-names span { display:block; height:40px; line-height:40px; text-align:right; padding-right:10px; color:#c9cfda; white-space:nowrap; }
+.beat .bt-track { position:relative; height:150px; background:#121722; border-radius:8px; }
+.beat .bt-track i, .beat .bt-track div, .beat .bt-track .sumlab { position:absolute; }
+.beat .g { top:0; bottom:0; width:1px; background:#1f2736; } .beat .g.d { background:none; border-left:1px dashed #2a3344; }
+.beat .zone { left:0; top:0; bottom:0; background:rgba(240,130,60,.16); }
+.beat .zlab { left:0; top:6px; display:flex; align-items:center; gap:6px; color:#f39a52; white-space:nowrap; } .beat .zlab b { display:inline-block; width:30px; height:14px; background:#f0843c; border-radius:3px; }
+.beat .mem { left:0; height:24px; background:rgba(28,140,110,.28); border:1px solid rgba(60,190,150,.5); border-radius:4px; color:#9fe3c9; }
+.beat .mem > span { position:absolute; left:22%; top:50%; transform:translateY(-50%); white-space:nowrap; z-index:2; background:#15322c; padding:0 6px; border-radius:3px; }
+.beat .r1 { top:36px; } .beat .r2 { top:76px; } .beat .r3 { top:116px; }
+.beat .mem .hit { left:6.8%; background:#2a1c22; color:#ff6b7a; font-weight:700; white-space:nowrap; }
+.beat .ext { height:24px; background:repeating-linear-gradient(135deg,rgba(255,90,106,.55) 0 4px,transparent 4px 8px); border:1px solid #ff5a6a; }
+.beat .s { width:3px; height:32px; margin-left:-1px; margin-top:-4px; background:#36c8f0; border-radius:2px; } .beat .s.red { background:#ff4d5e; }
+.beat .sum { top:-4px; bottom:-4px; width:3px; margin-left:-1px; background:#f5c13d; }
+.beat .sumlab.l { margin-left:-8px; transform:translateX(-100%); }
+.beat .sumlab { top:4px; margin-left:8px; color:#f5c13d; font-weight:700; white-space:nowrap; }
+.beat .bt-axis { grid-column:2; position:relative; height:22px; color:#7d8696; }
+.beat .bt-axis span { position:absolute; top:4px; transform:translateX(-50%); white-space:nowrap; } .beat .bt-axis span:first-child { transform:none; } .beat .bt-axis span:last-child { transform:translateX(-100%); }
+.beat .bt-axis .fail { color:#ff5a6a; transform:translateX(-40%); top:18px; }
+.beat .bt-axis.tall { height:40px; }
+.beat .bt-leg { display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:8px; color:#c9cfda; }
+.beat .bt-leg i { display:inline-block; vertical-align:middle; margin-right:6px; }
+.beat .ls { width:3px; height:14px; background:#36c8f0; } .beat .ls.red { background:#ff4d5e; } .beat .lm { width:18px; height:12px; background:rgba(28,140,110,.4); border:1px solid rgba(60,190,150,.6); border-radius:3px; } .beat .ly { width:3px; height:14px; background:#f5c13d; }
+.beat .bt-note { color:#6f7888; font-size:12px; margin-top:6px; }
+</style>
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="apple-touch-icon" href="../favicon.png">
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1296263858590364" crossorigin="anonymous"></script>
+</head>
+<body>
+<div class="top"><a class="brand" href="./">Mapa de Semillas</a><a class="go" href="./#research" onclick="try{sessionStorage.setItem('openTab','research')}catch(e){}">Lista de estudios</a></div>
+<article>
+
+<h1>Granja de Hierro</h1>
+<ol><li><p>Si preguntas qué recurso es el más necesario y útil al principio del modo supervivencia, casi todos los jugadores elegirán el hierro. Con él se fabrican herramientas y armaduras justo por debajo del raro diamante, se usa en los tratos con aldeanos y forma parte de muchos mecanismos de redstone. Poder conseguir hierro de forma rápida, fácil y en grandes cantidades hace el juego más fácil y mucho más cómodo.</p></li><li><p>La mayoría de los jugadores busca "granja de hierro fácil" en YouTube y la copia tal cual, pero muchas de esas granjas nunca producen tanto hierro como prometen. Por eso esta vez volví a lo básico para explicar dónde y por qué aparecen los gólems de hierro y cómo tratarlos para conseguir una eficiencia alta.</p></li><li><p>Antes de empezar: este texto está escrito solo para Java Edition. La lógica de aparición cambia mucho entre ediciones, y en Bedrock hay que construir según sus propias reglas, así que este texto no servirá allí.</p></li></ol>
+<h2 id="s1">Antes de Empezar</h2>
+<p>En Java Edition, un gólem de hierro puede aparecer de cuatro formas. </p>
+<figure><img src="../research/iron-farm/01.webp" alt="" width="1600" height="750" decoding="async"></figure>
+<p>La primera es al generarse una aldea: aparece un gólem de hierro cerca del punto de reunión (la plaza con la campana). </p>
+<figure><img src="../research/iron-farm/02.webp" alt="" width="1552" height="736" decoding="async"></figure>
+<p>La segunda es cuando el jugador lo construye con 4 bloques de hierro y 1 calabaza tallada. </p>
+<figure><img src="../research/iron-farm/03.webp" alt="" width="1600" height="757" decoding="async"></figure>
+<p>La tercera es cuando 5 aldeanos se juntan y hacen una "reunión" que genera un gólem de hierro. </p>
+<figure><img src="../research/iron-farm/04.webp" alt="" width="1600" height="757" decoding="async"></figure>
+<p>La última es cuando un aldeano asustado invoca uno junto con los aldeanos que lo rodean (3 contándolo a él). </p>
+<p>Las dos primeras están lejos de servir para producción en masa, y la tercera es lenta. Así que hay que usar la última, el pánico. Las granjas de hierro suelen construirse para que los aldeanos vean un zombi todo el tiempo, entren en pánico y generen gólems de hierro a su alrededor.</p>
+<p>Los problemas son el espacio de aparición de los gólems y el tiempo de espera de los aldeanos. Veámoslos uno por uno.</p>
+<h2 id="s2">Dónde Intentan los Aldeanos Generar Gólems de Hierro</h2>
+<figure><img src="../research/iron-farm/05.webp" alt="" width="1600" height="888" decoding="async"></figure>
+<p>Primero, el espacio de aparición. Cuando ocurre un intento, el juego busca un sitio válido dentro de una caja centrada en el bloque de los pies del aldeano que invoca, de 8 bloques en horizontal y 6 en vertical, e intenta generar el gólem allí. </p>
+<figure><img src="../research/iron-farm/06.webp" alt="" width="1600" height="1566" decoding="async"></figure>
+<p>No prueba todos los bloques de ese volumen. Visto desde arriba, elige al azar una columna del cuadrado de 17×17 10 veces (la misma columna puede volver a salir), y el gólem aparece en el primer sitio donde un intento tiene éxito.<br> En cada columna elegida, baja un bloque cada vez desde los pies del aldeano +6 (13 bloques en total, de +6 a −6). Intenta la aparición cuando el bloque es aire o líquido y el bloque justo debajo es uno sobre el que puede aparecer un gólem. El bloque del suelo debe ser un bloque completo; el cristal (incluido el tintado), las hojas, el hielo, la piedra luminosa, las linternas marinas, la dinamita, los faros y similares no cuentan. El bloque de los pies debe ser aire o líquido, así que no puede haber un bloque que no sea aire, como un cartel, un botón, una antorcha, una alfombra, una trampilla o una puerta de valla. Los dos bloques de encima (alturas 2 y 3) no pueden ser bloques completos, fuentes de energía de redstone, raíles ni líquidos (bloques anegados incluidos), pero una puerta de valla abierta o un cartel sí pueden estar. Por último, el gólem no puede solaparse con otra entidad. El juego no comprueba si el cuerpo del gólem (1,4 de ancho) se mete en los bloques vecinos. Si el intento falla, no sigue bajando; pasa directamente a la siguiente columna.</p>
+<h2 id="s3">Cuánto Esperan los Aldeanos Entre Gólems</h2>
+<p>Ahora el tiempo de espera. Cada aldeano tiene su propio ritmo de detección de gólems de hierro, fijado al cargar el mundo. El periodo es igual para todos, una comprobación cada 200 ticks, pero el tick en que empezó ese ciclo es distinto para cada aldeano. </p>
+<figure><img src="../research/iron-farm/07.webp" alt="" width="1600" height="1541" decoding="async"></figure>
+<p>Aquí, detección significa una caja que resulta de ampliar el cuerpo (hitbox) de cada aldeano 16 bloques en todas las direcciones. Si cualquier parte de la hitbox de un gólem de hierro está dentro, ese aldeano decide que hay un gólem cerca y no puede intentar generar otro hasta 600 ticks después. Los 16 bloques son el valor base; el alcance real se sortea dentro de ±11,5 % cuando nace el aldeano, así que varía un poco de un aldeano a otro, unos 14,2–17,8 bloques (los 24 aldeanos que medí estaban entre 14,23 y 17,11). Todos los alcances de detección dibujados en las figuras de este texto usan el valor base de 16 bloques. Por tanto, una granja de hierro eficiente, en lo básico, es aquella en la que el gólem ya no se detecta en el primer turno de detección de cualquiera de los tres aldeanos tras su aparición (como mucho 200 ticks después). En el momento en que se invoca un gólem, todos los aldeanos cercanos reciben al instante la espera de 600 ticks, así que cuanto antes desaparezca el gólem después de invocarse, más probable es que el intervalo quede en el mínimo de 600 ticks; con un mal ritmo se va a 700–800 ticks.</p>
+<p>Además, un aldeano tiene que haber dormido en una cama en los últimos 24.000 ticks (20 minutos) para intentar generar un gólem, y tiene que haber al menos 3 aldeanos que cumplan todas estas condiciones alrededor del aldeano que invoca (±10 bloques), incluido él. Solo el aldeano que invoca tiene que estar en pánico; los demás no.</p>
+<p>Por la espera de 600 ticks tras cada gólem, hay un número máximo de gólems de hierro por hora, que llamaré máximo teórico. Con 3 aldeanos pueden aparecer como mucho 120 gólems por hora, y como cada gólem suelta de 3 a 5 lingotes de hierro, eso da unos 480 de hierro de media.</p>
+<h3>En Resumen</h3>
+<ol><li><p>Un aldeano en pánico intenta generar un gólem de hierro cada 100 ticks. Para ello, tiene que haber al menos 3 aldeanos en un radio de 10 bloques, incluido él, que hayan dormido en los últimos 20 minutos y no hayan detectado ningún gólem de hierro.</p></li><li><p>Cada aldeano busca gólems de hierro en un radio de unos 16 bloques (entre 14 y 18 según el aldeano) cada 200 ticks, cada uno con su propio ritmo. Tras una aparición, puede volver a intentarlo cuando termina la espera de 600 ticks y no detecta ningún gólem cerca.</p></li><li><p>Así que, si el gólem sale rápido del alcance de detección, el intervalo entre apariciones es la espera de 600 ticks más un retraso de detección de 0–200, entre 600 y 800 ticks. Si, en cambio, el gólem tarda en morir y se queda dentro del alcance, el intervalo puede alargarse tanto como se quede, hasta 1000 ticks o más.</p></li></ol>
+<h2 id="s4">Errores Comunes</h2>
+<figure><img src="../research/iron-farm/08.webp" alt="" width="1600" height="776" decoding="async"><img src="../research/iron-farm/09.webp" alt="" width="1600" height="665" decoding="async"></figure><p>Antes de seguir, veamos algunos diseños sencillos de granja de hierro que se encuentran en internet.</p>
+<p>La mayoría de estas granjas comparten los mismos problemas.</p>
+<ol><li><p>La plataforma de aparición es pequeña, así que las apariciones fallan a menudo.</p></li><li><p>El gólem tarda bastante en llegar a la lava y en morir, así que en los peores casos la detección de los aldeanos retrasa el siguiente gólem hasta dos ciclos.</p></li><li><p>La granja se detiene de día o de noche.</p></li></ol>
+<p>Esto significa que el intervalo puede bajar a 1000 ticks o más (una pérdida del 40 % o más). Así que, para tener la máxima eficiencia, la clave es lo rápido que el gólem sale del alcance de detección de los aldeanos después de aparecer. Al principio del juego no se pueden usar mecanismos de redstone ni portales del Nether, así que la herramienta que tenemos es la gravedad.</p>
+<p>Si dejas 19 bloques de espacio por debajo de los aldeanos (16 del alcance de detección + unos 3 de la hitbox del gólem), el gólem puede salir del alcance, así que ya no está en la plataforma cuando los aldeanos hacen la detección. Aun así, teniendo en cuenta aldeanos con más alcance (hasta unos 17,8 bloques), es más seguro poner el sitio donde se queda el gólem 1–2 bloques más abajo. Aquí van algunos ejemplos.</p>
+<h2 id="s5">Granjas de Hierro Eficientes</h2>
+<figure><img src="../research/iron-farm/10.webp" alt="" width="1600" height="1799" decoding="async"></figure><p class="cap">Granja de hierro eficiente (subterránea)</p>
+<p>Es la más fácil de construir. Deja 19 bloques de espacio debajo de la sala de los aldeanos y el zombi, y mata a los gólems con lava. En la superficie, aplana con la pala (caminos de tierra) todo menos la zona que de verdad usas, para limitar dónde pueden aparecer los gólems.<br>Sin embargo, los gólems aparecen arriba y pasan por la altura de los aldeanos al caer, así que el tiempo medio de detección puede ser algo mayor.</p>
+<figure><img src="../research/iron-farm/11.webp" alt="" width="1133" height="1929" decoding="async"></figure>
+<p class="cap">Granja de hierro eficiente (superficie)</p>
+<p>La sala de los aldeanos está por encima de la plataforma de aparición para reducir al mínimo el tiempo de detección de los gólems. El bloque que pisan los aldeanos tiene que ser ignorado por la búsqueda de aparición y, a la vez, ser un bloque completo que cuenta como sólido para asfixiar. Es decir, los aldeanos tienen que poder entrar en pánico y moverse encima sin estorbar las apariciones de la plataforma de abajo; las linternas marinas, la dinamita y la piedra luminosa son bloques así. Son difíciles de conseguir al principio, así que puedes usar cualquier bloque completo y poner hilo, antorchas, botones y similares encima de esa franja de 1×3 para que la búsqueda la ignore.</p>
+<p><br>La razón de dejar 3 bloques más (6 en total) por encima de la lava, que está 3 bloques por encima de la tolva donde caen al final los gólems, es evitar el pequeño retraso en ticks al salir del alcance de detección que causa la forma en que la lava frena al gólem al caer. Si empujas los gólems hacia un lado con agua y los matas a un lado, como en la versión subterránea de arriba, bastan 19 bloques en vez de 22.</p>
+<h2 id="s6">Avanzado</h2>
+<figure><img src="../research/iron-farm/12.webp" alt="" width="1288" height="616" decoding="async"></figure>
+<p>Ya sabemos qué es una granja de hierro, cómo funciona y cómo diseñarla. Lo que viene ahora es la parte avanzada.</p>
+<p>Como expliqué brevemente antes, cada aldeano tiene un ciclo de detección de gólems de hierro fijado al cargar su chunk. El ciclo es de 200 ticks para todos, pero cuándo "empezaron" los 200 ticks de cada aldeano es aleatorio. Así que, aunque supongamos que los gólems se pueden eliminar 1 tick después de aparecer, cuando el ritmo de 200 ticks de los aldeanos encaja mal con el ciclo de 100 ticks de los intentos, el intervalo puede alargarse hasta 200 ticks más allá de 600.</p>
+<div class="beat" role="img" aria-label="Diagrama: cómo los ritmos de detección de los 3 aldeanos dejan el intervalo de invocación en 600 o 700 ticks">
+ <div class="bt-title">Ritmo de invocación del gólem de hierro</div>
+ <div class="bt-sub">600 o 700 ticks, según si los sensores de detección (cada 200 ticks) de los 3 aldeanos se activan antes de que se vaya el gólem</div>
+ <div class="bt-case">
+  <div class="bt-h">Buen ritmo</div>
+  <div class="bt-d good">Los tres sensores se activan después de que se va el gólem → las memorias terminan juntas a los 600 ticks → un gólem cada 600 ticks</div>
+  <div class="bt-scroll"><div class="bt-chart">
+   <div class="bt-names"><span>Aldeano A</span><span>Aldeano B</span><span>Aldeano C</span></div>
+   <div class="bt-track">
+    <i class="g" style="left:12.5%"></i><i class="g d" style="left:25%"></i><i class="g" style="left:37.5%"></i><i class="g d" style="left:50%"></i><i class="g" style="left:62.5%"></i><i class="g d" style="left:75%"></i><i class="g" style="left:87.5%"></i>
+    <div class="zone" style="width:5.5%"></div>
+    <div class="zlab"><b></b><span>Gólem en alcance (0–44 ticks)</span></div>
+    <div class="mem r1" style="width:75%"></div>
+    <div class="mem r2" style="width:75%"><span>Memoria de detección 600 ticks</span></div>
+    <div class="mem r3" style="width:75%"></div>
+    <i class="s r1" style="left:7.5%"></i><i class="s r1" style="left:32.5%"></i><i class="s r1" style="left:57.5%"></i><i class="s r1" style="left:82.5%"></i>
+    <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
+    <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:75%"></i><span class="sumlab" style="left:75%">Invocación a los 600 ticks</span>
+   </div>
+   <div class="bt-axis"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
+  </div></div>
+ </div>
+ <div class="bt-case">
+  <div class="bt-h">Mal ritmo</div>
+  <div class="bt-d bad">El sensor del aldeano A se activa antes de que se vaya el gólem (tick 30) → solo la memoria de A dura hasta 630 → invocación a los 700, la siguiente marca de 100 ticks</div>
+  <div class="bt-scroll"><div class="bt-chart">
+   <div class="bt-names"><span>Aldeano A</span><span>Aldeano B</span><span>Aldeano C</span></div>
+   <div class="bt-track">
+    <i class="g" style="left:12.5%"></i><i class="g d" style="left:25%"></i><i class="g" style="left:37.5%"></i><i class="g d" style="left:50%"></i><i class="g" style="left:62.5%"></i><i class="g d" style="left:75%"></i><i class="g" style="left:87.5%"></i>
+    <div class="zone" style="width:5.5%"></div>
+    <div class="zlab"><b></b><span>Gólem en alcance (0–44 ticks)</span></div>
+    <div class="mem r1" style="width:75%"><span class="hit">Lo ve otra vez en el tick 30 → hasta 630</span></div><div class="ext r1" style="left:75%;width:3.75%"></div>
+    <div class="mem r2" style="width:75%"><span>Memoria de detección 600 ticks</span></div>
+    <div class="mem r3" style="width:75%"></div>
+    <i class="s r1 red" style="left:3.75%"></i><i class="s r1" style="left:28.75%"></i><i class="s r1" style="left:53.75%"></i><i class="s r1" style="left:78.75%"></i>
+    <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
+    <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:87.5%"></i><span class="sumlab l" style="left:87.5%">Invocación a los 700 ticks</span>
+   </div>
+   <div class="bt-axis tall"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span class="fail" style="left:75%">600: falla, A todavía recuerda</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
+  </div></div>
+ </div>
+ <div class="bt-leg"><span><i class="ls"></i>Sensor del aldeano (busca gólems cada 200 ticks)</span><span><i class="ls red"></i>Sensor activado con un gólem presente</span><span><i class="lm"></i>Memoria de detección 600 ticks</span><span><i class="ly"></i>Invocación (solo se intenta en las marcas de 100 ticks)</span></div>
+ <div class="bt-note">Eje horizontal: ticks desde la última invocación · Líneas punteadas: marcas de intento cada 100 ticks · 44 ticks = tiempo para que salga el gólem + hasta 20 ticks para actualizar la lista (valores de ejemplo)</div>
+</div>
+
+<p>En una granja de un solo núcleo con 3 aldeanos, cada uno tiene un ritmo distinto, así que el temporizador del aldeano que actualizó la detección el último (o durante más tiempo) y el tick de invocación de 100 ticks deciden cuándo ocurre de verdad la siguiente invocación. Ningún mecanismo lo arregla, e incluso si recargas el mundo hasta que los 3 ritmos casi coinciden, los pequeños retrasos de los aldeanos al acostarse y al salir del pánico dejan un intervalo fijo de 600 ticks solo como máximo teórico.</p>
+<p><br>Aun así, cuanto menos tarde el gólem en salir del alcance de detección, más probable es que el ciclo se acerque a 600, así que la clave es lo rápido que puede caer el gólem justo después de aparecer.</p>
+<p>El siguiente diseño lleva al límite el alcance de invocación de 17×17, poniendo el punto de caída justo al lado de donde aparecen los gólems.</p>
+<figure><img src="../research/iron-farm/14.webp" alt="" width="1600" height="1471" decoding="async"><img src="../research/iron-farm/15.webp" alt="" width="1581" height="1545" decoding="async"></figure>
+<p>La sala de los aldeanos y el zombi es la misma, pero el punto de caída está justo al lado de los puntos de aparición de 1 bloque para que los gólems caigan por el camino más corto, y el agua que los empuja está sobre el cristal del centro para que ningún gólem aparezca en una fuente de agua y se quede quieto. </p>
+<p>La zona de muerte tuvo que ser tan ancha como la plataforma, y los puntos de caída más lejanos a izquierda y derecha quedan junto a las fuentes de agua de la zona de muerte para evitar fugas.</p>
+<p>Esta granja funciona de media al 92,2 % del máximo teórico, y comprobé hasta un 99,3 % cuando el ritmo de detección de los aldeanos es bueno.</p>
+<p>Pero cuando una granja crece tanto, un solo núcleo con solo 3 aldeanos puede parecer un desperdicio. Así que hice la plataforma un poco más ancha y diseñé una granja con 4 núcleos y 2 zombis, en la que dos núcleos comparten un zombi.<br>Tomé el diseño habitual de 4 núcleos de internet, en el que los núcleos interfieren en los alcances de detección de los demás, y lo hice lo más eficiente que pude.</p>
+<figure><img src="../research/iron-farm/16.webp" alt="" width="1600" height="1680" decoding="async"></figure>
+<p>Vista lateral. A diferencia del núcleo único, se pudo construir simétrica.</p>
+<figure><img src="../research/iron-farm/17.webp" alt="" width="1600" height="1566" decoding="async"></figure>
+<p>La plataforma de aparición vista desde arriba.</p>
+<figure><img src="../research/iron-farm/18.webp" alt="" width="1600" height="1566" decoding="async"></figure><p>Todo aldeano dentro de la caja de 10 bloques alrededor del aldeano que invoca cuenta como participante en la invocación, así que para añadir núcleos hubo que dejar al menos 11 bloques entre ellos. Además, para usar el mínimo de zombis, un zombi es visible para dos núcleos a la vez, y ajustes muy finos dejan un pequeño punto ciego para que los aldeanos puedan acostarse por la noche.</p>
+<p>Entonces, ¿qué eficiencia tiene esta granja de 4 núcleos con interferencias? Solo alrededor de 1,5 veces la de un núcleo, que es malísima. Es alrededor del 35 % del máximo teórico, apenas unos 670 de hierro por hora.</p>
+<p>Aunque el tiempo de caída es mucho menor que en las granjas de 4 núcleos que circulan por internet, los alcances de detección hacen que los otros 3 núcleos compartan el mismo tiempo de espera, así que, salvo que los ticks coincidan y aparezcan 2–4 gólems a la vez, no se diferencia mucho de un solo núcleo.</p>
+<h2 id="s7">Avanzado, Avanzado</h2>
+<h3>4 núcleos sin interferencias</h3>
+<p>Esto ya lo aprendimos: para que varios núcleos funcionen bien, tienen que estar lo bastante separados, con especial cuidado de que los gólems de cada núcleo nunca entren en el alcance de detección de otro. Como el alcance puede llegar a unos 17,8 bloques en algunos aldeanos, lo más seguro es separar los núcleos para 18 bloques en vez de 16. De hecho, la granja de 8 núcleos que viene más adelante se construyó con 17 bloques de margen, y los registros tick a tick confirmaron que un gólem del núcleo vecino tocó a un aldeano con 17,11 bloques de alcance durante hasta 8 ticks justo después de aparecer. Pero ese momento nunca coincidió con el ritmo de detección del aldeano, así que en 2 horas se detectó realmente 0 veces.<br>Aquí hay un ejemplo con 4 núcleos.</p>
+<figure><img src="../research/iron-farm/19.webp" alt="" width="1600" height="958" decoding="async"></figure><p class="cap">Granja completa (lateral)</p>
+<figure><img src="../research/iron-farm/20.webp" alt="" width="1600" height="1577" decoding="async"></figure><p class="cap">Zona de muerte</p>
+<figure><img src="../research/iron-farm/21.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Plataforma de aparición</p>
+<figure><img src="../research/iron-farm/22.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Sala de aldeanos y zombi</p>
+<figure><img src="../research/iron-farm/23.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Granja completa (desde arriba)</p>
+<figure><img src="../research/iron-farm/24.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Zona donde pueden generarse gólems</p>
+<p>Podía llegar a 8 bloques en todas las direcciones desde cada esquina de la sala de aldeanos, pero había que tener en cuenta el alcance de detección, por eso acabó con esta forma poco habitual (凸).</p>
+<figure><img src="../research/iron-farm/25.webp" alt="" width="1600" height="1588" decoding="async"></figure><p class="cap">Zona de detección de gólems</p>
+<p>Cada núcleo se colocó bastante lejos del centro para que los núcleos y la zona de muerte nunca entren en el alcance de los demás. Se dejó 1 bloque de margen para la hitbox del gólem.</p>
+<figure><img src="../research/iron-farm/26.webp" alt="" width="1600" height="1588" decoding="async"></figure>
+<p>Las zonas marcadas con bordes blancos son las que no entran en el alcance de las demás. Cada núcleo y la zona de muerte quedan fuera del alcance de detección de los demás, usando el valor base de 16 bloques.</p>
+<p>Esta granja no usa agua. Empujar gólems con agua por un agujero en el centro de una plataforma de 10×10, como en la granja de un núcleo (superficie), es demasiado lento con una plataforma tan ancha y afecta mucho al siguiente ciclo, así que aprovecha que los gólems de hierro se mueven rápido cuando ven a un enemigo.<br>Encontré una distancia horizontal y vertical al punto de caída que atrae a los gólems y a la vez mantiene al zombi fuera del alcance de los ataques.</p>
+<p>Al final llegó a una media del 88,6 % del máximo teórico, un rendimiento esperado satisfactorio de unos 1.700 de hierro por hora.</p>
+<h2 id="s8">Avanzado, Avanzado, Avanzado</h2>
+<h3>El ciclo de aparición, detección e invocación de los aldeanos en detalle</h3>
+<p>Antes expliqué que los ritmos de detección de los 3 aldeanos se fijan al cargar el chunk y que la eficiencia puede variar por ellos. No es incorrecto, pero quiero explicarlo con más detalle.</p>
+<p>Piensa en los aldeanos A, B y C, donde el momento de detección de A cae antes de que el gólem salga del alcance tras ser invocado, y el de B llega unos 100 ticks después del de A. Primero, A vuelve a detectar el gólem recién invocado, y desde ese momento empieza una nueva espera de 600 ticks. Así que, cuando pasan 600 ticks y B y C están listos, A tiene que esperar un poco más de 600 ticks, y como los intentos ocurren cada 100 ticks, A, B y C solo pueden invocar juntos a los 700 ticks. Pero la detección ocurre cada 200 ticks, así que cuando el intervalo pasa a 700 ticks, el momento de detección de todos los aldeanos se desplaza 100 ticks respecto a la invocación. Esta vez el momento de B cae antes de que salga el gólem, así que cuando A y C están listos solo B se retrasa, y el gólem se invoca otra vez a los 700 ticks. A partir de ahí, A y B se turnan haciendo lo mismo, así que el intervalo se queda bloqueado en 700 ticks hasta que se recarga el mundo y cambian los ritmos. </p>
+<div class="beat" role="img" aria-label="Diagrama: cómo los ritmos de detección de los 3 aldeanos dejan el intervalo de invocación en 600 o 700 ticks">
+ <div class="bt-title">Ritmo de invocación del gólem de hierro</div>
+ <div class="bt-sub">600 o 700 ticks, según si los sensores de detección (cada 200 ticks) de los 3 aldeanos se activan antes de que se vaya el gólem</div>
+ <div class="bt-case">
+  <div class="bt-h">Buen ritmo</div>
+  <div class="bt-d good">Los tres sensores se activan después de que se va el gólem → las memorias terminan juntas a los 600 ticks → un gólem cada 600 ticks</div>
+  <div class="bt-scroll"><div class="bt-chart">
+   <div class="bt-names"><span>Aldeano A</span><span>Aldeano B</span><span>Aldeano C</span></div>
+   <div class="bt-track">
+    <i class="g" style="left:12.5%"></i><i class="g d" style="left:25%"></i><i class="g" style="left:37.5%"></i><i class="g d" style="left:50%"></i><i class="g" style="left:62.5%"></i><i class="g d" style="left:75%"></i><i class="g" style="left:87.5%"></i>
+    <div class="zone" style="width:5.5%"></div>
+    <div class="zlab"><b></b><span>Gólem en alcance (0–44 ticks)</span></div>
+    <div class="mem r1" style="width:75%"></div>
+    <div class="mem r2" style="width:75%"><span>Memoria de detección 600 ticks</span></div>
+    <div class="mem r3" style="width:75%"></div>
+    <i class="s r1" style="left:7.5%"></i><i class="s r1" style="left:32.5%"></i><i class="s r1" style="left:57.5%"></i><i class="s r1" style="left:82.5%"></i>
+    <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
+    <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:75%"></i><span class="sumlab" style="left:75%">Invocación a los 600 ticks</span>
+   </div>
+   <div class="bt-axis"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
+  </div></div>
+ </div>
+ <div class="bt-case">
+  <div class="bt-h">Mal ritmo</div>
+  <div class="bt-d bad">El sensor del aldeano A se activa antes de que se vaya el gólem (tick 30) → solo la memoria de A dura hasta 630 → invocación a los 700, la siguiente marca de 100 ticks</div>
+  <div class="bt-scroll"><div class="bt-chart">
+   <div class="bt-names"><span>Aldeano A</span><span>Aldeano B</span><span>Aldeano C</span></div>
+   <div class="bt-track">
+    <i class="g" style="left:12.5%"></i><i class="g d" style="left:25%"></i><i class="g" style="left:37.5%"></i><i class="g d" style="left:50%"></i><i class="g" style="left:62.5%"></i><i class="g d" style="left:75%"></i><i class="g" style="left:87.5%"></i>
+    <div class="zone" style="width:5.5%"></div>
+    <div class="zlab"><b></b><span>Gólem en alcance (0–44 ticks)</span></div>
+    <div class="mem r1" style="width:75%"><span class="hit">Lo ve otra vez en el tick 30 → hasta 630</span></div><div class="ext r1" style="left:75%;width:3.75%"></div>
+    <div class="mem r2" style="width:75%"><span>Memoria de detección 600 ticks</span></div>
+    <div class="mem r3" style="width:75%"></div>
+    <i class="s r1 red" style="left:3.75%"></i><i class="s r1" style="left:28.75%"></i><i class="s r1" style="left:53.75%"></i><i class="s r1" style="left:78.75%"></i>
+    <i class="s r2" style="left:15%"></i><i class="s r2" style="left:40%"></i><i class="s r2" style="left:65%"></i><i class="s r2" style="left:90%"></i>
+    <i class="s r3" style="left:22.5%"></i><i class="s r3" style="left:47.5%"></i><i class="s r3" style="left:72.5%"></i><i class="s r3" style="left:97.5%"></i>
+    <i class="sum" style="left:0"></i><i class="sum" style="left:87.5%"></i><span class="sumlab l" style="left:87.5%">Invocación a los 700 ticks</span>
+   </div>
+   <div class="bt-axis tall"><span style="left:0">0</span><span style="left:12.5%">100</span><span style="left:25%">200</span><span style="left:37.5%">300</span><span style="left:50%">400</span><span style="left:62.5%">500</span><span style="left:75%">600</span><span class="fail" style="left:75%">600: falla, A todavía recuerda</span><span style="left:87.5%">700</span><span style="left:100%">800</span></div>
+  </div></div>
+ </div>
+ <div class="bt-leg"><span><i class="ls"></i>Sensor del aldeano (busca gólems cada 200 ticks)</span><span><i class="ls red"></i>Sensor activado con un gólem presente</span><span><i class="lm"></i>Memoria de detección 600 ticks</span><span><i class="ly"></i>Invocación (solo se intenta en las marcas de 100 ticks)</span></div>
+ <div class="bt-note">Eje horizontal: ticks desde la última invocación · Líneas punteadas: marcas de intento cada 100 ticks · 44 ticks = tiempo para que salga el gólem + hasta 20 ticks para actualizar la lista (valores de ejemplo)</div>
+</div>
+
+<p>Así que el consejo habitual de que un tiempo de salida más corto es mejor es correcto. Aquí, el tiempo de salida es lo que tarda el gólem en salir del alcance de detección más el retraso hasta que se actualiza la lista de entidades cercanas del aldeano (hasta 20 ticks). Si el tiempo de salida es de 100 ticks o menos, el bloqueo en 700 ticks solo ocurre cuando los ciclos de dos aldeanos encajan de una forma concreta, y la probabilidad baja cuanto más corto es el tiempo de salida. Si supera los 100 ticks, basta con que el ciclo de un solo aldeano esté desfasado para provocar un bloqueo en 800 ticks, y la eficiencia cae en picado.</p>
+<p>Estos son los tiempos de salida de las granjas de este texto. El tiempo de salida es el número de ticks desde que se invoca el gólem hasta que sale del alcance de detección de todos los aldeanos.</p>
+<div class="tw"><table><th><tr><th>Granja</th><th>Tiempo de salida</th><th>Fuente</th></tr></thead><tbody><tr><td>Un núcleo, superficie (plataforma de 10×10, agujero de 2×2 en el centro)</td><td>Unos 80 ticks (42–186)</td><td>Medido</td></tr><tr><td>Un núcleo, superficie, renovada (puntos de aparición de 1 bloque, caída inmediata)</td><td>Unos 44 ticks</td><td>Medido</td></tr><tr><td>4 núcleos con interferencias</td><td>Unos 42 ticks</td><td>Medido</td></tr><tr><td>Planta 1, 4 núcleos con atracción por zombi</td><td>Unos 85 ticks</td><td>Calculado a partir de la eficiencia</td></tr><tr><td>Planta 2, atracción por zombi</td><td>Unos 280 ticks</td><td>Calculado a partir de la eficiencia</td></tr><tr><td>Planta 2, atracción por esqueleto</td><td>Unos 150 ticks (140–200)</td><td>Calculado a partir de la eficiencia</td></tr><tr><td>8 núcleos, planta 1 / planta 2</td><td>Unos 90 ticks / unos 70 ticks</td><td>Calculado a partir de la eficiencia</td></tr><tr><td>8 núcleos renovada, planta 1 / planta 2</td><td>41–43 ticks / 18–22 ticks</td><td>Medido</td></tr></tbody></table></div>
+<p>Los valores calculados salen de simular la eficiencia media para cada tiempo de salida sorteando miles de veces los ritmos de los 3 aldeanos y buscando después el tiempo de salida que coincide con la eficiencia medida. Otras pérdidas, como no encontrar sitio de aparición (alrededor del 3 %), se calibraron con las mediciones de la granja renovada. Entre 100 y 200 ticks de tiempo de salida la eficiencia apenas cambia, en torno al 75 %, así que la atracción por esqueleto se da como rango.</p>
+<p>En una plataforma de 10×10, la distancia que el agua empuja al gólem hasta el agujero depende de dónde apareció, así que el tiempo de salida es irregular, mientras que con puntos de aparición de 1 bloque el gólem cae nada más aparecer, así que es casi constante. La granja de 4 núcleos con interferencias tiene el mismo tiempo de salida de 42 ticks que la planta 1 renovada, pero su eficiencia se queda en torno al 40 %. No es por el tiempo de salida, sino por la espera compartida: en el momento en que se invoca un gólem, los aldeanos de los núcleos vecinos también reciben la espera de 600 ticks.</p>
+<p>La siguiente tabla muestra la eficiencia para cada tiempo de salida del gólem (en ticks). Diseñar para menos de 100 ticks siempre que se pueda ayuda mucho a evitar el bloqueo en 800.</p>
+<div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">Tiempo en alcance w</p></td><td class="hl-gray"><p class="c">Intervalo medio</p></td><td class="hl-gray"><p class="c">Eficiencia</p></td><td class="hl-gray"><p class="c">Bloqueado en 600</p></td><td class="hl-gray"><p class="c">Bloqueado en 700</p></td><td class="hl-gray"><p class="c"><strong>Bloqueado en 800</strong></p></td></tr><tr><td><p class="c">30</p></td><td><p class="c">611.5</p></td><td><p class="c">98.1%</p></td><td><p class="c">88.5%</p></td><td><p class="c">11.5%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">40</p></td><td><p class="c">619.7</p></td><td><p class="c">96.8%</p></td><td><p class="c">80.3%</p></td><td><p class="c">19.7%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">50</p></td><td><p class="c">627.8</p></td><td><p class="c">95.6%</p></td><td><p class="c">72.2%</p></td><td><p class="c">27.8%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">60</p></td><td><p class="c">638.2</p></td><td><p class="c">94.0%</p></td><td><p class="c">61.8%</p></td><td><p class="c">38.2%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">70</p></td><td><p class="c">647.8</p></td><td><p class="c">92.6%</p></td><td><p class="c">52.2%</p></td><td><p class="c">47.8%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">80</p></td><td><p class="c">657.8</p></td><td><p class="c">91.2%</p></td><td><p class="c">42.2%</p></td><td><p class="c">57.8%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">90</p></td><td><p class="c">667.0</p></td><td><p class="c">90.0%</p></td><td><p class="c">33.0%</p></td><td><p class="c">67.0%</p></td><td><p class="c">0%</p></td></tr><tr><td><p class="c">100</p></td><td><p class="c">675.2</p></td><td><p class="c">88.9%</p></td><td><p class="c">24.8%</p></td><td><p class="c">75.2%</p></td><td><p class="c">0%</p></td></tr><tr><td class="hl-red"><p class="c">110</p></td><td class="hl-red"><p class="c">709.2</p></td><td class="hl-red"><p class="c">84.6%</p></td><td class="hl-red"><p class="c">18.3%</p></td><td class="hl-red"><p class="c">54.2%</p></td><td class="hl-red"><p class="c"><strong>27.5%</strong></p></td></tr><tr><td><p class="c">120</p></td><td><p class="c">736.3</p></td><td><p class="c">81.5%</p></td><td><p class="c">12.7%</p></td><td><p class="c">38.2%</p></td><td><p class="c"><strong>49.0%</strong></p></td></tr><tr><td><p class="c">130</p></td><td><p class="c">757.0</p></td><td><p class="c">79.3%</p></td><td><p class="c">8.7%</p></td><td><p class="c">25.6%</p></td><td><p class="c"><strong>65.7%</strong></p></td></tr><tr><td><p class="c">140</p></td><td><p class="c">773.4</p></td><td><p class="c">77.6%</p></td><td><p class="c">5.3%</p></td><td><p class="c">16.0%</p></td><td><p class="c"><strong>78.7%</strong></p></td></tr><tr><td><p class="c">150</p></td><td><p class="c">784.5</p></td><td><p class="c">76.5%</p></td><td><p class="c">3.0%</p></td><td><p class="c">9.4%</p></td><td><p class="c"><strong>87.6%</strong></p></td></tr><tr><td><p class="c">160</p></td><td><p class="c">792.3</p></td><td><p class="c">75.7%</p></td><td><p class="c">1.6%</p></td><td><p class="c">4.5%</p></td><td><p class="c"><strong>93.9%</strong></p></td></tr><tr><td><p class="c">170</p></td><td><p class="c">796.6</p></td><td><p class="c">75.3%</p></td><td><p class="c">0.7%</p></td><td><p class="c">2.0%</p></td><td><p class="c"><strong>97.3%</strong></p></td></tr><tr><td><p class="c">180</p></td><td><p class="c">799.0</p></td><td><p class="c">75.1%</p></td><td><p class="c">0.2%</p></td><td><p class="c">0.6%</p></td><td><p class="c"><strong>99.2%</strong></p></td></tr><tr><td><p class="c">190</p></td><td><p class="c">799.9</p></td><td><p class="c">75.0%</p></td><td><p class="c">0%</p></td><td><p class="c">0.1%</p></td><td><p class="c"><strong>99.9%</strong></p></td></tr></tbody></table></div>
+<h3>La carrera de 1 tick</h3>
+<p>A veces salen 700 ticks incluso con un buen ritmo. Se debe al orden en que se procesan los aldeanos dentro de un tick.</p>
+<p>Incluso dentro de un tick, el juego procesa las entidades una a una en un orden fijo. Cuando le toca a un aldeano, primero reduce 1 tick su memoria de detección de gólems (y la borra si se ha agotado) y luego, si está en pánico, intenta invocar. Si B invoca un gólem en el orden A → B → C, los tres reciben en ese momento una memoria de 600 ticks. A, cuyo turno en este tick ya pasó, y B, que invocó, no reciben la reducción, así que su memoria termina 600 ticks después, mientras que C, cuyo turno aún está por llegar, pierde 1 tick enseguida y su memoria termina 599 ticks después.</p>
+<p>Cuando llega el tick de intento 600 ticks después, las memorias de A y B solo se borran en su propio turno. A borra su memoria en su turno e intenta invocar, pero falla porque B todavía tiene la suya. En el turno de B, A y C están libres, así que B puede conseguirlo, y C también. Es decir, el gólem solo aparece a los 600 si el aldeano que invocó la última vez, o uno posterior en el orden, está en pánico en ese momento e intenta invocar. En particular, si el aldeano que invocó la última vez era el último de los tres en el orden, es el único que puede hacer que la invocación funcione.</p>
+<p>En mis mediciones, si el aldeano que invocó la última vez estaba en pánico en el tick del siguiente intento, la tasa de fallos era del 1,4 % (casi todo por falta de sitio de aparición), pero si se había calmado, la tasa subía al 40 %. A diferencia del bloqueo en 700 ticks causado por el ritmo de detección, estos 700 no continúan; aparecen aquí y allá en todos los núcleos, y hacer estrecha la sala de los aldeanos para que sigan en pánico reduce su frecuencia.</p>
+<h2 id="s9">Avanzado, Avanzado, Avanzado, Avanzado</h2>
+<h3>8 núcleos</h3>
+<p>Para añadir una segunda planta a la granja de 4 núcleos, podrías pensar que basta con construir lo mismo otra vez encima de la planta 1. </p>
+<figure><img src="../research/iron-farm/28.webp" alt="" width="1600" height="1447" decoding="async"></figure><p>Pero entonces los gólems que caen desde la planta 2 entrarían en el alcance de detección de los aldeanos de la planta 1 y causarían interferencias.</p>
+<figure><img src="../research/iron-farm/29.webp" alt="" width="1600" height="1826" decoding="async"></figure><p>Así que la forma de la plataforma se mantiene, pero los gólems se llevan por caminos de 3 de ancho en forma de cruz y caen en el centro. Empujarlos con agua desde el principio es lento, así que primero se atraen con zombis y luego se empujan con agua.</p>
+<p>Este es el resultado con 4 núcleos dispuestos así.</p>
+<div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">Planta 2, atracción por zombi</th></tr><tr><td><p>Gólems por hora</p></td><td><p>Eficiencia vs. máximo</p></td><td><p>Hierro por hora</p></td></tr><tr><td><p class="c">321,5 gólems</p></td><td><p class="c"><strong>67.0%</strong></p></td><td><p class="c">Unos 1.290</p></td></tr></tbody></table></div>
+<p>La caída saca rápido a los gólems del alcance, pero empujarlos con agua lleva mucho tiempo de movimiento horizontal, lo que baja la eficiencia. Otra razón importante es que, cuando el gólem ha pasado al zombi, se vuelve hacia él y va contra la corriente.</p>
+<p>Lo intenté todo: hacer la plataforma un poco más pequeña, ampliar el radio de atracción del zombi, acortar al máximo los canales de agua y poner esqueletos cerca del centro para que ataquen a los gólems y los devuelvan al centro. Al final conseguí subir la eficiencia a alrededor del 74 %.</p>
+<div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">Planta 2, atracción en dos etapas con esqueleto</th></tr><tr><td><p>Gólems por hora</p></td><td><p>Eficiencia vs. máximo</p></td><td><p>Hierro por hora</p></td></tr><tr><td><p>356 gólems</p></td><td><p><strong>74.1%</strong></p></td><td><p>Unos 1.420</p></td></tr></tbody></table></div>
+<p>Pero no se podía superar el límite del movimiento horizontal, así que necesitaba otro método. Como había decidido no usar redstone ni portales del Nether, la opción que quedaba era la columna de burbujas.</p>
+<figure><img src="../research/iron-farm/30.webp" alt="" width="1496" height="920" decoding="async"></figure><p>Una columna de burbujas ascendente hecha con arena de almas puede elevar casi cualquier entidad, a hasta 15 bloques por segundo. Con ella, al contrario que en la planta 1, los gólems pueden enviarse por encima del alcance de detección de los aldeanos.</p>
+<figure><img src="../research/iron-farm/31.webp" alt="" width="1600" height="1387" decoding="async"></figure>
+<figure><img src="../research/iron-farm/32.webp" alt="" width="1584" height="1350" decoding="async"></figure>
+<ol><li><p>Como los gólems suben, la sala de los aldeanos se pone lo más abajo posible (6 bloques por debajo de la plataforma).</p></li><li><p>El agua de la columna no puede derramarse y empujar a los gólems, pero a la vez el agua de la plataforma tiene que dejar que los gólems lleguen a la columna de burbujas.</p></li><li><p>Los gólems no pueden quedarse atascados contra la columna sin subir y, una vez arriba, no pueden entrar en el alcance de detección de los aldeanos.</p></li></ol>
+<p>La diseñé para cumplir todas estas condiciones y aun así tener mucho espacio de aparición. </p>
+<p>Los 4 núcleos originales (planta 1) atraían a los gólems con zombis para simplificar la zona de muerte y tener la plataforma más grande posible, pero eso no es obligatorio en absoluto, así que en esta granja de 8 núcleos la planta 1 también empuja a los gólems con agua y los deja caer en el centro, igual que la planta 2.</p>
+<figure><img src="../research/iron-farm/33.webp" alt="" width="1600" height="1406" decoding="async"></figure>
+<figure><img src="../research/iron-farm/34.webp" alt="" width="1404" height="1194" decoding="async"></figure>
+<p>Las plataformas y salas de aldeanos son casi iguales a las del núcleo único (superficie), y la plataforma es casi igual a la de los primeros 4 núcleos, así que no hay más que explicar sobre ellas.</p>
+<p>Ahora solo hay que juntar los 4 núcleos de la planta 1 con los otros 4, cuidando cada altura.</p>
+<div class="tw"><table><tbody><tr><td>Aldeanos de la planta 1 ↔ plataforma de la planta 1</td><td>6 bloques abajo (límite de aparición −6)</td></tr><tr><td>Aldeanos de la planta 2 ↔ plataforma de la planta 2</td><td>6 bloques arriba (límite de aparición +6)</td></tr><tr><td>Aldeanos de la planta 1 ↔ aldeanos de la planta 2</td><td>14 bloques</td></tr><tr><td>Aldeanos de la planta 1 ↔ plataforma de la planta 2 / aldeanos de la planta 2 ↔ plataforma de la planta 1</td><td>20 bloques</td></tr><tr><td>Plataforma de la planta 1 ↔ plataforma de la planta 2</td><td>26 bloques</td></tr><tr><td>Aldeanos de la planta 1 ↔ zona de muerte de la planta 1 / aldeanos de la planta 2 ↔ punto de llegada de la planta 2</td><td>20 bloques</td></tr><tr><td>Aldeanos ↔ plataforma del núcleo vecino en la misma planta (horizontal)</td><td>17 bloques</td></tr></tbody></table></div>
+<figure><img src="../research/iron-farm/35.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<p class="cap">Corte completo de los 8 núcleos</p>
+<figure><img src="../research/iron-farm/36.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<p class="cap">Alcance de detección de gólems</p>
+<figure><img src="../research/iron-farm/37.webp" alt="" width="1600" height="1587" decoding="async"></figure>
+<p class="cap">Alcance de aparición de gólems</p>
+<p>La eficiencia de esta granja de 8 núcleos es la siguiente.</p>
+<div class="tw"><table><tbody><tr><th colspan="3" class="hl-orange">Granja de 8 núcleos sin interferencias</th></tr><tr><td></td><td>Eficiencia vs. máximo</td><td>Hierro por hora</td></tr><tr><td>Planta 2</td><td>90.7%</td><td>Unos 1.740</td></tr><tr><td>Planta 1</td><td>85.8%</td><td>Unos 1.650</td></tr><tr><td>Total</td><td>88.3%</td><td>Unos 3.390</td></tr></tbody></table></div>
+<figure><img src="../research/iron-farm/38.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/39.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/40.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/41.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/42.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/43.webp" alt="" width="1920" height="1080" decoding="async"><img src="../research/iron-farm/44.webp" alt="" width="1920" height="1080" decoding="async"></figure><p class="cap">Capturas del juego</p>
+<p>Esta es la granja de hierro de 8 núcleos con mejor relación coste-beneficio que se acerca a la eficiencia máxima sin mecanismos de redstone ni portales del Nether. Pero si una eficiencia media de alrededor del 88 % no te basta, puedes renunciar a parte de esa relación coste-beneficio a cambio de más eficiencia.</p>
+<h2 id="s10">Avanzado, Avanzado, Avanzado, Avanzado, Avanzado</h2>
+<h3>8 núcleos sin interferencias, renovada</h3>
+<p>El problema es sencillo, y la solución también. Si usas el diseño de puntos de aparición de 1 bloque del núcleo único (superficie) para que los gólems suban o caigan nada más aparecer, o tras moverse solo 1 bloque, en teoría pueden salir del alcance de detección en menos de 50 ticks.</p>
+<figure><img src="../research/iron-farm/45.webp" alt="" width="1600" height="1587" decoding="async"></figure><p class="cap">Corte completo</p>
+<figure><img src="../research/iron-farm/46.webp" alt="" width="1600" height="1390" decoding="async"></figure>
+<p class="cap">Posiciones de la arena de almas en la plataforma de la planta 2</p>
+<p>Los gólems que aparecen en el borde exterior pueden quedarse atascados o escaparse hacia fuera, así que hay arena de almas en el borde para impedir que aparezcan allí. (La arena de almas en sí no bloquea la aparición. Es un bloque en el que pueden aparecer gólems; está ahí por las columnas de agua, y la aparición se bloquea porque hay agua en las alturas 2 y 3 del espacio de aparición.)</p>
+<p>La arena de almas dentro del borde sigue un patrón de salto de caballo (como el caballo del ajedrez), así que hay una columna de burbujas a 1 bloque de cualquier punto de aparición y el gólem, cuya hitbox mide 1,4 bloques de ancho, empieza a subir nada más aparecer.</p>
+<figure><img src="../research/iron-farm/47.webp" alt="" width="1197" height="1033" decoding="async"></figure>
+<p class="cap">Columnas de burbujas en la plataforma de la planta 2</p>
+<p>Cada bloque de ese espacio de la plataforma (el volumen completo) tiene que tener una fuente de agua. Recomiendo poner hielo en diagonal y romperlo; las algas también sirven.</p>
+<figure><img src="../research/iron-farm/48.webp" alt="" width="1197" height="1033" decoding="async"></figure>
+<p class="cap">Posiciones de las puertas de valla en la plataforma de la planta 2</p>
+<p>Estas puertas de valla van en las alturas 2 y 3 sobre cada punto de aparición de la plataforma que no sea columna de burbujas. Sirven para que no haya agua en las alturas 2 y 3 sobre la plataforma, y se pueden usar carteles en su lugar.</p>
+<figure><img src="../research/iron-farm/49.webp" alt="" width="1197" height="1545" decoding="async"></figure>
+<p class="cap">Sistema de transporte superior de la planta 2</p>
+<p>Si colocas bloques para que el agua no pueda bajar ni correr hacia los lados, luego pones agua en puntos concretos y rompes los bloques, puedes dar al flujo superior del agua la forma que quieras. Así se juntan los gólems en el centro y se envían fuera.</p>
+<p>Plataforma de aparición de la planta 1</p>
+<figure><img src="../research/iron-farm/50.webp" alt="" width="1600" height="1351" decoding="async"></figure><p>La planta 1 usa caída, así que hubo que dejar una zona de 2×2 por la que puedan caer los gólems, lo que redujo el número de puntos de aparición. Solo al ampliarla a 17 bloques pasó de 80, con un total de 85 puntos de aparición.</p>
+<p>Con unos 85 puntos de aparición, la probabilidad de que una elección entre las 17×17 = 289 columnas caiga en una columna válida es de alrededor del 29 %, y la de que fallen las 10 elecciones es (1 − 85/289)^10 ≈ 3 %. Es decir, según el cálculo, alrededor del 97 % de los intentos encuentran sitio. Medido con mi mod de registro, la parte de intentos que cumplían todas las demás condiciones pero fallaron por no encontrar sitio fue del 3,3 %, casi igual que el cálculo.</p>
+<p>En el eje vertical se usaron puertas de valla de poca superficie para que no se solapen con la hitbox de un gólem generado en el punto de al lado. El resto del borde son hojas.</p>
+<p>Sistema de muerte inferior de la planta 1</p>
+<figure><img src="../research/iron-farm/51.webp" alt="" width="1600" height="1351" decoding="async"></figure>
+<p>Todos los bordes están rodeados de vallas de poca superficie para que los gólems que caen no se queden en el borde exterior y salgan de la ruta. Tras recoger muchos datos con este diseño, funcionó sin problemas, con cero registros de salida de ruta.</p>
+<figure><img src="../research/iron-farm/52.webp" alt="" width="1298" height="1260" decoding="async"></figure>
+<p>Además, con un espacio de aparición más grande, si la sala del zombi se cierra con solo 1 bloque de altura arriba o abajo, desde ciertos ángulos los gólems ven al zombi e intentan no caer, lo que provoca retrasos en ticks. Así que la planta 2 puede usar este diseño tal cual, pero en la planta 1 la sala del zombi tiene que cerrarse con 2 bloques de altura por todos los lados para que no se vea desde fuera (aún visible para los aldeanos, 6 bloques en total).</p>
+<p>La eficiencia de esta granja de 8 núcleos renovada es la siguiente.</p>
+<div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">Categoría (/h)</p></td><td class="hl-orange"><p class="c">Antes de la renovación</p></td><td class="hl-purple"><p class="c">Después de la renovación</p></td></tr><tr><td><p class="c"><strong>Gólems en total</strong></p></td><td><p class="c">847,2 gólems (88,3 %)</p></td><td><p class="c"><strong>919,0 gólems (95,7 %)</strong></p></td></tr><tr><td><p class="c">Planta 1</p></td><td><p class="c">412,0 gólems (85,8 %, ≈1.650 de hierro)</p></td><td><p class="c">457,0 gólems (95,2 %, ≈1.830 de hierro)</p></td></tr><tr><td><p class="c">Planta 2</p></td><td><p class="c">435,2 gólems (90,7 %, ≈1.740 de hierro)</p></td><td><p class="c">462,0 gólems (96,3 %, ≈1.850 de hierro)</p></td></tr><tr><td><p class="c"><strong>Hierro total</strong></p></td><td><p class="c">≈3.390</p></td><td><p class="c"><strong>≈3.680</strong> (≈408 bloques de hierro)</p></td></tr></tbody></table></div>
+<p>Cambio de eficiencia respecto a la granja anterior.</p>
+<div class="tw"><table><tbody><tr><td class="hl-gray"><p class="c">Categoría</p></td><td class="hl-gray"><p class="c">Aumento</p></td><td class="hl-gray"><p class="c">Cambio de eficiencia</p></td></tr><tr><td><p class="c">Planta 1</p></td><td><p class="c"><strong>+10.9%</strong> (412.0 → 457.0)</p></td><td><p class="c">85.8% → <strong>95.2%</strong> (+9.4%p)</p></td></tr><tr><td><p class="c">Planta 2</p></td><td><p class="c"><strong>+6.2%</strong> (435.2 → 462.0)</p></td><td><p class="c">90.7% → <strong>96.3%</strong> (+5.6%p)</p></td></tr><tr><td><p class="c">Total</p></td><td><p class="c"><strong>+8.5%</strong> (847.2 → 919.0)</p></td><td><p class="c">88.3% → <strong>95.7%</strong> (+7.5%p)</p></td></tr></tbody></table></div>
+<p>La mejora se nota mucho más en la planta 1, alrededor de +11 %, que en la planta 2. La planta 2 da mucho trabajo, así que no pasa nada por dejarla como está y rehacer solo la planta 1; elige la granja que te convenga.</p>
+<p>[Capturas del juego]</p>
+<figure><img src="../research/iron-farm/53.webp" alt="" width="1920" height="1080" decoding="async"></figure>
+<p>Además, esta forma quedó como versión final de la sala de aldeanos. Al meter a los aldeanos por primera vez, hay que quitar el bloque de la cabecera de cada cama para que se vinculen a ella; una vez vinculados, la cabecera se cierra con cristal para hacer la sala más pequeña.</p>
+<figure><img src="../research/iron-farm/54.webp" alt="" width="1197" height="905" decoding="async"><img src="../research/iron-farm/55.webp" alt="" width="1005" height="585" decoding="async"></figure>
+<figure><img src="../research/iron-farm/56.webp" alt="" width="1920" height="1080" decoding="async"></figure>
+<p>Los aldeanos tienen que dormir al menos una vez al día para que la granja siga funcionando sin estropearse, así que tienen que seguir en pánico pero, de vez en cuando, calmarse un instante. En ese instante el aldeano puede acostarse y, ya acostado, vuelve a ver al zombi, entra en pánico y se levanta.<br>En este diseño, cuando un aldeano está en un punto estrecho al final de la cama, las hojas tapan al zombi y el pánico se detiene un momento. Pero medí que, cuando a veces los 3 aldeanos se ponían juntos en ese punto seguro, la granja se paraba un rato. (158 invocaciones fallidas en 2 horas)<br>El único bloque de hojas a los pies de la cama lo evita. La sala también es estrecha para que los 3 aldeanos no puedan ponerse uno al lado del otro y para que choquen entre sí todo el rato y no puedan quedarse quietos. (Tras el cambio, 0 invocaciones fallidas por ese motivo.)</p>
+<p>Después de cambiar a la sala final, medí otras 2 horas de tiempo de juego con mi propio mod de registro, y los 8 núcleos tuvieron buenos ritmos, llegando a 943,5 gólems por hora (98,3 % de eficiencia, unos 3.770 de hierro). Los ritmos de detección se fijan de nuevo cada vez que se carga el mundo, así que la eficiencia de esta granja se moverá aproximadamente entre el 93 % y el 98 % según la suerte de los ritmos.</p>
+<h2 id="s11">Cómo se Midió</h2>
+<p>Todas las cifras de este texto se registraron directamente en el juego. Al principio usé un datapack para registrar los momentos y posiciones de aparición de los gólems, las posiciones de los aldeanos, la memoria de detección de gólems, la hora del último sueño y más, y lo extraje de los archivos de log; después creé mi propio mod de registro para Fabric con las mismas funciones. En cada intento de invocación, el mod registra si tuvo éxito y por qué falló (memoria de detección de gólems, historial de sueño, pocos aldeanos cerca, sin sitio de aparición), y guarda en archivos CSV la detección de gólems, el pánico, el sueño y los momentos de movimiento y eliminación de los gólems.</p>
+<p>Para ahorrar tiempo, las mediciones se hicieron con la velocidad de ticks aumentada, y todos los resultados están en tiempo de juego, no en tiempo real (72.000 ticks = 1 hora). La eficiencia es el número de gólems por hora dividido por el máximo teórico (120 por núcleo y hora), y el hierro se calcula con una media de 4 por gólem.</p>
+<h2 id="s12">Para Terminar</h2>
+<p>Sin redstone ni portales del Nether, así es como una granja acaba creciendo hasta una escala tan bruta. Si quieres llegar a la franja de 700 ticks sin agrandar la granja, mira W.A.I.F.U, diseñada por Emdy. Partiendo de esa idea, los 8 núcleos se pueden comprimir en más o menos un chunk.</p>
+<p><a href="https://youtu.be/UBg8wPtk35U?si=6V7QKKJpjNP3COVK">Vídeo del diseño W.A.I.F.U (YouTube)</a></p>
+<p>Si has leído hasta aquí, gracias. Como coreano corriente que juega a Minecraft por afición, nada me haría más feliz que mucha gente leyera mis informes de experimentos con distintas granjas.</p>
+<p>Este estudio de granja de hierro me llevó más de dos semanas de mi tiempo. Analizó un total de 2,31 millones de registros de log, incluidos unos 44.400 registros de gólems de hierro, investigando causas y mejoras hasta acercarse mucho al máximo. Fue un proyecto exitoso, y está escrito para que puedas seguir la investigación tal como ocurrió, desde la página en blanco hasta la conclusión.</p>
+<p>Se ha invertido mucho esfuerzo, tiempo y recursos en esto, así que no quiero que el material de esta página se use sin permiso. Si lo usas, por favor cita la fuente.</p>
+<p>Incluso mientras escribo esto, sigo viendo vídeos que llaman la atención con cifras imposibles, como meter 8 núcleos en una sola planta para 4.500+ de hierro por hora (el máximo teórico para 8 núcleos es de 960 gólems, unos 3.840 de hierro por hora). Condeno la práctica de lucrarse con visitas a base de afirmaciones falsas sin verificar.</p>
+<p>Una vez más, gracias por la visita y por leer hasta aquí.</p>
+<figure><img src="../research/iron-farm/57.webp" alt="" width="1208" height="824" decoding="async"></figure>
+
+
+<p class="date">Última modificación: 15/12/2026</p>
+</article>
+<div class="adslot" id="adslot" aria-label="ad"></div>
+<footer>
+  <nav><a href="about.html">Acerca de</a> · <a href="guide-map.html">Guía del mapa</a> · <a href="guide-search.html">Guía del buscador</a> · <a href="guide-loot.html">Guía del botín</a> · <a href="research-iron-farm.html">Estudio de granja de hierro</a> · <a href="../en/privacy.html" lang="en">Política de privacidad (inglés)</a> · <a href="mailto:sunny.seption@gmail.com">Contacto</a></nav>
+  Mapa de Semillas es una herramienta no oficial hecha por fans, sin relación con Mojang Studios ni Microsoft. Minecraft es una marca de Mojang Synergies AB.<br>
+  Generación de terreno y estructuras: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (licencia MIT, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (licencia MIT)
+</footer>
+</body>
+</html>
