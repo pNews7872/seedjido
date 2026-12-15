@@ -6,6 +6,7 @@ import java.util.function.Consumer;
 import com.seedjido.golemlab.Config;
 import com.seedjido.golemlab.RaidDebug;
 import com.seedjido.golemlab.RaidLab;
+import com.seedjido.golemlab.RaidStats;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -16,6 +17,7 @@ import net.minecraft.server.MinecraftServer;
 
 public class RaidLabScreen extends Screen {
 	private static final int[] RATES = {200, 500, 1000, 2000, 5000};
+	private static final int[] AUTOS = {0, 5, 10, 20, 50, 100, -1};
 	private boolean lastRunning = RaidLab.running, lastScan = RaidLab.blockScanRunning();
 
 	public RaidLabScreen() {
@@ -55,6 +57,22 @@ public class RaidLabScreen extends Screen {
 			this.addRenderableWidget(stop);
 			y += gap;
 		}
+
+		int half = w / 2 - 2;
+		int at = RaidLab.autoTarget;
+		this.addRenderableWidget(Button.builder(Component.literal("자동 반복: " + (at == 0 ? "끔" : at < 0 ? "무제한" : at + "회")), b -> {
+			int next = 0;
+			for (int i = 0; i < AUTOS.length; i++) if (AUTOS[i] == RaidLab.autoTarget) next = AUTOS[(i + 1) % AUTOS.length];
+			RaidLab.autoTarget = next;
+			if (next == 0) RaidLab.autoActive = false;
+			else if (RaidLab.running) RaidLab.autoActive = true;
+			Config.save();
+			this.rebuildWidgets();
+		}).bounds(x, y, half, h).build());
+		Button reset = Button.builder(Component.literal("통계 초기화"), b -> onServer(sv -> RaidStats.resetTotals())).bounds(x + half + 4, y, half, h).build();
+		reset.active = single;
+		this.addRenderableWidget(reset);
+		y += gap;
 
 		this.addRenderableWidget(Button.builder(Component.literal("웨이브 사이도 빨리 감기: " + (RaidLab.ffBetween ? "켜짐" : "꺼짐")), b -> {
 			RaidLab.ffBetween = !RaidLab.ffBetween;
@@ -155,6 +173,11 @@ public class RaidLabScreen extends Screen {
 		for (String s : RaidLab.status) { g.text(this.font, s, x, y, white); y += 12; }
 		if (!RaidLab.message.isEmpty()) { y += 4; g.text(this.font, RaidLab.message, x, y, yellow); y += 12; }
 		if (!RaidLab.blockScanText.isEmpty()) { g.text(this.font, RaidLab.blockScanText, x, y, grey); y += 12; }
+		List<String> farm = RaidStats.summary;
+		if (!farm.isEmpty()) {
+			y += 6;
+			for (String s : farm) { g.text(this.font, s, x, y, 0xFF80FF80); y += 11; }
+		}
 		List<String> lines = RaidLab.scanLines;
 		if (!lines.isEmpty()) {
 			y += 6;

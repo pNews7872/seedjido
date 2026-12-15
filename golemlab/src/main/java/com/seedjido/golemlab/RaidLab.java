@@ -52,6 +52,9 @@ public final class RaidLab {
 	public static volatile int ffRate = 1000;           // tick rate while fast-forwarding
 	public static volatile boolean show = true;
 	public static volatile int showSecond = -1;         // -1 = every second, else 15..0
+	public static volatile int autoTarget = 0;          // 0 off, -1 unlimited, else number of raids
+	public static volatile int autoDone = 0;
+	public static volatile boolean autoActive = false;
 	public static volatile boolean liveScan = false;    // redo the spawn scan about twice a second
 	public static volatile boolean saveRequested = false;
 
@@ -77,6 +80,11 @@ public final class RaidLab {
 	public static volatile List<Hit> hits = List.of();  // found search positions and real wave positions
 
 	private static float prevRate = 20f;
+	private static Raid trackedRaid;
+	private static BlockPos trackedCenter;
+	private static boolean warnedOutside;
+	/** Fast-forward stops this many ticks before a wave spawns, so the wave falls at normal speed. */
+	private static final int FF_MARGIN = 10;
 	private static long lastLive = 0, lastBar = 0;
 	private static Path dir;
 	private static Csv searchCsv, waveCsv;
@@ -92,6 +100,8 @@ public final class RaidLab {
 		message = s;
 		if (p != null) p.sendSystemMessage(Component.literal("[Raid Lab] " + s));
 	}
+
+	static Path folderPublic() throws IOException { return folder(); }
 
 	private static Path folder() throws IOException {
 		if (dir == null) {
@@ -114,6 +124,10 @@ public final class RaidLab {
 	}
 
 	public static void serverStopping() {
+		RaidStats.serverStopping();
+		trackedRaid = null;
+		trackedCenter = null;
+		autoActive = false;
 		if (searchCsv != null) searchCsv.close();
 		if (waveCsv != null) waveCsv.close();
 		searchCsv = waveCsv = null;
@@ -176,7 +190,12 @@ public final class RaidLab {
 		hits = List.of();
 		lastWaveNo = -1;
 		running = true;
-		tell(p, "나쁜 징조 " + omenLevel + " 적용 (불길한 병과 같음). 기다리는 구간만 빨리 감아요.");
+		trackedRaid = null;
+		autoDone = 0;
+		autoActive = autoTarget != 0;
+		RaidStats.omenApplied(level, omenLevel);
+		tell(p, "나쁜 징조 " + omenLevel + " 적용 (불길한 병과 같음). 기다리는 구간만 빨리 감아요."
+				+ (autoActive ? " 자동 반복 " + (autoTarget < 0 ? "무제한" : autoTarget + "회") : ""));
 	}
 
 	/** Server thread. Ends the raid nearby and removes its raiders and the omen effects. */
@@ -188,7 +207,11 @@ public final class RaidLab {
 		p.removeEffect(MobEffects.RAID_OMEN);
 		p.clearRaidOmenPosition();
 		Raid raid = level.getRaidAt(p.blockPosition());
+		if (raid == null && trackedCenter != null) raid = level.getRaidAt(trackedCenter);
+		RaidStats.stoppedByUser(level);
 		if (raid != null) raid.stop();
+		trackedRaid = null;
+		autoActive = false;
 		// every raider around, in a raid or not (stopped raids, leftover captains, patrols)
 		int n = 0;
 		for (Raider r : level.getEntitiesOfClass(Raider.class, new AABB(p.blockPosition()).inflate(160))) { r.discard(); n++; }
@@ -200,6 +223,8 @@ public final class RaidLab {
 	private static void restoreRate(MinecraftServer server) {
 		if (sped) {
 			server.tickRateManager().setTickRate(prevRate);
+			// drop the ticks the server fell behind while fast-forwarding, or it races through them at the normal rate
+			((com.seedjido.golemlab.mixin.MinecraftServerAccessor) server).golemlab$setNextTickTime(System.nanoTime());
 			sped = false;
 		}
 	}
@@ -222,7 +247,8 @@ public final class RaidLab {
 
 		RaidDebug.tick(level, p);
 		BlockPos pp = p.blockPosition();
-		Raid raid = level.getRaidAt(pp);
+		Raid raid = trackedCenter != null ? level.getRaidAt(trackedCenter) : null;
+		if (raid == null) raid = level.getRaidAt(pp);
 		boolean badOmen = p.hasEffect(MobEffects.BAD_OMEN), raidOmen = p.hasEffect(MobEffects.RAID_OMEN);
 
 		List<String> st = new ArrayList<>();
@@ -248,6 +274,7 @@ public final class RaidLab {
 		}
 		st.add(level.isVillage(pp) ? "지금 위치: 마을 범위 안" : "지금 위치: 마을 범위 밖");
 		if (sped) st.add(String.format("빨리 감기 중 (틱 속도 %.0f)", server.tickRateManager().tickrate()));
+		if (autoActive) st.add("자동 반복 " + autoDone + " / " + (autoTarget < 0 ? "무제한" : autoTarget));
 		status = st;
 
 		// action bar, about 5 times a real second
@@ -271,8 +298,43 @@ public final class RaidLab {
 
 		if (!running) { restoreRate(server); return; }
 
+		// raid bookkeeping for the farm records
+		if (raid != null) {
+			trackedRaid = raid;
+			trackedCenter = raid.getCenter();
+			RaidStats.raidSeen(level, raid);
+		} else if (trackedRaid != null) {
+			boolean lost = trackedRaid.isLoss();
+			RaidStats.raidRemoved(level);
+			trackedRaid = null;
+			trackedCenter = null;
+			autoDone++;
+			if (lost) {
+				autoActive = false;
+				tell(p, "레이드 패배 — 자동 반복을 멈췄어요 (주민·마을 확인).");
+			}
+		}
+		RaidStats.tick(level, raid);
+
+		// automatic repeat: a new bottle as soon as the last raid is completely gone
+		if (autoActive && trackedRaid == null && !raidOmen && !badOmen) {
+			if (autoTarget > 0 && autoDone >= autoTarget) {
+				autoActive = false;
+				tell(p, "자동 반복 " + autoDone + "회 끝.");
+			} else if (level.isVillage(pp)) {
+				p.addEffect(new MobEffectInstance(MobEffects.BAD_OMEN, 120000, omenLevel - 1, false, false, true));
+				RaidStats.omenApplied(level, omenLevel);
+				badOmen = true;
+				warnedOutside = false;
+			} else if (!warnedOutside) {
+				warnedOutside = true;
+				tell(p, "다음 레이드를 위해 마을 범위 안으로 와 주세요.");
+			}
+		}
+
 		boolean want = raidOmen || (badOmen && raid == null && level.isVillage(pp));
-		if (raid != null && !raid.isOver() && !raid.isStopped() && cd > 0 && alive == 0 && (!raid.hasFirstWaveSpawned() || ffBetween)) want = true;
+		if (raid != null && !raid.isOver() && !raid.isStopped() && cd > FF_MARGIN && alive == 0 && (!raid.hasFirstWaveSpawned() || ffBetween)) want = true;
+		if (raid != null && raid.isOver() && autoActive) want = true; // victory celebration (30 s) before the next raid
 		if (want && !sped && !Recorder.autoActive) {
 			prevRate = server.tickRateManager().tickrate();
 			server.tickRateManager().setTickRate(ffRate);
@@ -280,7 +342,7 @@ public final class RaidLab {
 		} else if (!want && sped) {
 			restoreRate(server);
 		}
-		if (raid == null && !raidOmen && !badOmen) running = false;
+		if (!autoActive && raid == null && trackedRaid == null && !raidOmen && !badOmen) running = false;
 	}
 
 	// ---------- spawn position scan ----------

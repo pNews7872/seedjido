@@ -29,4 +29,9 @@ public abstract class RaidMixin {
 	private void golemlab$wave(ServerLevel level, BlockPos pos, CallbackInfo ci) {
 		RaidLab.waveSpawned((Raid) (Object) this, level, groupsSpawned, pos);
 	}
+
+	@Inject(method = "spawnGroup", at = @At("RETURN"))
+	private void golemlab$waveDone(ServerLevel level, BlockPos pos, CallbackInfo ci) {
+		com.seedjido.golemlab.RaidStats.waveSpawned((Raid) (Object) this, level, groupsSpawned, pos);
+	}
 }
