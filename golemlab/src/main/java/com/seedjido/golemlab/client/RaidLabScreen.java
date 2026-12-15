@@ -69,10 +69,17 @@ public class RaidLabScreen extends Screen {
 			Config.save();
 			this.rebuildWidgets();
 		}).bounds(x, y, half, h).build());
+		y += gap;
+		this.addRenderableWidget(Button.builder(Component.literal("낙하 피해 15 이상 자동 처치: " + (RaidLab.autoFinish ? "켬" : "끔")), b -> {
+			RaidLab.autoFinish = !RaidLab.autoFinish;
+			Config.save();
+			this.rebuildWidgets();
+		}).bounds(x, y, w, h).build());
+		y -= gap;
 		Button reset = Button.builder(Component.literal("통계 초기화"), b -> onServer(sv -> RaidStats.resetTotals())).bounds(x + half + 4, y, half, h).build();
 		reset.active = single;
 		this.addRenderableWidget(reset);
-		y += gap;
+		y += gap * 2;
 
 		this.addRenderableWidget(Button.builder(Component.literal("웨이브 사이도 빨리 감기: " + (RaidLab.ffBetween ? "켜짐" : "꺼짐")), b -> {
 			RaidLab.ffBetween = !RaidLab.ffBetween;

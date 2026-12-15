@@ -33,7 +33,7 @@ public final class RaidStats {
 		UUID uuid; int id; int run; int wave; String type; boolean captain; String vehicle;
 		long spawnGt; BlockPos spawnPos;
 		long deathGt = -1; String cause = ""; boolean byPlayer; int xp; String endPos = "";
-		boolean inWater; String gone = ""; boolean inFall, pendingWrite;
+		boolean inWater; String gone = ""; boolean inFall, pendingWrite, autoKill;
 		final List<String> falls = new ArrayList<>();
 		float fallHpBefore; double fallDist; float fallMult; String fallSrc;
 		final Map<String, Integer> drops = new TreeMap<>();
@@ -174,7 +174,7 @@ public final class RaidStats {
 		if (rec == null) return;
 		dyingRec = rec;
 		rec.deathGt = r.level().getGameTime();
-		rec.cause = causeName(src);
+		rec.cause = rec.autoKill ? "자동 처치(플레이어 공격)" : causeName(src);
 		rec.byPlayer = src.getEntity() instanceof Player;
 		rec.endPos = pos(r.blockPosition());
 	}
@@ -221,6 +221,11 @@ public final class RaidStats {
 		}
 		rec.fallSrc = null;
 		rec.inFall = false;
+		// survived a real drop: finish it like the player would
+		if (RaidLab.autoFinish && r.isAlive() && rec.fallHpBefore - after >= RaidLab.AUTO_FINISH_DAMAGE) {
+			rec.autoKill = true;
+			RaidLab.queueKill(r);
+		}
 		if (rec.pendingWrite && r.level() instanceof ServerLevel sl) writeRaider(sl, rec, sl.getGameTime());
 	}
 

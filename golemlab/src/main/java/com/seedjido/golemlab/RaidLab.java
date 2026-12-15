@@ -54,6 +54,9 @@ public final class RaidLab {
 	public static volatile int showSecond = -1;         // -1 = every second, else 15..0
 	public static volatile int autoTarget = 0;          // 0 off, -1 unlimited, else number of raids
 	public static volatile int autoDone = 0;
+	public static volatile boolean autoFinish = true;   // kill raiders that took a big fall, as a player hit
+	public static final float AUTO_FINISH_DAMAGE = 15f;
+	private static final List<Raider> killQueue = new ArrayList<>();
 	public static volatile boolean autoActive = false;
 	public static volatile boolean liveScan = false;    // redo the spawn scan about twice a second
 	public static volatile boolean saveRequested = false;
@@ -175,6 +178,19 @@ public final class RaidLab {
 		hits = l;
 	}
 
+	static void queueKill(Raider r) { killQueue.add(r); }
+
+	private static void runKills(ServerLevel level, ServerPlayer p) {
+		if (killQueue.isEmpty()) return;
+		List<Raider> q = new ArrayList<>(killQueue);
+		killQueue.clear();
+		for (Raider r : q) {
+			if (!r.isAlive() || r.level() != level) continue;
+			// a player attack: counts as a player kill for emeralds, experience and looting
+			r.hurtServer(level, level.damageSources().playerAttack(p), r.getHealth() + 1000f);
+		}
+	}
+
 	// ---------- start / stop ----------
 	/** Server thread. Same as drinking an ominous bottle of the chosen level. */
 	public static void startRaid(MinecraftServer server) {
@@ -245,6 +261,7 @@ public final class RaidLab {
 			lastLive = System.nanoTime();
 		}
 
+		runKills(level, p);
 		RaidDebug.tick(level, p);
 		BlockPos pp = p.blockPosition();
 		Raid raid = trackedCenter != null ? level.getRaidAt(trackedCenter) : null;

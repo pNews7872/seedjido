@@ -38,6 +38,7 @@ public final class Config {
 		RaidLab.show = Boolean.parseBoolean(p.getProperty("raid_show", String.valueOf(RaidLab.show)));
 		RaidLab.showSecond = parseInt(p.getProperty("raid_show_second"), RaidLab.showSecond);
 		RaidLab.autoTarget = parseInt(p.getProperty("raid_auto"), RaidLab.autoTarget);
+		RaidLab.autoFinish = Boolean.parseBoolean(p.getProperty("raid_auto_finish", String.valueOf(RaidLab.autoFinish)));
 		String[] dbg = p.getProperty("raid_debug", "").split(",");
 		if (dbg.length == 10) {
 			boolean[] b = new boolean[10];
@@ -63,6 +64,7 @@ public final class Config {
 		p.setProperty("raid_show", String.valueOf(RaidLab.show));
 		p.setProperty("raid_show_second", String.valueOf(RaidLab.showSecond));
 		p.setProperty("raid_auto", String.valueOf(RaidLab.autoTarget));
+		p.setProperty("raid_auto_finish", String.valueOf(RaidLab.autoFinish));
 		boolean[] b = {RaidDebug.showRaiders, RaidDebug.showVillagers, RaidDebug.showRanges, RaidDebug.actionBar,
 				RaidDebug.lineGoal, RaidDebug.lineTarget, RaidDebug.lineVillager, RaidDebug.lineHealth, RaidDebug.lineVillage, RaidDebug.linePath};
 		StringBuilder sb = new StringBuilder();
