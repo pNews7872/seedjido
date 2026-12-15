@@ -36,6 +36,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
 
 /**
  * Raid Lab: start a raid the normal way (Bad Omen like the ominous bottle) and fast-forward only the waiting,
@@ -51,6 +52,8 @@ public final class RaidLab {
 	public static volatile int ffRate = 1000;           // tick rate while fast-forwarding
 	public static volatile boolean show = true;
 	public static volatile int showSecond = -1;         // -1 = every second, else 15..0
+	public static volatile boolean liveScan = false;    // redo the spawn scan about twice a second
+	public static volatile boolean saveRequested = false;
 
 	// ---------- state shown on screen ----------
 	public static volatile boolean running = false;     // a raid started from the screen is being watched
@@ -74,6 +77,7 @@ public final class RaidLab {
 	public static volatile List<Hit> hits = List.of();  // found search positions and real wave positions
 
 	private static float prevRate = 20f;
+	private static long lastLive = 0;
 	private static Path dir;
 	private static Csv searchCsv, waveCsv;
 	private static int lastWaveNo = -1;
@@ -184,14 +188,13 @@ public final class RaidLab {
 		p.removeEffect(MobEffects.RAID_OMEN);
 		p.clearRaidOmenPosition();
 		Raid raid = level.getRaidAt(p.blockPosition());
+		if (raid != null) raid.stop();
+		// every raider around, in a raid or not (stopped raids, leftover captains, patrols)
 		int n = 0;
-		if (raid != null) {
-			for (Raider r : new ArrayList<>(raid.getAllRaiders())) { r.discard(); n++; }
-			raid.stop();
-		}
+		for (Raider r : level.getEntitiesOfClass(Raider.class, new AABB(p.blockPosition()).inflate(160))) { r.discard(); n++; }
 		restoreRate(server);
 		running = false;
-		tell(p, raid == null ? "징조 효과를 지웠어요 (진행 중인 레이드 없음)." : "레이드를 끝냈어요. 습격자 " + n + "마리 제거.");
+		tell(p, (raid == null ? "진행 중인 레이드 없음, 징조 지움" : "레이드를 끝냈어요") + " / 주변 습격자 " + n + "마리 제거.");
 	}
 
 	private static void restoreRate(MinecraftServer server) {
@@ -207,6 +210,15 @@ public final class RaidLab {
 		ServerPlayer p = player(server);
 		if (p == null || p.level() != level) return;
 		if (blockScanPos != null) blockScanStep(level, p);
+		long now = System.nanoTime();
+		if (saveRequested) {
+			saveRequested = false;
+			ringScan(p, true);
+			lastLive = now;
+		} else if (liveScan && now - lastLive > 500_000_000L) {
+			ringScan(p, false);
+			lastLive = System.nanoTime();
+		}
 
 		BlockPos pp = p.blockPosition();
 		Raid raid = level.getRaidAt(pp);
@@ -254,10 +266,8 @@ public final class RaidLab {
 	// ---------- spawn position scan ----------
 	private static final int ANGLES = 8192;
 
-	/** Server thread. Uses the live raid's center, or the center a raid started here would get. */
-	public static void ringScan(MinecraftServer server) {
-		ServerPlayer p = player(server);
-		if (p == null) return;
+	/** Server thread. Uses the live raid's center, or the center a raid started here would get. Files only when save is true. */
+	private static void ringScan(ServerPlayer p, boolean save) {
 		ServerLevel level = p.level();
 		BlockPos origin = p.blockPosition();
 		Raid raid = level.getRaidAt(origin);
@@ -328,11 +338,11 @@ public final class RaidLab {
 		cells = out;
 
 		// how often each second's search finds a spot, then where the wave ends up (Monte Carlo of the real sequence)
-		double[] first = simulate(byAngle, 20000);
+		double[] first = simulate(byAngle, save ? 20000 : 4000);
 		List<String> lines = new ArrayList<>();
 		lines.add("중심 " + c.getX() + ", " + c.getY() + ", " + c.getZ() + " (" + src + ")");
 		StringBuilder sb = new StringBuilder();
-		try {
+		if (save) try {
 			Path d = folder();
 			Csv cc = new Csv(d, "ring_scan_" + DateTimeFormatter.ofPattern("HHmmss").format(LocalDateTime.now()) + ".csv",
 					"second,radius,x,y,z,result,dist_from_center,center_x,center_y,center_z");
@@ -361,7 +371,7 @@ public final class RaidLab {
 		if (sb.length() > 0) lines.add("가능 칸 없음: " + sb.toString().trim() + "초");
 		if (first[16] > 0) lines.add(String.format("끝내 못 찾음 %.1f%% (그러면 다음 틱에 다시, 5번 실패하면 레이드 중지)", first[16] * 100));
 		scanLines = lines;
-		tell(p, "스폰 위치 검사 끝 — 칸 " + out.size() + "개, 결과는 golemlab/" + folderName);
+		if (save) tell(p, "스폰 위치 검사 저장 — 칸 " + out.size() + "개 → golemlab/" + folderName);
 	}
 
 	private static char judge(ServerLevel level, BlockPos c, BlockPos.MutableBlockPos m, int x, int z, int s) {
@@ -424,6 +434,7 @@ public final class RaidLab {
 	}
 
 	public static void clearOverlay() {
+		liveScan = false;
 		cells = List.of();
 		sections = List.of();
 		poisOccupied = List.of();

@@ -27,7 +27,7 @@ public class GolemLabClient implements ClientModInitializer {
 	/** Called every client tick. */
 	public static void clientTick(Minecraft mc) {
 		while (OPEN.consumeClick()) {
-			if (mc.player != null) mc.setScreenAndShow(new GolemLabScreen());
+			if (mc.player != null) mc.setScreenAndShow("golem".equals(Config.lastScreen) ? new GolemLabScreen() : new RaidLabScreen());
 		}
 	}
 

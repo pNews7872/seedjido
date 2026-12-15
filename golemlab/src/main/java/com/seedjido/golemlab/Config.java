@@ -16,6 +16,7 @@ public final class Config {
 	public static volatile int tickRate = 200;
 	public static volatile double measureHours = 2.0;
 	public static volatile boolean showDetect = false, showSpawn = false, nearOnly = true;
+	public static volatile String lastScreen = "raid";
 
 	private static Path file() { return FabricLoader.getInstance().getGameDir().resolve("golemlab").resolve("config.properties"); }
 
@@ -30,6 +31,12 @@ public final class Config {
 		showDetect = Boolean.parseBoolean(p.getProperty("show_detect", String.valueOf(showDetect)));
 		showSpawn = Boolean.parseBoolean(p.getProperty("show_spawn", String.valueOf(showSpawn)));
 		nearOnly = Boolean.parseBoolean(p.getProperty("near_only", String.valueOf(nearOnly)));
+		lastScreen = p.getProperty("last_screen", lastScreen);
+		RaidLab.omenLevel = Math.max(1, Math.min(5, parseInt(p.getProperty("raid_omen_level"), RaidLab.omenLevel)));
+		RaidLab.ffBetween = Boolean.parseBoolean(p.getProperty("raid_ff_between", String.valueOf(RaidLab.ffBetween)));
+		RaidLab.ffRate = parseInt(p.getProperty("raid_ff_rate"), RaidLab.ffRate);
+		RaidLab.show = Boolean.parseBoolean(p.getProperty("raid_show", String.valueOf(RaidLab.show)));
+		RaidLab.showSecond = parseInt(p.getProperty("raid_show_second"), RaidLab.showSecond);
 	}
 
 	public static void save() {
@@ -40,6 +47,12 @@ public final class Config {
 		p.setProperty("show_detect", String.valueOf(showDetect));
 		p.setProperty("show_spawn", String.valueOf(showSpawn));
 		p.setProperty("near_only", String.valueOf(nearOnly));
+		p.setProperty("last_screen", lastScreen);
+		p.setProperty("raid_omen_level", String.valueOf(RaidLab.omenLevel));
+		p.setProperty("raid_ff_between", String.valueOf(RaidLab.ffBetween));
+		p.setProperty("raid_ff_rate", String.valueOf(RaidLab.ffRate));
+		p.setProperty("raid_show", String.valueOf(RaidLab.show));
+		p.setProperty("raid_show_second", String.valueOf(RaidLab.showSecond));
 		try {
 			Files.createDirectories(file().getParent());
 			try (Writer w = Files.newBufferedWriter(file())) { p.store(w, "Golem Lab settings"); }

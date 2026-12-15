@@ -28,6 +28,7 @@ public class GolemLabScreen extends Screen {
 
 	@Override
 	protected void init() {
+		if (!"golem".equals(Config.lastScreen)) { Config.lastScreen = "golem"; Config.save(); }
 		int w = 210, x = panelX(), y = 28, h = 20, gap = 24;
 		MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
 		boolean single = server != null;

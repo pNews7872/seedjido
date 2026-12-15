@@ -3,6 +3,7 @@ package com.seedjido.golemlab.client;
 import java.util.List;
 import java.util.function.Consumer;
 
+import com.seedjido.golemlab.Config;
 import com.seedjido.golemlab.RaidLab;
 
 import net.minecraft.client.Minecraft;
@@ -29,11 +30,13 @@ public class RaidLabScreen extends Screen {
 
 	@Override
 	protected void init() {
+		if (!"raid".equals(Config.lastScreen)) { Config.lastScreen = "raid"; Config.save(); }
 		int w = 210, x = panelX(), y = 10, h = 20, gap = 23;
 		boolean single = Minecraft.getInstance().getSingleplayerServer() != null;
 
 		this.addRenderableWidget(Button.builder(Component.literal("나쁜 징조 레벨: " + RaidLab.omenLevel), b -> {
 			RaidLab.omenLevel = RaidLab.omenLevel % 5 + 1;
+			Config.save();
 			this.rebuildWidgets();
 		}).bounds(x, y, w, h).build());
 		y += gap;
@@ -66,9 +69,17 @@ public class RaidLabScreen extends Screen {
 		}).bounds(x, y, w, h).build());
 		y += gap + 6;
 
-		Button scan = Button.builder(Component.literal("스폰 위치 검사 (지금 상태로)"), b -> onServer(RaidLab::ringScan)).bounds(x, y, w, h).build();
+		Button scan = Button.builder(Component.literal("스폰 위치 실시간 검사: " + (RaidLab.liveScan ? "켜짐" : "꺼짐")), b -> {
+			RaidLab.liveScan = !RaidLab.liveScan;
+			this.rebuildWidgets();
+		}).bounds(x, y, w, h).build();
 		scan.active = single;
 		this.addRenderableWidget(scan);
+		y += gap;
+
+		Button save = Button.builder(Component.literal("지금 검사 결과 CSV로 저장"), b -> RaidLab.saveRequested = true).bounds(x, y, w, h).build();
+		save.active = single;
+		this.addRenderableWidget(save);
 		y += gap;
 
 		int sec = RaidLab.showSecond;
@@ -129,6 +140,12 @@ public class RaidLabScreen extends Screen {
 		g.text(this.font, "초록 가능 · 빨강 바닥/공간 불가 · 파랑 마을 안(8초 이상 남았을 때 금지)", x, y, grey); y += 11;
 		g.text(this.font, "주황 높이차 · 보라 청크 · 노란 기둥 중심 · 분홍 점유 POI · 흰 기둥 실제 웨이브", x, y, grey); y += 11;
 		g.text(this.font, "하늘색 상자 = 대기 중 찾은 스폰 위치 · 청록 테두리 = 마을 구역", x, y, grey);
+	}
+
+	@Override
+	public void onClose() {
+		Config.save();
+		super.onClose();
 	}
 
 	@Override
