@@ -77,7 +77,7 @@ public final class RaidLab {
 	public static volatile List<Hit> hits = List.of();  // found search positions and real wave positions
 
 	private static float prevRate = 20f;
-	private static long lastLive = 0;
+	private static long lastLive = 0, lastBar = 0;
 	private static Path dir;
 	private static Csv searchCsv, waveCsv;
 	private static int lastWaveNo = -1;
@@ -220,6 +220,7 @@ public final class RaidLab {
 			lastLive = System.nanoTime();
 		}
 
+		RaidDebug.tick(level, p);
 		BlockPos pp = p.blockPosition();
 		Raid raid = level.getRaidAt(pp);
 		boolean badOmen = p.hasEffect(MobEffects.BAD_OMEN), raidOmen = p.hasEffect(MobEffects.RAID_OMEN);
@@ -248,6 +249,25 @@ public final class RaidLab {
 		st.add(level.isVillage(pp) ? "지금 위치: 마을 범위 안" : "지금 위치: 마을 범위 밖");
 		if (sped) st.add(String.format("빨리 감기 중 (틱 속도 %.0f)", server.tickRateManager().tickrate()));
 		status = st;
+
+		// action bar, about 5 times a real second
+		if (RaidDebug.actionBar && (raid != null || raidOmen || badOmen) && now - lastBar > 200_000_000L) {
+			lastBar = now;
+			String bar;
+			if (raid != null) {
+				int total = ((RaidAccessor) raid).golemlab$numGroups() + (raid.getRaidOmenLevel() > 1 ? 1 : 0);
+				if (raid.isOver()) bar = raid.isVictory() ? "레이드 승리" : "레이드 끝";
+				else if (cd > 0 && alive == 0) bar = String.format("%s %.1f초 · 웨이브 %d/%d", raid.hasFirstWaveSpawned() ? "다음 웨이브" : "첫 웨이브", cd / 20.0, raid.getGroupsSpawned(), total);
+				else bar = String.format("웨이브 %d/%d · 남은 습격자 %d", raid.getGroupsSpawned(), total, alive);
+			} else if (raidOmen) {
+				var e = p.getEffect(MobEffects.RAID_OMEN);
+				bar = String.format("습격 징조 · 시작까지 %.1f초", (e == null ? 0 : e.getDuration()) / 20.0);
+			} else {
+				bar = level.isVillage(pp) ? "나쁜 징조 · 곧 습격 징조" : "나쁜 징조 · 마을 범위 밖";
+			}
+			if (sped) bar += " · 빨리 감기";
+			p.sendSystemMessage(Component.literal(bar), true);
+		}
 
 		if (!running) { restoreRate(server); return; }
 

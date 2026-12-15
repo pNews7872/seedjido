@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import com.seedjido.golemlab.Config;
+import com.seedjido.golemlab.RaidDebug;
 import com.seedjido.golemlab.RaidLab;
 
 import net.minecraft.client.Minecraft;
@@ -31,7 +32,7 @@ public class RaidLabScreen extends Screen {
 	@Override
 	protected void init() {
 		if (!"raid".equals(Config.lastScreen)) { Config.lastScreen = "raid"; Config.save(); }
-		int w = 210, x = panelX(), y = 10, h = 20, gap = 23;
+		int w = 210, x = panelX(), y = 6, h = 18, gap = 20;
 		boolean single = Minecraft.getInstance().getSingleplayerServer() != null;
 
 		this.addRenderableWidget(Button.builder(Component.literal("나쁜 징조 레벨: " + RaidLab.omenLevel), b -> {
@@ -67,7 +68,7 @@ public class RaidLabScreen extends Screen {
 			RaidLab.ffRate = next;
 			this.rebuildWidgets();
 		}).bounds(x, y, w, h).build());
-		y += gap + 6;
+		y += gap + 3;
 
 		Button scan = Button.builder(Component.literal("스폰 위치 실시간 검사: " + (RaidLab.liveScan ? "켜짐" : "꺼짐")), b -> {
 			RaidLab.liveScan = !RaidLab.liveScan;
@@ -97,15 +98,38 @@ public class RaidLabScreen extends Screen {
 		y += gap;
 
 		this.addRenderableWidget(Button.builder(Component.literal("표시 지우기"), b -> RaidLab.clearOverlay()).bounds(x, y, w, h).build());
-		y += gap + 6;
+		y += gap + 3;
 
 		Button blocks = Button.builder(Component.literal(RaidLab.blockScanRunning() ? "블록 검사 중..." : "블록 검사 (머리 위 7칸)"), b -> onServer(RaidLab::startBlockScan)).bounds(x, y, w, h).build();
 		blocks.active = single && !RaidLab.blockScanRunning();
 		this.addRenderableWidget(blocks);
-		y += gap + 6;
+		y += gap + 3;
+
+		// head-top display switches (left column of the panel, half width)
+		int hw = w / 2 - 2;
+		y = toggle(x, y, hw, h, "습격자 표시", RaidDebug.showRaiders, v -> RaidDebug.showRaiders = v);
+		y = toggle(x + hw + 4, y - gap, hw, h, "주민 표시", RaidDebug.showVillagers, v -> RaidDebug.showVillagers = v);
+		y = toggle(x, y, hw, h, "추적 범위·침대", RaidDebug.showRanges, v -> RaidDebug.showRanges = v);
+		y = toggle(x + hw + 4, y - gap, hw, h, "액션바", RaidDebug.actionBar, v -> RaidDebug.actionBar = v);
+		y = toggle(x, y, hw, h, "줄: 목표", RaidDebug.lineGoal, v -> RaidDebug.lineGoal = v);
+		y = toggle(x + hw + 4, y - gap, hw, h, "줄: 대상", RaidDebug.lineTarget, v -> RaidDebug.lineTarget = v);
+		y = toggle(x, y, hw, h, "줄: 주민 거리", RaidDebug.lineVillager, v -> RaidDebug.lineVillager = v);
+		y = toggle(x + hw + 4, y - gap, hw, h, "줄: 체력", RaidDebug.lineHealth, v -> RaidDebug.lineHealth = v);
+		y = toggle(x, y, hw, h, "줄: 마을", RaidDebug.lineVillage, v -> RaidDebug.lineVillage = v);
+		y = toggle(x + hw + 4, y - gap, hw, h, "줄: 길", RaidDebug.linePath, v -> RaidDebug.linePath = v);
+		y += 6;
 
 		this.addRenderableWidget(Button.builder(Component.literal("← 골렘 화면"), b -> Minecraft.getInstance().setScreenAndShow(new GolemLabScreen())).bounds(x, y, w / 2 - 2, h).build());
 		this.addRenderableWidget(Button.builder(Component.literal("닫기"), b -> this.onClose()).bounds(x + w / 2 + 2, y, w / 2 - 2, h).build());
+	}
+
+	private int toggle(int x, int y, int w, int h, String label, boolean on, Consumer<Boolean> set) {
+		this.addRenderableWidget(Button.builder(Component.literal(label + ": " + (on ? "켬" : "끔")), b -> {
+			set.accept(!on);
+			Config.save();
+			this.rebuildWidgets();
+		}).bounds(x, y, w, h).build());
+		return y + 20;
 	}
 
 	@Override

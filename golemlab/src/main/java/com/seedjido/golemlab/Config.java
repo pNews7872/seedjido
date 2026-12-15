@@ -37,6 +37,14 @@ public final class Config {
 		RaidLab.ffRate = parseInt(p.getProperty("raid_ff_rate"), RaidLab.ffRate);
 		RaidLab.show = Boolean.parseBoolean(p.getProperty("raid_show", String.valueOf(RaidLab.show)));
 		RaidLab.showSecond = parseInt(p.getProperty("raid_show_second"), RaidLab.showSecond);
+		String[] f = p.getProperty("raid_debug", "").split(",");
+		if (f.length == 10) {
+			boolean[] b = new boolean[10];
+			for (int i = 0; i < 10; i++) b[i] = "1".equals(f[i]);
+			RaidDebug.showRaiders = b[0]; RaidDebug.showVillagers = b[1]; RaidDebug.showRanges = b[2]; RaidDebug.actionBar = b[3];
+			RaidDebug.lineGoal = b[4]; RaidDebug.lineTarget = b[5]; RaidDebug.lineVillager = b[6]; RaidDebug.lineHealth = b[7];
+			RaidDebug.lineVillage = b[8]; RaidDebug.linePath = b[9];
+		}
 	}
 
 	public static void save() {
@@ -53,6 +61,11 @@ public final class Config {
 		p.setProperty("raid_ff_rate", String.valueOf(RaidLab.ffRate));
 		p.setProperty("raid_show", String.valueOf(RaidLab.show));
 		p.setProperty("raid_show_second", String.valueOf(RaidLab.showSecond));
+		boolean[] b = {RaidDebug.showRaiders, RaidDebug.showVillagers, RaidDebug.showRanges, RaidDebug.actionBar,
+				RaidDebug.lineGoal, RaidDebug.lineTarget, RaidDebug.lineVillager, RaidDebug.lineHealth, RaidDebug.lineVillage, RaidDebug.linePath};
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < b.length; i++) { if (i > 0) sb.append(','); sb.append(b[i] ? '1' : '0'); }
+		p.setProperty("raid_debug", sb.toString());
 		try {
 			Files.createDirectories(file().getParent());
 			try (Writer w = Files.newBufferedWriter(file())) { p.store(w, "Golem Lab settings"); }

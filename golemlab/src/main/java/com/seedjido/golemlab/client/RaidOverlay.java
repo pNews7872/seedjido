@@ -1,6 +1,11 @@
 package com.seedjido.golemlab.client;
 
+import com.seedjido.golemlab.RaidDebug;
 import com.seedjido.golemlab.RaidLab;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.entity.Entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
@@ -23,6 +28,7 @@ public final class RaidOverlay {
 	}
 
 	public static void emit(double camX, double camY, double camZ) {
+		emitDebug();
 		if (!RaidLab.show) return;
 		BlockPos c = RaidLab.center;
 		int only = RaidLab.showSecond;
@@ -55,6 +61,61 @@ public final class RaidOverlay {
 		if (c != null && only >= 0) {
 			float r = 32.0f * (0.22f * only - 0.24f);
 			if (r > 0.5f) Gizmos.circle(new Vec3(c.getX() + 0.5, c.getY() + 0.5, c.getZ() + 0.5), r, GizmoStyle.stroke(0xFFFFE040, 2.0f));
+		}
+	}
+
+	static final float TEXT_SCALE = 0.4f;
+
+	/** Head-top text for raiders and villagers, range circles, lines to targets, beds and path ends. */
+	static void emitDebug() {
+		ClientLevel cl = Minecraft.getInstance().level;
+		if (cl == null) return;
+		boolean raiders = RaidDebug.showRaiders, vills = RaidDebug.showVillagers, ranges = RaidDebug.showRanges;
+		if (raiders || ranges) {
+			for (RaidDebug.MobInfo m : RaidDebug.mobs) {
+				Entity e = cl.getEntity(m.id());
+				Vec3 at = e != null ? e.position() : new Vec3(m.x(), m.y(), m.z());
+				if (raiders && e != null) {
+					var lines = m.lines();
+					int n = lines.size();
+					for (int i = 0; i < n; i++) {
+						// line 0 is drawn lowest, so feed the list bottom-up to keep the name on top
+						RaidDebug.Line l = lines.get(n - 1 - i);
+						Gizmos.billboardTextOverMob(e, i, l.text(), l.color(), TEXT_SCALE);
+					}
+				}
+				if (raiders) {
+					Vec3 eye = at.add(0, 1.2, 0);
+					if (m.targetPos() != null) Gizmos.line(eye, m.targetPos().add(0, 1.0, 0), 0xFFFF5050, 2.0f);
+					if (m.navTarget() != null) Gizmos.line(at.add(0, 0.1, 0), m.navTarget().add(0, 0.1, 0), m.navReach() ? 0xFF60FF60 : 0xFFFF6060, 2.0f);
+					if (m.bed() != null) {
+						Gizmos.line(eye, Vec3.atCenterOf(m.bed()), 0xFFFFE040, 1.5f);
+						Gizmos.cuboid(new AABB(m.bed()).inflate(0.05), GizmoStyle.stroke(0xFFFFE040, 2.0f));
+					}
+				}
+				if (ranges) {
+					Gizmos.circle(at.add(0, 0.05, 0), m.range(), GizmoStyle.stroke(m.villagerInRange() ? 0xC0FF5050 : 0xC060FF60, 1.5f));
+				}
+			}
+		}
+		if (ranges) {
+			for (BlockPos b : RaidDebug.bedsInReach)
+				Gizmos.cuboid(new AABB(b).inflate(0.1), GizmoStyle.strokeAndFill(0xFFFFE040, 2.0f, 0x30FFE040));
+		}
+		if (vills) {
+			for (RaidDebug.VilInfo v : RaidDebug.villagers) {
+				Entity e = cl.getEntity(v.id());
+				if (e == null) continue;
+				var lines = v.lines();
+				int n = lines.size();
+				for (int i = 0; i < n; i++) {
+					RaidDebug.Line l = lines.get(n - 1 - i);
+					Gizmos.billboardTextOverMob(e, i, l.text(), l.color(), TEXT_SCALE);
+				}
+				Vec3 at = e.position().add(0, 1.0, 0);
+				if (v.job() != null) Gizmos.line(at, Vec3.atCenterOf(v.job()), 0xFF60FF60, 1.5f);
+				if (v.home() != null) Gizmos.line(at, Vec3.atCenterOf(v.home()), 0xFF60C0FF, 1.5f);
+			}
 		}
 	}
 }
