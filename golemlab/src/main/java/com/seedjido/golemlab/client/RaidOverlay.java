@@ -64,7 +64,7 @@ public final class RaidOverlay {
 		}
 	}
 
-	static final float TEXT_SCALE = 0.4f;
+	static final float TEXT_SCALE = 0.32f; // same as the game's own brain debug text
 
 	/** Head-top text for raiders and villagers, range circles, lines to targets, beds and path ends. */
 	static void emitDebug() {
