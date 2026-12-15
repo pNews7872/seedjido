@@ -21,5 +21,6 @@ public abstract class ServerLevelMixin {
 	@Inject(method = "tick", at = @At("TAIL"))
 	private void golemlab$tickTail(BooleanSupplier haveTime, CallbackInfo ci) {
 		Recorder.levelTickEnd((ServerLevel) (Object) this);
+		com.seedjido.golemlab.RaidLab.levelTickEnd((ServerLevel) (Object) this);
 	}
 }

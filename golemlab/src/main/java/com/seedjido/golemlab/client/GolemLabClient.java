@@ -33,6 +33,7 @@ public class GolemLabClient implements ClientModInitializer {
 
 	/** Called while the debug renderer collects this frame's gizmos. */
 	public static void emitGizmos(double camX, double camY, double camZ) {
+		RaidOverlay.emit(camX, camY, camZ);
 		boolean showDetect = Config.showDetect, showSpawn = Config.showSpawn, nearOnly = Config.nearOnly;
 		if (!showDetect && !showSpawn) return;
 		var list = Recorder.snapshots;

@@ -15,5 +15,6 @@ public abstract class MinecraftServerMixin {
 	@Inject(method = "stopServer", at = @At("HEAD"))
 	private void golemlab$stop(CallbackInfo ci) {
 		Recorder.stopAll(null);
+		com.seedjido.golemlab.RaidLab.serverStopping();
 	}
 }

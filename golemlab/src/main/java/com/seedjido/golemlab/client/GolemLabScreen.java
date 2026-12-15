@@ -108,6 +108,8 @@ public class GolemLabScreen extends Screen {
 		y += gap;
 
 		this.addRenderableWidget(Button.builder(Component.literal("닫기"), b -> this.onClose()).bounds(x, y, w, h).build());
+		y += gap + 4;
+		this.addRenderableWidget(Button.builder(Component.literal("레이드 연구 화면 →"), b -> Minecraft.getInstance().setScreenAndShow(new RaidLabScreen())).bounds(x, y, w, h).build());
 	}
 
 	private static String trim(double d) {

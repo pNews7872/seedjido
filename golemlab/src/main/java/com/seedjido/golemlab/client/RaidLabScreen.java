@@ -1,0 +1,136 @@
+package com.seedjido.golemlab.client;
+
+import java.util.List;
+import java.util.function.Consumer;
+
+import com.seedjido.golemlab.RaidLab;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+
+public class RaidLabScreen extends Screen {
+	private static final int[] RATES = {200, 500, 1000, 2000, 5000};
+	private boolean lastRunning = RaidLab.running, lastScan = RaidLab.blockScanRunning();
+
+	public RaidLabScreen() {
+		super(Component.literal("Raid Lab"));
+	}
+
+	private int panelX() { return Math.max(this.width - 225, this.width / 2 + 10); }
+
+	private static void onServer(Consumer<MinecraftServer> job) {
+		MinecraftServer s = Minecraft.getInstance().getSingleplayerServer();
+		if (s != null) s.execute(() -> job.accept(s));
+	}
+
+	@Override
+	protected void init() {
+		int w = 210, x = panelX(), y = 10, h = 20, gap = 23;
+		boolean single = Minecraft.getInstance().getSingleplayerServer() != null;
+
+		this.addRenderableWidget(Button.builder(Component.literal("나쁜 징조 레벨: " + RaidLab.omenLevel), b -> {
+			RaidLab.omenLevel = RaidLab.omenLevel % 5 + 1;
+			this.rebuildWidgets();
+		}).bounds(x, y, w, h).build());
+		y += gap;
+
+		Button start = Button.builder(Component.literal(RaidLab.running ? "레이드 끝내기 (습격자 제거)" : "레이드 시작 (불길한 병과 같게)"), b -> {
+			if (RaidLab.running) onServer(RaidLab::stopRaid); else onServer(RaidLab::startRaid);
+		}).bounds(x, y, w, h).build();
+		start.active = single;
+		this.addRenderableWidget(start);
+		y += gap;
+
+		if (!RaidLab.running) {
+			Button stop = Button.builder(Component.literal("근처 레이드/징조 강제 종료"), b -> onServer(RaidLab::stopRaid)).bounds(x, y, w, h).build();
+			stop.active = single;
+			this.addRenderableWidget(stop);
+			y += gap;
+		}
+
+		this.addRenderableWidget(Button.builder(Component.literal("웨이브 사이도 빨리 감기: " + (RaidLab.ffBetween ? "켜짐" : "꺼짐")), b -> {
+			RaidLab.ffBetween = !RaidLab.ffBetween;
+			this.rebuildWidgets();
+		}).bounds(x, y, w, h).build());
+		y += gap;
+
+		this.addRenderableWidget(Button.builder(Component.literal("빨리 감기 틱 속도: " + RaidLab.ffRate), b -> {
+			int next = RATES[0];
+			for (int i = 0; i < RATES.length; i++) if (RATES[i] == RaidLab.ffRate) next = RATES[(i + 1) % RATES.length];
+			RaidLab.ffRate = next;
+			this.rebuildWidgets();
+		}).bounds(x, y, w, h).build());
+		y += gap + 6;
+
+		Button scan = Button.builder(Component.literal("스폰 위치 검사 (지금 상태로)"), b -> onServer(RaidLab::ringScan)).bounds(x, y, w, h).build();
+		scan.active = single;
+		this.addRenderableWidget(scan);
+		y += gap;
+
+		int sec = RaidLab.showSecond;
+		this.addRenderableWidget(Button.builder(Component.literal("표시할 초: " + (sec < 0 ? "전부" : sec + "초 (반경 " + String.format("%.1f", 32.0f * (0.22f * sec - 0.24f)) + ")")), b -> {
+			int s = RaidLab.showSecond;
+			RaidLab.showSecond = s < 0 ? 15 : s - 1; // 15 .. 0, then back to all (-1)
+			this.rebuildWidgets();
+		}).bounds(x, y, w, h).build());
+		y += gap;
+
+		this.addRenderableWidget(Button.builder(Component.literal("레이드 표시: " + (RaidLab.show ? "켜짐" : "꺼짐")), b -> {
+			RaidLab.show = !RaidLab.show;
+			this.rebuildWidgets();
+		}).bounds(x, y, w, h).build());
+		y += gap;
+
+		this.addRenderableWidget(Button.builder(Component.literal("표시 지우기"), b -> RaidLab.clearOverlay()).bounds(x, y, w, h).build());
+		y += gap + 6;
+
+		Button blocks = Button.builder(Component.literal(RaidLab.blockScanRunning() ? "블록 검사 중..." : "블록 검사 (머리 위 7칸)"), b -> onServer(RaidLab::startBlockScan)).bounds(x, y, w, h).build();
+		blocks.active = single && !RaidLab.blockScanRunning();
+		this.addRenderableWidget(blocks);
+		y += gap + 6;
+
+		this.addRenderableWidget(Button.builder(Component.literal("← 골렘 화면"), b -> Minecraft.getInstance().setScreenAndShow(new GolemLabScreen())).bounds(x, y, w / 2 - 2, h).build());
+		this.addRenderableWidget(Button.builder(Component.literal("닫기"), b -> this.onClose()).bounds(x + w / 2 + 2, y, w / 2 - 2, h).build());
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+		if (lastRunning != RaidLab.running || lastScan != RaidLab.blockScanRunning()) {
+			lastRunning = RaidLab.running;
+			lastScan = RaidLab.blockScanRunning();
+			this.rebuildWidgets();
+		}
+	}
+
+	@Override
+	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+		super.extractRenderState(g, mouseX, mouseY, partialTick);
+		int white = 0xFFFFFFFF, grey = 0xFFB0B0B0, yellow = 0xFFFFE040;
+		int x = 10, y = 10;
+		g.text(this.font, "Raid Lab", x, y, white); y += 14;
+		if (Minecraft.getInstance().getSingleplayerServer() == null) {
+			g.text(this.font, "싱글플레이 월드에서만 쓸 수 있어요.", x, y, grey);
+			return;
+		}
+		for (String s : RaidLab.status) { g.text(this.font, s, x, y, white); y += 12; }
+		if (!RaidLab.message.isEmpty()) { y += 4; g.text(this.font, RaidLab.message, x, y, yellow); y += 12; }
+		if (!RaidLab.blockScanText.isEmpty()) { g.text(this.font, RaidLab.blockScanText, x, y, grey); y += 12; }
+		List<String> lines = RaidLab.scanLines;
+		if (!lines.isEmpty()) {
+			y += 6;
+			for (String s : lines) { g.text(this.font, s, x, y, white); y += 11; }
+		}
+		y += 6;
+		g.text(this.font, "초록 가능 · 빨강 바닥/공간 불가 · 파랑 마을 안(8초 이상 남았을 때 금지)", x, y, grey); y += 11;
+		g.text(this.font, "주황 높이차 · 보라 청크 · 노란 기둥 중심 · 분홍 점유 POI · 흰 기둥 실제 웨이브", x, y, grey); y += 11;
+		g.text(this.font, "하늘색 상자 = 대기 중 찾은 스폰 위치 · 청록 테두리 = 마을 구역", x, y, grey);
+	}
+
+	@Override
+	public boolean isPauseScreen() { return false; }
+}
