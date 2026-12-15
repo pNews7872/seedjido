@@ -404,6 +404,8 @@ header.hd { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; wid
 #tabMap[aria-selected="true"] { background-position: 100% 0; }
 #tabSearch { background-image: linear-gradient(90deg, var(--ink) 50%, var(--dim) 50%); background-position: 100% 0; }
 #tabSearch[aria-selected="true"] { background-position: 0% 0; }
+#tabResearch { background-image: linear-gradient(90deg, var(--ink) 50%, var(--dim) 50%); background-position: 100% 0; }
+#tabResearch[aria-selected="true"] { background-position: 0% 0; }
 .htitle button[aria-selected="true"] { transition-delay: .2s; cursor: default; }
 .htitle button[aria-selected="false"]:hover { filter: brightness(1.6); }
 .htitle button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
@@ -611,3 +613,27 @@ select.dd-native { display: none !important; }
 .footnav { margin-bottom: 6px; font-size: 13px; }
 .adslot { max-width: 728px; margin: 24px auto 0; padding: 0 16px; text-align: center; }
 .adslot:empty { display: none; }
+
+/* 연구 탭: 연구 글 카드 목록 (지금은 철공장 하나) */
+#viewResearch { min-height: 78vh; }
+.rlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px; padding: 4px 0 8px; }
+.rcard { display: grid; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; color: var(--ink); text-decoration: none; transition: border-color .15s, transform .15s; }
+.rcard:hover { border-color: var(--accent); transform: translateY(-2px); }
+.rcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.rcard img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: var(--chip); }
+.rcard .rbody { display: grid; gap: 6px; padding: 14px 16px 16px; }
+.rcard .rtitle { font-size: 19px; font-weight: 800; }
+.rcard .rdesc { color: var(--muted); font-size: 14.5px; line-height: 1.6; }
+.rcard .rgo { color: var(--accent); font-weight: 700; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { .rcard { transition: none; } .rcard:hover { transform: none; } }
+.hver[hidden], .hseed[hidden] { display: none !important; }
+
+/* 한국어 첫 화면: 탭 글자들은 뚫린 구멍이고, 그 뒤에 진한 사각형 하나가 움직이며 고른 탭 글자를 채움 */
+.htitle.pill { --dim: color-mix(in srgb, var(--ink) 26%, transparent); position: relative; width: fit-content; color: transparent; -webkit-text-fill-color: transparent;
+  background: linear-gradient(var(--ink), var(--ink)) no-repeat var(--px, 0px) 0 / var(--pw, 0px) 100%, var(--dim);
+  -webkit-background-clip: text; background-clip: text;
+  transition: background-position .45s cubic-bezier(.6,0,.3,1), background-size .45s cubic-bezier(.6,0,.3,1); }
+.htitle.pill.still { transition: none; }
+.htitle.pill button, .htitle.pill button[aria-selected] { background: none !important; color: transparent; -webkit-text-fill-color: transparent; transition: none; }
+.htitle.pill button[aria-selected="false"]:hover { filter: none; }
+@media (prefers-reduced-motion: reduce) { .htitle.pill { transition: none; } }

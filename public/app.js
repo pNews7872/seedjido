@@ -723,22 +723,42 @@ function parseSeed(text) {
 const split = u => [Number(u & 0xffffffffn), Number(u >> 32n)];
 
 /* ---------------- tabs ---------------- */
+const TABS = ["map", "search", "research"], TAB_ID = { map: ["tabMap", "viewMap"], search: ["tabSearch", "viewSearch"], research: ["tabResearch", "viewResearch"] };
+const INK_DIM = "linear-gradient(90deg, var(--ink) 50%, var(--dim) 50%)", DIM_INK = "linear-gradient(90deg, var(--dim) 50%, var(--ink) 50%)";
+function paintTab(b, img, pos, anim) { b.style.transition = anim ? "" : "none"; b.style.backgroundImage = img; b.style.backgroundPosition = pos; }
 function showTab(which) {
   const map = which === "map";
-  const was = $("viewMap").hidden ? "search" : "map";
-  if (was !== which) {   // 지도 → 찾기는 오른쪽에서, 찾기 → 지도는 왼쪽에서 밀려 들어옴
-    const cls = map ? "inL" : "inR";
-    [$(map ? "viewMap" : "viewSearch"), document.querySelector(`.hdesc[data-for="${which}"]`)].forEach(el => { el.classList.remove("inR", "inL"); void el.offsetWidth; el.classList.add(cls); el.addEventListener("animationend", () => el.classList.remove(cls), { once: true }); });
+  const was = TABS.find(t => !$(TAB_ID[t][1]).hidden) || "map";
+  if (was !== which) {   // 오른쪽 탭으로 가면 오른쪽에서, 왼쪽 탭으로 가면 왼쪽에서 밀려 들어옴
+    const right = TABS.indexOf(which) > TABS.indexOf(was), cls = right ? "inR" : "inL";
+    [$(TAB_ID[which][1]), document.querySelector(`.hdesc[data-for="${which}"]`)].forEach(el => { el.classList.remove("inR", "inL"); void el.offsetWidth; el.classList.add(cls); el.addEventListener("animationend", () => el.classList.remove(cls), { once: true }); });
+    // 글자색이 가는 방향으로 옮겨 가도록: 떠나는 탭과 들어오는 탭의 그라데이션을 방향에 맞게 먼저 바꿔 두고 움직임
+    const L = $(TAB_ID[was][0]), E = $(TAB_ID[which][0]);
+    if (document.querySelector(".htitle.pill")) {} else if (right) { paintTab(L, DIM_INK, "100% 0", false); paintTab(E, INK_DIM, "100% 0", false); }
+    else { paintTab(L, INK_DIM, "0% 0", false); paintTab(E, DIM_INK, "0% 0", false); }
+    if (!document.querySelector(".htitle.pill")) { void L.offsetWidth;
+    const to = right ? "0% 0" : "100% 0";
+    paintTab(L, L.style.backgroundImage, to, true); paintTab(E, E.style.backgroundImage, to, true); }
   }
   document.querySelectorAll(".hdesc").forEach(p => p.hidden = p.dataset.for !== which);
   document.querySelector(".hseed").hidden = !map;   // 시드 입력은 지도에서만 (찾기는 버전만)
-  $("tabSearch").setAttribute("aria-selected", map ? "false" : "true");
-  $("tabMap").setAttribute("aria-selected", map ? "true" : "false");
-  $("viewSearch").hidden = map; $("viewMap").hidden = !map;
+  document.querySelector(".hver").hidden = which === "research";   // 연구 탭에는 버전 고르기도 필요 없음
+  TABS.forEach(t => { $(TAB_ID[t][0]).setAttribute("aria-selected", t === which ? "true" : "false"); $(TAB_ID[t][1]).hidden = t !== which; });
+  placePill(true);
   if (map) { if (!mapState.loaded) openMapSeed($("mapSeed").value); else resizeMap(); }
 }
+function placePill(anim) {   // 탭 글자 뒤 진한 사각형을 고른 탭 자리로 (글자 모양대로만 보임)
+  const h = document.querySelector(".htitle.pill"); if (!h) return;
+  const b = h.querySelector('button[aria-selected="true"]'); if (!b) return;
+  if (!anim) h.classList.add("still");
+  h.style.setProperty("--px", b.offsetLeft - h.clientLeft + "px"); h.style.setProperty("--pw", b.offsetWidth + "px");
+  if (!anim) { void h.offsetWidth; h.classList.remove("still"); }
+}
+window.addEventListener("resize", () => placePill(false));
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => placePill(false));
 $("tabSearch").addEventListener("click", () => showTab("search"));
 $("tabMap").addEventListener("click", () => showTab("map"));
+$("tabResearch").addEventListener("click", () => showTab("research"));
 
 /* ---------------- search: chips ---------------- */
 let selected = [], selS = [];
@@ -4051,7 +4071,12 @@ let lastView = null; try { lastView = JSON.parse(localStorage.getItem("lastView"
 // 보던 차원·위치는 지도를 처음 열 때 바로 적용 (오버월드를 먼저 그렸다가 바꾸지 않게)
 { const hs = readHash() || lastView;
   if (hs) { if ([0, -1, 1].includes(hs.d) && hs.d !== mapState.dim) setDim(hs.d); mapState.initView = hs; } }
-showTab("map");
+{ let r = location.hash === "#research"; try { if (sessionStorage.getItem("openTab") === "research") { r = true; sessionStorage.removeItem("openTab"); } } catch (e) {}
+  if (r) { const sk = $("tabMap"), rk = $("tabResearch"); ["viewMap", "viewSearch"].forEach(v => $(v).hidden = true); $("viewResearch").hidden = false;
+    document.querySelectorAll(".hdesc").forEach(p => p.hidden = p.dataset.for !== "research"); document.querySelector(".hseed").hidden = true; document.querySelector(".hver").hidden = true;
+    sk.setAttribute("aria-selected", "false"); rk.setAttribute("aria-selected", "true"); [sk, rk].forEach(b => b.style.transition = "none"); void rk.offsetWidth; requestAnimationFrame(() => [sk, rk].forEach(b => b.style.transition = "")); }
+  else showTab("map");
+  placePill(false); }
 { let on = false; try { on = localStorage.getItem("gameLink") === "1"; } catch (e) {} if (on && !ED) linkSet(true); linkEdUI(); }   // 게임 연동을 켜 둔 채 새로고침하면 다시 켬
 
 // 조각 조립식(지그소) 구조물 조립기 — 자바 에디션 JigsawPlacement를 그대로 따라 함.
