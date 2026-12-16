@@ -240,7 +240,7 @@ public final class RaidLab {
 		if (sped) {
 			server.tickRateManager().setTickRate(prevRate);
 			// drop the ticks the server fell behind while fast-forwarding, or it races through them at the normal rate
-			((com.seedjido.golemlab.mixin.MinecraftServerAccessor) server).golemlab$setNextTickTime(System.nanoTime());
+			((com.seedjido.golemlab.mixin.MinecraftServerAccessor) server).golemlab$setNextTickTime(net.minecraft.util.Util.getNanos()); // the server's own clock, not System.nanoTime
 			sped = false;
 		}
 	}
