@@ -34,6 +34,7 @@ public final class Config {
 		lastScreen = p.getProperty("last_screen", lastScreen);
 		RaidLab.omenLevel = Math.max(1, Math.min(5, parseInt(p.getProperty("raid_omen_level"), RaidLab.omenLevel)));
 		RaidLab.ffBetween = Boolean.parseBoolean(p.getProperty("raid_ff_between", String.valueOf(RaidLab.ffBetween)));
+		RaidLab.ffAll = Boolean.parseBoolean(p.getProperty("raid_ff_all", String.valueOf(RaidLab.ffAll)));
 		RaidLab.ffRate = parseInt(p.getProperty("raid_ff_rate"), RaidLab.ffRate);
 		RaidLab.show = Boolean.parseBoolean(p.getProperty("raid_show", String.valueOf(RaidLab.show)));
 		RaidLab.showSecond = parseInt(p.getProperty("raid_show_second"), RaidLab.showSecond);
@@ -60,6 +61,7 @@ public final class Config {
 		p.setProperty("last_screen", lastScreen);
 		p.setProperty("raid_omen_level", String.valueOf(RaidLab.omenLevel));
 		p.setProperty("raid_ff_between", String.valueOf(RaidLab.ffBetween));
+		p.setProperty("raid_ff_all", String.valueOf(RaidLab.ffAll));
 		p.setProperty("raid_ff_rate", String.valueOf(RaidLab.ffRate));
 		p.setProperty("raid_show", String.valueOf(RaidLab.show));
 		p.setProperty("raid_show_second", String.valueOf(RaidLab.showSecond));

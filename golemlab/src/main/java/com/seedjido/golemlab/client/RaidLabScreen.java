@@ -81,8 +81,13 @@ public class RaidLabScreen extends Screen {
 		this.addRenderableWidget(reset);
 		y += gap * 2;
 
-		this.addRenderableWidget(Button.builder(Component.literal("웨이브 사이도 빨리 감기: " + (RaidLab.ffBetween ? "켜짐" : "꺼짐")), b -> {
-			RaidLab.ffBetween = !RaidLab.ffBetween;
+		String ffLabel = RaidLab.ffAll ? "전부 (전투 포함)" : RaidLab.ffBetween ? "대기 + 웨이브 사이" : "첫 웨이브 전 대기만";
+		this.addRenderableWidget(Button.builder(Component.literal("빨리 감기: " + ffLabel), b -> {
+			// cycle: waiting only -> + between waves -> everything
+			if (RaidLab.ffAll) { RaidLab.ffAll = false; RaidLab.ffBetween = false; }
+			else if (RaidLab.ffBetween) RaidLab.ffAll = true;
+			else RaidLab.ffBetween = true;
+			Config.save();
 			this.rebuildWidgets();
 		}).bounds(x, y, w, h).build());
 		y += gap;

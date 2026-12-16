@@ -49,6 +49,7 @@ public final class RaidLab {
 	// ---------- settings (client writes, server reads) ----------
 	public static volatile int omenLevel = 1;          // 1..5, like the ominous bottle level
 	public static volatile boolean ffBetween = true;    // also fast-forward the 15 s between waves
+	public static volatile boolean ffAll = false;       // fast-forward the whole raid, fights included
 	public static volatile int ffRate = 1000;           // tick rate while fast-forwarding
 	public static volatile boolean show = true;
 	public static volatile int showSecond = -1;         // -1 = every second, else 15..0
@@ -352,6 +353,7 @@ public final class RaidLab {
 		boolean want = raidOmen || (badOmen && raid == null && level.isVillage(pp));
 		if (raid != null && !raid.isOver() && !raid.isStopped() && cd > FF_MARGIN && alive == 0 && (!raid.hasFirstWaveSpawned() || ffBetween)) want = true;
 		if (raid != null && raid.isOver() && autoActive) want = true; // victory celebration (30 s) before the next raid
+		if (ffAll && (raid != null || raidOmen || badOmen || autoActive)) want = true; // everything, fights included
 		if (want && !sped && !Recorder.autoActive) {
 			prevRate = server.tickRateManager().tickrate();
 			server.tickRateManager().setTickRate(ffRate);
