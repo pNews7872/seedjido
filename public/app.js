@@ -2825,9 +2825,11 @@ function jigsawLoot(st, D, x, z, rdq) {
 const LOOT_ST = new Set([5, 25, 13, 1, 2, 4, 7, 10, 11, 12, 14, 15, 18, 19, 21, 121, 26, 27]);
 let lastPieces = null;
 const PLAN_ST = new Set([5, 13, 25, 27, 19, 21, 121, 18]);
-const BED_PLAN = new Set([27, 18, 21, 121]);
+const BED_PLAN = new Set([27, 18, 21, 121, 25]);
 // 평면도·상자 버튼을 보여 줄지: 자바·베드락 공용 판단 (판마다 되는 구조물만 다름)
-function planOK(st) { return PLAN_ST.has(st) && (ED ? BED_PLAN.has(st) && MCV >= 0 : MCV === LATEST); }
+function planOK(st) { return PLAN_ST.has(st) && (ED ? BED_PLAN.has(st) && MCV >= 0 && (st !== 25 || MCV_IDX === 8) : MCV === LATEST); }   // 베드락 시련의 회당은 최신판만 월드로 확인
+// 베드락 시련의 회당: 자바 1.21.1 조각 데이터에서 빈 항아리 템플릿만 빠진 것 (월드 5개·회당 161곳 조각 전부 일치)
+const planTN = t => t === 25 && typeof ED !== "undefined" && ED ? "trial_chambers_bedrock" : PLAN_TN[t];
 function lootOK(st) { if (ED) return BED_LOOT_ST.has(st) && MCV_IDX === 8; return LOOT_ST.has(st) && MCV >= 16 && !(st === 12 && MCV < 22) && (MCV === LATEST || ![13, 5, 25].includes(st) || (st === 5 && MCV === 19)); }   // 베드락: 베드락 조각 배치로 그리는 평면도
 function bedLootChests(st, x, z) {
   let list = bedSpots(mapState.lo, st, x, z).map(([tb, cx, cz, k, sx, sz]) => [tb, cx, undefined, cz, bedChunkSeed(mapState.lo, sx ?? cx >> 4, sz ?? cz >> 4, k) >>> 1]);
@@ -2849,7 +2851,7 @@ function bedLootChests(st, x, z) {
   });
 }
 async function lootChests(st, x, z) {
-  if (typeof ED !== "undefined" && ED) return bedLootChests(st, x, z);
+  if (typeof ED !== "undefined" && ED) { if (st === 25) { lastPieces = await planPieces(25, x, z); return []; } return bedLootChests(st, x, z); }   // 베드락 회당: 평면도 조각만 (상자 내용물은 아직)
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
   const rdq = q => { const u = new Uint8Array(hoverEx.memory.buffer, q); let n = 0; while (u[n]) n++; return new TextDecoder().decode(u.slice(0, n)); };
   let txt;
@@ -2949,7 +2951,7 @@ const PLAN_TN = { 13: "ancient_city", 25: "trial_chambers", 5: "village", 19: "b
 async function planPieces(st, x, z) {
   const seed = BigInt.asIntN(64, (BigInt(mapState.hi >>> 0) << 32n) | BigInt(mapState.lo >>> 0));
   if (st === 13) { const asm = ancientCityLoot.asm || (ancientCityLoot.asm = makeAssembler(AC_DATA)); return asm(seed, x >> 4, z >> 4, { startPool: "ancient_city/city_center", startJigsaw: "minecraft:city_anchor", y: -27, maxDepth: 7, maxDist: 116 }) || []; }
-  const D = await jigsawData(PLAN_TN[st]);
+  const D = await jigsawData(planTN(st));
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
   if (st === 25) return D.asm(seed, x >> 4, z >> 4, { startPool: "trial_chambers/chamber/end", yMin: -40, yMax: -20, maxDepth: 20, maxDist: 116, pad: [10, 10], aliases: D.d.A }) || [];
   const ty = ["plains", "desert", "savanna", "taiga", "snowy"][hoverEx.subtype_flag(5, x, z) & 7] || "plains";
@@ -3110,7 +3112,7 @@ async function openPlan(st, x, z) {
   PLAN.tsize = {}; PLAN.topsBy = {};
   for (const t of new Set(members.map(m => m.st))) {
     const tn = PLAN_TN[t]; if (!tn) continue;
-    Object.assign(PLAN.tsize, Object.fromEntries(Object.entries((t === 13 ? AC_DATA : (await jigsawData(tn)).d).T).map(([k, v]) => [k, v.s])));
+    Object.assign(PLAN.tsize, Object.fromEntries(Object.entries((t === 13 ? AC_DATA : (await jigsawData(planTN(t))).d).T).map(([k, v]) => [k, v.s])));
     try { PLAN.topsBy[t] = await topsData(tn); } catch (e) {}
   }
   planSetup();
@@ -3286,9 +3288,17 @@ function planRaster() {
   let lo = 32767, hi = -32768; for (let k = 0; k < W * H; k++) if (cb[k] >= 0) { lo = Math.min(lo, hy[k]); hi = Math.max(hi, hy[k]); }
   for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
     const k = z * W + x; if (cb[k] < 0) continue;
-    const c = cbT[k].col[cb[k]], n = z > 0 && cb[k - W] >= 0 ? hy[k - W] : hy[k];
-    let f = hy[k] > n ? 1.08 : hy[k] < n ? 0.72 : 0.9;           // 지도처럼 북쪽 이웃보다 높으면 밝게
-    f *= 0.7 + 0.3 * (hi > lo ? (hy[k] - lo) / (hi - lo) : 1);     // 낮은 곳은 어둡게
+    const c = cbT[k].col[cb[k]], h0 = hy[k];
+    // 높이 음영: 북서쪽에서 빛이 온다고 보고 북·서 이웃과의 높이 차로 밝기 (경사가 클수록 진하게)
+    const hn = z > 0 && cb[k - W] >= 0 ? hy[k - W] : h0, hw = x > 0 && cb[k - 1] >= 0 ? hy[k - 1] : h0;
+    const sl = Math.max(-4, Math.min(4, (h0 - hn) + (h0 - hw)));
+    let f = 0.92 + sl * 0.06;
+    // 그림자: 북서쪽 6칸 안에 이 칸보다 충분히 높은 블록이 있으면 그늘
+    for (let t = 1; t <= 6; t++) { const xx = x - t, zz = z - t; if (xx < 0 || zz < 0) break; const q = zz * W + xx; if (cb[q] >= 0 && hy[q] - h0 >= t + 1) { f *= 0.72 + 0.04 * t; break; } }
+    // 낮은 데로 떨어지는 가장자리(남·동 이웃이 더 낮음)는 테두리처럼 조금 어둡게
+    const hs = z < H - 1 && cb[k + W] >= 0 ? hy[k + W] : -32768, he = x < W - 1 && cb[k + 1] >= 0 ? hy[k + 1] : -32768;
+    if (h0 - Math.max(hs, he) >= 2 && Math.max(hs, he) > -32768) f *= 0.88;
+    f *= 0.72 + 0.28 * (hi > lo ? (h0 - lo) / (hi - lo) : 1);     // 낮은 곳은 어둡게
     if (cutK[k] && hy[k] >= (fy !== null ? fy : -1e9)) f *= 0.82;   // 잘린 단면은 살짝 어둡게
     let r = c[0] * f, gg = c[1] * f, bl = c[2] * f;
     if (cb2[k] >= 0) { const c2 = cbT2[k].col[cb2[k]], f2 = 0.7 + 0.3 * (hi > lo ? (hy2[k] - lo) / (hi - lo) : 1), A = 0.3;   // 위 구조물 30%, 아래 구조물 70%
@@ -3296,6 +3306,7 @@ function planRaster() {
     d[k * 4] = Math.min(255, r); d[k * 4 + 1] = Math.min(255, gg); d[k * 4 + 2] = Math.min(255, bl); d[k * 4 + 3] = 255;
   }
   g.putImageData(im, 0, 0);
+  P.rh = hy; P.rb = cb; P.rbT = cbT;   // 확대했을 때 격자·블록 경계를 그리려고 남겨 둠
   P.rkey = key; P.raster = cv; return cv;
 }
 // 주변 지형: 땅속 구조물은 높이 Y의 단면(돌·동굴·물·용암), 마을은 지표면을 위에서 본 모습
@@ -3363,6 +3374,24 @@ function planView() {
   return { cv, w, h, sx: X => (X - PLAN.cx) * PLAN.s + w / 2, sz: Z => (Z - PLAN.cz) * PLAN.s + h / 2 };
 }
 function planFloor() { const b = $("planBox"); return b.querySelector(".pall").checked ? null : +b.querySelector(".py").value; }
+// 많이 확대했을 때: 블록 칸 격자(흐리게)와, 블록 종류나 높이가 바뀌는 경계(진하게)
+function planGrid(g, w, h, sx, sz) {
+  const P = PLAN, s = P.s; if (s < 7 || !P.rh) return;
+  const W = P.ext[0], H = P.ext[1], hy = P.rh, cb = P.rb, cbT = P.rbT, X0 = P.box[0], Z0 = P.box[1];
+  const xa = Math.max(0, Math.floor((0 - sx(X0)) / s)), xb = Math.min(W - 1, Math.ceil((w - sx(X0)) / s)), za = Math.max(0, Math.floor((0 - sz(Z0)) / s)), zb = Math.min(H - 1, Math.ceil((h - sz(Z0)) / s));
+  const soft = new Path2D(), hard = new Path2D();
+  const same = (a, b) => cb[a] === cb[b] && cbT[a] === cbT[b] && hy[a] === hy[b];
+  for (let z = za; z <= zb; z++) for (let x = xa; x <= xb; x++) {
+    const k = z * W + x; if (cb[k] < 0) continue;
+    const px = sx(X0 + x), pz = sz(Z0 + z);
+    if (x < W - 1 && cb[k + 1] >= 0) { const p = same(k, k + 1) ? soft : hard; p.moveTo(px + s, pz); p.lineTo(px + s, pz + s); }
+    if (z < H - 1 && cb[k + W] >= 0) { const p = same(k, k + W) ? soft : hard; p.moveTo(px, pz + s); p.lineTo(px + s, pz + s); }
+  }
+  g.save(); g.lineWidth = 1;
+  g.strokeStyle = "rgba(0,0,0," + Math.min(0.18, (s - 6) * 0.02) + ")"; g.stroke(soft);
+  g.strokeStyle = "rgba(0,0,0," + Math.min(0.45, (s - 6) * 0.05) + ")"; g.stroke(hard);
+  g.restore();
+}
 function drawPlan() {
   planLootCount();
   if (!PLAN.on || !PLAN.pcs) return;
@@ -3388,7 +3417,7 @@ function drawPlan() {
     }
   }
   g.globalAlpha = 1;
-  if (ras) { g.imageSmoothingEnabled = false; g.drawImage(ras, sx(PLAN.box[0]), sz(PLAN.box[1]), PLAN.ext[0] * PLAN.s, PLAN.ext[1] * PLAN.s); }
+  if (ras) { g.imageSmoothingEnabled = false; g.drawImage(ras, sx(PLAN.box[0]), sz(PLAN.box[1]), PLAN.ext[0] * PLAN.s, PLAN.ext[1] * PLAN.s); planGrid(g, w, h, sx, sz); }
   const order = ras && !outline ? [] : [...PLAN.pcs].sort((a, b) => (on(a) - on(b)) || (a.bb[1] - b.bb[1]));
   for (const p of order) {
     if (ras) { if (!on(p)) continue; g.globalAlpha = 0.8; g.strokeStyle = planColor(p._st, p); g.lineWidth = 1.5; g.strokeRect(sx(p.bb[0]) + .5, sz(p.bb[2]) + .5, (p.bb[3] - p.bb[0] + 1) * PLAN.s - 1, (p.bb[5] - p.bb[2] + 1) * PLAN.s - 1); continue; }
