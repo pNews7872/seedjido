@@ -1196,6 +1196,64 @@ static int fossilGhast(const StructureVariant *sv, int x, int y, int z, int *gx,
     }
     return 1;
 }
+
+/* ---- 베드락 구조물 종류 값 (2026-12 복구: 배포 엔진 v1.27과 같은 결과) ----
+ * 청크 난수: MT(시드)에서 a=(다음>>1)|1, b=(다음>>1)|1 → MT((a·cx + b·cz) ^ 시드)
+ * 지역 난수: MT(rx·341873128712 + rz·132897987541 + 시드 + 소금) */
+static void bedChunkMT(BMT *m, int cx, int cz) {
+    uint32_t s = (uint32_t)G.seed; BMT m0; bmtSeed(&m0, s);
+    uint32_t a = (bmtNext(&m0) >> 1) | 1, b = (bmtNext(&m0) >> 1) | 1;
+    bmtSeed(m, (a * (uint32_t)cx + b * (uint32_t)cz) ^ s);
+}
+static void bedRegionMT(BMT *m, int rx, int rz, uint32_t salt) {
+    bmtSeed(m, (uint32_t)((uint64_t)(int64_t)rx * 341873128712ULL + (uint64_t)(int64_t)rz * 132897987541ULL + G.seed + salt));
+}
+static const uint64_t BED_OCEAN_MASK = 2234207644419073ULL;   /* 바다 바이옴 번호(0~63) 비트 */
+static inline int bedIsOcean(int b) { return b >= 0 && b < 64 && ((BED_OCEAN_MASK >> b) & 1); }
+static const int BED_SHIP_TO_JAVA[20] = {0,10,4,5,6,14,15,16,7,8,9,17,18,19,1,2,3,11,12,13};   /* 베드락 난파선 번호 → SHIP_NAMES 번호 (앞 14개가 해변용) */
+/* 마을: 바이옴 종류 | 버려짐(지역 난수 6번째 값 < 0.02) */
+static int bedVillageFlag(int x, int z) {
+    int bid = getBiomeAt(&G, 4, x >> 2, surfaceY(x, z) >> 2, z >> 2);
+    int t = bid == desert ? 1 : (bid == savanna || bid == savanna_plateau) ? 2 : (bid == taiga || bid == snowy_taiga) ? 3 : bid == snowy_tundra ? 4 : 0;
+    BMT m; bedRegionMT(&m, floorDiv(x >> 4, 34), floorDiv(z >> 4, 34), 10387312u);
+    uint32_t v = 0; for (int i = 0; i < 6; i++) v = bmtNext(&m);
+    if (v * 2.3283064365386963e-10 < 0.02) t |= 8;
+    return t;
+}
+/* 이글루: 지하실 = 청크 난수 2번째 값의 맨 위 비트 */
+static int bedIglooFlag(int x, int z) { BMT m; bedChunkMT(&m, x >> 4, z >> 4); bmtNext(&m); return bmtNext(&m) >> 31; }
+/* 난파선: 청크 가운데(y 60) 바이옴이 해변이면 y 60, 아니면 y 28에서 청크 모서리 바이옴을 다시 봄 → 해변이면 해변용 14개 중 하나
+ * 값 = 종류(0~19, SHIP_NAMES 번호) | 해변 32 | 회전 (첫 값 & 3) << 6 | (셋째 값 % 9) << 8 */
+static int bedShipFlag(int x, int z) {
+    int xq = x >> 2, zq = z >> 2;
+    int b1 = getBiomeAt(&G, 4, (xq & -4) | 2, 15, (zq & -4) | 2);
+    int yq = (b1 == 15 || b1 == 16 || b1 == 26) ? 15 : 7;
+    int b2 = getBiomeAt(&G, 4, xq & -4, yq, zq & -4);
+    int beach = b2 >= 0 && b2 < 27 && ((67207168 >> b2) & 1);   /* 15 버섯 들판 해안, 16 해변, 26 눈 덮인 해변 */
+    BMT m; bedChunkMT(&m, x >> 4, z >> 4);
+    uint32_t o0 = bmtNext(&m), o1 = bmtNext(&m), o2 = bmtNext(&m);
+    return BED_SHIP_TO_JAVA[o1 % (beach ? 14u : 20u)] | (beach ? 32 : 0) | (int)((o0 & 3) << 6) | (int)((o2 % 9) << 8);
+}
+/* 폐허가 된 차원문: ((모양 << 8) | 거대 32 | 땅속 16 | 환경) + 256 */
+static int bedPortalFlag(int st, int x, int z) {
+    BMT m; bedChunkMT(&m, x >> 4, z >> 4);
+    uint32_t o[5]; for (int i = 0; i < 5; i++) o[i] = bmtNext(&m);
+    int normal = o[3] * 2.3283064365386963e-10 >= 0.05;
+    int shape = (int)(o[4] % (normal ? 10u : 3u)), env = 6, ug = 0;
+    if (st != Ruined_Portal_N) {
+        int sx = x & -16, sz = z & -16;
+        int b = getBiomeAt(&G, 4, sx >> 2, surfaceY(sx, sz) >> 2, sz >> 2);
+        ug = o[0] * 2.3283064365386963e-10 < 0.5;
+        env = b == desert ? 1 : (b == swamp || b == mangrove_swamp) ? 3 : bedIsOcean(b) ? 5 : 0;
+    }
+    return ((shape << 8) | (normal ? 0 : 32) | (ug ? 16 : 0) | env) + 256;
+}
+/* 보루 잔해: 종류 = 지역 난수 5번째 값을 뒤집은 하위 2비트 */
+static int bedBastionFlag(int x, int z) {
+    BMT m; bedRegionMT(&m, floorDiv(x >> 4, 30), floorDiv(z >> 4, 30), 30084232u);
+    uint32_t v = 0; for (int i = 0; i < 5; i++) v = bmtNext(&m);
+    return (int)(~v & 3);
+}
 int subtypeFlag(int st, int x, int z);
 int structs_rect(int st, int x0, int z0, int x1, int z1, int max) {
     rcnt = 0; rmax = max > 4096 ? 4096 : max; rx0_ = x0; rz0_ = z0; rx1_ = x1; rz1_ = z1;
@@ -1236,9 +1294,10 @@ int structs_rect(int st, int x0, int z0, int x1, int z1, int max) {
             if (!viableAt(st, p.x, p.z)) continue;
             int y = NOY, flag = 0;
             if (st == End_Gateway) y = surfaceY(p.x, p.z);
-            if (st == Bastion) { StructureVariant sv; getVariant(&sv, Bastion, G.mc, G.seed, p.x, p.z, -1); flag = sv.start; } /* 0 주거 1 호글린 2 보물 3 다리 */
+            if (st == Bastion) { if (G_ED) flag = bedBastionFlag(p.x, p.z); else { StructureVariant sv; getVariant(&sv, Bastion, G.mc, G.seed, p.x, p.z, -1); flag = sv.start; } } /* 0 주거 1 호글린 2 보물 3 다리 */
             if (st == Village || st == Igloo || st == Shipwreck) flag = subtypeFlag(st, p.x, p.z);
-            if (st == Ruined_Portal || st == Ruined_Portal_N) {
+            if (G_ED && (st == Ruined_Portal || st == Ruined_Portal_N)) flag = bedPortalFlag(st, p.x, p.z);
+            else if (st == Ruined_Portal || st == Ruined_Portal_N) {
                 /* 종류: 하위 4비트 환경(0 보통 1 사막 2 정글 3 늪 4 산 5 바다 6 네더), 16 땅속, 32 거대, 8비트부터 모양 번호 */
                 int bid = st == Ruined_Portal_N ? nether_wastes : getBiomeAt(&G, 4, p.x >> 2, surfaceY(p.x, p.z) >> 2, p.z >> 2);
                 StructureVariant sv; getVariant(&sv, st, G.mc, G.seed, p.x, p.z, bid);
@@ -2361,6 +2420,7 @@ char *dbg_chunkseeds(int bx, int bz, int st, int k) {
  */
 static const char *SHIP_NAMES[20] = {"shipwreck/with_mast","shipwreck/upsidedown_full","shipwreck/upsidedown_fronthalf","shipwreck/upsidedown_backhalf","shipwreck/sideways_full","shipwreck/sideways_fronthalf","shipwreck/sideways_backhalf","shipwreck/rightsideup_full","shipwreck/rightsideup_fronthalf","shipwreck/rightsideup_backhalf","shipwreck/with_mast_degraded","shipwreck/upsidedown_full_degraded","shipwreck/upsidedown_fronthalf_degraded","shipwreck/upsidedown_backhalf_degraded","shipwreck/sideways_full_degraded","shipwreck/sideways_fronthalf_degraded","shipwreck/sideways_backhalf_degraded","shipwreck/rightsideup_full_degraded","shipwreck/rightsideup_fronthalf_degraded","shipwreck/rightsideup_backhalf_degraded"};
 int subtypeFlag(int st, int x, int z) {
+    if (G_ED) return st == Village ? bedVillageFlag(x, z) : st == Igloo ? bedIglooFlag(x, z) : st == Shipwreck ? bedShipFlag(x, z) : 0;
     int bid = getBiomeAt(&G, 4, x >> 2, surfaceY(x, z) >> 2, z >> 2);
     StructureVariant sv; memset(&sv, 0, sizeof sv); getVariant(&sv, st, G.mc, G.seed, x, z, bid);
     if (st == Village) {
