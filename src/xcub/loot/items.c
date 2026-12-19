@@ -266,6 +266,8 @@ int item_name2global_id(const char* name) {
 
     if (strcmp(name, "minecraft:soul_torch") == 0) return ITEM_SOUL_TORCH;
     if (strcmp(name, "minecraft:ward_armor_trim_smithing_template") == 0) return ITEM_WARD_ARMOR_TRIM_SMITHING_TEMPLATE;
+    if (strcmp(name, "minecraft:chiseled_soulshale") == 0) return ITEM_CHISELED_SOULSHALE;
+    if (strcmp(name, "minecraft:music_disc_flurry") == 0) return ITEM_MUSIC_DISC_FLURRY;
     return ITEM_UNKNOWN;
 }
 
@@ -532,6 +534,8 @@ const char* global_id2item_name(int global_id, int mc) {
 
     case ITEM_SOUL_TORCH: return "minecraft:soul_torch";
     case ITEM_WARD_ARMOR_TRIM_SMITHING_TEMPLATE: return "minecraft:ward_armor_trim_smithing_template";
+    case ITEM_CHISELED_SOULSHALE: return "minecraft:chiseled_soulshale";
+    case ITEM_MUSIC_DISC_FLURRY: return "minecraft:music_disc_flurry";
 
     default:
         fprintf(stderr, "ERR global_id2item_name: unknown item type: %d\n", global_id);
