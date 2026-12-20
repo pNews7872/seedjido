@@ -225,6 +225,13 @@ function wasiImports() {   // 오류 출력(fd_write)을 "다 썼다"고 답해 
   const st = new Proxy({ fd_write: fdw }, { get: (o, k) => o[k] || (() => 0) });
   return { imp: { wasi_snapshot_preview1: st, env: st }, bind: ex => { mem = ex.memory; return ex; } }; }
 let wasmModule, mainEx;
+// 베드락 고대 도시: 시작점(청크 모서리) 근처 Y -27이 깊은 어둠이어야 생김 (실제 월드 28곳 대조: 자바식 판정은 가짜 표시가 생김)
+function srect(E, st, x0, z0, x1, z1, cap) {
+  const n = E.structs_rect(st, x0, z0, x1, z1, cap); if (!(ED && st === 13) || n <= 0) return n;
+  const A = new Int32Array(E.memory.buffer, E.rect_ptr(), n * 4); let m = 0;
+  for (let i = 0; i < n; i++) { if (E.biome_at((A[i * 4] >> 4) * 16 - 4, (A[i * 4 + 2] >> 4) * 16 + 4, -27) !== 183) continue; if (m !== i) for (let k = 0; k < 4; k++) A[m * 4 + k] = A[i * 4 + k]; m++; }
+  return m;
+}
 // 자바 26.4: 바뀐 상자 표 2개(고대 도시, 이글루)만 작은 엔진 loot264.wasm으로 계산 (seed.wasm은 26.3 표 그대로)
 let J264 = false, l264Module = null, l264Ex = null, l264P = null;
 function l264Ready() { if (!l264P) l264P = (WebAssembly.compileStreaming ? WebAssembly.compileStreaming(fetch("loot264.wasm")).catch(() => null) : Promise.resolve(null)).then(m => m || fetch("loot264.wasm").then(r => r.arrayBuffer()).then(b => WebAssembly.compile(b))).then(async m => { l264Module = m; const w = wasiImports(); l264Ex = w.bind((await WebAssembly.instantiate(m, w.imp)).exports); }); return l264P; }
@@ -304,6 +311,13 @@ function dispXZ(st, x, z) {
   return [x, z];
 }
 const workerSrc = `
+// 베드락 고대 도시: 시작점(청크 모서리) 근처 Y -27이 깊은 어둠이어야 생김 (실제 월드 28곳 대조: 자바식 판정은 가짜 표시가 생김)
+function srect(E, st, x0, z0, x1, z1, cap) {
+  const n = E.structs_rect(st, x0, z0, x1, z1, cap); if (!(ED && st === 13) || n <= 0) return n;
+  const A = new Int32Array(E.memory.buffer, E.rect_ptr(), n * 4); let m = 0;
+  for (let i = 0; i < n; i++) { if (E.biome_at((A[i * 4] >> 4) * 16 - 4, (A[i * 4 + 2] >> 4) * 16 + 4, -27) !== 183) continue; if (m !== i) for (let k = 0; k < 4; k++) A[m * 4 + k] = A[i * 4 + k]; m++; }
+  return m;
+}
 let ex, MC, MCV = 0, ED = 0, running = false, cfg, cursor = 0n, lxM = null, lx = null;   // lx: 자바 26.4 상자 표 엔진
 function wasiImports() {   // 오류 출력(fd_write)을 "다 썼다"고 답해 줘야 wasm 안에서 출력이 무한 반복되지 않음
   let mem = null; const fdw = (fd, iov, n, nw) => { if (!mem) return 0; const v = new DataView(mem.buffer); let t = 0; for (let i = 0; i < n; i++) t += v.getUint32(iov + i * 8 + 4, true); v.setUint32(nw, t, true); return 0; };
@@ -428,7 +442,7 @@ onmessage = async (ev) => {
     ex.set_seed_dim(d.lo, d.hi, MC, d.dim);
     const out = {};
     for (const st of d.types) {
-      const n = ex.structs_rect(st, d.x0, d.z0, d.x1, d.z1, 4096);
+      const n = srect(ex, st, d.x0, d.z0, d.x1, d.z1, 4096);
       if (n < 0) { out[st] = null; continue; }
       const r = ex.rect_ptr() >> 2; out[st] = Array.from(I32().slice(r, r + n * 4));
     }
@@ -456,7 +470,7 @@ onmessage = async (ev) => {
     ex.set_seed_dim(d.lo, d.hi, MC, d.dim);
     const rows = [];
     for (const st of d.types) {
-      const n = ex.structs_rect(st, d.cx - d.R, d.cz - d.R, d.cx + d.R, d.cz + d.R, 4096);
+      const n = srect(ex, st, d.cx - d.R, d.cz - d.R, d.cx + d.R, d.cz + d.R, 4096);
       if (n <= 0) continue;
       const r = ex.rect_ptr() >> 2, m = I32(); let best = null;
       for (let i = 0; i < n; i++) { const x = m[r + i*4], z = m[r + i*4 + 2], dd = Math.hypot(x - d.cx, z - d.cz); if (dd <= d.R && (!best || dd < best.dist)) best = { id: st, x, z, dist: Math.round(dd) }; }
@@ -493,7 +507,7 @@ function entrTile(tx, tz) {
 // 시드 찾기 확장 조건: 지도 전용 구조물·지형. 가벼운 것부터 검사하고 하나라도 없으면 바로 탈락
 const EXT_ORDER = [205, 15, 17, 204, 100, 27, 101, 18, 19, 12, 20, 102, 21, 121, 22, 201, 202, 203, 200];
 function nearRect(st, cx, cz, R, filt) {
-  const n = ex.structs_rect(st, cx - R, cz - R, cx + R, cz + R, 4096);
+  const n = srect(ex, st, cx - R, cz - R, cx + R, cz + R, 4096);
   if (n <= 0) return null;
   const r = ex.rect_ptr() >> 2, m = I32(); let best = null;
   for (let i = 0; i < n; i++) { const x = m[r + i*4], z = m[r + i*4 + 2], dd = Math.hypot(x - cx, z - cz); if (dd <= R && (!best || dd < best.d) && (!filt || filt(m[r + i*4 + 3]))) best = { x, z, d: Math.round(dd) }; }
@@ -562,7 +576,7 @@ function lootList(lo, hi, cx, cz, R) {
     list = [];
     if (cfg.ed) {   // 베드락: 묻힌 보물·사막 피라미드·약탈자 전초기지·이글루 (사이트 정보창과 같은 계산)
       for (const st of [14, 1, 10, 4]) {
-        const n = ex.structs_rect(st, cx - R, cz - R, cx + R, cz + R, 512); if (n <= 0) continue;
+        const n = srect(ex, st, cx - R, cz - R, cx + R, cz + R, 512); if (n <= 0) continue;
         const a = I32().slice(ex.rect_ptr() >> 2, (ex.rect_ptr() >> 2) + n * 4);
         for (let i = 0; i < n; i++) {
           const x = a[i * 4], z = a[i * 4 + 2], d = Math.hypot(x - cx, z - cz); if (d > R) continue;
@@ -576,7 +590,7 @@ function lootList(lo, hi, cx, cz, R) {
     }
     for (const st of LOOT_OW.concat(cfg.jig ? Object.keys(cfg.jig).map(Number) : [])) {
       ex.set_seed_dim(lo, hi, MC, 0);
-      const n = ex.structs_rect(st, cx - R, cz - R, cx + R, cz + R, 512); if (n <= 0) continue;
+      const n = srect(ex, st, cx - R, cz - R, cx + R, cz + R, 512); if (n <= 0) continue;
       const a = I32().slice(ex.rect_ptr() >> 2, (ex.rect_ptr() >> 2) + n * 4);
       for (let i = 0; i < n; i++) {
         const x = a[i * 4], z = a[i * 4 + 2], d = Math.hypot(x - cx, z - cz); if (d > R) continue;
@@ -628,7 +642,7 @@ function srCheck(lo, hi, cx, cz) {
     ex.set_seed_dim(lo, hi, MC, -1);
     const nx = Math.floor(cx / 8), nz = Math.floor(cz / 8);
     if (s.ba) {   // 보루 잔해 조건이 있으면: 반경 안 요새 중 보루가 가까이 있는 것
-      const n = ex.structs_rect(18, nx - (s.fo || 1000), nz - (s.fo || 1000), nx + (s.fo || 1000), nz + (s.fo || 1000), 256); if (n <= 0) return null;
+      const n = srect(ex, 18, nx - (s.fo || 1000), nz - (s.fo || 1000), nx + (s.fo || 1000), nz + (s.fo || 1000), 256); if (n <= 0) return null;
       const a = I32().slice(ex.rect_ptr() >> 2, (ex.rect_ptr() >> 2) + n * 4), fl = [];
       for (let i = 0; i < n; i++) { const d = Math.hypot(a[i*4] - nx, a[i*4+2] - nz); if (d <= (s.fo || 1000)) fl.push({ x: a[i*4], z: a[i*4+2], d: Math.round(d) }); }
       fl.sort((p, q) => p.d - q.d); let ba = null;
@@ -2764,7 +2778,7 @@ const EFFECT_KO = { speed: "속도 증가", slowness: "속도 감소", haste: "�
 const MAP_TARGET = { desert_pyramid_map: 1, jungle_pyramid_map: 2, woodland_mansion_map: 9, warm_ocean_ruins_map: 6, buried_ancient_city_map: 13, buried_mineshaft_map: 15, buried_trial_chambers_map: 25, abandoned_camp_map: 26 };
 function mapTargetTxt(st, cx, cz) {   // 탐험 지도가 가리키는 곳: 상자 위치에서 가장 가까운 그 구조물
   const R = st === 9 ? 6000 : st === 14 ? 800 : 2400;
-  const n = hoverEx.structs_rect(st, cx - R, cz - R, cx + R, cz + R, 2048); if (n <= 0) return "";
+  const n = srect(hoverEx, st, cx - R, cz - R, cx + R, cz + R, 2048); if (n <= 0) return "";
   const a = new Int32Array(hoverEx.memory.buffer, hoverEx.rect_ptr(), n * 4); let b = null;
   for (let i = 0; i < n; i++) { const d = Math.hypot(a[i * 4] - cx, a[i * 4 + 2] - cz); if (d < 48) continue; /* 자기 자신(같은 캠프 등)은 빼기 */ if (!b || d < b[2]) b = [a[i * 4], a[i * 4 + 2], d]; }
   return b ? ` <span class="d">→ ${SNAME[st]} ${b[0]}, ${b[1]}</span>` : "";
@@ -3012,7 +3026,7 @@ function structPieces(st, x, z) {
       return { el: { t: "s", l: "end_city/" + f[1] }, bb: [f[2], f[3], f[4], f[5], f[6], f[7]], rot: f[8], kind: f[9], pos: [f[10], f[11], f[12]], depth: i, pr: "r" }; });
   }
   if (st === 21) {   // 엔드 도시: 조각 높이는 0부터라 도시 높이를 더하고, 가로는 한 칸씩 당김 (월드 대조로 맞춤)
-    let y0 = 60; const n = hoverEx.structs_rect(21, x - 8, z - 8, x + 8, z + 8, 4); if (n > 0) y0 = new Int32Array(hoverEx.memory.buffer, hoverEx.rect_ptr(), 4)[1];
+    let y0 = 60; const n = srect(hoverEx, 21, x - 8, z - 8, x + 8, z + 8, 4); if (n > 0) y0 = new Int32Array(hoverEx.memory.buffer, hoverEx.rect_ptr(), 4)[1];
     const q = hoverEx.pieces_struct(21, x, z), u = new Uint8Array(hoverEx.memory.buffer, q); let k = 0; while (u[k]) k++;
     return new TextDecoder().decode(u.slice(0, k)).split("\n").filter(l => l.startsWith("P|")).map((l, i) => { const f = l.split("|").map((v, j) => j > 1 ? +v : v);
       return { el: { t: "s", l: "end_city/" + f[1] }, bb: [f[2] - 1, f[3] + y0, f[4] - 1, f[5] - 1, f[6] + y0, f[7] - 1], rot: f[8], kind: f[9], pos: [f[10] - 1, f[11] + y0, f[12] - 1], depth: i, pr: "r" }; });
@@ -3033,7 +3047,7 @@ async function planGroup(st, x, z) {
     for (const t of [13, 25, 5]) {
       const R = t === 5 ? 110 : 150, e = m.env;
       hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
-      const n = hoverEx.structs_rect(t, e[0] - R, e[2] - R, e[1] + R, e[3] + R, 64); if (n <= 0) continue;
+      const n = srect(hoverEx, t, e[0] - R, e[2] - R, e[1] + R, e[3] + R, 64); if (n <= 0) continue;
       const a = new Int32Array(hoverEx.memory.buffer, hoverEx.rect_ptr(), n * 4).slice();
       for (let i = 0; i < n && members.length < 8; i++) {
         const cx = a[i * 4], cz = a[i * 4 + 2], key = t + ":" + cx + ":" + cz;
