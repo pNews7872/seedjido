@@ -1448,6 +1448,24 @@ int get_resulting_node(const uint64_t np[6], const BiomeTree *bt, int idx,
     return leaf;
 }
 
+/* 버전별 바이옴 결정 트리 (시드 지도: 그래픽카드 검색에 트리를 넘길 때 씀) */
+const BiomeTree *getBiomeTreeMc(int mc, int *nparam)
+{
+#define BT_(n) static const BiomeTree n = { n##_steps, &n##_param[0][0], n##_nodes, n##_order, sizeof(n##_nodes) / sizeof(uint64_t) }
+    BT_(btree18); BT_(btree192); BT_(btree19); BT_(btree20); BT_(btree21wd); BT_(btree215); BT_(btree262); BT_(btree263);
+#undef BT_
+#define R_(n) do { if (nparam) *nparam = (int)(sizeof(n##_param) / sizeof(n##_param[0])); return &n; } while (0)
+    if (mc >= MC_26_3) R_(btree263);
+    if (mc >= MC_26_2) R_(btree262);
+    if (mc >= MC_1_21_5) R_(btree215);
+    if (mc >= MC_1_21_4) R_(btree21wd);
+    if (mc >= MC_1_20_6) R_(btree20);
+    if (mc >= MC_1_19_4) R_(btree19);
+    if (mc >= MC_1_19_2) R_(btree192);
+    R_(btree18);
+#undef R_
+}
+
 ATTR(hot, flatten)
 int climateToBiome(int mc, const uint64_t np[6], uint64_t *dat)
 {

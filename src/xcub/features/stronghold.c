@@ -432,7 +432,7 @@ int getStrongholdPieces(Piece *list, int n, int mc, uint64_t seed, int chunkX, i
         p->next = NULL;
 
         extendStrongholdPiece(&env, p);
-        while (list->next && !env.generationStopped) {
+        while (list->next) {   /* 게임처럼 멈춤 표시와 상관없이 남은 조각을 다 처리 (난수 소비가 같아짐, 배포 엔진 복구) */
             Piece *q = list;
             int len = 0;
             while (q->next) {

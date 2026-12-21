@@ -42,7 +42,8 @@ static int edViable(int st, Generator *g, int x, int z, uint32_t fl) {
 }
 #define isViableStructurePos edViable
 /* 베드락 스폰: 계산 방법이 달라서 0, 0 기준으로 봄 */
-static Pos edSpawn(Generator *g, int exact) { if (G_ED) { Pos p = {0, 0}; return p; } return exact ? getSpawn(g) : estimateSpawn(g, 0); }
+static Pos bedSpawnPos(int exact);
+static Pos edSpawn(Generator *g, int exact) { if (G_ED) { if (g->mc >= MC_1_18) return bedSpawnPos(exact); Pos p = {0, 0}; return p; } return exact ? getSpawn(g) : estimateSpawn(g, 0); }   /* 베드락 1.18+: 베드락 전용 서버 방식 스폰 (배포 엔진 복구) */
 /* 베드락 네더 바이옴: 자바와 노이즈가 달라서 따로 계산 (bedrock.h) */
 static int edNetherBx(int scale, int x) { return scale == 1 ? (x >> 2) : scale == 4 ? x : x * (scale / 4) + scale / 8; }
 static int edGetBiomeAt(const Generator *g, int scale, int x, int y, int z) {
@@ -135,7 +136,7 @@ static void ensureAQ(void); static void aqReset(void); static int aquiferSubstan
 static int curMc = -1;
 static int idsBuf[16];
 static int ysBuf[16];
-static int outBuf[128];
+static int outBuf[1024];
 int *ids_ptr(void) { return idsBuf; }
 int *ys_ptr(void) { return ysBuf; }
 int *out_ptr(void) { return outBuf; }
@@ -191,12 +192,73 @@ static int limitsFor(int mc, int want, int lim[12]) {
     }
     return !first;
 }
+
+/* ===== 그래픽카드 시드 찾기용 자료 (배포 엔진 복구) =====
+ * gpu_buf: 공용 버퍼 / gpu_tree: 바이옴 트리 / gpu_spline: 지형 스플라인 / gpu_mask: 바이옴 비트 / gpu_mode: 지원 방식 */
+const BiomeTree *getBiomeTreeMc(int mc, int *nparam);
+static int gpuBuf[20000];
+int *gpu_buf(void) { return gpuBuf; }
+int gpu_mode(int mc, int ed) { if (mc < MC_1_18) return 0; if (ed) return 3; return mc < 27 ? 1 : 2; }
+int gpu_mask(int id) {
+    uint32_t *m = (uint32_t *)gpuBuf; memset(m, 0, 32);
+    if (id == -1) { uint64_t o = 2234207644419073ULL; m[0] = (uint32_t)o; m[1] = (uint32_t)(o >> 32); }   /* 바다 무리 (0,10,24,44~50) */
+    else if (id == -2) { m[1] |= 1u << 5 | 1u << 6; m[5] |= 1u << 5; }   /* 악지 무리 37·38·165 */
+    else if (id >= 0 && id < 256) m[id >> 5] |= 1u << (id & 31);
+    return 8;
+}
+/* [0]=차수 [1]=마디 수 [2]=단계 수 [3..8]=단계 [9,10]=0 [11]=기준값 수, [12..] 기준값(2개씩), 그다음 마디(64비트를 int 둘로) */
+int gpu_tree(int mc) {
+    int np; const BiomeTree *bt = getBiomeTreeMc(mc, &np);
+    int ns = bt->order == 6 ? 6 : 5, len = (int)bt->len;
+    memset(gpuBuf, 0, 12 * 4);
+    gpuBuf[0] = bt->order; gpuBuf[1] = len; gpuBuf[2] = ns;
+    for (int i = 0; i < ns; i++) gpuBuf[3 + i] = (int)bt->steps[i];
+    gpuBuf[11] = np;
+    for (int i = 0; i < np * 2; i++) gpuBuf[12 + i] = bt->param[i];
+    int o = 12 + np * 2;
+    for (int i = 0; i < len; i++) { gpuBuf[o + 2 * i] = (int)(uint32_t)bt->nodes[i]; gpuBuf[o + 2 * i + 1] = (int)(uint32_t)(bt->nodes[i] >> 32); }
+    return o + 2 * len;
+}
+/* 38칸(152바이트) 단위: 스플라인 = [길이, 종류, 위치12, 기울기12, 자식번호12], 고정값 = [0, -1, 값]. 끝에 뿌리 번호 */
+int gpu_spline(void) {
+    static BiomeNoise bn; initBiomeNoise(&bn, 26);
+    SplineStack *ss = &bn.ss; int a = ss->len, b = a + ss->flen;
+    float *buf = (float *)gpuBuf;
+    for (int d = 0; d < b; d++) {
+        float *f = buf + d * 38; memset(f, 0, 152);
+        if (d < a) {
+            const Spline *sp = &ss->stack[d]; f[0] = (float)sp->len; f[1] = (float)sp->typ;
+            for (int k = 0; k < sp->len; k++) {
+                f[2 + k] = sp->loc[k]; f[14 + k] = sp->der[k];
+                const Spline *c = sp->val[k]; int idx;
+                if (c >= ss->stack && c < ss->stack + 42) idx = (int)(c - ss->stack);
+                else idx = (int)((const FixSpline *)c - ss->fstack) + a;
+                f[26 + k] = (float)idx;
+            }
+        } else { f[0] = 1.0f; f[1] = -1.0f; f[2] = ss->fstack[d - a].val; }
+    }
+    gpuBuf[b * 38] = (int)(bn.sp - ss->stack);
+    return b;
+}
+/* 바이옴마다 기후 범위 (빠른 검색과 같은 값): out_ptr에 [있음, 6개 기후×최소·최대] 13칸씩, 최대 9개 */
+int prefilter_info(int mc, int n) {
+    if (n < 1) return n;
+    int cnt = (n - 1 < 8 ? n - 1 : 8) + 1;
+    static int lim[12];   /* 배포 엔진처럼 앞 값을 지우지 않음 (있음=0 이면 값은 안 씀) */
+    for (int k = 0; k < cnt; k++) { int h = limitsFor(mc, idsBuf[k], lim); outBuf[k * 13] = h; memcpy(&outBuf[k * 13 + 1], lim, sizeof lim); }
+    return n;
+}
 int g_lastCx, g_lastCz;
 // conservative climate pre-check. returns 0 when some requested biome surely cannot appear.
 int prefilter(int mc, int n, int R, int step, int cx, int cz, int margin) {
     static const int order[5] = {NP_CONTINENTALNESS, NP_TEMPERATURE, NP_HUMIDITY, NP_EROSION, NP_WEIRDNESS};
     int lims[16][12]; int has[16];
     for (int i = 0; i < n; i++) has[i] = limitsFor(mc, idsBuf[i], lims[i]);
+    if (R < 0) {   /* 배포 엔진 복구: 거리 없이 부르면 처음 걸리는 기후 노이즈만 준비하고 0 (걸리는 게 없으면 1) */
+        for (int oi = 0; oi < 5; oi++) { int p = order[oi];
+            for (int i = 0; i < n; i++) if (has[i] && (lims[i][2*p] != INT_MIN || lims[i][2*p+1] != INT_MAX)) { setClimateParaSeed(&PB, G.seed, 0, p, -1); return 0; } }
+        return n < 1 ? 0 : 1;
+    }
     long long R2 = (long long)R * R;
     for (int oi = 0; oi < 5; oi++) {
         int p = order[oi];
@@ -840,12 +902,31 @@ static void bshWorld(const BSH *p, int x, int y, int z, int *wx, int *wy, int *w
     switch (p->o) { case 0: *wx = p->x0 + x; *wz = p->z0 + z; break; case 1: *wx = p->x1 - z; *wz = p->z0 + x; break;
                     case 2: *wx = p->x0 + x; *wz = p->z1 - z; break; default: *wx = p->x0 + z; *wz = p->z0 + x; }
 }
+/* 자바 요새: 조각 생성 직후 난수로 높이 이동 (StrongholdStructure: 해수면-10 아래로). 조각 없거나 1.13 전이면 NOY */
+static int jshDY(int np) {
+    if (np < 1 || G.mc < 16) return NOY;
+    int mx = -(1 << 30), mn = 1 << 30;
+    for (int i = 0; i < np; i++) { if (pieces[i].bb1.y > mx) mx = pieces[i].bb1.y; if (pieces[i].bb0.y < mn) mn = pieces[i].bb0.y; }
+    int i = (G.mc > 21 ? -63 : 1) - mn + mx, j = i + 1;
+    if (i < 52) {
+        uint64_t m = g_strongholdRng; int b = 52 - i, c;
+        if ((b & (b - 1)) == 0) c = (int)(((int64_t)(((m * 25214903917ULL + 11) >> 17) & 2147483647ULL) * (int64_t)(uint32_t)b) >> 31);
+        else { int bits; do { m = (m * 25214903917ULL + 11) & 281474976710655ULL; bits = (int)(m >> 17); c = bits % b; } while (bits - c + (b - 1) < 0); }
+        j += c;
+    }
+    return j - mx;
+}
+/* 차원문 방 조각 번호 (자바), 없으면 -1 */
+static int jshPortal(int np) { for (int k = 0; k < np; k++) if (pieces[k].type == SH_PORTAL_ROOM) return k; return -1; }
 static void doStrongholdSpawners(void) {
     if (G_ED) {   /* 베드락: 차원문 방 (5,3,6) 좀벌레 스포너 */
         static int xs[512], zs[512]; int n = bshList(rx0_ - 160, rz0_ - 160, rx1_ + 160, rz1_ + 160, xs, zs, 512);
         for (int i = 0; i < n && rcnt < rmax; i++) {
             bedrockStrongholdLayout(xs[i] >> 4, zs[i] >> 4); if (bshPortal < 0) continue;
-            int x, y, z; bshWorld(&bsh[bshPortal], 5, 3, 6, &x, &y, &z); emit(x, y, z, 0);
+            const BSH *q = &bsh[bshPortal]; int x, y = q->y0 + 3, z, dx = 0, dz = 0;
+            switch (q->o) { case 0: x = q->x0 + 5; z = q->z0 + 6; dz = 4; break; case 1: x = q->x1 - 6; z = q->z0 + 5; dx = -4; break;
+                            case 2: x = q->x0 + 5; z = q->z1 - 6; dz = -4; break; default: x = q->x0 + 6; z = q->z0 + 5; dx = 4; }
+            emit(x, y, z, (((dz << 5) & 992) | (dx & 31)) ^ 1552);   /* 깃발: 스포너에서 차원문 쪽 (dx,dz) */
         }
         return;
     }
@@ -854,9 +935,12 @@ static void doStrongholdSpawners(void) {
         int more = nextStronghold(&sh, &G);
         if (sh.pos.x >= rx0_ - 160 && sh.pos.x <= rx1_ + 160 && sh.pos.z >= rz0_ - 160 && sh.pos.z <= rz1_ + 160) {
             int np = getStrongholdPieces(pieces, 1024, G.mc, G.seed, sh.pos.x >> 4, sh.pos.z >> 4);
-            for (int k = 0; k < np; k++) if (pieces[k].type == SH_PORTAL_ROOM) {
-                int x = 5, z = 6; rotPos(pieces[k].bb0, pieces[k].bb1, &x, &z, pieces[k].rot);
-                emit(x, NOY, z, 0); break;
+            int dy = jshDY(np), k = np < 1 ? -1 : jshPortal(np);
+            if (k >= 0) {
+                Piece *q = &pieces[k]; int x, z, dx = 0, dz = 0;
+                switch (q->rot) { case 1: x = q->bb0.x + 6; z = q->bb0.z + 5; dx = 4; break; case 2: x = q->bb0.x + 5; z = q->bb0.z + 6; dz = 4; break;
+                                  case 3: x = q->bb1.x - 6; z = q->bb0.z + 5; dx = -4; break; default: x = q->bb0.x + 5; z = q->bb1.z - 6; dz = -4; }
+                emit(x, dy == NOY ? NOY : dy + q->bb0.y + 3, z, (((dz << 5) & 992) | (dx & 31)) ^ 1552);
             }
         }
         if (!more) break;
@@ -1109,8 +1193,11 @@ static void doEndCity(int wantShip) {
         if (G_ED) {   /* 베드락: 회전으로 고른 네 기둥 중 가장 낮은 땅이 Y60 이상 (베드락 전용 서버 방식), 배도 계산 */
             int cy, ship, sx, sy, sz;
             if (!bedrockEndCity(rx, rz, p.x >> 4, p.z >> 4, &cy, &ship, &sx, &sy, &sz)) continue;
-            if (!wantShip) emit(p.x, cy, p.z, ship);
-            else if (ship) emit(sx, sy, sz, 0);
+            if (ship != wantShip) continue;
+            /* 자바와 같은 깃발 형식 (배포 엔진 복구): 크기 등급<<24 | 조각 수/4<<26 | 배면 dz·dx·높이 */
+            int np = ecN, cls = np < 16 ? 0 : np < 46 ? 1 : np < 81 ? 2 : 3, q = 0;
+            if (ship) { int ry = (sy - cy + 8) >> 1; if (ry < 0) ry = 0; if (ry > 63) ry = 63; q = (ry << 18) | (sz - p.z + 256) | ((sx - p.x + 256) << 9); }
+            emit(p.x, cy, p.z, (cls << 24) | (np > 252 ? (int)0xFC000000 : (np / 4) << 26) | q);
             continue;
         }
         int baseY = 0;
@@ -1255,6 +1342,117 @@ static int bedBastionFlag(int x, int z) {
     return (int)(~v & 3);
 }
 int subtypeFlag(int st, int x, int z);
+/* 베드락 사막 우물 (배포 엔진 복구, 역분석): 청크마다 MT 씨앗 = 해시(cx*o + cz*n ^ 시드),
+ * 1/500, 다음 값 z, 그다음 x (청크 안 0~15), 높이 = surfaceY, 바이옴이 사막이면 있음 */
+static uint32_t bedChunkMul[2]; static uint64_t bedChunkMulSeed = 1; static int bedChunkMulOk = 0;
+static void bedChunkMuls(void) {
+    if (bedChunkMulOk && bedChunkMulSeed == G.seed) return;
+    BMT m; bmtSeed(&m, (uint32_t)G.seed);
+    bedChunkMul[0] = (bmtNext(&m) >> 1) | 1; bedChunkMul[1] = (bmtNext(&m) >> 1) | 1;
+    bedChunkMulSeed = G.seed; bedChunkMulOk = 1;
+}
+static void bedDesertWells(void) {
+    int cx0 = rx0_ >> 4, cz0 = rz0_ >> 4, cx1 = rx1_ >> 4, cz1 = rz1_ >> 4;
+    if ((int64_t)(cz1 - cz0 + 1) * (cx1 - cx0 + 1) >= 200001) { rcnt = -1; return; }
+    bedChunkMuls();
+    uint32_t o = bedChunkMul[0], n = bedChunkMul[1];
+    for (int cz = cz0; cz <= cz1 && rcnt < rmax; cz++)
+        for (int cx = cx0; cx <= cx1 && rcnt < rmax; cx++) {
+            uint32_t j = ((uint32_t)cx * o + (uint32_t)cz * n) ^ (uint32_t)G.seed;
+            BMT m; bmtSeed(&m, ((j << 6) + (j >> 2) + 1493950953u) ^ j);
+            if (bmtNext(&m) % 500u) continue;
+            int z = (int)(bmtNext(&m) & 15) | (cz << 4);
+            int x = (int)(bmtNext(&m) & 15) | (cx << 4);
+            int y = surfaceY(x, z);
+            if (getBiomeAt(&G, 4, x >> 2, y >> 2, z >> 2) != desert) continue;
+            emit(x, y, z, 0);
+        }
+}
+
+
+/* ===== 베드락 엔드 관문 (바깥 섬 하이랜드 장식, 배포 엔진 복구) =====
+ * 청크 섬 높이값(bedrockEndF(2cx+1, 2cz+1)) > 40 인 청크: 청크 MT(작은 섬과 같은 씨앗)
+ * 1번 버림, 코러스 시도 %5번 (x,z = +8+%16, 땅 위에 코러스 자람 — 난수 소비를 그대로 따라 함), 그다음 %700==0 이면 관문
+ * 관문 x,z = +8+%16, y = 높이 + 4 + %7 */
+#define BCH_MAX 2048
+static int bchN, bchP[BCH_MAX][3];
+static int bchHas(int x, int y, int z) { for (int i = 0; i < bchN; i++) if (bchP[i][0] == x && bchP[i][1] == y && bchP[i][2] == z) return 1; return 0; }
+static void bchAdd(int x, int y, int z) { if (bchN >= BCH_MAX) return; bchP[bchN][0] = x; bchP[bchN][1] = y; bchP[bchN][2] = z; bchN++; }
+static int bchAir(int x, int y, int z) { if (bchHas(x, y, z)) return 0; int h = edEndTop(G.seed, x, z); return h < 0 || h < y; }
+static void bchGrow(BMT *m, int x, int y, int z, int ox, int oz, int age) {
+    static const int DX[4] = {0, 1, 0, -1}, DZ[4] = {-1, 0, 1, 0};
+    int p = (int)(bmtNext(m) & 3) + (age ? 1 : 2);
+    for (int k = 0, j = y + 1; k < p; k++, j++) {
+        if (!bchAir(x, j, z - 1) || !bchAir(x + 1, j, z) || !bchAir(x, j, z + 1) || !bchAir(x - 1, j, z)) return;
+        bchAdd(x, j, z);
+    }
+    int noBranch = 1;
+    if (age <= 3) {
+        int cnt = (int)(bmtNext(m) & 3) + (age == 0);
+        if (cnt == 0) { bchAdd(x, y + p, z); return; }
+        int h = y + p;
+        for (int n = 0; n < cnt; n++) {
+            int l = (int)(bmtNext(m) & 3), i = x + DX[l], jz = z + DZ[l];
+            if (abs(i - ox) > 7 || abs(jz - oz) > 7) continue;
+            if (!bchAir(i, h, jz) || !bchAir(i, h - 1, jz)) continue;
+            int k = l ^ 2;
+            if (k != 0 && !bchAir(i, h, jz - 1)) continue;
+            if (k != 1 && !bchAir(i + 1, h, jz)) continue;
+            if (k != 2 && !bchAir(i, h, jz + 1)) continue;
+            if (k != 3 && !bchAir(i - 1, h, jz)) continue;
+            bchAdd(i, h, jz);
+            bchGrow(m, i, h, jz, ox, oz, age + 1);
+            noBranch = 0;
+        }
+        if (!noBranch) return;
+    }
+    bchAdd(x, y + p, z);
+}
+static int bedEndGatewayList(int cx0, int cz0, int cx1, int cz1, int *gx, int *gy, int *gz, int lim) {
+    static EndNoise en; static uint64_t s0; static int ok = 0;
+    if (!ok || s0 != G.seed) { en.mc = G.mc; bedrockEndNoise(&en.perlin, G.seed); s0 = G.seed; ok = 1; }
+    bedChunkMuls(); uint32_t u = bedChunkMul[0], t = bedChunkMul[1];
+    int found = 0;
+    for (int cz = cz0; cz <= cz1 && found < lim; cz++)
+        for (int cx = cx0; cx <= cx1 && found < lim; cx++) {
+            if ((int64_t)cx * cx + (int64_t)cz * cz < 4097) continue;
+            if (bedrockEndF(&en.perlin, 2 * cx + 1, 2 * cz + 1) <= 40.0) continue;
+            BMT m; bmtSeed(&m, ((uint32_t)cx * u + (uint32_t)cz * t) ^ (uint32_t)G.seed);
+            bchN = 0;
+            bmtNext(&m);
+            int n = (int)(bmtNext(&m) % 5u);
+            for (int a = 0; a < n; a++) {
+                int x = (int)(bmtNext(&m) & 15) + (cx << 4 | 8), z = (int)(bmtNext(&m) & 15) + (cz << 4 | 8);
+                int o = edEndTop(G.seed, x, z); if (o < 0) continue;
+                if (bchHas(x, o + 1, z)) continue;
+                if (!bchHas(x, o, z) && edEndTop(G.seed, x, z) < o) continue;
+                bchAdd(x, o + 1, z);
+                bchGrow(&m, x, o + 1, z, x, z, 0);
+            }
+            if (bmtNext(&m) % 700u) continue;
+            int x = ((int)(bmtNext(&m) & 15) | (cx << 4)) + 8, z = ((int)(bmtNext(&m) & 15) | (cz << 4)) + 8;
+            int h = edEndTop(G.seed, x, z); if (h < 0) continue;
+            int y = h + 4 + (int)(bmtNext(&m) % 7u);
+            gx[found] = x; gy[found] = y; gz[found] = z; found++;
+        }
+    return found;
+}
+static void bedEndGateways(void) {
+    int cx0 = rx0_ >> 4, cz0 = rz0_ >> 4, cx1 = rx1_ >> 4, cz1 = rz1_ >> 4;
+    if ((int64_t)(cz1 - cz0 + 1) * (cx1 - cx0 + 1) > 40000) { rcnt = -1; return; }
+    static int gx[1024], gy[1024], gz[1024];
+    int n = bedEndGatewayList(cx0, cz0, cx1, cz1, gx, gy, gz, rmax < 1024 ? rmax : 1024);
+    for (int i = 0; i < n; i++) emit(gx[i], gy[i], gz[i], 0);
+}
+/* 디버그: 블록 사각형 안 베드락 엔드 관문 (최대 60개, out = x,y,z 씩) */
+int dbg_endgw(int x0, int z0, int x1, int z1) {
+    static int gx[60], gy[60], gz[60];
+    int n = bedEndGatewayList(x0 >> 4, z0 >> 4, x1 >> 4, z1 >> 4, gx, gy, gz, 60);
+    for (int i = 0; i < n; i++) { outBuf[i * 3] = gx[i]; outBuf[i * 3 + 1] = gy[i]; outBuf[i * 3 + 2] = gz[i]; }
+    return n;
+}
+static void doFossils(void);
+static void doGeodes(void);
 int structs_rect(int st, int x0, int z0, int x1, int z1, int max) {
     rcnt = 0; rmax = max > 4096 ? 4096 : max; rx0_ = x0; rz0_ = z0; rx1_ = x1; rz1_ = z1;
     switch (st) {
@@ -1267,16 +1465,44 @@ int structs_rect(int st, int x0, int z0, int x1, int z1, int max) {
     case 121: doEndCity(1); return rcnt;           /* end city with ship */
     case 204: doCanyons(); return rcnt;            /* canyons */
     }
+    if (st == Desert_Well && G_ED) { bedDesertWells(); return rcnt; }
+    if (st == End_Gateway && G_ED) { bedEndGateways(); return rcnt; }
+    if (st == 213) { doFossils(); return rcnt; }   /* 화석 (위·아래) */
+    if (st == Geode) { doGeodes(); return rcnt; }   /* 정동 */
     if (st == Stronghold && G_ED) {
         static int xs[4096], zs[4096]; int n = bshList(rx0_, rz0_, rx1_, rz1_, xs, zs, rmax);
-        for (int i = 0; i < n; i++) emit(xs[i], NOY, zs[i], 0);
+        for (int i = 0; i < n; i++) {   /* 깃발: 차원문(액자 가운데) 상대 위치 dx·dz(9비트)와 높이 */
+            bedrockStrongholdLayout(xs[i] >> 4, zs[i] >> 4); int c = 0;
+            if (bshPortal >= 0) {
+                const BSH *q = &bsh[bshPortal]; int px, pz;
+                switch (q->o) { case 0: px = q->x0 + 5; pz = q->z0 + 2; break; case 1: px = q->x1 - 2; pz = q->z0 + 5; break;
+                                case 2: px = q->x0 + 5; pz = q->z1 - 2; break; default: px = q->x0 + 2; pz = q->z0 + 5; }
+                int k = px - xs[i], b = pz - zs[i], y = q->y0;
+                if ((uint32_t)(k + 255) <= 510u && b >= -255 && b <= 255 && y >= -65 && y <= 445)
+                    c = ((k & 511) | ((int)(((uint32_t)y << 19) + 34078720u) & 267911168) | ((b << 9) & 261632)) ^ 268828928;
+            }
+            emit(xs[i], NOY, zs[i], c);
+        }
         return rcnt;
     }
     if (st == Stronghold) {
         StrongholdIter sh; initFirstStronghold(&sh, G.mc, G.seed);
         for (int i = 0; i < 128 && rcnt < rmax; i++) {
             int more = nextStronghold(&sh, &G);
-            emit(sh.pos.x, NOY, sh.pos.z, 0);
+            int x = sh.pos.x, z = sh.pos.z, h = 0;
+            if (x >= rx0_ && x <= rx1_ && z >= rz0_ && z <= rz1_ && rcnt < rmax) {
+                int np = getStrongholdPieces(pieces, 1024, G.mc, G.seed, x >> 4, z >> 4);
+                int dy = jshDY(np), k = np < 1 ? -1 : jshPortal(np);
+                if (k >= 0) {   /* 깃발: 차원문 상대 위치와 높이 (배포 엔진 복구) */
+                    Piece *q = &pieces[k]; int px, pz;
+                    switch (q->rot) { case 1: px = q->bb0.x + 2; pz = q->bb0.z + 5; break; case 2: px = q->bb0.x + 5; pz = q->bb0.z + 2; break;
+                                      case 3: px = q->bb1.x - 2; pz = q->bb0.z + 5; break; default: px = q->bb0.x + 5; pz = q->bb1.z - 2; }
+                    int f = px - x, i2 = pz - z, b = dy == NOY ? NOY : dy + q->bb0.y + 1;
+                    if ((uint32_t)(f + 255) <= 510u && i2 >= -255 && i2 <= 255)
+                        h = (((i2 << 9) & 261632) | (f & 511) | ((uint32_t)(b + 64) < 511u ? ((int)(((uint32_t)b << 19) + 33554432u) & 267911168) | 268435456 : 0)) ^ 393472;
+                }
+            }
+            emit(x, NOY, z, h);
             if (!more) break;
         }
         return rcnt;
@@ -1324,17 +1550,76 @@ int structs_rect(int st, int x0, int z0, int x1, int z1, int max) {
 /* biome area for the map */
 static int *areaCache = 0; static long areaCap = 0;
 static int *endBuf = 0;
+/* ===== 엔드 지도 (배포 엔진 복구): 섬이 있는 칸만 바이옴, 높이는 end_hptr (65×65 float) =====
+ * 배율 5 이상: 칸마다 기둥 노이즈 직접, 미만: 8칸 기둥 격자를 만들어 두 방향 보간.
+ * set_end_margin(m>=0): 기둥 노이즈를 0 근처만 정확히 (경계 + 여유 m) 계산하는 빠른 방식 */
+float getEndHeightNoise(const EndNoise *en, int x, int z, int range);
+static int endMargin = -1; void set_end_margin(int v) { endMargin = v; }
+static float endH[65 * 65]; float *end_hptr(void) { return endH; }
+static SurfaceNoise esn; static uint64_t esnSeed = 0; static int esnInit = 0;
+static void endColumn(double *col, int x, int z) {
+    if (endMargin < 0) { sampleNoiseColumnEnd(col, &esn, &G.en, x, z, 2, 18); return; }
+    if (G.en.mc > MC_1_13 && G.en.mc < MC_26_3 && (int)((uint32_t)z * (uint32_t)z + (uint32_t)x * (uint32_t)x) < 0) { for (int k = 0; k < 17; k++) col[k] = nan(""); return; }
+    static const double UP[19] = {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0.984375,0.96875,0.953125,0.9375};
+    static const double LO[19] = {0,0,1./7,2./7,3./7,4./7,5./7,6./7,1,1,1,1,1,1,1,1,1,1,1};
+    double d = (double)(getEndHeightNoise(&G.en, x, z, 0) - 8.0f), e = (double)endMargin;
+    for (int y = 2; y <= 18; y++) {
+        double h = LO[y], u = UP[y];
+        double j = (h * (1.0 - u) * 3000.0 + (1.0 - h) * 30.0) / (u * h) - d - e;
+        double n = sampleSurfaceNoiseBetween(&esn, x, y, z, j < -128.0 ? -128.0 : j, 128.0);
+        double t = n + d; t = t + 3000.0; t = u * t; t = t + -3000.0; t = t + 30.0; t = h * t; t = t + -30.0;
+        col[y - 2] = t;
+    }
+}
+static float endHeightFrom(const double *c) {
+    if (c[16] > 0.0) return 72.0f;
+    for (int k = 15; k >= 0; k--) if (c[k] > 0.0) return (float)(((double)(k + 2) + c[k] / (c[k] - c[k + 1])) * 4.0);
+    return 0.0f;
+}
+static void endCell(int idx, const double *c, int bx, int bz) {
+    int any = 0; for (int k = 0; k < 17; k++) if (c[k] > 0.0) { any = 1; break; }
+    if (!any) { endBuf[idx] = -2; endH[idx] = 0.0f; return; }
+    endBuf[idx] = getBiomeAt(&G, 16, bx >> 4, 0, bz >> 4);
+    endH[idx] = endHeightFrom(c);
+}
 static int *gen_end(int scale, int x, int z, int sx, int sz) {
-    /* 엔드: 칸마다 지형 밀도를 직접 봐서 섬이 있는 곳만 바이옴 색, 나머지는 허공(-2) */
-    static SurfaceNoise esn; static uint64_t esnSeed = 0; static int esnInit = 0;
     if (!esnInit || esnSeed != G.seed) { initSurfaceNoise(&esn, DIM_END, G.seed); esnSeed = G.seed; esnInit = 1; }
-    if (!endBuf) endBuf = (int*)malloc(64 * 64 * sizeof(int));
+    if (!endBuf) endBuf = (int*)malloc(65 * 65 * sizeof(int));
     double col[17];
-    for (int j = 0; j < sz && j < 64; j++) for (int i = 0; i < sx && i < 64; i++) {
-        int bx = (x + i) * scale + scale / 2, bz = (z + j) * scale + scale / 2;
-        sampleNoiseColumnEnd(col, &esn, &G.en, bx >> 3, bz >> 3, 2, 18);
-        int land = 0; for (int k = 0; k < 17; k++) if (col[k] > 0) { land = 1; break; }
-        endBuf[j * sx + i] = land ? getBiomeAt(&G, 16, bx >> 4, 0, bz >> 4) : -2;
+    if (scale >= 5) {
+        if (sz < 1 || sx < 1) return endBuf;
+        int nj = sz - 1 < 64 ? sz - 1 : 64, ni = sx - 1 < 64 ? sx - 1 : 64;
+        for (int j = 0; j <= nj; j++) {
+            int bz = (j + z) * scale + scale / 2;
+            for (int i = 0; i <= ni; i++) {
+                int bx = x * scale + scale / 2 + i * scale;
+                endColumn(col, bx >> 3, bz >> 3);
+                endCell(j * sx + i, col, bx, bz);
+            }
+        }
+        return endBuf;
+    }
+    static double grid[40 * 40][17];
+    int la = ((sx + x) * scale) >> 3, ib = (x * scale) >> 3, nx = la - ib;
+    if (nx + 1 > 35) return endBuf;
+    int ga = ((z * scale) >> 3) - 1, nz = (((sz + z) * scale) >> 3) - ga;
+    if (nz > 35) return endBuf;
+    int kb = nx + 4;
+    if (nx + 1 >= -2 && nz >= -2)
+        for (int db = 0; db <= nz + 2; db++)
+            for (int f = ib - 4; f != la; f++) endColumn(grid[db * kb + (f - (ib - 4))], f + 3, db + ga);
+    if (sz < 1 || sx < 1) return endBuf;
+    int fb = scale / 2, nj = sz - 1 < 64 ? sz - 1 : 64, ni = sx - 1 < 64 ? sx - 1 : 64;
+    for (int sb = 0; sb <= nj; sb++) {
+        int bz = (sb + z) * scale + fb, r = (bz >> 3) - ga;
+        double ya = (double)(bz & 7) * 0.125, xa = 1.0 - ya;
+        for (int ka = 0; ka <= ni; ka++) {
+            int bx = (ka + x) * scale + fb, c = (bx >> 3) - ib + 1;
+            double bb = (double)(bx & 7) * 0.125, ab = 1.0 - bb;
+            const double *c00 = grid[r * kb + c], *c10 = grid[r * kb + c + 1], *c01 = grid[(r + 1) * kb + c], *c11 = grid[(r + 1) * kb + c + 1];
+            for (int k = 0; k < 17; k++) col[k] = (c00[k] * ab + bb * c10[k]) * xa + ya * (c01[k] * ab + bb * c11[k]);
+            endCell(sb * sx + ka, col, bx, bz);
+        }
     }
     return endBuf;
 }
@@ -1369,22 +1654,61 @@ static void bspRings(int cx, int cz, int step, int last, int *bx, int *bz, int64
         if (next > (float)(2 * 3.14159265358979323846)) { angle = 0; r += step; } else angle = next;
     }
 }
+/* 빠른 스폰 추정 (estimateSpawn), out[80..81] */
+int spawn_est(void) { Pos p = estimateSpawn(&G, NULL); outBuf[80] = p.x; outBuf[81] = p.z; return 1; }
+static Pos bedSpawnPos(int exact) {   /* exact 0: 512칸 고리만 (추정) */
+    int x = 0, z = 0; int64_t best = bspScore(0, 0);
+    bspRings(0, 0, 512, 2048, &x, &z, &best);
+    if (exact) bspRings(x, z, 32, 512, &x, &z, &best);
+    Pos p = {x, z}; return p;
+}
 int spawn_xz(void) {
-    if (G_ED && G.mc >= MC_1_18) {
-        int x = 0, z = 0; int64_t best = bspScore(0, 0);
-        bspRings(0, 0, 512, 2048, &x, &z, &best);
-        bspRings(x, z, 32, 512, &x, &z, &best);
-        outBuf[80] = x; outBuf[81] = z; return 1;
-    }
+    if (G_ED && G.mc >= MC_1_18) { Pos p = bedSpawnPos(1); outBuf[80] = p.x; outBuf[81] = p.z; return 1; }
     Pos p = getSpawn(&G); outBuf[80] = p.x; outBuf[81] = p.z; return 1;
 }
 
+/* 2단계 빠른 검사 (배포 엔진 복구, 기본 켬): 걸리는 기후마다 노이즈를 따로 두고 한 점에서 모든 기후가 범위 안인 바이옴만 인정 */
+static int PF2 = 1; void set_pf2(int v) { PF2 = v; }
+static BiomeNoise PBk[5];
+static int prefilter2(int mc, int n, int R, int step, int cx, int cz, int margin) {
+    static const int order[5] = {NP_CONTINENTALNESS, NP_TEMPERATURE, NP_HUMIDITY, NP_EROSION, NP_WEIRDNESS};
+    int lims[16][12], has[16], pl[5], o = 0, p = 0;
+    for (int i = 0; i < n; i++) has[i] = limitsFor(mc, idsBuf[i], lims[i]);
+    for (int oi = 0; oi < 5; oi++) { int q = order[oi];
+        for (int i = 0; i < n; i++) if (has[i] && (lims[i][2*q] != INT_MIN || lims[i][2*q+1] != INT_MAX)) { pl[o++] = q; break; } }
+    if (!o) return 1;
+    for (int k = 0; k < o; k++) setClimateParaSeed(&PBk[k], G.seed, 0, pl[k], -1);
+    for (int i = 0; i < n; i++) if (has[i]) p |= 1 << i;
+    int q = 0;
+    if (R >= 0 && p) {
+        int64_t r = R, r2 = r * r;
+        for (int64_t v = -r; v <= r && q != p; v += step) {
+            double y = (double)(cx + (int)v) * 0.25;
+            for (int64_t x = -r; x <= r && q != p; x += step) {
+                if (x * x + v * v > r2) continue;
+                int a = p & ~q; if (!a) continue;
+                double z = (double)(cz + (int)x) * 0.25;
+                for (int k = 0; k < o && a; k++) {
+                    double ba = sampleClimatePara(&PBk[k], 0, y, z) * 10000.0; int pp = pl[k];
+                    for (int i = 0; i < n; i++) { if (!(a >> i & 1)) continue;
+                        double lo = lims[i][2*pp] == INT_MIN ? -1e18 : lims[i][2*pp] - margin, hi = lims[i][2*pp+1] == INT_MAX ? 1e18 : lims[i][2*pp+1] + margin;
+                        if (ba < lo || ba > hi) a &= ~(1 << i); }
+                }
+                q |= a;
+            }
+        }
+    }
+    return q == p;
+}
 int test_seed(uint32_t lo, uint32_t hi, int mc, int n, int R, int step, int cx, int cz, int useSpawn, int fast, int ns) {
     set_seed(lo, hi, mc);
     if (useSpawn) { Pos sp = estimateSpawn(&G, 0); cx = sp.x; cz = sp.z; }
+    if (n && fast) {
+        if (!prefilter(mc, n, R, step * 2, cx, cz, fast)) return 0;
+        if (PF2 && !prefilter2(mc, n, R, step * 2, cx, cz, fast)) return 0;
+    }
     for (int k = 0; k < ns; k++) { int ox, oz; if (nearestStruct(sidsBuf[k], R, cx, cz, &ox, &oz, 1) < 0) return 0; }
     if (n == 0) return 1;
-    if (fast && !prefilter(mc, n, R, step * 2, cx, cz, fast)) return 0;
     prepY(n);
     int found = 0, all = (1 << n) - 1;
     long long R2 = (long long)R * R;
@@ -1926,7 +2250,7 @@ static double beardAt(int x, int y, int z) {
     for (int n = 0; n < bLjn; n++) { const int *jj = BJ[bLj[n]]; int a = x - jj[0], b = y - jj[1], c = z - jj[2]; d += beardK(a, b, c, b) * 0.4; }
     return d;
 }
-static int noCarve = 0; static double lastFin; static int NOCARVE_ED = 0; void set_nocarve_ed(int v) { NOCARVE_ED = v; }
+static int noCarve = 0; static double lastFin, lastTer; static int NOCARVE_ED = 0; void set_nocarve_ed(int v) { NOCARVE_ED = v; }
 static int blockAt(int x, int y, int z) {
     if (y < -64) return B_SOLID; if (y > 319) return B_AIR;
     int cx = fdiv(x, 4), cz = fdiv(z, 4), cy = (y + 64) / 8;
@@ -1939,7 +2263,7 @@ static int blockAt(int x, int y, int z) {
     double noodle = (v[2] >= -1000000.0 && v[2] < 0.0) ? 64.0 : v[3] + 1.5 * fmax(fabs(v[4]), fabs(v[5]));
     double fin = fmin(cvPost(v[0]), noodle), ter = cvPost(v[1]);
     if (bActive) fin += beardAt(x, y, z);   /* 게임: final_density = min(...) + beardifier */
-    lastFin = fin;
+    lastFin = fin; lastTer = ter;
     if (fin > 0) {
         if (!noCarve && x >= c3x && x < c3x + 256 && z >= c3z && z < c3z + 256 && carved3(x, y, z)) {
             if (y <= -56) return B_LAVA;                 /* 카버 용암 높이 */
@@ -2021,6 +2345,7 @@ static int bLavaLake(BMT *r, int x, int y, int z) {
     for (int i = 0; i < 16; i++) for (int k = 0; k < 16; k++) for (int j = 0; j < 8; j++) if (cell[(i * 16 + k) * 8 + j]) c3set(c3x, c3z, x + i, y + j, z + k);   /* 판 자리 (위는 공기, 아래는 용암이라 단단하지 않음) */
     lakeX = x + 8; lakeY = y + 3; lakeZ = z + 8; return 1;
 }
+static int dchOn = 0, dchX, dchZ, dchN, dchBuf[32];   /* bed_dchests: 이 던전의 상자 (x,y,z,상자 씨앗) */
 static int tryDungeonB(BMT *m, int x, int y, int z, int *openOut) {
     int j = (int)(bmtNext(m) % 2) + 2, i1 = (int)(bmtNext(m) % 2) + 2;
     int k = -j - 1, l = j + 1, j1 = -i1 - 1, k1 = i1 + 1, open = 0;
@@ -2033,16 +2358,24 @@ static int tryDungeonB(BMT *m, int x, int y, int z, int *openOut) {
     if (open < 1 || open > 5) return -1;
     for (int dx = k; dx <= l; dx++) for (int dz = j1; dz <= k1; dz++)
         if (blockAt(x + dx, y - 2, z + dz) == B_SOLID) bmtNext(m);
+    int wx = 1 << 30, wz = 0;   /* 앞 상자 자리 (상자도 막힌 블록으로 셈, 배포 엔진 복구) */
     for (int c = 0; c < 2; c++) for (int t = 0; t < 3; t++) {
         int pz = z + (int)(bmtNext(m) % (uint32_t)(i1 * 2 + 1)) - i1, px = x + (int)(bmtNext(m) % (uint32_t)(j * 2 + 1)) - j, n = 0;   /* 베드락: z 먼저 */
         if (blockAt(px, y, pz) != B_AIR) continue;
+        if (px == wx && pz == wz) continue;
         int ddx[4] = {1, -1, 0, 0}, ddz[4] = {0, 0, 1, -1};
         for (int d = 0; d < 4; d++) {
             int nx = px + ddx[d], nz = pz + ddz[d];
             int wall = nx - x == k || nx - x == l || nz - z == j1 || nz - z == k1;
-            if (wall && blockAt(nx, y, nz) == B_SOLID) n++;
+            if (nx == wx && nz == wz) n++;
+            else if (wall && blockAt(nx, y, nz) == B_SOLID) n++;
         }
-        if (n == 1) { bmtNext(m); break; }
+        if (n == 1) {
+            uint32_t r = bmtNext(m);
+            if (dchOn && x == dchX && z == dchZ && dchN < 8) { dchBuf[dchN * 4] = px; dchBuf[dchN * 4 + 1] = y; dchBuf[dchN * 4 + 2] = pz; dchBuf[dchN * 4 + 3] = (int)(r >> 1); dchN++; }
+            wx = px; wz = pz;
+            break;
+        }
     }
     *openOut = open;
     for (int dx = -j; dx <= j; dx++) for (int dz = -i1; dz <= i1; dz++) for (int dy = 0; dy <= 3; dy++) c3set(c3x, c3z, x + dx, y + dy, z + dz);   /* 방 안은 공기가 됨 (다음 던전 판정에 영향) */
@@ -2504,6 +2837,218 @@ int wg_height(int x, int z) { if (G.mc < MC_1_18) { return rp_height(x, z); }  /
     if (y == surfaceY(x, z) + 48) { y = 319; while (y > -64 && blockAt(x, y, z) == B_AIR) y--; }
     noCarve = 0;
     return y + 1;
+}
+
+/* 바다 바닥 높이 OCEAN_FLOOR_WG (카버 전 노이즈 지형에서 고체 맨 위 + 1). 배포 엔진 복구 */
+static int oceanFloorWG(int x, int z) {
+    ensureTN(); int tx = fdiv(x, 256) * 256, tz = fdiv(z, 256) * 256;
+    if (ccx0 != tx / 4 - 1 || ccz0 != tz / 4 - 1) cornerReset(tx / 4, tz / 4);
+    noCarve = 1;
+    int f = 112, d, full = 0;
+    if (G.mc >= MC_1_18) { int s = surfaceY(x, z); if (s < -111) full = 1; else f = (s < 271 ? s : 271) + 48; }
+    if (!full) {
+        int e = f;
+        for (;;) { if (blockAt(x, e, z) != B_SOLID) { int h = e > -63; d = e - 1; e = d; if (h) continue; } else d = e; break; }
+        if (d != f) { noCarve = 0; return d + 1; }
+    }
+    d = 319;
+    for (;;) { if (blockAt(x, d, z) == B_SOLID) break; int e2 = d > -63; d--; if (!e2) { d = -64; break; } }
+    noCarve = 0;
+    return d + 1;
+}
+static int fossilBiomeOK(int b) { return b == desert || b == swamp || b == 184; }
+/* 화석: 자바(장식 씨앗 + 30000, 위 0~319 / 아래 -64~-8, 1/64) · 베드락(청크 MT). 깃발 = 모양(0~7) | 아래면 8 | 회전<<4 */
+static void doFossils(void) {
+    int cx0 = rx0_ >> 4, cz0 = rz0_ >> 4, cx1 = rx1_ >> 4, cz1 = rz1_ >> 4;
+    if (G_ED) {
+        if ((int64_t)(cz1 - cz0 + 1) * (cx1 - cx0 + 1) >= 200001) { rcnt = -1; return; }
+        static const int FS[8][2] = {{3,13},{5,13},{7,13},{9,13},{6,7},{7,5},{5,5},{4,4}};
+        bedChunkMuls();
+        uint32_t o = bedChunkMul[0], n = bedChunkMul[1];
+        for (int cz = cz0; cz <= cz1 && rcnt < rmax; cz++)
+            for (int cx = cx0; cx <= cx1 && rcnt < rmax; cx++) {
+                uint32_t j = ((uint32_t)cx * o + (uint32_t)cz * n) ^ (uint32_t)G.seed;
+                uint32_t yh = (j << 6) + (j >> 2) + 2654435769u;
+                for (int pass = 0; pass < 2; pass++) {   /* 0 위(소금 2116138073), 1 아래(877307113) */
+                    uint32_t u = (yh + (pass == 0 ? 2116138073u : 877307113u)) ^ j;
+                    BMT m; bmtSeed(&m, u);
+                    uint32_t r0 = bmtNext(&m);
+                    if (r0 & 63) continue;
+                    int ca, y;
+                    if (pass == 1) { ca = (int)(bmtNext(&m) % 56u) - 64; y = ca; }
+                    else { ca = 1000; y = surfaceY(cx << 4, cz << 4); }
+                    int b = getBiomeAt(&G, 4, cx << 2, y >> 2, cz << 2);
+                    if (!fossilBiomeOK(b)) continue;
+                    BMT q; bmtSeed(&q, u);
+                    uint32_t a0 = bmtNext(&q), a1 = bmtNext(&q), a2 = bmtNext(&q), a3 = bmtNext(&q), a4 = bmtNext(&q);
+                    int ea = a1 & 7, fa = a0 & 1;
+                    int k = FS[ea][0], jj = FS[ea][1];
+                    int h = fa ? k : jj; k = fa ? jj : k;
+                    int c = (int)(a3 % (uint32_t)(16 - h)) + (cz << 4), z = c + h / 2;
+                    int ux = (int)(a2 % (uint32_t)(16 - k)) + (cx << 4), x = ux + k / 2;
+                    if (pass == 0) {
+                        int v[5] = { oceanFloorWG(ux, c), oceanFloorWG(ux + k - 1, c), oceanFloorWG(ux, c + h - 1), oceanFloorWG(ux + k - 1, c + h - 1), oceanFloorWG(x, z) };
+                        for (int t = 0; t < 5; t++) if (v[t] < ca) ca = v[t];
+                    }
+                    int r = (int)(a4 % 10u);
+                    int yy = ca - r - 15; if (yy < -54) yy = -54;
+                    if (x < rx0_ || x > rx1_ || z < rz0_ || z > rz1_ || rcnt >= rmax) continue;
+                    rectBuf[rcnt*4] = x; rectBuf[rcnt*4+1] = yy; rectBuf[rcnt*4+2] = z; rectBuf[rcnt*4+3] = ((fa << 4) & 48) | (pass ? 8 : 0) | ea; rcnt++;
+                }
+            }
+        return;
+    }
+    if ((int64_t)(cz1 - cz0 + 1) * (cx1 - cx0 + 1) > 200000) { rcnt = -1; return; }
+    for (int cz = cz0; cz <= cz1 && rcnt < rmax; cz++)
+        for (int cx = cx0; cx <= cx1 && rcnt < rmax; cx++) {
+            uint64_t ps = getPopulationSeed(G.mc, G.seed, cx << 4, cz << 4) + 30000;
+            for (int lower = 0; lower < 2; lower++) {
+                Xoroshiro xr; xSetSeed(&xr, ps + lower);
+                if (!(xNextFloat(&xr) < 0.015625f)) continue;
+                int x = (cx << 4) | xNextIntJ(&xr, 16);
+                int z = (cz << 4) | xNextIntJ(&xr, 16);
+                int y = lower ? (xNextIntJ(&xr, 57) | -64) : xNextIntJ(&xr, 320);
+                int b = getBiomeAt(&G, 4, x >> 2, y >> 2, z >> 2);
+                if (!fossilBiomeOK(b)) continue;
+                if (x < rx0_ || x > rx1_ || z < rz0_ || z > rz1_) continue;
+                int rot = (int)(xNextLong(&xr) >> 62);
+                int shape = (int)(xNextLong(&xr) >> 61);
+                int mn = y, hh[9] = { oceanFloorWG(x - 5, z - 5), oceanFloorWG(x, z - 5), oceanFloorWG(x + 5, z - 5), oceanFloorWG(x - 5, z), oceanFloorWG(x, z), oceanFloorWG(x + 5, z), oceanFloorWG(x - 5, z + 5), oceanFloorWG(x, z + 5), oceanFloorWG(x + 5, z + 5) };
+                for (int t = 0; t < 9; t++) if (hh[t] < mn) mn = hh[t];
+                int a = xNextIntJ(&xr, 10);
+                if (rcnt >= rmax) continue;
+                int yy = mn - a - 15; if (yy < -54) yy = -54;
+                rectBuf[rcnt*4] = x; rectBuf[rcnt*4+1] = yy; rectBuf[rcnt*4+2] = z; rectBuf[rcnt*4+3] = (lower << 3) | shape | (rot << 4); rcnt++;
+            }
+        }
+}
+
+/* 정동 (배포 엔진 복구). 자바: 장식 씨앗 + 20002, 1/24, x·z 0~15, y = -58 + nextInt(89), 바이옴 검사,
+ * 지형 확인(set_geode_check): 바깥 껍질 점 3~4개 중 고체가 아닌 곳이 2개 이상이면 없음 (GeodeFeature).
+ * 베드락: 청크 MT 1/24, 청크 +6, y = r%88 - 52. 지형 확인은 반지름 3 공 안 고체 36칸 이상.
+ * 출력은 가운데(+5) 좌표, 깃발 0 */
+static int geodeCheck = 1; void set_geode_check(int v) { geodeCheck = v; }
+static void doGeodes(void) {
+    int cx0 = rx0_ >> 4, cz0 = rz0_ >> 4, cx1 = rx1_ >> 4, cz1 = rz1_ >> 4;
+    if ((int64_t)(cz1 - cz0 + 1) * (cx1 - cx0 + 1) >= 250001) { rcnt = -1; return; }
+    if (G_ED) {
+        static int gx[4096], gy[4096], gz[4096]; int n = 0;
+        bedChunkMuls(); uint32_t q = bedChunkMul[1], r = bedChunkMul[0];
+        for (int t = cz0; t <= cz1 && n < rmax; t++)
+            for (int w = cx0; w <= cx1 && n < rmax; w++) {
+                uint32_t m0 = ((uint32_t)w * r + (uint32_t)t * q) ^ (uint32_t)G.seed;
+                BMT m; bmtSeed(&m, ((m0 << 6) + (m0 >> 2) + 333503801u) ^ m0);
+                if (bmtNext(&m) % 24u) continue;
+                gx[n] = (w << 4) | 6; gy[n] = (int)(bmtNext(&m) % 88u) - 52; gz[n] = (t << 4) | 6; n++;
+            }
+        if (geodeCheck && G.mc >= MC_1_18) {
+            ensureTN();
+            for (int j = 0; j < n; j++) {
+                int x = gx[j], y = gy[j], z = gz[j], tx = fdiv(x, 256) * 256, tz = fdiv(z, 256) * 256;
+                if (ccx0 != tx / 4 - 1 || ccz0 != tz / 4 - 1) cornerReset(tx / 4, tz / 4);
+                int nc = noCarve; noCarve = 1; int solid = 0;
+                for (int dx = -3; dx <= 3; dx++) for (int dy = -3; dy <= 3; dy++) for (int dz = -3; dz <= 3; dz++)
+                    if (dx * dx + dy * dy + dz * dz <= 9 && blockAt(x + dx, y + dy, z + dz) == B_SOLID) solid++;
+                noCarve = nc;
+                if (solid < 36) gx[j] = 1 << 30;   /* 지움 */
+            }
+        }
+        for (int j = 0; j < n && rcnt < rmax; j++) if (gx[j] != 1 << 30) emit(gx[j], gy[j], gz[j], 0);
+        return;
+    }
+    for (int tz = floorDiv(cz0, 16); tz <= floorDiv(cz1, 16) && rcnt < rmax; tz++) {
+        int zs = tz * 16 > cz0 ? tz * 16 : cz0, ze = tz * 16 + 15 < cz1 ? tz * 16 + 15 : cz1;
+        if (zs > ze) continue;
+        for (int tx = floorDiv(cx0, 16); tx <= floorDiv(cx1, 16) && rcnt < rmax; tx++) {
+            int xs = tx * 16 > cx0 ? tx * 16 : cx0, xe = tx * 16 + 15 < cx1 ? tx * 16 + 15 : cx1;
+            if (xs > xe) continue;
+            for (int cz = zs; cz <= ze && rcnt < rmax; cz++)
+                for (int cx = xs; cx <= xe && rcnt < rmax; cx++) {
+                    Xoroshiro xr; xSetSeed(&xr, getPopulationSeed(G.mc, G.seed, cx << 4, cz << 4) + 20002);
+                    if (!(xNextFloat(&xr) < 0x1.555556p-5f)) continue;   /* 1/24 */
+                    int x = (cx << 4) | xNextIntJ(&xr, 16), z = (cz << 4) | xNextIntJ(&xr, 16), b = xNextIntJ(&xr, 89);
+                    if (!isViableStructurePos(Geode, &G, x, z, 0)) continue;
+                    int ox = x + 5, oz = z + 5;
+                    if (ox < rx0_ || ox > rx1_ || oz < rz0_ || oz > rz1_) continue;
+                    if (geodeCheck) {
+                        ensureTN(); int ttx = fdiv(x, 256) * 256, ttz = fdiv(z, 256) * 256;
+                        if (c3x != ttx || c3z != ttz || c3seed != G.seed) { ensureCarve3D(ttx, ttz); cornerReset(ttx / 4, ttz / 4); }
+                        int nc = noCarve, ba = bActive; noCarve = 0; bActive = 0;
+                        int pts = xNextIntJ(&xr, 2) + 3, bad = 0, fail = 0;
+                        xNextLong(&xr); xNextLong(&xr);   /* 균열 크기 nextDouble, 균열 여부 nextFloat (GeodeFeature) */
+                        for (int k = 0; k < pts; k++) {
+                            int dx = xNextIntJ(&xr, 3), dy = xNextIntJ(&xr, 3), dz = xNextIntJ(&xr, 3);
+                            if (blockAt(x + 4 + dx, b - 54 + dy, z + 4 + dz) != B_SOLID) { if (bad >= 1) { fail = 1; break; } bad++; }
+                            xNextIntJ(&xr, 2);
+                        }
+                        noCarve = nc; bActive = ba;
+                        if (fail) continue;
+                    }
+                    emit(ox, b - 53, oz, 0);
+                }
+        }
+    }
+}
+
+
+/* 검사용: 무작위 점(±10000칸)에서 기후 노이즈가 그 바이옴의 기후 범위(±여유) 안인지. 반환 = 범위 밖 수, out[0] = 검사한 수 (배포 엔진 복구) */
+int test_box(int margin, int count, int want) {
+    int e = 0, f = 0; uint64_t g = G.seed * 6364136223846793005ULL + 1;
+    for (int k = 0; k < count; k++) {
+        g = g * 6364136223846793005ULL + 1442695040888963407ULL; int x = (int)(((uint32_t)(g >> 33) % 20000u) - 10000) >> 2;
+        g = g * 6364136223846793005ULL + 1442695040888963407ULL; int z = (int)(((uint32_t)(g >> 33) % 20000u) - 10000) >> 2;
+        int64_t np[6]; int h = sampleBiomeNoise(&G.bn, np, x, 15, z, 0, 0);
+        if (want >= 0 && h != want) continue;
+        int lim[12];
+        if (limitsFor(G.mc, h, lim)) {
+            for (int p = 0; p < 6; p++) {
+                if (lim[2*p] != INT_MIN && np[p] < (int64_t)(lim[2*p] - margin)) { f++; break; }
+                if (lim[2*p+1] != INT_MAX && np[p] > (int64_t)(lim[2*p+1] + margin)) { f++; break; }
+            }
+        }
+        e++;
+    }
+    outBuf[0] = e; return f;
+}
+
+/* 3D 동굴 보기: 256칸 타일을 cs칸 간격 복셀로 (배포 엔진 복구). vox_ptr()[층][z][x] = 0 고체, 1 하늘 공기(지형 밖), 2 물, 3 용암, 4 동굴 공기 */
+static unsigned char voxBuf[72 * 128 * 128];
+unsigned char *vox_ptr(void) { return voxBuf; }
+int cave_vox(int tx, int tz, int cs, int y0, int ys, int ny) {
+    if (G.mc < MC_1_18) return 0;
+    ensureTN();
+    ensureCarve3D(tx, tz); cornerReset(tx / 4, tz / 4);
+    int n = 256 / cs;
+    if (ny > 72 || n > 128) return 0;
+    int nc = noCarve, ba = bActive; noCarve = 0; bActive = 0;
+    if (ny >= 1 && n >= 1) {
+        int h2 = cs / 2;
+        for (int q = 0; q < ny; q++) {
+            int y = h2 + y0 + (q + ys) * cs;
+            unsigned char *L = voxBuf + q * n * n;
+            for (int sz = 0; sz < n; sz++) {
+                int z = h2 + tz + sz * cs;
+                for (int g = 0; g < n; g++) {
+                    int h = blockAt(h2 + tx + g * cs, y, z), a = 0;
+                    if (h) a = (lastFin <= 0.0 && lastTer <= 0.0) ? 1 : h == 2 ? 2 : h == 3 ? 3 : 4;
+                    L[sz * n + g] = (unsigned char)a;
+                }
+            }
+        }
+    }
+    noCarve = nc; bActive = ba;
+    return n;
+}
+
+/* 베드락 던전 (x,z)의 상자 위치·상자 씨앗 (배포 엔진 복구). out = (x,y,z,씨앗)×개수 */
+int bed_dchests(int x, int z) {
+    if (!G_ED) return 0;
+    dchX = x; dchZ = z; dchN = 0; dchOn = 1;
+    features_tile(floorDiv((x - 8) >> 4, 16), floorDiv((z - 8) >> 4, 16));
+    dchOn = 0;
+    if (dchN < 1) return 0;
+    memcpy(outBuf, dchBuf, dchN * 16);
+    return dchN;
 }
 int dbg_fin(int x, int y, int z) { wg_height(x, z); noCarve = 1; blockAt(x, y, z); noCarve = 0; return (int)(lastFin * 1e6); }
 
