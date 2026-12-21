@@ -1141,6 +1141,8 @@ void initBiomeNoise(BiomeNoise *bn, int mc)
 }
 
 
+int g_tieDeepDark = 1;   /* 자바: 동점이면 깊은 어둠 */
+
 /// Biome sampler for MC 1.18
 int sampleBiomeNoise(const BiomeNoise *bn, int64_t *np, int x, int y, int z,
     uint64_t *dat, uint32_t sample_flags)
@@ -1190,7 +1192,13 @@ int sampleBiomeNoise(const BiomeNoise *bn, int64_t *np, int x, int y, int z,
 
     int id = none;
     if (!(sample_flags & SAMPLE_NO_BIOME))
+    {
         id = climateToBiome(bn->mc, (const uint64_t*)p_np, dat);
+        /* 깊이 1.05에서는 지표 바이옴(깊이 1.0)과 깊은 어둠(1.1)이 정확히 동점. 게임은 깊은 어둠을 고름
+         * (자바 26.4.1 서버 월드의 저장된 바이옴으로 확인, 동점 자리 전부). 베드락은 그대로 (set_ed가 끔) */
+        if (g_tieDeepDark && p_np[4] == 10500 && p_np[3] <= -3750 && bn->mc >= MC_1_19_2)
+            id = deep_dark;
+    }
     return id;
 }
 

@@ -2684,10 +2684,11 @@ int getVariant(StructureVariant *r, int structType, int mc, uint64_t seed,
         sx = 18; sy = 31; sz = 41;
         switch (r->rotation)
         { // 0:0, 1:cw90, 2:cw180, 3:cw270=ccw90
-        case 0: x = -(x>0);    z = -(z>0);    r->sx = sx; r->sz = sz; break;
-        case 1: x = +(x<0)-sz; z = -(z>0);    r->sx = sz; r->sz = sx; break;
-        case 2: x = +(x<0)-sx; z = +(z<0)-sz; r->sx = sx; r->sz = sz; break;
-        case 3: x = -(x>0);    z = +(z<0)-sx; r->sx = sz; r->sz = sx; break;
+          // 조각 상자는 좌표 부호와 상관없음 (자바 26.4.1 서버 월드의 BB로 확인, 원본 cubiomes는 양수 쪽이 1블록 어긋남)
+        case 0: x = 0;    z = 0;    r->sx = sx; r->sz = sz; break;
+        case 1: x = 1-sz; z = 0;    r->sx = sz; r->sz = sx; break;
+        case 2: x = 1-sx; z = 1-sz; r->sx = sx; r->sz = sz; break;
+        case 3: x = 0;    z = 1-sx; r->sx = sz; r->sz = sx; break;
         }
         // note the city_anchor (13, *, 20) is part of the city_center
         sx = 13; sz = 20; // city_anchor

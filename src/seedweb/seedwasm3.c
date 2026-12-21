@@ -15,7 +15,8 @@ static Generator G;
 /* ---------- 에디션: 0 자바, 1 베드락 (바이옴·지형은 같고 구조물 자리 뽑기가 다름) ---------- */
 #include "bedrock.h"
 static int G_ED = 0;
-void set_ed(int e) { G_ED = e; }
+extern int g_tieDeepDark;
+void set_ed(int e) { G_ED = e; g_tieDeepDark = !e; }
 int ed_wd(void) { return G_ED; }
 static int edGetStructureConfig(int st, int mc, StructureConfig *sc) {
     int ok = getStructureConfig(st, mc, sc);
