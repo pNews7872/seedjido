@@ -3907,8 +3907,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.31.3";
+const SITE_VER = "1.32.0";
 const CHANGELOG = [
+  ["1.32.0", "2026-12-22", ["Seite zur Vorhersagegenauigkeit aktualisiert: Ergebnisse zu Antiken Stätten (Java und Bedrock), Prüfungskammern, Biomgrenzen und Fossilien ergänzt, als Schwachstellen Dorf-Grundrisse in Java und Truhen nahe Sculk", "Seite zur Vorhersagegenauigkeit in 7 weiteren Sprachen"]],
   ["1.31.3", "2026-12-22", ["Änderungsverlauf: einheitliche Formulierungen, vollständiger Verlauf in 7 weiteren Sprachen"]],
   ["1.31.2", "2026-12-22", ["Die Karte erscheint bei maximaler Verkleinerung viel schneller: Erst füllt ein grobes Bild den Bildschirm, dann folgt das detaillierte. Auch End-Karten sind schneller","Java: Der Biomname beim Darüberfahren ist jetzt blockgenau wie die Karte (an Grenzen konnte er vorher von der Kartenfarbe abweichen)","Behoben: Die Beispielsuche auf dem Startbildschirm bremste das Laden der Karte"]],
   ["1.31.1", "2026-12-22", ["Antike Stätten in Java: Bei manchen Seeds wurden Vorhandensein und Bauteile falsch angezeigt, jetzt behoben (abgeglichen mit 26.4.1-Serverwelten von 10 Seeds: 311 Orte und 8.618 Teile stimmen)","Grundriss der Antiken Stätte in Java: Truhen mit goldenen Äpfeln werden richtig angezeigt"]],

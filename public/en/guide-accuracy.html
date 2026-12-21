@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prediction accuracy — Seed Map</title>
+<meta name="description" content="How Seed Map’s results compare with real Minecraft Java and Bedrock worlds: ancient cities, dungeons, chest loot, geodes, caves and more.">
+<link rel="canonical" href="https://seedjido.com/en/guide-accuracy">
+<link rel="alternate" hreflang="ko" href="https://seedjido.com/guide-accuracy">
+<link rel="alternate" hreflang="en" href="https://seedjido.com/en/guide-accuracy">
+<link rel="alternate" hreflang="pt-BR" href="https://seedjido.com/pt/guide-accuracy">
+<link rel="alternate" hreflang="es" href="https://seedjido.com/es/guide-accuracy">
+<link rel="alternate" hreflang="ru" href="https://seedjido.com/ru/guide-accuracy">
+<link rel="alternate" hreflang="de" href="https://seedjido.com/de/guide-accuracy">
+<link rel="alternate" hreflang="fr" href="https://seedjido.com/fr/guide-accuracy">
+<link rel="alternate" hreflang="ja" href="https://seedjido.com/ja/guide-accuracy">
+<link rel="stylesheet" href="../pages.css">
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="apple-touch-icon" href="../favicon.png">
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1296263858590364" crossorigin="anonymous"></script>
+</head>
+<body>
+<div class="top"><a class="brand" href="./">Seed Map</a><a class="go" href="./">Open the map</a></div>
+<article>
+
+<h1>Prediction accuracy</h1>
+<p class="lead">Seed Map has been improved by comparing its results directly with real game worlds. This page collects those comparisons item by item.</p>
+
+<h2>How we check</h2>
+<ol>
+  <li>We create a real world with the same seed and generate the places to check, by exploring or with the official server software.</li>
+  <li>We read the world files directly (region files in Java, the world database in Bedrock) to get chests, spawners and block positions.</li>
+  <li>We compare them one by one with what the site calculated. Unopened chests store the seed that decides their contents, so loot can be compared too.</li>
+  <li>When something does not match, we find the cause, fix the calculation and check again.</li>
+</ol>
+<div class="tip">The numbers below come from the worlds we checked. We expect similar results for other seeds, but we cannot promise every seed matches equally well.</div>
+
+<h2>Java Edition</h2>
+<table>
+  <tr><th>Item</th><th>Result</th></tr>
+  <tr><td>Ancient City locations and pieces</td><td>In 26.4.1 server worlds of 10 seeds, whether a city exists matched at all 311 sites. All 8,618 pieces of 95 cities matched too.</td></tr>
+  <tr><td>Ancient City chests</td><td>The seed matched for 675 of 683 chests, and 162 chests we emptied matched in items, counts and enchantments. The other 8 are affected by sculk.</td></tr>
+  <tr><td>Trial Chambers</td><td>All 25,505 pieces at 101 sites matched.</td></tr>
+  <tr><td>Biome borders</td><td>99.998% match with real blocks around Ancient Cities.</td></tr>
+  <tr><td>Dungeons</td><td>About 96% of the dungeons shown exist, and about 90% of real dungeons are found. The mob type matches in about 91%.</td></tr>
+  <tr><td>Underground lava lakes</td><td>About 93% match.</td></tr>
+  <tr><td>Amethyst geodes</td><td>After removing geodes that caves, water or lava prevent, 157 of 158 match.</td></tr>
+  <tr><td>Surface fossils</td><td>63 of 65 match.</td></tr>
+  <tr><td>Ruined Portals</td><td>Size, shape, type and burial match for all 98. In 1.16.1 worlds, 8 also match in shape, rotation and height.</td></tr>
+  <tr><td>Stronghold portal room</td><td>Block-exact in 3 real strongholds, including the height of the silverfish spawner and End portal frame.</td></tr>
+  <tr><td>End obsidian pillars</td><td>All 10 match, including height and iron bars.</td></tr>
+  <tr><td>End Gateways</td><td>Position and height match at 16 sites, with chorus tree growth calculated too.</td></tr>
+  <tr><td>Village floor plans</td><td>Only 7 of 46 villages match in every piece (a weak spot).</td></tr>
+  <tr><td>Mineshaft minecart chests</td><td>Only about 3 of 4 match, because nearby caves and water change them (a weak spot).</td></tr>
+</table>
+
+<h2>Bedrock Edition</h2>
+<p>In the Bedrock Overworld, the overall shape of biomes and terrain is the same as in Java. However, biome borders are jittered differently, and structures and chests use a different random number method. That is why Bedrock is checked with its own worlds.</p>
+<table>
+  <tr><th>Item</th><th>Result</th></tr>
+  <tr><td>Ancient City locations</td><td>All 231 sites in real worlds match. In 10 newly chosen seeds, all 145 confirmed sites match too (another 55 could not be checked because the terrain was not fully generated).</td></tr>
+  <tr><td>Ancient City pieces</td><td>1,381 of 1,383 confirmed pieces in 20 cities match.</td></tr>
+  <tr><td>Trial Chambers</td><td>Every piece at 6 sites matches.</td></tr>
+  <tr><td>Biome borders</td><td>Jittered the same way as in the game. All 231 Ancient City sites were right with this calculation.</td></tr>
+  <tr><td>Spawn point</td><td>Exact in all 5 worlds.</td></tr>
+  <tr><td>Nether biomes</td><td>Calculated with Bedrock’s own formula, with a 99.5% match in worlds of 2 seeds.</td></tr>
+  <tr><td>Caves and ravines</td><td>Underground empty space matches real worlds 96–98%.</td></tr>
+  <tr><td>Dungeons</td><td>94–97% of the dungeons shown exist, and 82–84% of real dungeons are found.</td></tr>
+  <tr><td>Lava lakes</td><td>All 26 match.</td></tr>
+  <tr><td>Amethyst geodes</td><td>1,267 of the 1,437 shown (about 88%) exist.</td></tr>
+  <tr><td>Surface fossils and desert wells</td><td>95 of 96 fossils and all 5 wells match.</td></tr>
+  <tr><td>Village type and abandoned villages</td><td>The type matches in all 28 villages. Whether a village is abandoned matches in all 58, including 19 abandoned ones.</td></tr>
+  <tr><td>Bastion type</td><td>26 of 27 match (1 had no chest to check).</td></tr>
+  <tr><td>Nether Fortress blaze spawners</td><td>All 40 match in position and height.</td></tr>
+  <tr><td>Stronghold portal room</td><td>Block-exact in 2 real strongholds.</td></tr>
+  <tr><td>Igloo basements</td><td>All 11 match. Igloo coordinates point to the ladder trapdoor of the real igloo.</td></tr>
+</table>
+
+<h2>Bedrock chest loot</h2>
+<p>In Bedrock, each chest has its own seed that picks the items and then spreads them over the slots. The results below come from opening chests in real worlds or reading the seed of unopened chests.</p>
+<table>
+  <tr><th>Structure</th><th>Result</th></tr>
+  <tr><td>Buried Treasure</td><td>Chest position and seed match at all 225 sites. Of 6 opened chests, 5 match slot by slot and 1 (with all 27 slots full) matches in items and counts.</td></tr>
+  <tr><td>Desert Pyramid</td><td>The positions of 12 chests in 3 pyramids match, and so do the contents of 4 opened chests.</td></tr>
+  <tr><td>Pillager Outpost</td><td>Chest position and seed match at 6 sites. 1 opened chest matches slot by slot, including the goat horn type.</td></tr>
+  <tr><td>Igloo basement</td><td>Chest position and seed match at 11 sites. 2 opened chests match slot by slot.</td></tr>
+  <tr><td>Dungeon</td><td>All 115 chests in dungeons found by the site match in position and contents.</td></tr>
+</table>
+<p>In Bedrock, the enchantment on an enchanted book is decided separately when the chest is opened, so it cannot be known in advance.</p>
+
+<h2>Still weak</h2>
+<ul>
+  <li><b>Java village floor plans:</b> Many villages have a different building layout from the real one. This is separate from village locations, and we plan to fix it.</li>
+  <li><b>Java Ancient City chests:</b> Where there is a lot of sculk, some chests have different contents. This was the case for 8 of 683 chests.</li>
+  <li><b>Java mineshaft minecart chests:</b> Accuracy is low because nearby terrain changes them.</li>
+  <li><b>Bedrock chests:</b> Not calculated yet for Ancient Cities, Trial Chambers, Villages, Shipwrecks, Ocean Ruins, Ruined Portals, Strongholds, Nether Fortresses, Bastions and End Cities. We plan to add them one by one.</li>
+  <li><b>Bedrock dungeons:</b> About one in five real dungeons is missing from the map.</li>
+  <li><b>Bedrock amethyst geodes:</b> About 12% of the geodes shown do not exist.</li>
+</ul>
+
+<h2>If you find a mistake</h2>
+<p>If the site differs from the real game, please send the coordinates, seed, edition and version to <a href="mailto:sunny.seption@gmail.com">sunny.seption@gmail.com</a> or open a <a href="https://github.com/pNews7872/seedjido/issues">GitHub issue</a>. If you include the world file, we can check it directly and fix it.</p>
+
+<p class="tip">Last updated: December 22, 2026</p>
+
+</article>
+<div class="adslot" id="adslot" aria-label="Advertisement"></div>
+<footer>
+  <nav><a href="about.html">About</a> · <a href="guide-map.html">Map guide</a> · <a href="guide-search.html">Seed finder guide</a> · <a href="guide-loot.html">Chest loot guide</a> · <a href="guide-accuracy.html">Accuracy</a> · <a href="research-iron-farm.html">Iron farm study</a> · <a href="privacy.html">Privacy policy</a> · <a href="mailto:sunny.seption@gmail.com">Contact</a> · <a href="../" hreflang="ko" lang="ko">한국어</a></nav>
+  Seed Map is an unofficial fan tool, not affiliated with Mojang Studios or Microsoft. Minecraft is a trademark of Mojang Synergies AB.<br>
+  Terrain and structure generation: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (MIT license, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (MIT license)
+</footer>
+</body>
+</html>

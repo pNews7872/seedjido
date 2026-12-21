@@ -3907,8 +3907,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.31.3";
+const SITE_VER = "1.32.0";
 const CHANGELOG = [
+  ["1.32.0", "2026-12-22", ["Page de précision mise à jour : résultats ajoutés pour les Cités antiques (Java et Bedrock), les Chambres des épreuves, les limites des biomes et les fossiles ; points faibles : plans des villages en Java et coffres près du sculk", "Page de précision ajoutée dans 7 langues de plus"]],
   ["1.31.3", "2026-12-22", ["Historique des mises à jour : formulation unifiée, historique complet dans 7 langues de plus"]],
   ["1.31.2", "2026-12-22", ["La carte apparaît bien plus vite au zoom le plus éloigné : une image grossière remplit d’abord l’écran, puis l’image détaillée la remplace. Les cartes de l’End sont aussi plus rapides","Java : le nom du biome au survol est désormais exact au bloc près, comme la carte (près des limites, il pouvait différer de la couleur)","Corrigé : la recherche de graines d’exemple du premier écran ralentissait le chargement de la carte"]],
   ["1.31.1", "2026-12-22", ["Cités antiques en Java : pour certaines graines, la présence de la cité et ses pièces étaient fausses ; corrigé (comparé à des mondes de serveur 26.4.1 de 10 graines : 311 emplacements et 8 618 pièces concordent)","Plan de la Cité antique en Java : les coffres contenant des pommes dorées sont affichés correctement"]],

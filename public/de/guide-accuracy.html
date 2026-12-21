@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Genauigkeit der Vorhersagen — Seed-Karte</title>
+<meta name="description" content="Wie gut die Ergebnisse der Seed-Karte mit echten Minecraft-Welten (Java und Bedrock) übereinstimmen: Antike Stätten, Verliese, Truheninhalte, Geoden, Höhlen und mehr.">
+<link rel="canonical" href="https://seedjido.com/de/guide-accuracy">
+<link rel="alternate" hreflang="ko" href="https://seedjido.com/guide-accuracy">
+<link rel="alternate" hreflang="en" href="https://seedjido.com/en/guide-accuracy">
+<link rel="alternate" hreflang="pt-BR" href="https://seedjido.com/pt/guide-accuracy">
+<link rel="alternate" hreflang="es" href="https://seedjido.com/es/guide-accuracy">
+<link rel="alternate" hreflang="ru" href="https://seedjido.com/ru/guide-accuracy">
+<link rel="alternate" hreflang="de" href="https://seedjido.com/de/guide-accuracy">
+<link rel="alternate" hreflang="fr" href="https://seedjido.com/fr/guide-accuracy">
+<link rel="alternate" hreflang="ja" href="https://seedjido.com/ja/guide-accuracy">
+<link rel="stylesheet" href="../pages.css">
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="apple-touch-icon" href="../favicon.png">
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1296263858590364" crossorigin="anonymous"></script>
+</head>
+<body>
+<div class="top"><a class="brand" href="./">Seed-Karte</a><a class="go" href="./">Karte öffnen</a></div>
+<article>
+
+<h1>Genauigkeit der Vorhersagen</h1>
+<p class="lead">Die Seed-Karte wird verbessert, indem ihre Ergebnisse direkt mit echten Spielwelten abgeglichen werden. Diese Seite sammelt die Vergleiche Punkt für Punkt.</p>
+
+<h2>So prüfen wir</h2>
+<ol>
+  <li>Wir erstellen eine echte Welt mit demselben Seed und erzeugen die zu prüfenden Orte, durch Erkunden oder mit der offiziellen Serversoftware.</li>
+  <li>Wir lesen die Weltdateien direkt (Regionsdateien in Java, die Weltdatenbank in Bedrock) und entnehmen Truhen, Spawner und Blockpositionen.</li>
+  <li>Wir vergleichen sie einzeln mit den Berechnungen der Seite. Ungeöffnete Truhen speichern den Seed ihres Inhalts, daher lässt sich auch der Inhalt vergleichen.</li>
+  <li>Stimmt etwas nicht, suchen wir die Ursache, korrigieren die Berechnung und prüfen erneut.</li>
+</ol>
+<div class="tip">Die Zahlen stammen aus den geprüften Welten. Wir erwarten bei anderen Seeds ähnliche Ergebnisse, können aber nicht garantieren, dass jeder Seed gleich gut passt.</div>
+
+<h2>Java Edition</h2>
+<table>
+  <tr><th>Punkt</th><th>Ergebnis</th></tr>
+  <tr><td>Antike Stätten: Orte und Bauteile</td><td>In 26.4.1-Serverwelten von 10 Seeds stimmte an allen 311 Orten, ob es eine Stätte gibt. Auch alle 8.618 Bauteile von 95 Stätten stimmten.</td></tr>
+  <tr><td>Truhen in Antiken Stätten</td><td>Der Seed stimmt bei 675 von 683 Truhen, und 162 entleerte Truhen stimmen bei Gegenständen, Anzahl und Verzauberungen. Die übrigen 8 werden von Sculk beeinflusst.</td></tr>
+  <tr><td>Prüfungskammern</td><td>Alle 25.505 Bauteile an 101 Orten stimmen.</td></tr>
+  <tr><td>Biomgrenzen</td><td>99,998% Übereinstimmung mit echten Blöcken rund um Antike Stätten.</td></tr>
+  <tr><td>Verliese</td><td>Etwa 96% der gezeigten Verliese gibt es wirklich, etwa 90% der echten werden gefunden. Die Kreatur stimmt in etwa 91%.</td></tr>
+  <tr><td>Unterirdische Lavaseen</td><td>Etwa 93% stimmen.</td></tr>
+  <tr><td>Amethystgeoden</td><td>Ohne die Geoden, die Höhlen, Wasser oder Lava verhindern, stimmen 157 von 158.</td></tr>
+  <tr><td>Fossilien an der Oberfläche</td><td>63 von 65 stimmen.</td></tr>
+  <tr><td>Portalruinen</td><td>Größe, Form, Art und Verschüttung stimmen bei allen 98. In 1.16.1-Welten stimmen 8 auch bei Form, Drehung und Höhe.</td></tr>
+  <tr><td>Portalraum der Festung</td><td>Blockgenau bei 3 echten Festungen, samt Höhe des Silberfischchen-Spawners und des Endportalrahmens.</td></tr>
+  <tr><td>Obsidiansäulen im End</td><td>Alle 10 stimmen, auch Höhe und Eisengitter.</td></tr>
+  <tr><td>Endtransitportale</td><td>Position und Höhe stimmen an 16 Orten, auch das Wachstum der Chorusbäume wird berechnet.</td></tr>
+  <tr><td>Grundrisse der Dörfer</td><td>Nur bei 7 von 46 Dörfern stimmen alle Bauteile (Schwachstelle).</td></tr>
+  <tr><td>Lorentruhen in Minen</td><td>Nur etwa 3 von 4 stimmen, weil Höhlen und Wasser sie verändern (Schwachstelle).</td></tr>
+</table>
+
+<h2>Bedrock Edition</h2>
+<p>In der Oberwelt von Bedrock ist die grobe Form von Biomen und Gelände dieselbe wie in Java. Biomgrenzen werden aber anders verwackelt, und Bauwerke und Truhen nutzen ein anderes Zufallsverfahren. Deshalb wird Bedrock mit eigenen Welten geprüft.</p>
+<table>
+  <tr><th>Punkt</th><th>Ergebnis</th></tr>
+  <tr><td>Antike Stätten: Orte</td><td>Alle 231 Orte in echten Welten stimmen. Bei 10 neu gewählten Seeds stimmen auch alle 145 bestätigten Orte (weitere 55 ließen sich nicht prüfen, weil das Gelände unvollständig erzeugt war).</td></tr>
+  <tr><td>Antike Stätten: Bauteile</td><td>1.381 von 1.383 bestätigten Bauteilen in 20 Stätten stimmen.</td></tr>
+  <tr><td>Prüfungskammern</td><td>Alle Bauteile an 6 Orten stimmen.</td></tr>
+  <tr><td>Biomgrenzen</td><td>Genauso verwackelt wie im Spiel. Alle 231 Orte Antiker Stätten waren mit dieser Berechnung richtig.</td></tr>
+  <tr><td>Spawnpunkt</td><td>In allen 5 Welten exakt.</td></tr>
+  <tr><td>Netherbiome</td><td>Mit der eigenen Formel von Bedrock berechnet, 99,5% Übereinstimmung in Welten mit 2 Seeds.</td></tr>
+  <tr><td>Höhlen und Schluchten</td><td>Unterirdische Hohlräume stimmen zu 96–98% mit echten Welten überein.</td></tr>
+  <tr><td>Verliese</td><td>94–97% der gezeigten Verliese gibt es wirklich, 82–84% der echten werden gefunden.</td></tr>
+  <tr><td>Lavaseen</td><td>Alle 26 stimmen.</td></tr>
+  <tr><td>Amethystgeoden</td><td>1.267 der 1.437 gezeigten (etwa 88%) gibt es wirklich.</td></tr>
+  <tr><td>Fossilien und Wüstenbrunnen</td><td>95 von 96 Fossilien und alle 5 Brunnen stimmen.</td></tr>
+  <tr><td>Dorfart und verlassene Dörfer</td><td>Die Art stimmt bei allen 28 Dörfern. Ob ein Dorf verlassen ist, stimmt bei allen 58, darunter 19 verlassene.</td></tr>
+  <tr><td>Bastionsart</td><td>26 von 27 stimmen (bei 1 gab es keine Truhe zum Prüfen).</td></tr>
+  <tr><td>Lohen-Spawner in Netherfestungen</td><td>Alle 40 stimmen bei Position und Höhe.</td></tr>
+  <tr><td>Portalraum der Festung</td><td>Blockgenau bei 2 echten Festungen.</td></tr>
+  <tr><td>Iglu-Keller</td><td>Alle 11 stimmen. Iglu-Koordinaten zeigen auf die Falltür mit der Leiter.</td></tr>
+</table>
+
+<h2>Truheninhalte in Bedrock</h2>
+<p>In Bedrock hat jede Truhe einen eigenen Seed, der die Gegenstände auswählt und auf die Plätze verteilt. Die Ergebnisse stammen aus geöffneten Truhen in echten Welten oder aus dem Seed ungeöffneter Truhen.</p>
+<table>
+  <tr><th>Bauwerk</th><th>Ergebnis</th></tr>
+  <tr><td>Vergrabener Schatz</td><td>Position und Seed der Truhe stimmen an allen 225 Orten. Von 6 geöffneten Truhen stimmen 5 Platz für Platz und 1 (alle 27 Plätze voll) bei Art und Anzahl.</td></tr>
+  <tr><td>Wüstentempel</td><td>Die Positionen von 12 Truhen in 3 Tempeln stimmen, ebenso der Inhalt von 4 geöffneten.</td></tr>
+  <tr><td>Plünderer-Außenposten</td><td>Position und Seed stimmen an 6 Orten. 1 geöffnete Truhe stimmt Platz für Platz, auch die Art des Bockshorns.</td></tr>
+  <tr><td>Iglu-Keller</td><td>Position und Seed stimmen an 11 Orten. 2 geöffnete Truhen stimmen Platz für Platz.</td></tr>
+  <tr><td>Verlies</td><td>Alle 115 Truhen in gefundenen Verliesen stimmen bei Position und Inhalt.</td></tr>
+</table>
+<p>In Bedrock wird die Verzauberung eines verzauberten Buchs erst beim Öffnen der Truhe bestimmt und ist daher nicht vorhersagbar.</p>
+
+<h2>Noch schwach</h2>
+<ul>
+  <li><b>Grundrisse der Dörfer in Java:</b> Bei vielen Dörfern weicht die Anordnung der Gebäude ab. Das betrifft nicht den Ort des Dorfs und soll behoben werden.</li>
+  <li><b>Truhen in Antiken Stätten in Java:</b> Wo viel Sculk ist, haben manche Truhen einen anderen Inhalt. Das war bei 8 von 683 Truhen so.</li>
+  <li><b>Lorentruhen in Minen in Java:</b> Die Genauigkeit ist gering, weil das umliegende Gelände sie verändert.</li>
+  <li><b>Truhen in Bedrock:</b> Noch nicht berechnet für Antike Stätten, Prüfungskammern, Dörfer, Schiffswracks, Ozeanruinen, Portalruinen, Festungen, Netherfestungen, Bastionen und Endsiedlungen. Sie sollen nach und nach folgen.</li>
+  <li><b>Verliese in Bedrock:</b> Etwa jedes fünfte echte Verlies fehlt auf der Karte.</li>
+  <li><b>Amethystgeoden in Bedrock:</b> Etwa 12% der gezeigten Geoden gibt es nicht.</li>
+</ul>
+
+<h2>Fehler gefunden?</h2>
+<p>Weicht die Seite vom echten Spiel ab, schicke bitte Koordinaten, Seed, Edition und Version an <a href="mailto:sunny.seption@gmail.com">sunny.seption@gmail.com</a> oder als <a href="https://github.com/pNews7872/seedjido/issues">GitHub-Issue</a>. Mit der Weltdatei können wir es direkt prüfen und beheben.</p>
+
+<p class="tip">Zuletzt aktualisiert: 22. Dezember 2026</p>
+
+</article>
+<div class="adslot" id="adslot" aria-label="Anzeige"></div>
+<footer>
+  <nav><a href="about.html">Über</a> · <a href="guide-map.html">Karten-Anleitung</a> · <a href="guide-search.html">Seed-Finder-Anleitung</a> · <a href="guide-loot.html">Truheninhalte</a> · <a href="guide-accuracy.html">Genauigkeit</a> · <a href="research-iron-farm.html">Eisenfarm-Studie</a> · <a href="../en/privacy.html" lang="en">Datenschutz (Englisch)</a> · <a href="mailto:sunny.seption@gmail.com">Kontakt</a></nav>
+  Seed-Karte ist ein inoffizielles Fan-Tool und steht in keiner Verbindung zu Mojang Studios oder Microsoft. Minecraft ist eine Marke von Mojang Synergies AB.<br>
+  Gelände- und Bauwerksgenerierung: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (MIT-Lizenz, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (MIT-Lizenz)
+</footer>
+</body>
+</html>

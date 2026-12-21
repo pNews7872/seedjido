@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Precisão das previsões — Mapa de Seeds</title>
+<meta name="description" content="Quanto os resultados do Mapa de Seeds conferem com mundos reais de Minecraft Java e Bedrock: cidades ancestrais, masmorras, baús, geodos, cavernas e mais.">
+<link rel="canonical" href="https://seedjido.com/pt/guide-accuracy">
+<link rel="alternate" hreflang="ko" href="https://seedjido.com/guide-accuracy">
+<link rel="alternate" hreflang="en" href="https://seedjido.com/en/guide-accuracy">
+<link rel="alternate" hreflang="pt-BR" href="https://seedjido.com/pt/guide-accuracy">
+<link rel="alternate" hreflang="es" href="https://seedjido.com/es/guide-accuracy">
+<link rel="alternate" hreflang="ru" href="https://seedjido.com/ru/guide-accuracy">
+<link rel="alternate" hreflang="de" href="https://seedjido.com/de/guide-accuracy">
+<link rel="alternate" hreflang="fr" href="https://seedjido.com/fr/guide-accuracy">
+<link rel="alternate" hreflang="ja" href="https://seedjido.com/ja/guide-accuracy">
+<link rel="stylesheet" href="../pages.css">
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="apple-touch-icon" href="../favicon.png">
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1296263858590364" crossorigin="anonymous"></script>
+</head>
+<body>
+<div class="top"><a class="brand" href="./">Mapa de Seeds</a><a class="go" href="./">Abrir o mapa</a></div>
+<article>
+
+<h1>Precisão das previsões</h1>
+<p class="lead">O Mapa de Seeds melhora comparando seus resultados diretamente com mundos reais do jogo. Esta página reúne essas comparações item por item.</p>
+
+<h2>Como conferimos</h2>
+<ol>
+  <li>Criamos um mundo real com a mesma seed e geramos os locais a conferir, explorando ou com o programa oficial de servidor.</li>
+  <li>Lemos direto os arquivos do mundo (arquivos de região no Java, banco de dados do mundo no Bedrock) para obter baús, geradores e posições dos blocos.</li>
+  <li>Comparamos um a um com o que o site calculou. Baús ainda fechados guardam a seed do conteúdo, então os itens também podem ser comparados.</li>
+  <li>Se algo não confere, achamos a causa, corrigimos o cálculo e conferimos de novo.</li>
+</ol>
+<div class="tip">Os números vêm dos mundos conferidos. Esperamos resultados parecidos em outras seeds, mas não podemos prometer que todas confiram igual.</div>
+
+<h2>Java Edition</h2>
+<table>
+  <tr><th>Item</th><th>Resultado</th></tr>
+  <tr><td>Cidades Ancestrais: locais e peças</td><td>Em mundos de servidor 26.4.1 de 10 seeds, a existência da cidade conferiu nos 311 locais. As 8.618 peças de 95 cidades também conferiram.</td></tr>
+  <tr><td>Baús das Cidades Ancestrais</td><td>A seed confere em 675 de 683 baús, e 162 baús esvaziados conferem em itens, quantidade e encantamentos. Os outros 8 são afetados pelo sculk.</td></tr>
+  <tr><td>Câmaras de Provação</td><td>As 25.505 peças de 101 locais conferem.</td></tr>
+  <tr><td>Bordas dos biomas</td><td>99,998% de acerto com blocos reais em volta de Cidades Ancestrais.</td></tr>
+  <tr><td>Masmorras</td><td>Cerca de 96% das mostradas existem e cerca de 90% das reais são encontradas. A criatura confere em cerca de 91%.</td></tr>
+  <tr><td>Lagos de lava subterrâneos</td><td>Cerca de 93% conferem.</td></tr>
+  <tr><td>Geodos de ametista</td><td>Sem os que cavernas, água ou lava impedem, 157 de 158 conferem.</td></tr>
+  <tr><td>Fósseis de superfície</td><td>63 de 65 conferem.</td></tr>
+  <tr><td>Portais em Ruínas</td><td>Tamanho, forma, tipo e soterramento conferem nos 98. Em mundos 1.16.1, 8 conferem também em forma, rotação e altura.</td></tr>
+  <tr><td>Sala do portal da Fortaleza</td><td>Exata por bloco em 3 fortalezas reais, com a altura do gerador de traças e da moldura do portal do End.</td></tr>
+  <tr><td>Pilares de obsidiana do End</td><td>Os 10 conferem, com altura e grades.</td></tr>
+  <tr><td>Passagens do End</td><td>Posição e altura conferem em 16 locais, calculando também o crescimento das árvores de coro.</td></tr>
+  <tr><td>Plantas das vilas</td><td>Só 7 de 46 vilas conferem em todas as peças (ponto fraco).</td></tr>
+  <tr><td>Baús em carrinho das minas</td><td>Só cerca de 3 em cada 4 conferem, pois cavernas e água próximas os mudam (ponto fraco).</td></tr>
+</table>
+
+<h2>Bedrock Edition</h2>
+<p>Na Superfície do Bedrock, a forma geral dos biomas e do terreno é a mesma do Java. Mas as bordas dos biomas são embaralhadas de outro jeito, e estruturas e baús usam outro método aleatório. Por isso o Bedrock é conferido com mundos próprios.</p>
+<table>
+  <tr><th>Item</th><th>Resultado</th></tr>
+  <tr><td>Cidades Ancestrais: locais</td><td>Os 231 locais de mundos reais conferem. Em 10 seeds novas, os 145 locais confirmados também conferem (outros 55 não puderam ser verificados porque o terreno não foi gerado por completo).</td></tr>
+  <tr><td>Cidades Ancestrais: peças</td><td>1.381 de 1.383 peças confirmadas em 20 cidades conferem.</td></tr>
+  <tr><td>Câmaras de Provação</td><td>Todas as peças de 6 locais conferem.</td></tr>
+  <tr><td>Bordas dos biomas</td><td>Embaralhadas como no jogo. Os 231 locais de Cidades Ancestrais deram certo com esse cálculo.</td></tr>
+  <tr><td>Ponto de spawn</td><td>Exato nos 5 mundos.</td></tr>
+  <tr><td>Biomas do Nether</td><td>Com a fórmula própria do Bedrock, 99,5% de acerto em mundos de 2 seeds.</td></tr>
+  <tr><td>Cavernas e ravinas</td><td>Os vazios subterrâneos conferem 96–98% com mundos reais.</td></tr>
+  <tr><td>Masmorras</td><td>94–97% das mostradas existem e 82–84% das reais são encontradas.</td></tr>
+  <tr><td>Lagos de lava</td><td>Os 26 conferem.</td></tr>
+  <tr><td>Geodos de ametista</td><td>1.267 dos 1.437 mostrados (cerca de 88%) existem.</td></tr>
+  <tr><td>Fósseis e poços do deserto</td><td>95 de 96 fósseis e os 5 poços conferem.</td></tr>
+  <tr><td>Tipo de vila e vilas abandonadas</td><td>O tipo confere nas 28 vilas. Se a vila é abandonada ou não confere nas 58, sendo 19 abandonadas.</td></tr>
+  <tr><td>Tipo de bastião</td><td>26 de 27 conferem (em 1 não havia baú para conferir).</td></tr>
+  <tr><td>Geradores de blaze nas Fortalezas do Nether</td><td>Os 40 conferem em posição e altura.</td></tr>
+  <tr><td>Sala do portal da Fortaleza</td><td>Exata por bloco em 2 fortalezas reais.</td></tr>
+  <tr><td>Porões de Iglu</td><td>Os 11 conferem. As coordenadas apontam para o alçapão da escada do iglu real.</td></tr>
+</table>
+
+<h2>Itens dos baús no Bedrock</h2>
+<p>No Bedrock, cada baú tem sua própria seed, que escolhe os itens e os espalha pelos espaços. Os resultados vêm de baús abertos em mundos reais ou da seed de baús ainda fechados.</p>
+<table>
+  <tr><th>Estrutura</th><th>Resultado</th></tr>
+  <tr><td>Tesouro Enterrado</td><td>Posição e seed do baú conferem nos 225 locais. De 6 baús abertos, 5 conferem espaço por espaço e 1 (com os 27 espaços cheios) em tipo e quantidade.</td></tr>
+  <tr><td>Templo do Deserto</td><td>As posições de 12 baús em 3 templos conferem, assim como o conteúdo de 4 baús abertos.</td></tr>
+  <tr><td>Posto Avançado de Saqueadores</td><td>Posição e seed conferem em 6 locais. 1 baú aberto confere espaço por espaço, inclusive o tipo de berrante.</td></tr>
+  <tr><td>Porão de Iglu</td><td>Posição e seed conferem em 11 locais. 2 baús abertos conferem espaço por espaço.</td></tr>
+  <tr><td>Masmorra</td><td>Os 115 baús das masmorras encontradas conferem em posição e conteúdo.</td></tr>
+</table>
+<p>No Bedrock, o encantamento de um livro encantado é decidido à parte quando o baú é aberto, então não dá para saber antes.</p>
+
+<h2>Pontos ainda fracos</h2>
+<ul>
+  <li><b>Plantas das vilas no Java:</b> Em muitas vilas a disposição das construções é diferente da real. Isso não afeta a localização da vila, e a correção está prevista.</li>
+  <li><b>Baús das Cidades Ancestrais no Java:</b> Onde há muito sculk, alguns baús têm outro conteúdo. Foi o caso de 8 em 683 baús.</li>
+  <li><b>Baús em carrinho das minas no Java:</b> A precisão é baixa porque o terreno próximo os muda.</li>
+  <li><b>Baús no Bedrock:</b> Ainda não calculados em Cidades Ancestrais, Câmaras de Provação, Vilas, Naufrágios, Ruínas Oceânicas, Portais em Ruínas, Fortalezas, Fortalezas do Nether, Bastiões e Cidades do End. Serão adicionados aos poucos.</li>
+  <li><b>Masmorras no Bedrock:</b> Cerca de uma em cada cinco masmorras reais não aparece no mapa.</li>
+  <li><b>Geodos de ametista no Bedrock:</b> Cerca de 12% dos geodos mostrados não existem.</li>
+</ul>
+
+<h2>Se encontrar um erro</h2>
+<p>Se o site for diferente do jogo real, envie coordenadas, seed, edição e versão para <a href="mailto:sunny.seption@gmail.com">sunny.seption@gmail.com</a> ou abra uma <a href="https://github.com/pNews7872/seedjido/issues">issue no GitHub</a>. Com o arquivo do mundo, podemos conferir e corrigir.</p>
+
+<p class="tip">Última atualização: 22 de dezembro de 2026</p>
+
+</article>
+<div class="adslot" id="adslot" aria-label="Anúncio"></div>
+<footer>
+  <nav><a href="about.html">Sobre</a> · <a href="guide-map.html">Guia do mapa</a> · <a href="guide-search.html">Guia do buscador</a> · <a href="guide-loot.html">Guia do loot dos baús</a> · <a href="guide-accuracy.html">Precisão</a> · <a href="research-iron-farm.html">Estudo de farm de ferro</a> · <a href="../en/privacy.html" lang="en">Política de privacidade (inglês)</a> · <a href="mailto:sunny.seption@gmail.com">Contato</a></nav>
+  O Mapa de Seeds é uma ferramenta não oficial feita por fãs, sem relação com a Mojang Studios ou a Microsoft. Minecraft é marca registrada da Mojang Synergies AB.<br>
+  Geração de terreno e estruturas: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (licença MIT, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (licença MIT)
+</footer>
+</body>
+</html>

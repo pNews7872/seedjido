@@ -3907,8 +3907,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.31.3";
+const SITE_VER = "1.32.0";
 const CHANGELOG = [
+  ["1.32.0", "2026-12-22", ["Prediction accuracy page updated: results added for Java and Bedrock Ancient Cities, Trial Chambers, biome borders and fossils, and weak spots for Java village floor plans and chests near sculk", "Prediction accuracy page added in 7 more languages"]],
   ["1.31.3", "2026-12-22", ["Update history: unified wording, full history added in 7 more languages"]],
   ["1.31.2", "2026-12-22", ["The map appears much faster at the farthest zoom: a coarse picture fills the screen first and is then replaced by the detailed one. End maps are faster too","Java: the biome name shown on hover is now block-exact, like the map (near borders it could differ from the map color before)","Fixed the example seed search on the first screen slowing down map loading"]],
   ["1.31.1", "2026-12-22", ["Java Ancient Cities: fixed some seeds showing the wrong answer for whether a city exists and which pieces it is made of (checked against 26.4.1 server worlds of 10 seeds: 311 locations and 8,618 pieces match)","Java Ancient City floor plan: golden apple chests are shown correctly"]],

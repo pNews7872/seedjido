@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Precisión de las predicciones — Mapa de Semillas</title>
+<meta name="description" content="Cuánto coinciden los resultados de Mapa de Semillas con mundos reales de Minecraft Java y Bedrock: ciudades antiguas, mazmorras, cofres, geodas, cuevas y más.">
+<link rel="canonical" href="https://seedjido.com/es/guide-accuracy">
+<link rel="alternate" hreflang="ko" href="https://seedjido.com/guide-accuracy">
+<link rel="alternate" hreflang="en" href="https://seedjido.com/en/guide-accuracy">
+<link rel="alternate" hreflang="pt-BR" href="https://seedjido.com/pt/guide-accuracy">
+<link rel="alternate" hreflang="es" href="https://seedjido.com/es/guide-accuracy">
+<link rel="alternate" hreflang="ru" href="https://seedjido.com/ru/guide-accuracy">
+<link rel="alternate" hreflang="de" href="https://seedjido.com/de/guide-accuracy">
+<link rel="alternate" hreflang="fr" href="https://seedjido.com/fr/guide-accuracy">
+<link rel="alternate" hreflang="ja" href="https://seedjido.com/ja/guide-accuracy">
+<link rel="stylesheet" href="../pages.css">
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="apple-touch-icon" href="../favicon.png">
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1296263858590364" crossorigin="anonymous"></script>
+</head>
+<body>
+<div class="top"><a class="brand" href="./">Mapa de Semillas</a><a class="go" href="./">Abrir el mapa</a></div>
+<article>
+
+<h1>Precisión de las predicciones</h1>
+<p class="lead">Mapa de Semillas mejora comparando sus resultados directamente con mundos reales del juego. Esta página reúne esas comparaciones punto por punto.</p>
+
+<h2>Cómo lo comprobamos</h2>
+<ol>
+  <li>Creamos un mundo real con la misma semilla y generamos los lugares que queremos revisar, explorando o con el programa oficial de servidor.</li>
+  <li>Leemos directamente los archivos del mundo (archivos de región en Java, base de datos del mundo en Bedrock) para obtener cofres, generadores y posiciones de bloques.</li>
+  <li>Los comparamos uno a uno con lo que calculó el sitio. Los cofres sin abrir guardan la semilla de su contenido, así que también se puede comparar el botín.</li>
+  <li>Si algo no coincide, buscamos la causa, corregimos el cálculo y volvemos a comprobar.</li>
+</ol>
+<div class="tip">Estas cifras vienen de los mundos comprobados. Esperamos resultados parecidos en otras semillas, pero no podemos prometer que todas coincidan igual.</div>
+
+<h2>Java Edition</h2>
+<table>
+  <tr><th>Elemento</th><th>Resultado</th></tr>
+  <tr><td>Ciudades antiguas: lugares y piezas</td><td>En mundos de servidor 26.4.1 de 10 semillas, la existencia de la ciudad coincidió en los 311 lugares. También coincidieron las 8.618 piezas de 95 ciudades.</td></tr>
+  <tr><td>Cofres de Ciudades antiguas</td><td>La semilla coincide en 675 de 683 cofres, y 162 cofres vaciados coinciden en objetos, cantidad y encantamientos. Los otros 8 están afectados por el sculk.</td></tr>
+  <tr><td>Cámaras de desafío</td><td>Coinciden las 25.505 piezas de 101 lugares.</td></tr>
+  <tr><td>Bordes de biomas</td><td>99,998% de coincidencia con bloques reales alrededor de Ciudades antiguas.</td></tr>
+  <tr><td>Mazmorras</td><td>Cerca del 96% de las mostradas existen y se encuentra cerca del 90% de las reales. La criatura coincide en cerca del 91%.</td></tr>
+  <tr><td>Lagos de lava subterráneos</td><td>Coincide cerca del 93%.</td></tr>
+  <tr><td>Geodas de amatista</td><td>Sin contar las que impiden cuevas, agua o lava, coinciden 157 de 158.</td></tr>
+  <tr><td>Fósiles de superficie</td><td>Coinciden 63 de 65.</td></tr>
+  <tr><td>Portales en ruinas</td><td>Tamaño, forma, tipo y enterramiento coinciden en los 98. En mundos 1.16.1, 8 coinciden también en forma, rotación y altura.</td></tr>
+  <tr><td>Sala del portal de la Fortaleza</td><td>Exacta por bloque en 3 fortalezas reales, incluida la altura del generador de lepismas y del marco del portal del End.</td></tr>
+  <tr><td>Pilares de obsidiana del End</td><td>Coinciden los 10, incluida la altura y los barrotes.</td></tr>
+  <tr><td>Nexos del End</td><td>Posición y altura coinciden en 16 lugares, calculando también el crecimiento de los árboles de coro.</td></tr>
+  <tr><td>Planos de aldeas</td><td>Solo 7 de 46 aldeas coinciden en todas las piezas (punto débil).</td></tr>
+  <tr><td>Cofres en vagoneta de minas</td><td>Solo coinciden unos 3 de cada 4, porque cuevas y agua cercanas los cambian (punto débil).</td></tr>
+</table>
+
+<h2>Bedrock Edition</h2>
+<p>En la superficie de Bedrock, la forma general de biomas y terreno es la misma que en Java. Sin embargo, los bordes de los biomas se irregularizan de otra manera, y las estructuras y cofres usan otro método aleatorio. Por eso Bedrock se comprueba con sus propios mundos.</p>
+<table>
+  <tr><th>Elemento</th><th>Resultado</th></tr>
+  <tr><td>Ciudades antiguas: lugares</td><td>Coinciden los 231 lugares de mundos reales. En 10 semillas nuevas también coinciden los 145 confirmados (otros 55 no se pudieron comprobar porque el terreno no estaba completo).</td></tr>
+  <tr><td>Ciudades antiguas: piezas</td><td>Coinciden 1.381 de 1.383 piezas confirmadas en 20 ciudades.</td></tr>
+  <tr><td>Cámaras de desafío</td><td>Coinciden todas las piezas de 6 lugares.</td></tr>
+  <tr><td>Bordes de biomas</td><td>Con la misma irregularidad que el juego. Los 231 lugares de Ciudades antiguas acertaron con este cálculo.</td></tr>
+  <tr><td>Punto de spawn</td><td>Exacto en los 5 mundos.</td></tr>
+  <tr><td>Biomas del Nether</td><td>Con la fórmula propia de Bedrock, 99,5% de coincidencia en mundos de 2 semillas.</td></tr>
+  <tr><td>Cuevas y barrancos</td><td>Los huecos subterráneos coinciden en un 96–98% con mundos reales.</td></tr>
+  <tr><td>Mazmorras</td><td>El 94–97% de las mostradas existen y se encuentra el 82–84% de las reales.</td></tr>
+  <tr><td>Lagos de lava</td><td>Coinciden los 26.</td></tr>
+  <tr><td>Geodas de amatista</td><td>Existen 1.267 de las 1.437 mostradas (cerca del 88%).</td></tr>
+  <tr><td>Fósiles y pozos del desierto</td><td>Coinciden 95 de 96 fósiles y los 5 pozos.</td></tr>
+  <tr><td>Tipo de aldea y aldeas abandonadas</td><td>El tipo coincide en las 28 aldeas. Si está abandonada o no coincide en las 58, 19 de ellas abandonadas.</td></tr>
+  <tr><td>Tipo de Bastión</td><td>Coinciden 26 de 27 (en 1 no había cofre para comprobar).</td></tr>
+  <tr><td>Generadores de blaze en Fortalezas del Nether</td><td>Los 40 coinciden en posición y altura.</td></tr>
+  <tr><td>Sala del portal de la Fortaleza</td><td>Exacta por bloque en 2 fortalezas reales.</td></tr>
+  <tr><td>Sótanos de Iglú</td><td>Coinciden los 11. Las coordenadas apuntan a la trampilla de la escalera del iglú real.</td></tr>
+</table>
+
+<h2>Botín de cofres en Bedrock</h2>
+<p>En Bedrock, cada cofre tiene su propia semilla, que elige los objetos y los reparte por las casillas. Estos resultados vienen de abrir cofres en mundos reales o de leer la semilla de cofres sin abrir.</p>
+<table>
+  <tr><th>Estructura</th><th>Resultado</th></tr>
+  <tr><td>Tesoro enterrado</td><td>Posición y semilla del cofre coinciden en los 225 lugares. De 6 cofres abiertos, 5 coinciden casilla a casilla y 1 (con las 27 casillas llenas) en tipo y cantidad.</td></tr>
+  <tr><td>Templo del desierto</td><td>Coinciden las posiciones de 12 cofres en 3 templos y el contenido de 4 cofres abiertos.</td></tr>
+  <tr><td>Puesto de saqueadores</td><td>Posición y semilla coinciden en 6 lugares. 1 cofre abierto coincide casilla a casilla, incluido el tipo de cuerno de cabra.</td></tr>
+  <tr><td>Sótano de Iglú</td><td>Posición y semilla coinciden en 11 lugares. 2 cofres abiertos coinciden casilla a casilla.</td></tr>
+  <tr><td>Mazmorra</td><td>Los 115 cofres de mazmorras encontradas coinciden en posición y contenido.</td></tr>
+</table>
+<p>En Bedrock, el encantamiento de un libro encantado se decide aparte al abrir el cofre, así que no se puede saber antes.</p>
+
+<h2>Puntos débiles</h2>
+<ul>
+  <li><b>Planos de aldeas en Java:</b> En muchas aldeas la disposición de los edificios no es la real. No afecta a la ubicación de la aldea y está previsto corregirlo.</li>
+  <li><b>Cofres de Ciudades antiguas en Java:</b> Donde hay mucho sculk, algunos cofres tienen otro contenido. Pasó en 8 de 683 cofres.</li>
+  <li><b>Cofres en vagoneta de minas en Java:</b> La precisión es baja porque el terreno cercano los cambia.</li>
+  <li><b>Cofres en Bedrock:</b> Aún no se calculan en Ciudades antiguas, Cámaras de desafío, Aldeas, Naufragios, Ruinas oceánicas, Portales en ruinas, Fortalezas, Fortalezas del Nether, Bastiones y Ciudades del End. Está previsto añadirlos poco a poco.</li>
+  <li><b>Mazmorras en Bedrock:</b> Cerca de una de cada cinco mazmorras reales no aparece en el mapa.</li>
+  <li><b>Geodas de amatista en Bedrock:</b> Cerca del 12% de las geodas mostradas no existe.</li>
+</ul>
+
+<h2>Si encuentras un error</h2>
+<p>Si el sitio no coincide con el juego real, envía las coordenadas, la semilla, la edición y la versión a <a href="mailto:sunny.seption@gmail.com">sunny.seption@gmail.com</a> o abre un <a href="https://github.com/pNews7872/seedjido/issues">issue en GitHub</a>. Si incluyes el archivo del mundo, podemos comprobarlo y corregirlo.</p>
+
+<p class="tip">Última actualización: 22 de diciembre de 2026</p>
+
+</article>
+<div class="adslot" id="adslot" aria-label="Anuncio"></div>
+<footer>
+  <nav><a href="about.html">Acerca de</a> · <a href="guide-map.html">Guía del mapa</a> · <a href="guide-search.html">Guía del buscador</a> · <a href="guide-loot.html">Guía del botín</a> · <a href="guide-accuracy.html">Precisión</a> · <a href="research-iron-farm.html">Estudio de granja de hierro</a> · <a href="../en/privacy.html" lang="en">Política de privacidad (inglés)</a> · <a href="mailto:sunny.seption@gmail.com">Contacto</a></nav>
+  Mapa de Semillas es una herramienta no oficial hecha por fans, sin relación con Mojang Studios ni Microsoft. Minecraft es una marca de Mojang Synergies AB.<br>
+  Generación de terreno y estructuras: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (licencia MIT, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (licencia MIT)
+</footer>
+</body>
+</html>

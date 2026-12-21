@@ -3907,8 +3907,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.31.3";
+const SITE_VER = "1.32.0";
 const CHANGELOG = [
+  ["1.32.0", "2026-12-22", ["Página de precisión actualizada: añadidos resultados de Ciudades antiguas en Java y Bedrock, Cámaras de desafío, bordes de biomas y fósiles, y como puntos débiles los planos de aldeas en Java y los cofres cerca de sculk", "Página de precisión añadida en 7 idiomas más"]],
   ["1.31.3", "2026-12-22", ["Historial de actualizaciones: redacción unificada e historial completo en 7 idiomas más"]],
   ["1.31.2", "2026-12-22", ["El mapa aparece mucho más rápido con el zoom más alejado: primero una imagen aproximada llena la pantalla y luego llega la detallada. Los mapas del End también son más rápidos","Java: el nombre del bioma al pasar el ratón ahora es exacto por bloque, como el mapa (cerca de los bordes podía no coincidir con el color)","Corregido: la búsqueda de semillas de ejemplo de la primera pantalla retrasaba la carga del mapa"]],
   ["1.31.1", "2026-12-22", ["Ciudades antiguas en Java: en algunas semillas se mostraba mal si había ciudad y de qué piezas estaba hecha; corregido (comparado con mundos de servidor 26.4.1 de 10 semillas: 311 ubicaciones y 8.618 piezas coinciden)","Plano de la Ciudad antigua en Java: los cofres con manzanas de oro se muestran bien"]],
