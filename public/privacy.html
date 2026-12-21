@@ -8,6 +8,12 @@
 <link rel="canonical" href="https://seedjido.com/privacy">
 <link rel="alternate" hreflang="ko" href="https://seedjido.com/privacy">
 <link rel="alternate" hreflang="en" href="https://seedjido.com/en/privacy">
+<link rel="alternate" hreflang="pt-BR" href="https://seedjido.com/pt/privacy">
+<link rel="alternate" hreflang="es" href="https://seedjido.com/es/privacy">
+<link rel="alternate" hreflang="ru" href="https://seedjido.com/ru/privacy">
+<link rel="alternate" hreflang="de" href="https://seedjido.com/de/privacy">
+<link rel="alternate" hreflang="fr" href="https://seedjido.com/fr/privacy">
+<link rel="alternate" hreflang="ja" href="https://seedjido.com/ja/privacy">
 <link rel="stylesheet" href="pages.css">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="favicon.png">
@@ -21,7 +27,7 @@
 <p class="lead">시드 지도(seedjido.com, 이하 "사이트")는 「개인정보 보호법」 제30조에 따라 방문자의 개인정보를 보호하고 관련 고충을 신속하게 처리할 수 있도록 다음과 같이 개인정보처리방침을 공개합니다.</p>
 
 <div class="tip"><b>한눈에 보기</b><br>
-사이트는 회원가입이 없고 이름·이메일 같은 정보를 입력받지 않아요. 입력한 시드와 좌표는 서버로 보내지 않고 방문자의 브라우저 안에서만 계산해요. 다만 사이트를 전달하는 과정에서 접속 기록(IP 주소 등)이 남고, 광고를 게재하는 경우 광고 업체가 쿠키를 사용할 수 있어요.</div>
+사이트는 회원가입이 없고 이름·이메일 같은 정보를 입력받지 않아요. 입력한 시드와 좌표는 서버로 보내지 않고 방문자의 브라우저 안에서만 계산해요. 다만 사이트를 전달하는 과정에서 접속 기록(IP 주소 등)이 남고, 글꼴과 광고 스크립트를 불러올 때 브라우저가 Google에 접속하며, 광고 업체가 쿠키를 사용할 수 있어요.</div>
 
 <p><b>목차</b></p>
 <ol>
@@ -54,6 +60,7 @@
 <p>사이트는 회원가입, 문의 양식 등 방문자가 직접 개인정보를 입력하는 기능이 없어요. 사이트 이용 과정에서 아래 정보가 자동으로 생성되어 처리될 수 있어요.</p>
 <ul>
   <li><b>접속 기록:</b> IP 주소, 접속 일시, 요청한 페이지, 브라우저·운영체제 정보(User-Agent), 이전 페이지 주소(Referer)</li>
+  <li><b>글꼴:</b> 지도 페이지는 Google Fonts에서 글꼴을 불러와요. 이때 브라우저가 Google 서버에 접속하면서 IP 주소와 브라우저 정보가 Google에 전달돼요.</li>
 </ul>
 <p>시드, 좌표, 즐겨찾기, 표시 설정은 방문자의 브라우저에만 저장되며 사이트 운영자에게 전송되지 않아요(10항 참고).</p>
 
@@ -70,7 +77,7 @@
 <p>보유 기간이 지나거나 처리 목적이 달성된 개인정보는 지체 없이 파기해요. 접속 기록은 전자 파일 형태로 처리되며, 보존 기간이 끝나면 복구할 수 없는 방법으로 자동 삭제돼요. 브라우저에 저장된 정보는 방문자가 브라우저의 사이트 데이터 삭제 기능으로 언제든 지울 수 있어요.</p>
 
 <h2 id="p6">6. 개인정보의 제3자 제공</h2>
-<p>사이트는 방문자의 개인정보를 제3자에게 제공하지 않아요. 다만 법령에 따라 수사기관 등의 적법한 요청이 있는 경우는 예외로 해요.</p>
+<p>사이트는 방문자의 개인정보를 제3자에게 제공하지 않아요. 다만 법령에 따라 수사기관 등의 적법한 요청이 있는 경우는 예외로 해요. 글꼴(2항)과 광고(11항)와 관련해 Google이 직접 받는 정보는 <a href="https://policies.google.com/privacy">Google 개인정보처리방침</a>에 따라 처리돼요.</p>
 
 <h2 id="p7">7. 개인정보 처리업무의 위탁</h2>
 <p>사이트는 원활한 서비스 제공을 위해 다음과 같이 개인정보 처리업무를 위탁하고 있어요.</p>
@@ -101,13 +108,15 @@
 <h2 id="p10">10. 브라우저 저장소(자동 수집 장치)의 운영 및 거부</h2>
 <p>사이트는 편의 기능을 위해 방문자 브라우저의 저장소(localStorage)에 아래 정보를 저장해요. 이 정보는 운영자에게 전송되지 않으며, 사이트 자체는 쿠키를 사용하지 않아요.</p>
 <ul>
-  <li>지도에 표시할 구조물 선택, 보기 설정</li>
+  <li>지도에 표시할 구조물 선택, 보기 설정, 검색 설정</li>
+  <li>마지막으로 본 시드와 위치, 최근에 이동한 좌표</li>
   <li>즐겨찾기한 위치(메모지), "다녀옴"·"열어 봄" 표시, 저장한 시드</li>
+  <li>게임 연동을 쓸 때 지나온 길, 불러온 월드 파일을 확인한 결과</li>
 </ul>
 <p><b>거부·삭제 방법:</b> 브라우저 설정에서 이 사이트의 데이터(쿠키 및 사이트 데이터)를 삭제하거나 저장을 차단할 수 있어요. 이 경우 선택 상태와 즐겨찾기가 저장되지 않지만, 지도와 시드 찾기는 그대로 쓸 수 있어요.</p>
 
 <h2 id="p11">11. 제3자가 수집해가는 행태정보(광고)</h2>
-<p>사이트는 운영비 마련을 위해 광고를 게재할 수 있으며, 광고를 게재하는 경우 광고 업체가 쿠키 등 자동 수집 장치로 다음 정보를 수집할 수 있어요.</p>
+<p>사이트는 운영비 마련을 위해 광고를 게재할 수 있어요. 이를 위해 광고가 보이지 않을 때에도 페이지가 Google AdSense 스크립트를 불러오며, 광고 업체가 쿠키 등 자동 수집 장치로 다음 정보를 수집할 수 있어요.</p>
 <ul>
   <li><b>수집장치:</b> 광고 스크립트(자바스크립트, 웹페이지)와 쿠키</li>
   <li><b>수집해가는 사업자:</b> Google LLC(Google AdSense), ㈜카카오(카카오 애드핏) 중 사이트가 실제로 사용하는 업체</li>
@@ -137,7 +146,7 @@
 <p>사이트는 개인 운영자가 운영하며, 운영자가 개인정보 보호책임자로서 개인정보 처리에 관한 업무와 고충 처리를 맡아요.</p>
 <ul>
   <li><b>개인정보 보호책임자:</b> 시드 지도 운영자</li>
-  <li><b>연락처:</b> <a href="mailto:sunny.seption@gmail.com">sunny.seption@gmail.com</a> · <a href="https://github.com/pNews7872/seedjido/issues">GitHub 이슈</a></li>
+  <li><b>연락처:</b> <a href="mailto:sunny.seption@gmail.com">sunny.seption@gmail.com</a> · <a href="https://github.com/pNews7872/seedjido/issues">GitHub 이슈</a> (개인정보에 관한 요구는 공개되는 이슈 대신 이메일로 보내 주세요)</li>
 </ul>
 
 <h2 id="p14">14. 권익침해 구제방법</h2>
@@ -149,8 +158,8 @@
 </ol>
 
 <h2 id="p15">15. 개인정보처리방침의 변경</h2>
-<p>이 개인정보처리방침은 2026년 12월 5일부터 적용돼요. 내용이 바뀌면 이 페이지에서 변경 사항과 적용일을 알려 드려요.</p>
-<p class="date">시행일: 2026년 12월 5일</p>
+<p>이 개인정보처리방침은 2026년 12월 22일부터 적용돼요. (이전 시행일: 2026년 12월 5일. 바뀐 점: 글꼴과 광고 스크립트를 불러올 때 Google에 전달되는 정보와 브라우저에 저장하는 항목을 자세히 적음) 내용이 바뀌면 이 페이지에서 변경 사항과 적용일을 알려 드려요.</p>
+<p class="date">시행일: 2026년 12월 22일</p>
 
 </article>
 <div class="adslot" id="adslot" aria-label="광고"></div>

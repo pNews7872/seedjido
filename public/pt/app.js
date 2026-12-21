@@ -3907,8 +3907,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.32.0";
+const SITE_VER = "1.32.1";
 const CHANGELOG = [
+  ["1.32.1", "2026-12-22", ["Política de privacidade adicionada em 6 idiomas (japonês, alemão, espanhol, francês, português e russo)", "Política de privacidade ampliada: dados enviados ao Google ao carregar as fontes e o script de anúncios, itens salvos no navegador e contato por e-mail"]],
   ["1.32.0", "2026-12-22", ["Página de precisão atualizada: resultados de Cidades Ancestrais no Java e no Bedrock, Câmaras de Provação, bordas dos biomas e fósseis, e como pontos fracos as plantas das vilas no Java e os baús perto de sculk", "Página de precisão adicionada em mais 7 idiomas"]],
   ["1.31.3", "2026-12-22", ["Histórico de atualizações: redação padronizada e histórico completo em mais 7 idiomas"]],
   ["1.31.2", "2026-12-22", ["O mapa aparece muito mais rápido no zoom mais afastado: primeiro uma imagem simples preenche a tela e depois vem a detalhada. Os mapas do End também ficaram mais rápidos","Java: o nome do bioma ao passar o mouse agora é exato por bloco, como o mapa (perto das bordas podia diferir da cor)","Corrigido: a busca de seeds de exemplo da primeira tela atrasava o carregamento do mapa"]],

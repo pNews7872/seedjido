@@ -3907,8 +3907,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.32.0";
+const SITE_VER = "1.32.1";
 const CHANGELOG = [
+  ["1.32.1", "2026-12-22", ["Datenschutzerklärung in 6 Sprachen hinzugefügt (Japanisch, Deutsch, Spanisch, Französisch, Portugiesisch, Russisch)", "Datenschutzerklärung ergänzt: Daten, die beim Laden von Schriftarten und Werbeskript an Google gehen, im Browser gespeicherte Daten, Kontakt per E-Mail"]],
   ["1.32.0", "2026-12-22", ["Seite zur Vorhersagegenauigkeit aktualisiert: Ergebnisse zu Antiken Stätten (Java und Bedrock), Prüfungskammern, Biomgrenzen und Fossilien ergänzt, als Schwachstellen Dorf-Grundrisse in Java und Truhen nahe Sculk", "Seite zur Vorhersagegenauigkeit in 7 weiteren Sprachen"]],
   ["1.31.3", "2026-12-22", ["Änderungsverlauf: einheitliche Formulierungen, vollständiger Verlauf in 7 weiteren Sprachen"]],
   ["1.31.2", "2026-12-22", ["Die Karte erscheint bei maximaler Verkleinerung viel schneller: Erst füllt ein grobes Bild den Bildschirm, dann folgt das detaillierte. Auch End-Karten sind schneller","Java: Der Biomname beim Darüberfahren ist jetzt blockgenau wie die Karte (an Grenzen konnte er vorher von der Kartenfarbe abweichen)","Behoben: Die Beispielsuche auf dem Startbildschirm bremste das Laden der Karte"]],
