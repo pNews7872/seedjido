@@ -225,11 +225,11 @@ function wasiImports() {   // 오류 출력(fd_write)을 "다 썼다"고 답해 
   const st = new Proxy({ fd_write: fdw }, { get: (o, k) => o[k] || (() => 0) });
   return { imp: { wasi_snapshot_preview1: st, env: st }, bind: ex => { mem = ex.memory; return ex; } }; }
 let wasmModule, mainEx;
-// 베드락 고대 도시: 시작점(청크 모서리) 근처 Y -27이 깊은 어둠이어야 생김 (실제 월드 28곳 대조: 자바식 판정은 가짜 표시가 생김)
+// 베드락 고대 도시: 청크 모서리 쿼트에서 Y -27(깊이는 블록 높이 그대로) 바이옴이 깊은 어둠이어야 생김 (실제 월드 231곳 전부 일치)
 function srect(E, st, x0, z0, x1, z1, cap) {
   const n = E.structs_rect(st, x0, z0, x1, z1, cap); if (!(ED && st === 13) || n <= 0) return n;
   const A = new Int32Array(E.memory.buffer, E.rect_ptr(), n * 4); let m = 0;
-  for (let i = 0; i < n; i++) { if (E.biome_at((A[i * 4] >> 4) * 16 - 4, (A[i * 4 + 2] >> 4) * 16 + 4, -27) !== 183) continue; if (m !== i) for (let k = 0; k < 4; k++) A[m * 4 + k] = A[i * 4 + k]; m++; }
+  for (let i = 0; i < n; i++) { if ((E.biome_qy ? E.biome_qy((A[i * 4] >> 4) * 16, (A[i * 4 + 2] >> 4) * 16, -27) : E.biome_at((A[i * 4] >> 4) * 16 - 4, (A[i * 4 + 2] >> 4) * 16 + 4, -27)) !== 183) continue; if (m !== i) for (let k = 0; k < 4; k++) A[m * 4 + k] = A[i * 4 + k]; m++; }
   return m;
 }
 // 자바 26.4: 바뀐 상자 표 2개(고대 도시, 이글루)만 작은 엔진 loot264.wasm으로 계산 (seed.wasm은 26.3 표 그대로)
@@ -311,11 +311,11 @@ function dispXZ(st, x, z) {
   return [x, z];
 }
 const workerSrc = `
-// 베드락 고대 도시: 시작점(청크 모서리) 근처 Y -27이 깊은 어둠이어야 생김 (실제 월드 28곳 대조: 자바식 판정은 가짜 표시가 생김)
+// 베드락 고대 도시: 청크 모서리 쿼트에서 Y -27(깊이는 블록 높이 그대로) 바이옴이 깊은 어둠이어야 생김 (실제 월드 231곳 전부 일치)
 function srect(E, st, x0, z0, x1, z1, cap) {
   const n = E.structs_rect(st, x0, z0, x1, z1, cap); if (!(ED && st === 13) || n <= 0) return n;
   const A = new Int32Array(E.memory.buffer, E.rect_ptr(), n * 4); let m = 0;
-  for (let i = 0; i < n; i++) { if (E.biome_at((A[i * 4] >> 4) * 16 - 4, (A[i * 4 + 2] >> 4) * 16 + 4, -27) !== 183) continue; if (m !== i) for (let k = 0; k < 4; k++) A[m * 4 + k] = A[i * 4 + k]; m++; }
+  for (let i = 0; i < n; i++) { if ((E.biome_qy ? E.biome_qy((A[i * 4] >> 4) * 16, (A[i * 4 + 2] >> 4) * 16, -27) : E.biome_at((A[i * 4] >> 4) * 16 - 4, (A[i * 4 + 2] >> 4) * 16 + 4, -27)) !== 183) continue; if (m !== i) for (let k = 0; k < 4; k++) A[m * 4 + k] = A[i * 4 + k]; m++; }
   return m;
 }
 let ex, MC, MCV = 0, ED = 0, running = false, cfg, cursor = 0n, lxM = null, lx = null;   // lx: 자바 26.4 상자 표 엔진
@@ -2809,6 +2809,75 @@ function ancientCityLoot(x, z, rdq) {
 }
 // 마을·시련의 회당: 조각 데이터를 받아 와서 조립 → 상자마다 청크 장식 난수
 const jigsawCache = {};
+// 베드락 고대 도시 조립 (BDS 실험으로 찾은 규칙, 자연 월드 1692조각 일치)
+// D = { T: {이름: [[크기], [[x,y,z,방향,이름,대상,풀]]]}, P: {풀: [[가중치, 0=빈칸 | 1=특징 | [템플릿들]]]} }
+// 지역 MT(시드, 24청크 지역, 20083232) → 4·5번째 값으로 중심 회전·종류, 그 뒤 난수로 섞기 (MSVC std::shuffle 방식)
+function bedACAssembler(D) {
+  const T = D.T, OPP = [2, 3, 0, 1, 5, 4], DV = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  const L = {}; for (const [k, a] of Object.entries(D.P)) { const o = []; for (const [w, e] of a) for (let i = 0; i < w; i++) o.push(e); L[k] = o; }
+  const FEAT = [[1, 1, 1], [[0, 0, 0, 5, "bottom", "empty", "empty"]]];
+  const tm = t => t === 1 ? FEAT : T[t];
+  const rot = (x, z, r) => r === 0 ? [x, z] : r === 1 ? [-z, x] : r === 2 ? [-x, -z] : [z, -x];
+  const rotd = (d, r) => d < 4 ? (d + r) & 3 : d;
+  const box1 = (t, r, P) => { const S = tm(t)[0], a = rot(0, 0, r), b = rot(S[0] - 1, S[2] - 1, r);
+    return [P[0] + Math.min(a[0], b[0]), P[1], P[2] + Math.min(a[1], b[1]), P[0] + Math.max(a[0], b[0]), P[1] + S[1] - 1, P[2] + Math.max(a[1], b[1])]; };
+  const uni = (A, B) => [Math.min(A[0], B[0]), Math.min(A[1], B[1]), Math.min(A[2], B[2]), Math.max(A[3], B[3]), Math.max(A[4], B[4]), Math.max(A[5], B[5])];
+  const inter = (A, B) => A[0] <= B[3] && B[0] <= A[3] && A[1] <= B[4] && B[1] <= A[4] && A[2] <= B[5] && B[2] <= A[5];
+  const inside = (A, B) => A[0] >= B[0] && A[3] <= B[3] && A[1] >= B[1] && A[4] <= B[4] && A[2] >= B[2] && A[5] <= B[5];
+  const ptIn = (p, B) => p[0] >= B[0] && p[0] <= B[3] && p[1] >= B[1] && p[1] <= B[4] && p[2] >= B[2] && p[2] <= B[5];
+  // 중심 조각만 (존재 판정용): 지역 MT 앞 6개 값
+  function center(lo, hi, cx, cz) {
+    const v = Number(BigInt.asUintN(64, BigInt(Math.floor(cx / 24)) * 341873128712n + BigInt(Math.floor(cz / 24)) * 132897987541n + ((BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0)) + 20083232n) & 0xffffffffn);
+    const m = bedMT(v), o = []; for (let i = 0; i < 6; i++) o.push(m());
+    const t = "city_center/city_center_" + (o[5] % 3 + 1), r = o[4] % 4, J = T[t][1].find(j => j[4] === "city_anchor"), q = rot(J[0], J[2], r);
+    const P = [cx * 16 - q[0], -28 - J[1], cz * 16 - q[1]];
+    return { m, t, r, P, box: box1(t, r, P) };
+  }
+  function assemble(lo, hi, cx, cz) {
+    const c = center(lo, hi, cx, cz), nx = c.m, LIM = 128, MAXD = 7;
+    const sh = a => { for (let i = 1; i < a.length; i++) { const k = nx() % (i + 1); const t = a[i]; a[i] = a[k]; a[k] = t; } return a; };
+    const c0 = { e: [c.t], t: c.t, r: c.r, P: c.P, box: c.box, depth: 0 }; c0.inner = { box: c0.box, used: [] };
+    const mx = (c0.box[0] + c0.box[3] + 1) >> 1, mz = (c0.box[2] + c0.box[5] + 1) >> 1;
+    const G = { box: [mx - LIM, c0.box[1] - LIM, mz - LIM, mx + LIM, c0.box[1] + LIM, mz + LIM], used: [c0.box] };
+    const fits = (S, B) => inside(B, S.box) && !S.used.some(X => inter(B, X));
+    const placed = [], queue = [];
+    function tryPool(par, J) {
+      const pool = J[6]; if (!pool || pool === "empty" || !L[pool] || par.depth >= MAXD) return null;
+      const front = rotd(J[3], par.r), q0 = rot(J[0], J[2], par.r), jw = [par.P[0] + q0[0], par.P[1] + J[1], par.P[2] + q0[1]];
+      const tgt = [jw[0] + (DV[front] ? DV[front][0] : 0), jw[1] + (front === 4 ? 1 : front === 5 ? -1 : 0), jw[2] + (DV[front] ? DV[front][1] : 0)];
+      const S = ptIn(tgt, par.box) ? par.inner : G, Lp = L[pool];
+      for (const i of sh([...Lp.keys()])) {
+        const e = Lp[i]; if (e === 0) return null;
+        const t0 = e === 1 ? 1 : e[0], TJ = tm(t0)[1], n = TJ.length;
+        for (const rr of sh([0, 1, 2, 3])) {
+          const r = (rr + 1) & 3;
+          for (const k of sh([...Array(n).keys()])) {
+            const K = TJ[k]; if (J[5] === "empty" || K[4] !== J[5] || rotd(K[3], r) !== OPP[front]) continue;
+            const q = rot(K[0], K[2], r), P = [tgt[0] - q[0], tgt[1] - K[1], tgt[2] - q[1]];
+            let B = box1(t0, r, P); if (e !== 1) for (const t of e.slice(1)) B = uni(B, box1(t, r, P));
+            if (!fits(S, B)) continue;
+            S.used.push(B);
+            const pc = { e: e === 1 ? [1] : e, t: t0, r, P, box: B, depth: par.depth + 1 }; pc.inner = { box: B, used: [] }; return pc;
+          }
+        }
+      }
+      return null;
+    }
+    function proc(pc, first) {
+      if (first) sh([0, 1, 2, 3, 4]);
+      const TJ = tm(pc.t)[1];
+      for (const q of sh([...Array(TJ.length).keys()])) { const c1 = tryPool(pc, TJ[q]); if (c1) { placed.push(c1); queue.push(c1); } }
+    }
+    proc(c0, true);
+    while (queue.length) proc(queue.shift(), false);
+    // 사이트 평면도 형식 (자바 조립기와 같은 모양)
+    const nm = t => "ancient_city/" + t;
+    return [c0, ...placed].filter(p => p.t !== 1).map(p => ({ el: p.e.length > 1 ? { t: "l", e: p.e.map(t => ({ t: "s", l: nm(t) })) } : { t: "s", l: nm(p.t) }, pos: p.P, rot: p.r, bb: p.box, depth: p.depth, jn: [] }));
+  }
+  return { assemble, center };
+}
+let bedACP = null;
+async function bedACPieces(x, z) { if (!bedACP) bedACP = fetch("../jigsaw/ancient_city_bedrock.json").then(r => r.json()).then(bedACAssembler); return (await bedACP).assemble(mapState.lo, mapState.hi, x >> 4, z >> 4); }
 function jigsawData(name) {
   if (!jigsawCache[name]) jigsawCache[name] = fetch("../jigsaw/" + name + ".json").then(r => r.json()).then(d => ({ d, asm: makeAssembler(d) }));
   return jigsawCache[name];
@@ -2848,9 +2917,9 @@ function jigsawLoot(st, D, x, z, rdq) {
 const LOOT_ST = new Set([5, 25, 13, 1, 2, 4, 7, 10, 11, 12, 14, 15, 18, 19, 21, 121, 26, 27]);
 let lastPieces = null;
 const PLAN_ST = new Set([5, 13, 25, 27, 19, 21, 121, 18]);
-const BED_PLAN = new Set([27, 18, 21, 121, 25]);
+const BED_PLAN = new Set([27, 18, 21, 121, 25, 13]);
 // 평면도·상자 버튼을 보여 줄지: 자바·베드락 공용 판단 (판마다 되는 구조물만 다름)
-function planOK(st) { return PLAN_ST.has(st) && (ED ? BED_PLAN.has(st) && MCV >= 0 && (st !== 25 || MCV_IDX === 8) : MCV === LATEST); }   // 베드락 시련의 회당은 최신판만 월드로 확인
+function planOK(st) { return PLAN_ST.has(st) && (ED ? BED_PLAN.has(st) && MCV >= 0 && ((st !== 25 && st !== 13) || MCV_IDX === 8) : MCV === LATEST); }   // 베드락 시련의 회당은 최신판만 월드로 확인
 // 베드락 시련의 회당: 자바 1.21.1 조각 데이터에서 빈 항아리 템플릿만 빠진 것 (월드 5개·회당 161곳 조각 전부 일치)
 const planTN = t => t === 25 && typeof ED !== "undefined" && ED ? "trial_chambers_bedrock" : PLAN_TN[t];
 function lootOK(st) { if (ED) return BED_LOOT_ST.has(st) && MCV_IDX === 8; return LOOT_ST.has(st) && MCV >= 16 && !(st === 12 && MCV < 22) && (MCV === LATEST || ![13, 5, 25].includes(st) || (st === 5 && MCV === 19)); }   // 베드락: 베드락 조각 배치로 그리는 평면도
@@ -2875,7 +2944,7 @@ function bedLootChests(st, x, z) {
 }
 async function lootChests(st, x, z) {
   if (J264) await l264Ready().catch(() => {});
-  if (typeof ED !== "undefined" && ED) { if (st === 25) { lastPieces = await planPieces(25, x, z); return []; } return bedLootChests(st, x, z); }   // 베드락 회당: 평면도 조각만 (상자 내용물은 아직)
+  if (typeof ED !== "undefined" && ED) { if (st === 25 || st === 13) { lastPieces = await planPieces(st, x, z); return []; } return bedLootChests(st, x, z); }   // 베드락 회당: 평면도 조각만 (상자 내용물은 아직)
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
   const rdq = q => { const u = new Uint8Array(hoverEx.memory.buffer, q); let n = 0; while (u[n]) n++; return new TextDecoder().decode(u.slice(0, n)); };
   let txt;
@@ -2975,6 +3044,7 @@ const PLAN_TN = { 13: "ancient_city", 25: "trial_chambers", 5: "village", 19: "b
 // 조각만 조립 (상자 계산 없이) — 겹침 판단용
 async function planPieces(st, x, z) {
   const seed = BigInt.asIntN(64, (BigInt(mapState.hi >>> 0) << 32n) | BigInt(mapState.lo >>> 0));
+  if (st === 13 && ED) return bedACPieces(x, z);
   if (st === 13) { const asm = ancientCityLoot.asm || (ancientCityLoot.asm = makeAssembler(AC_DATA)); return asm(seed, x >> 4, z >> 4, { startPool: "ancient_city/city_center", startJigsaw: "minecraft:city_anchor", y: -27, maxDepth: 7, maxDist: 116 }) || []; }
   const D = await jigsawData(planTN(st));
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
@@ -3086,7 +3156,7 @@ async function openPlan(st, x, z) {
           <section class="psec pdet" hidden><h4><span class="pdt"></span><button type="button" class="pdx" aria-label="Fermer">✕</button></h4><div class="pdb"></div></section>
           <section class="psec"><h4>Structures</h4><div class="pml"></div></section>
           <section class="psec"><h4>Légende des couleurs</h4><div class="lg"></div></section>
-          <details class="psec phelp"><summary>Aide</summary><p>Cliquez sur un point de coffre pour voir son contenu. Activez « Contours des pièces » et cliquez sur une pièce pour ses infos. Le nord (-Z) est en haut.</p><p>« Vue complète » est une vue aérienne. Seuls les bastions sont coupés à part, à une hauteur où coffres, lave et blocs d’or sont bien visibles pour chaque type. Choisir une couche avec le curseur désactive la « Vue complète » et coupe toutes les pièces à la même hauteur.</p><p>Choisir une couche retire les blocs au-dessus de cette hauteur. Les blocs cassés au hasard et les décorations comme les arbres ne sont pas montrés.</p><p>Terrain alentour : pour les structures souterraines, une coupe à la hauteur choisie (pierre, grottes, eau, lave) ; pour les villages, le sol vu d’en haut. Le terrain creusé ou comblé par la structure (adaptation du terrain du jeu) est inclus.</p><p>Là où des structures se chevauchent, celle du dessus est dessinée en transparence pour voir celle du dessous.</p></details>
+          <details class="psec phelp"><summary>Aide</summary><p><span class="phc">Cliquez sur un point de coffre pour voir son contenu. </span>Activez « Contours des pièces » et cliquez sur une pièce pour ses infos. Le nord (-Z) est en haut.</p><p>« Vue complète » est une vue aérienne. Seuls les bastions sont coupés à part, à une hauteur où coffres, lave et blocs d’or sont bien visibles pour chaque type. Choisir une couche avec le curseur désactive la « Vue complète » et coupe toutes les pièces à la même hauteur.</p><p>Choisir une couche retire les blocs au-dessus de cette hauteur. Les blocs cassés au hasard et les décorations comme les arbres ne sont pas montrés.</p><p>Terrain alentour : pour les structures souterraines, une coupe à la hauteur choisie (pierre, grottes, eau, lave) ; pour les villages, le sol vu d’en haut. Le terrain creusé ou comblé par la structure (adaptation du terrain du jeu) est inclus.</p><p>Là où des structures se chevauchent, celle du dessus est dessinée en transparence pour voir celle du dessous.</p></details>
         </div></div>`;
     document.body.appendChild(box);
     box.querySelector(".px").onclick = () => { box.classList.remove("on"); PLAN.on = false; };
@@ -3171,20 +3241,22 @@ function planSetup() {
     const top = Object.entries(hs).sort((a, b) => b[1] - a[1])[0]; if (top) PLAN.repY = +top[0] + 1;
   }
   PLAN.members = all;
+  const noCh = ED && !all.some(m => m.ch.length);   // 베드락 평면도 구조물: 상자는 계산하지 않아서 상자 표시를 모두 뺌
+  box.querySelector(".pic").parentNode.style.display = box.querySelector(".phc").style.display = noCh ? "none" : "";
   { const cnt = {}; for (const m of all.slice(1)) cnt[m.st] = (cnt[m.st] || 0) + 1;
     PLAN.groupTxt = Object.entries(cnt).map(([t, n]) => `${PLAN_NAME[t]} ${n}`).join(", ");
     const main = c => c.ch.filter(q => !/^(pots|dispensers)\//.test(q.t)).length;
     box.querySelector(".pml").innerHTML = (st === 27 ? `<p class="d">Les positions des salles du fort (X, Z) sont exactes, mais les hauteurs (Y) peuvent varier de quelques blocs, donc le terrain alentour n’est pas dessiné.</p>` : "") + (all.length > 1 ? `<p class="d">Structures dont les espaces se rejoignent ou dont l’adaptation du terrain se chevauche. Cochez pour les dessiner ensemble.</p>` : "") +
-      all.map((m, i) => `<label class="mrow"><input type="checkbox" data-m="${i}"${PLAN.showSet.has(i) ? " checked" : ""}${i === 0 ? " disabled" : ""}><span><a href="#" data-g="${i}">${PLAN_NAME[m.st]}</a>${i === 0 ? ' <span class="d">Sélectionnée</span>' : ""}<br><span class="d">${m.x}, ${m.z} · coffres ${main(m)}</span></span></label>`).join("");
+      all.map((m, i) => `<label class="mrow"><input type="checkbox" data-m="${i}"${PLAN.showSet.has(i) ? " checked" : ""}${i === 0 ? " disabled" : ""}><span><a href="#" data-g="${i}">${PLAN_NAME[m.st]}</a>${i === 0 ? ' <span class="d">Sélectionnée</span>' : ""}<br><span class="d">${m.x}, ${m.z}${noCh ? "" : ` · coffres ${main(m)}`}</span></span></label>`).join("");
     box.querySelectorAll(".pml input[data-m]").forEach(el => el.onchange = () => { const i = +el.dataset.m; el.checked ? PLAN.showSet.add(i) : PLAN.showSet.delete(i); try { localStorage.setItem("planGrp", PLAN.showSet.size > 1 ? "1" : "0"); } catch (x) {} planDetail(null); planSetup(); });
     box.querySelectorAll(".pml a[data-g]").forEach(el => el.onclick = ev => { ev.preventDefault(); const m = all[+el.dataset.g]; PLAN.cx = m.cx; PLAN.cz = m.cz; drawPlan(); });
   }
   const yr = box.querySelector(".py"); yr.min = y0; yr.max = y1; yr.value = st === 13 ? PLAN.repY : Math.round((y0 + y1) / 2); box.querySelector(".pall").checked = true;
   const main = PLAN.chests.filter(c => !/^(pots|dispensers)\//.test(c.t)).length;
-  box.querySelector(".pc").textContent = `Coffres ${main}${PLAN.chests.length > main ? ` (+ pots et distributeurs ${PLAN.chests.length - main})` : ""}` + (PLAN.groupTxt ? ` · structures reliées ${all.length - 1}` : "");
+  box.querySelector(".pc").textContent = noCh ? "" : `Coffres ${main}${PLAN.chests.length > main ? ` (+ pots et distributeurs ${PLAN.chests.length - main})` : ""}` + (PLAN.groupTxt ? ` · structures reliées ${all.length - 1}` : "");
   const LG = { 18: [["#7a2e2e", "Pont"], ["#5a4646", "Couloir du château"], ["#c9a227", "Couloir coudé (peut avoir des coffres)"], ["#3f7a4a", "Salle des verrues du Nether"], ["#c0263a", "Verrues du Nether"], ["#d0772c", "Salle du générateur de blazes"]], 19: [["#d4a13a", "Salle au trésor"], ["#9a5a3a", "Écuries"], ["#7a4a8a", "Logements"], ["#6b6f78", "Pont"]], 21: [["#7a4a8a", "Couche"], ["#9b6bb0", "Tour"], ["#6b6f78", "Pont"], ["#c9a227", "Navire de l’End"]], 27: [["#2fa37a", "Salle du portail"], ["#8a5a2b", "Bibliothèque"], ["#c9a227", "Couloir à coffre"], ["#4a6fa5", "Carrefour de salles"], ["#b0563f", "Cellule de prison"], ["#5d636b", "Couloir"]], 13: [["#7b5cc4", "Centre de la cité"], ["#2f8f8a", "Bâtiment"], ["#4a5560", "Mur"], ["#9a7b4f", "Entrée"]], 25: [["#c97b3a", "Salle"], ["#5a6f8a", "Couloir"], ["#4f9a5b", "Carrefour"], ["#d4b13a", "Récompense"], ["#d04a4a", "Générateur"]], 5: [["#d4a13a", "Centre du village"], ["#a0613a", "Bâtiment"], ["#8a7a5a", "T"]] };
   const types = [...new Set(members.map(m => m.st))], lg = types.flatMap(t => t === 15 ? [["#9a7444", "Mine abandonnée"]] : (LG[t] || []).map(([c, n]) => [c, types.length > 1 ? `${PLAN_NAME[t]} ${n}` : n]));
-  box.querySelector(".lg").innerHTML = lg.map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`).join("") + `<span><i style="background:#ffd54a;border-radius:50%"></i>Coffre</span><span><i style="background:#b07a3a;border-radius:50%"></i>Tonneau</span>` + (types.includes(25) ? `<span><i style="background:#e58fb0;border-radius:50%"></i>Pot</span><span><i style="background:#9aa3ab;border-radius:50%"></i>Distributeur</span>` : "");
+  box.querySelector(".lg").innerHTML = lg.map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`).join("") + (noCh ? "" : `<span><i style="background:#ffd54a;border-radius:50%"></i>Coffre</span><span><i style="background:#b07a3a;border-radius:50%"></i>Tonneau</span>` + (types.includes(25) ? `<span><i style="background:#e58fb0;border-radius:50%"></i>Pot</span><span><i style="background:#9aa3ab;border-radius:50%"></i>Distributeur</span>` : ""));
   drawPlan();
 }
 // 항공샷: 템플릿마다 위에서 보이는 블록(위가 빈 블록)을 받아 와서, 조각 위치·회전대로 깔고 높이로 음영
@@ -3633,6 +3705,7 @@ function rpTxt(hit) {
   return `<br><span class="d">Portail Y ${r.y} · ${RP_VP[r.vp]}</span><br><b>Cadre : ${t}</b>${rk}`;
 }
 function edNote(st, hit) {
+  if (st === 13 && MCV_IDX === 8) return '<br><span class="conf sure">Presque certain</span><br><span class="d">Cité antique Bedrock : sa présence ou son absence correspondait aux 231 endroits vérifiés dans des mondes réels. Le plan correspondait à 99,7 % des pièces des mondes réels</span>';
   if (st === 19) return '<br><span class="d">Confirmé avec un vrai monde Bedrock.</span>';
   if (st === 208) return '<br><span class="d">L’ordre des portails en Bedrock a été vérifié avec un monde. Pour les portails extérieurs reliés, 10 sur 11 portails du monde correspondent à moins de 10 blocs.</span>';
   if (st === 209) return '<br><span class="d">En Bedrock, la position des portails extérieurs correspond en général à moins de 10 blocs (10 sur 11 portails du monde). Parfois elle peut dévier d’environ 30 blocs.</span>';

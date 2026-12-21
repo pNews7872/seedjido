@@ -1194,6 +1194,24 @@ int sampleBiomeNoise(const BiomeNoise *bn, int64_t *np, int x, int y, int z,
     return id;
 }
 
+/* 베드락 구조물 바이옴 검사용: x,z는 쿼트, 깊이는 블록 y 그대로 (yb) */
+int sampleBiomeNoiseYB(const BiomeNoise *bn, int x, int yb, int z)
+{
+    double px = x, pz = z;
+    px += sampleDoublePerlin(&bn->climate[NP_SHIFT], x, 0, z) * 4.0;
+    pz += sampleDoublePerlin(&bn->climate[NP_SHIFT], z, x, 0) * 4.0;
+    float c = sampleDoublePerlin(&bn->climate[NP_CONTINENTALNESS], px, 0, pz);
+    float e = sampleDoublePerlin(&bn->climate[NP_EROSION], px, 0, pz);
+    float w = sampleDoublePerlin(&bn->climate[NP_WEIRDNESS], px, 0, pz);
+    float np_param[] = { c, e, peaksAndValleys(w), w };
+    double off = getSpline(bn->sp, np_param) + 0.015F;
+    float d = 1.0 - yb / 128.0 - 83.0/160.0 + off;
+    float t = sampleDoublePerlin(&bn->climate[NP_TEMPERATURE], px, 0, pz);
+    float h = sampleDoublePerlin(&bn->climate[NP_HUMIDITY], px, 0, pz);
+    int64_t p_np[6] = { (int64_t)(10000.0F*t), (int64_t)(10000.0F*h), (int64_t)(10000.0F*c), (int64_t)(10000.0F*e), (int64_t)(10000.0F*d), (int64_t)(10000.0F*w) };
+    return climateToBiome(bn->mc, (const uint64_t*)p_np, NULL);
+}
+
 void sampleNoiseParameters(BiomeNoise *bn, int x, int z, float np_param[4]) {
     double px = x + sampleDoublePerlin(&bn->climate[NP_SHIFT], x, 0, z) * 4.0;
     double pz = z + sampleDoublePerlin(&bn->climate[NP_SHIFT], z, x, 0) * 4.0;

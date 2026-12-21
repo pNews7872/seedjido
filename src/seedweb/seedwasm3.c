@@ -371,7 +371,9 @@ static int bedrockLandOK(int st, int cx, int cz) {
     if (scatterKind(getBiomeAt(&G, 4, x >> 2, ty >> 2, z >> 2)) < 0) return 0;
     return scatterKind(getBiomeAt(&G, 4, x >> 2, sy >> 2, z >> 2)) == st;
 }
+int sampleBiomeNoiseYB(const BiomeNoise *bn, int x, int yb, int z);
 static int viableAt(int st, int x, int z) {
+    if (G_ED && st == Ancient_City) return sampleBiomeNoiseYB(&G.bn, (x >> 4) * 4, -27, (z >> 4) * 4) == deep_dark;   /* 베드락 고대 도시: 청크 모서리 쿼트, 블록 Y -27 깊이 (실측 231곳 일치) */
     if (G_ED && (st == Treasure || st == Shipwreck || st == Monument)) return bedrockOceanOK(st, x >> 4, z >> 4);   /* 베드락: 예비 땅 높이에서 둘레 바이옴 검사 */
     if (G_ED && bedExact && (st == Desert_Pyramid || st == Jungle_Temple || st == Swamp_Hut || st == Igloo || st == Mansion || st == Outpost || st == Ocean_Ruin)) return bedrockLandOK(st, x >> 4, z >> 4);
     if (G_ED && bedExact && (st == Ruined_Portal)) return 1;   /* 베드락: 폐허 포털은 지역마다 하나씩 */
@@ -1623,9 +1625,20 @@ static int *gen_end(int scale, int x, int z, int sx, int sz) {
     }
     return endBuf;
 }
+static int bedJitOn(void);
+static int bedBlockBiome(int x, int y, int z);
 int *gen_area(int scale, int x, int z, int sx, int sz, int y) {
     if (curDim == DIM_END) return gen_end(scale, x, z, sx, sz);
     Range r = {scale, x, z, sx, sz, y, 1};
+    if (bedJitOn() && (scale == 1 || scale == 4)) {   /* 베드락: 블록 바이옴 (8칸 격자 + 흔들림). 축척 4는 칸 가운데 블록 */
+        long need = (long)sx * sz;
+        if (need > areaCap) { free(areaCache); areaCache = (int*)malloc(need * sizeof(int)); areaCap = need; }
+        if (!areaCache) return 0;
+        int o = scale == 4 ? 2 : 0;
+        for (int j = 0; j < sz; j++) for (int i = 0; i < sx; i++)
+            areaCache[(long)j * sx + i] = bedBlockBiome((x + i) * scale + o, y * scale + o, (z + j) * scale + o);
+        return areaCache;
+    }
     size_t need = getMinCacheSize(&G, scale, sx, 1, sz);
     if ((long)need > areaCap) { free(areaCache); areaCache = (int*)malloc(need * sizeof(int)); areaCap = (long)need; }
     if (!areaCache) return 0;
@@ -1760,7 +1773,54 @@ void nearest(int n, int R, int step, int cx, int cz, int useSpawn, int ns) {
         outBuf[(n+k)*3] = ox; outBuf[(n+k)*3+1] = oz; outBuf[(n+k)*3+2] = d2 < 0 ? -1 : isqrtll(d2);
     }
 }
-int biome_at(int x, int z, int y) { return getBiomeAt(&G, 4, x >> 2, y >> 2, z >> 2); }
+/* 베드락 3D 바이옴 (bedrock_server.exe 1.26.71.1 역분석: 표 0x147195230, 칠하기 0x147195780, 가장 가까운 꼭짓점 0x1441d8290)
+ * 8칸 격자점(좌표 8의 배수) 바이옴 중, 흔들린 꼭짓점 8개 가운데 블록에서 가장 가까운 것. 격자점 바이옴 = 기후 그대로
+ * 흔들림 난수 씨앗 = 월드 시드 하위 32비트. 거리는 float32, 엄격히 작을 때만 교체 (순서 000,001(z),010(y),011,100(x),…) */
+static inline float bjF(uint64_t c) { return (((float)((c >> 24) & 0xffffff)) * 5.9604644775390625e-08f - 0.5f) * 0.9f; }
+static void bedJitter(uint32_t seed, int gx, int gy, int gz, float o[3]) {
+    const uint64_t M = 0x5DEECE66DULL;
+    int32_t ax = (int32_t)((uint32_t)gx * 0x2fc20fu);
+    uint64_t az = (uint64_t)((int64_t)gz * 0x6ebfff5LL);
+    uint64_t a = (uint64_t)(int64_t)(int32_t)((uint32_t)gy ^ (uint32_t)ax) ^ az;
+    uint64_t h = (a * (a * 0x285b825ULL + 0xb)) >> 16;
+    uint64_t c = (h ^ ((uint64_t)seed ^ M)) * M + 0xb; o[0] = bjF(c);
+    c = c * M + 0xb; o[1] = bjF(c);
+    c = c * M + 0xb; o[2] = bjF(c);
+}
+/* 격자점 바이옴 캐시 (같은 시드·버전 동안 유지) */
+#define BGC_N 8192
+static struct { int gx, gy, gz, b; } bgc[BGC_N]; static uint64_t bgcSeed = 1; static int bgcMc = -1, bgcOk = 0;
+static int bedGridBiome(int gx, int gy, int gz) {
+    if (!bgcOk || bgcSeed != G.seed || bgcMc != G.mc) { memset(bgc, 0, sizeof bgc); for (int i = 0; i < BGC_N; i++) bgc[i].b = -1; bgcSeed = G.seed; bgcMc = G.mc; bgcOk = 1; }
+    uint32_t hh = ((uint32_t)gx * 0x9E3779B1u) ^ ((uint32_t)gy * 0x85EBCA77u) ^ ((uint32_t)gz * 0xC2B2AE3Du); hh ^= hh >> 15;
+    int i = hh & (BGC_N - 1);
+    if (bgc[i].b >= 0 && bgc[i].gx == gx && bgc[i].gy == gy && bgc[i].gz == gz) return bgc[i].b;
+    int b = getBiomeAt(&G, 4, gx * 2, gy * 2, gz * 2);
+    bgc[i].gx = gx; bgc[i].gy = gy; bgc[i].gz = gz; bgc[i].b = b; return b;
+}
+static int bedBlockBiome(int x, int y, int z) {
+    int gx = x >> 3, gy = y >> 3, gz = z >> 3, b[8], same = 1;
+    for (int d = 0; d < 8; d++) { b[d] = bedGridBiome(gx + (d >> 2), gy + (d >> 1 & 1), gz + (d & 1)); if (b[d] != b[0]) same = 0; }
+    if (same) return b[0];
+    float fx = (float)(x & 7) * 0.125f, fy = (float)(y & 7) * 0.125f, fz = (float)(z & 7) * 0.125f, best = 3.4e38f; int bi = 0;
+    for (int d = 0; d < 8; d++) {
+        int dx = d >> 2, dy = d >> 1 & 1, dz = d & 1; float j[3];
+        bedJitter((uint32_t)G.seed, gx + dx, gy + dy, gz + dz, j);
+        float ex = fx - (float)dx + j[0], ey = fy - (float)dy + j[1], ez = fz - (float)dz + j[2];
+        float dd = ex * ex + ey * ey + ez * ez;
+        if (dd < best) { best = dd; bi = d; }
+    }
+    return b[bi];
+}
+static int BJIT = 1; void set_bjit(int v) { BJIT = v; }
+static int bedJitOn(void) { return BJIT && G_ED && curDim == DIM_OVERWORLD && G.mc >= MC_1_18; }
+int bed_block_biome(int x, int z, int y) { return bedBlockBiome(x, y, z); }
+/* 블록 바이옴: 베드락 1.18+ 지상 세계는 흔들림 포함 블록 단위, 그 밖은 쿼트(4칸) 단위 */
+int biome_at(int x, int z, int y) { if (bedJitOn()) return bedBlockBiome(x, y, z); return getBiomeAt(&G, 4, x >> 2, y >> 2, z >> 2); }
+int sampleBiomeNoiseYB(const BiomeNoise *bn, int x, int yb, int z);
+/* 쿼트 x,z + 블록 y 그대로 깊이 (베드락 구조물 바이옴 검사 방식: 좌표→바이옴 0x1490642d0 키가 x>>2, y, z>>2)
+ * 베드락 고대 도시: 청크 모서리 쿼트, y −27 이 깊은 어둠이면 생김 → 실측 231곳 전부 일치 (2026-12-22) */
+int biome_qy(int x, int z, int yb) { return sampleBiomeNoiseYB(&G.bn, x >> 2, yb, z >> 2); }
 static int G_MCV = MC_26_3;
 int mc_wd(void) { return G_MCV; }
 void set_mcv(int v) { G_MCV = v; }
