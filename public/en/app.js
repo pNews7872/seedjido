@@ -212,7 +212,7 @@ function iglooIcon(flag) {
 const campBiomeCache = new Map();
 function campIcon(x, z) {
   const k = `${mapState.lo}:${mapState.hi}:${x}:${z}`; let b = campBiomeCache.get(k);
-  if (b === undefined) { b = hoverEx ? hoverEx.biome_at(x, z, 256) : -1; campBiomeCache.set(k, b); }
+  if (b === undefined) { b = hoverEx ? (hoverEx.biome_q || hoverEx.biome_at)(x, z, 256) : -1; campBiomeCache.set(k, b); }
   if (b < 0) return ICONS[26];
   const col = "#" + ((GAME_COLORS && GAME_COLORS[b]) || COLORS[b] || "8a6a40");
   return iconVariant("26_" + b, 26, { b: col });
@@ -404,6 +404,7 @@ onmessage = async (ev) => {
   else if (d.type === "tile") {
     ex.set_seed_dim(d.lo, d.hi, MC, d.dim);
     if (d.dim === 1) {   // 엔드: 지도 = 바이옴 색 섬, 지형 = 바이옴 색 + 섬 높이 음영
+      ex.set_end_margin(d.shade ? -1 : 0);   // 음영이 없으면 섬 높이를 안 구함
       const p = ex.gen_area(d.s, d.tx * 64, d.tz * 64, 65, 65, 64), ids = new Int32Array(64 * 64); let hs = null;
       if (p) { const a = new Int32Array(ex.memory.buffer, p, 65 * 65); for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) { const v = a[j * 65 + i]; ids[j * 64 + i] = v; } }
       else ids.fill(-1);
@@ -419,8 +420,12 @@ onmessage = async (ev) => {
       postMessage({ type: "tile", key: d.key, ids, hs }, hs ? [ids.buffer, hs.buffer] : [ids.buffer]);
       return;
     }
-    const p = ex.gen_area(d.s, d.tx * 64, d.tz * 64, 64, 64, d.s === 1 ? (d.dim === -1 ? 64 : 256) : (d.dim === -1 ? 16 : 64));   // 높이 y는 그 축척 단위
-    const ids = p ? new Int32Array(ex.memory.buffer, p, 64 * 64).slice() : new Int32Array(64 * 64).fill(-1);
+    // 옛 버전(층 방식)은 256칸 단위까지만 있어서, 더 넓은 단위는 256칸으로 구한 뒤 띄엄띄엄 고름
+    const thin = d.s > 256 && d.dim === 0 && !ex.gpu_mode(MC, 0) ? d.s / 256 : 0;
+    const p = thin ? ex.gen_area(256, d.tx * 64 * thin, d.tz * 64 * thin, 64 * thin, 64 * thin, 64) : ex.gen_area(d.s, d.tx * 64, d.tz * 64, 64, 64, d.s === 1 ? (d.dim === -1 ? 64 : 256) : (d.dim === -1 ? 16 : 64));   // 높이 y는 그 축척 단위
+    let ids = p ? new Int32Array(ex.memory.buffer, p, 64 * 64) : new Int32Array(64 * 64).fill(-1);
+    if (p && thin) { const a = new Int32Array(ex.memory.buffer, p, 4096 * thin * thin); ids = Int32Array.from({ length: 4096 }, (_, i) => a[((i >> 6) * thin + (thin >> 1)) * 64 * thin + (i & 63) * thin + (thin >> 1)]); }
+    else ids = ids.slice();
     let hs = null;
     if (d.shade && d.dim === 0 && d.s === 1) {   // 블록 단위 타일: 4칸 단위 높이를 부드러운 곡선(캣멀-롬)으로 4배 늘림 → 칸마다 꺾여 보이지 않게
       const q = ex.heights_area(d.tx * 16 - 1, d.tz * 16 - 1, 20, 20, 1);
@@ -1352,7 +1357,7 @@ function ensureMapWorkers() {
   if (mapReady) return mapReady;
   mapReady = ready.then(async () => {
     { const w = wasiImports(); hoverEx = w.bind((await WebAssembly.instantiate(wasmModule, w.imp)).exports); hoverEx.set_mcv(MCV); hoverEx.set_ed(ED); }
-    await Promise.all(Array.from({ length: Math.max(2, Math.min(6, (navigator.hardwareConcurrency || 4) - 1)) }, () => new Promise(res => {
+    await Promise.all(Array.from({ length: Math.max(2, Math.min(matchMedia("(pointer: fine)").matches ? 12 : 6, (navigator.hardwareConcurrency || 4) - 1)) }, () => new Promise(res => {
       const w = new Worker(workerURL); w.busy = 0;
       w.onmessage = (ev) => onMapMsg(w, ev.data, res);
       w.postMessage({ type: "init", module: wasmModule }); w.postMessage({ type: "mcv", v: MCV, ed: ED }); mapWorkers.push(w);
@@ -1445,12 +1450,12 @@ function tileColor(id) {
   return COLORS[id] || "222222";
 }
 // 크게 확대하면(1픽셀 ≤ 1칸) 바이옴을 블록 단위(게임처럼 경계를 흐트러뜨린 1:1)로 그림. 엔드·동굴 단면은 4칸 단위까지
-// 1.18+ 오버월드·네더는 2배 간격(4·8·16·32·64·128·256)으로 바꿔서 축소할 때 화질이 덜 툭툭 떨어지게. 옛 버전·엔드·동굴 단면은 4배 간격
+// 1.18+ 오버월드·네더는 2배 간격(4·8·16·32·64·128·256·512)으로 바꿔서 축소할 때 화질이 덜 툭툭 떨어지게. 옛 버전·엔드·동굴 단면은 4배 간격
 function fineScales() { return !caveOn() && (mapState.dim === 1 || (mainEx && mainEx.gpu_mode(MCV, 0) > 0)); }   // 엔드는 섬 모양을 칸마다 직접 계산해서 어느 단위든 됨
 function scaleFor(bpp) {
   if (bpp <= 1 && !caveOn()) return 1;
-  if (fineScales()) { for (const s of [4, 8, 16, 32, 64, 128]) if (bpp <= s) return s; return 256; }
-  return bpp <= 4 ? 4 : bpp <= 16 ? 16 : bpp <= 64 ? 64 : 256;
+  if (fineScales()) { for (const s of [4, 8, 16, 32, 64, 128, 256]) if (bpp <= s) return s; return 512; }
+  return bpp <= 4 ? 4 : bpp <= 16 ? 16 : bpp <= 64 ? 64 : bpp <= 256 ? 256 : 512;
 }
 function tileKey(s, tx, tz) { return `${mapState.gen}:${mapState.palette === "game" ? "g" : "k"}:${caveOn() && s <= 16 ? 'c' + mapState.caveY : 'b' + (mapState.shade && mapState.dim !== -1 ? 'h' : '')}:${s}:${tx}:${tz}`; }
 function caveOn() { return mapState.cave && mapState.dim === 0; }
@@ -1550,7 +1555,9 @@ function drawMap() {
     else drawFallback(tx * tb, tz * tb, tb, v, b, s);
   }
   // 빠른 밑그림: 한 단계 거친 타일(4배 넓음)을 먼저 받아서 화면 전체를 금방 채우고, 그 위에 자세한 타일을 가운데부터 채움
-  if (s < 256 && !(caveOn() && s <= 16)) { const cs = Math.min(256, s * 4), ctb = 64 * cs;
+  const cs = s * 4;
+  const heavy = mapState.dim !== 0 || (mainEx && mainEx.gpu_mode(MCV, 0) > 0);   // 옛 버전 지상은 계산이 가벼워서 넓은 밑그림이 필요 없음
+  if ((heavy || s < 256) && !(caveOn() && s <= 16)) { const ctb = 64 * cs;
     for (let tz = Math.floor(v.z0 / ctb); tz <= Math.floor(v.z1 / ctb); tz++) for (let tx = Math.floor(v.x0 / ctb); tx <= Math.floor(v.x1 / ctb); tx++) {
       const key = tileKey(cs, tx, tz); if (mapState.tiles.has(key)) continue; mapState.tiles.set(key, { state: 0, s: cs });
       want.push({ key, s: cs, tx, tz, coarse: true, d: Math.hypot((tx + .5) * ctb - mapState.cx, (tz + .5) * ctb - mapState.cz) }); } }
@@ -1718,7 +1725,7 @@ function drawMap() {
   bctx.font = "11px " + getComputedStyle(document.body).fontFamily; bctx.textAlign = "right"; bctx.fillText(`${fmt(len)} blocks`, v.W - 16, v.H - 21);
 }
 function drawFallback(wx, wz, tb, v, b, s) {
-  for (const cs of [4, 8, 16, 32, 64, 128, 256]) {
+  for (const cs of [4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048]) {
     if (cs <= s) continue; if (caveOn() && s <= 16 && cs > 16) break; const ctb = 64 * cs;
     const t = mapState.tiles.get(tileKey(cs, Math.floor(wx / ctb), Math.floor(wz / ctb)));
     if (t && t.state === 2) {
@@ -3879,6 +3886,7 @@ ready.then(() => {
   pickPair();
   const step = () => {
     if (running || results.some(r => !r.example)) return;       // 사용자가 검색을 시작하면 예시 찾기는 그만
+    if (mapState.inflight || mapState.queue.length) { setTimeout(step, 250); return; }   // 지도를 불러오는 동안은 양보 (화면이 같이 멈추지 않게)
     const m = new Int32Array(mainEx.memory.buffer), ip = mainEx.ids_ptr() >> 2, yp = mainEx.ys_ptr() >> 2;
     cdefs.forEach((c, k) => { m[ip + k] = c.id; m[yp + k] = c.y; });
     const t = performance.now();

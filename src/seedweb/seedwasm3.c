@@ -66,15 +66,25 @@ static int edGenBiomes(const Generator *g, int *cache, Range r) {
 static void edInitSurfaceNoise(SurfaceNoise *sn, int dim, uint64_t seed) {
     if (G_ED && dim == DIM_END) bedrockEndSurfaceNoise(sn, seed); else initSurfaceNoise(sn, dim, seed);
 }
+/* 엔드 표면 높이. 노이즈 기둥은 8칸 격자라 이웃한 점끼리 같으므로 구한 기둥을 기억해 둠 (두 에디션 공통, 답은 그대로) */
+static const double *edCol(const SurfaceNoise *sn, const EndNoise *en, int fresh, int cx, int cz) {
+    static double col[256][33]; static int kx[256], kz[256]; static uint8_t has[256];
+    if (fresh) memset(has, 0, sizeof has);
+    int k = (cx & 15) << 4 | (cz & 15);
+    if (!has[k] || kx[k] != cx || kz[k] != cz) { sampleNoiseColumnEnd(col[k], sn, en, cx, cz, 0, 32); has[k] = 1; kx[k] = cx; kz[k] = cz; }
+    return col[k];
+}
 static int edGetEndSurfaceHeight(int mc, uint64_t seed, int x, int z) {
-    if (!G_ED) return getEndSurfaceHeight(mc, seed, x, z);
-    static EndNoise en; static SurfaceNoise sn; static uint64_t s0; static int ok = 0;
-    if (!ok || s0 != seed) { en.mc = mc; bedrockEndNoise(&en.perlin, seed); bedrockEndSurfaceNoise(&sn, seed); s0 = seed; ok = 1; }
-    int cellx = x >> 3, cellz = z >> 3; double dx = (x & 7) / 8.0, dz = (z & 7) / 8.0;
-    double c00[33], c01[33], c10[33], c11[33];
-    sampleNoiseColumnEnd(c00, &sn, &en, cellx, cellz, 0, 32); sampleNoiseColumnEnd(c01, &sn, &en, cellx, cellz + 1, 0, 32);
-    sampleNoiseColumnEnd(c10, &sn, &en, cellx + 1, cellz, 0, 32); sampleNoiseColumnEnd(c11, &sn, &en, cellx + 1, cellz + 1, 0, 32);
-    return getSurfaceHeight(c00, c01, c10, c11, 0, 32, 4, dx, dz);
+    static EndNoise en; static SurfaceNoise sn; static uint64_t s0; static int ok = 0, m0, e0;
+    int fresh = !ok || s0 != seed || m0 != mc || e0 != G_ED;
+    if (fresh) {
+        if (G_ED) { en.mc = mc; bedrockEndNoise(&en.perlin, seed); bedrockEndSurfaceNoise(&sn, seed); }
+        else { setEndSeed(&en, mc, seed); initSurfaceNoise(&sn, DIM_END, seed); }
+        s0 = seed; m0 = mc; e0 = G_ED; ok = 1;
+    }
+    int cx = x >> 3, cz = z >> 3;   /* 이웃 네 기둥은 저장 자리가 서로 달라서 덮어쓰지 않음 */
+    const double *c00 = edCol(&sn, &en, fresh, cx, cz), *c01 = edCol(&sn, &en, 0, cx, cz + 1), *c10 = edCol(&sn, &en, 0, cx + 1, cz), *c11 = edCol(&sn, &en, 0, cx + 1, cz + 1);
+    return getSurfaceHeight(c00, c01, c10, c11, 0, 32, 4, (x & 7) / 8.0, (z & 7) / 8.0);
 }
 extern int (*getEndIslandsHook)(EndIsland islands[2], int mc, uint64_t seed, int chunkX, int chunkZ);
 static int edEndIslands(EndIsland is[2], int mc, uint64_t seed, int cx, int cz) {
@@ -92,7 +102,12 @@ static int edGetEndSurfaceHeight(int mc, uint64_t seed, int x, int z);
 static int edEndTop(uint64_t seed, int x, int z) {
     int h = edGetEndSurfaceHeight(G.mc, seed, x, z); if (h <= 0) h = -1;
     for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
-        EndIsland is[2]; int n = edEndIslands(is, G.mc, seed, (x >> 4) + a, (z >> 4) + b);
+        /* 작은 섬은 청크마다 한 번만 구해서 기억 */
+        static struct { uint64_t seed; int x, z, mc, n, has; EndIsland is[2]; } IC[256];
+        int qx = (x >> 4) + a, qz = (z >> 4) + b, k = (qx & 15) << 4 | (qz & 15);
+        if (!IC[k].has || IC[k].x != qx || IC[k].z != qz || IC[k].seed != seed || IC[k].mc != G.mc) {
+            IC[k].n = edEndIslands(IC[k].is, G.mc, seed, qx, qz); IC[k].x = qx; IC[k].z = qz; IC[k].seed = seed; IC[k].mc = G.mc; IC[k].has = 1; }
+        const EndIsland *is = IC[k].is; int n = IC[k].n;
         for (int i = 0; i < n; i++) { int dx = x - is[i].x, dz = z - is[i].z;
             if (dx >= -is[i].r && dx <= is[i].r && dz >= -is[i].r && dz <= is[i].r && dx * dx + dz * dz <= (is[i].r + 1) * (is[i].r + 1) && is[i].y > h) h = is[i].y; }
     }
@@ -1555,34 +1570,46 @@ static int *areaCache = 0; static long areaCap = 0;
 static int *endBuf = 0;
 /* ===== 엔드 지도 (배포 엔진 복구): 섬이 있는 칸만 바이옴, 높이는 end_hptr (65×65 float) =====
  * 배율 5 이상: 칸마다 기둥 노이즈 직접, 미만: 8칸 기둥 격자를 만들어 두 방향 보간.
- * set_end_margin(m>=0): 기둥 노이즈를 0 근처만 정확히 (경계 + 여유 m) 계산하는 빠른 방식 */
+ * set_end_margin(m>=0): 배율 5 이상에서 땅이 있는지만 봄 (높이는 안 구함, 약 20배 빠름) */
 float getEndHeightNoise(const EndNoise *en, int x, int z, int range);
 static int endMargin = -1; void set_end_margin(int v) { endMargin = v; }
 static float endH[65 * 65]; float *end_hptr(void) { return endH; }
 static SurfaceNoise esn; static uint64_t esnSeed = 0; static int esnInit = 0;
-static void endColumn(double *col, int x, int z) {
-    if (endMargin < 0) { sampleNoiseColumnEnd(col, &esn, &G.en, x, z, 2, 18); return; }
-    if (G.en.mc > MC_1_13 && G.en.mc < MC_26_3 && (int)((uint32_t)z * (uint32_t)z + (uint32_t)x * (uint32_t)x) < 0) { for (int k = 0; k < 17; k++) col[k] = nan(""); return; }
-    static const double UP[19] = {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0.984375,0.96875,0.953125,0.9375};
-    static const double LO[19] = {0,0,1./7,2./7,3./7,4./7,5./7,6./7,1,1,1,1,1,1,1,1,1,1,1};
-    double d = (double)(getEndHeightNoise(&G.en, x, z, 0) - 8.0f), e = (double)endMargin;
-    for (int y = 2; y <= 18; y++) {
-        double h = LO[y], u = UP[y];
-        double j = (h * (1.0 - u) * 3000.0 + (1.0 - h) * 30.0) / (u * h) - d - e;
-        double n = sampleSurfaceNoiseBetween(&esn, x, y, z, j < -128.0 ? -128.0 : j, 128.0);
-        double t = n + d; t = t + 3000.0; t = u * t; t = t + -3000.0; t = t + 30.0; t = h * t; t = t + -30.0;
-        col[y - 2] = t;
-    }
-}
+static void endColumn(double *col, int x, int z) { sampleNoiseColumnEnd(col, &esn, &G.en, x, z, 2, 18); }
 static float endHeightFrom(const double *c) {
     if (c[16] > 0.0) return 72.0f;
     for (int k = 15; k >= 0; k--) if (c[k] > 0.0) return (float)(((double)(k + 2) + c[k] / (c[k] - c[k + 1])) * 4.0);
     return 0.0f;
 }
+/* 엔드 바이옴 한 칸 (getBiomeAt(16)과 같은 답, 둘레 섬만 골라 봐서 빠름) */
+int64_t endIslandMin(const EndNoise *en, int x, int z, int range, int64_t h);
+static int endBiome16(int cx, int cz) {
+    if (G.mc < MC_1_9) return getBiomeAt(&G, 16, cx, 0, cz);
+    int64_t r = (int64_t)cx * cx + (int64_t)cz * cz; if (r <= 4096) return the_end;
+    int64_t hx = 2 * (int64_t)cx + 1, hz = 2 * (int64_t)cz + 1;
+    if (G.en.mc > MC_1_13 && G.en.mc < MC_26_3 && (int)(uint64_t)(hx * hx + hz * hz) < 0) return end_barrens;
+    int64_t h = endIslandMin(&G.en, (int)hx, (int)hz, 12, 14401);
+    return h < 3600 ? end_highlands : h <= 10000 ? end_midlands : h <= 14400 ? end_barrens : small_end_islands;
+}
+/* 이 기둥에 땅이 있나만 (높이가 필요 없을 때). 0 근처까지만 정확히 계산하고, 하나라도 땅이면 바로 끝 */
+static int endLand(int x, int z) {
+    if (G.en.mc > MC_1_13 && G.en.mc < MC_26_3 && (int)((uint32_t)z * (uint32_t)z + (uint32_t)x * (uint32_t)x) < 0) return 0;
+    double d = (double)(getEndHeightNoise(&G.en, x, z, 0) - 8.0f);
+    static const signed char ORD[17] = {10,9,11,8,12,7,13,14,6,15,16,5,4,3,17,18,2};
+    static const double UP[19] = {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0.984375,0.96875,0.953125,0.9375};
+    static const double LO[19] = {0,0,1./7,2./7,3./7,4./7,5./7,6./7,1,1,1,1,1,1,1,1,1,1,1};
+    for (int q = 0; q < 17; q++) { int y = ORD[q];
+        double h = LO[y], u = UP[y], j = (h * (1.0 - u) * 3000.0 + (1.0 - h) * 30.0) / (u * h) - d - 1.0;
+        if (j >= 128.0) continue;
+        double n = sampleSurfaceNoiseBetween(&esn, x, y, z, j < -128.0 ? -128.0 : j, 128.0);
+        double t = n + d; t = t + 3000.0; t = u * t; t = t + -3000.0; t = t + 30.0; t = h * t; t = t + -30.0;
+        if (t > 0.0) return 1; }
+    return 0;
+}
 static void endCell(int idx, const double *c, int bx, int bz) {
     int any = 0; for (int k = 0; k < 17; k++) if (c[k] > 0.0) { any = 1; break; }
     if (!any) { endBuf[idx] = -2; endH[idx] = 0.0f; return; }
-    endBuf[idx] = getBiomeAt(&G, 16, bx >> 4, 0, bz >> 4);
+    endBuf[idx] = endBiome16(bx >> 4, bz >> 4);
     endH[idx] = endHeightFrom(c);
 }
 static int *gen_end(int scale, int x, int z, int sx, int sz) {
@@ -1596,6 +1623,9 @@ static int *gen_end(int scale, int x, int z, int sx, int sz) {
             int bz = (j + z) * scale + scale / 2;
             for (int i = 0; i <= ni; i++) {
                 int bx = x * scale + scale / 2 + i * scale;
+                int land = endLand(bx >> 3, bz >> 3), o = j * sx + i;
+                if (!land) { endBuf[o] = -2; endH[o] = 0.0f; continue; }
+                if (endMargin >= 0) { endBuf[o] = endBiome16(bx >> 4, bz >> 4); endH[o] = 0.0f; continue; }   /* 높이 필요 없음 */
                 endColumn(col, bx >> 3, bz >> 3);
                 endCell(j * sx + i, col, bx, bz);
             }
@@ -1627,7 +1657,7 @@ static int *gen_end(int scale, int x, int z, int sx, int sz) {
     return endBuf;
 }
 static int bedJitOn(void);
-static int bedBlockBiome(int x, int y, int z);
+static int blockBiome(int x, int y, int z);
 int *gen_area(int scale, int x, int z, int sx, int sz, int y) {
     if (curDim == DIM_END) return gen_end(scale, x, z, sx, sz);
     Range r = {scale, x, z, sx, sz, y, 1};
@@ -1637,7 +1667,7 @@ int *gen_area(int scale, int x, int z, int sx, int sz, int y) {
         if (!areaCache) return 0;
         int o = scale == 4 ? 2 : 0;
         for (int j = 0; j < sz; j++) for (int i = 0; i < sx; i++)
-            areaCache[(long)j * sx + i] = bedBlockBiome((x + i) * scale + o, y * scale + o, (z + j) * scale + o);
+            areaCache[(long)j * sx + i] = blockBiome((x + i) * scale + o, y * scale + o, (z + j) * scale + o);
         return areaCache;
     }
     size_t need = getMinCacheSize(&G, scale, sx, 1, sz);
@@ -1788,36 +1818,66 @@ static void bedJitter(uint32_t seed, int gx, int gy, int gz, float o[3]) {
     c = c * M + 0xb; o[1] = bjF(c);
     c = c * M + 0xb; o[2] = bjF(c);
 }
-/* 격자점 바이옴 캐시 (같은 시드·버전 동안 유지) */
+/* ---------- 블록 바이옴: 자바·베드락 공용 ----------
+ * 격자점마다 바이옴을 정하고, 블록은 흔들린 꼭짓점 8개 중 가장 가까운 격자점의 바이옴을 가짐.
+ * 에디션마다 다른 것은 bbPick(격자 간격·씨앗·난수)뿐: 자바 4블록·시드 sha256, 베드락 8블록·시드 아래 32비트 */
 #define BGC_N 8192
-static struct { int gx, gy, gz, b; } bgc[BGC_N]; static uint64_t bgcSeed = 1; static int bgcMc = -1, bgcOk = 0;
-static int bedGridBiome(int gx, int gy, int gz) {
-    if (!bgcOk || bgcSeed != G.seed || bgcMc != G.mc) { memset(bgc, 0, sizeof bgc); for (int i = 0; i < BGC_N; i++) bgc[i].b = -1; bgcSeed = G.seed; bgcMc = G.mc; bgcOk = 1; }
+static struct { int gx, gy, gz, b; } bgc[BGC_N]; static uint64_t bgcSeed = 1; static int bgcMc = -1, bgcEd = -1, bgcDim = 99;
+static int gridBiome(int gx, int gy, int gz) {   /* 격자점 바이옴 (같은 시드·버전·에디션·차원 동안 기억) */
+    if (bgcSeed != G.seed || bgcMc != G.mc || bgcEd != G_ED || bgcDim != curDim) { for (int i = 0; i < BGC_N; i++) bgc[i].b = -1; bgcSeed = G.seed; bgcMc = G.mc; bgcEd = G_ED; bgcDim = curDim; }
     uint32_t hh = ((uint32_t)gx * 0x9E3779B1u) ^ ((uint32_t)gy * 0x85EBCA77u) ^ ((uint32_t)gz * 0xC2B2AE3Du); hh ^= hh >> 15;
-    int i = hh & (BGC_N - 1);
+    int i = hh & (BGC_N - 1), m = G_ED ? 2 : 1;
     if (bgc[i].b >= 0 && bgc[i].gx == gx && bgc[i].gy == gy && bgc[i].gz == gz) return bgc[i].b;
-    int b = getBiomeAt(&G, 4, gx * 2, gy * 2, gz * 2);
+    int b = getBiomeAt(&G, 4, gx * m, gy * m, gz * m);
     bgc[i].gx = gx; bgc[i].gy = gy; bgc[i].gz = gz; bgc[i].b = b; return b;
 }
-static int bedBlockBiome(int x, int y, int z) {
-    int gx = x >> 3, gy = y >> 3, gz = z >> 3, b[8], same = 1;
-    for (int d = 0; d < 8; d++) { b[d] = bedGridBiome(gx + (d >> 2), gy + (d >> 1 & 1), gz + (d & 1)); if (b[d] != b[0]) same = 0; }
-    if (same) return b[0];
-    float fx = (float)(x & 7) * 0.125f, fy = (float)(y & 7) * 0.125f, fz = (float)(z & 7) * 0.125f, best = 3.4e38f; int bi = 0;
+static void bbPick(int x, int y, int z, int g[3]) {   /* 블록 → 가장 가까운 격자점 */
+    if (!G_ED) { voronoiAccess3D(G.sha, x, y, z, &g[0], &g[1], &g[2]); return; }
+    int gx = x >> 3, gy = y >> 3, gz = z >> 3;
+    float fx = (float)(x & 7) * 0.125f, fy = (float)(y & 7) * 0.125f, fz = (float)(z & 7) * 0.125f, best = 3.4e38f;
     for (int d = 0; d < 8; d++) {
         int dx = d >> 2, dy = d >> 1 & 1, dz = d & 1; float j[3];
         bedJitter((uint32_t)G.seed, gx + dx, gy + dy, gz + dz, j);
         float ex = fx - (float)dx + j[0], ey = fy - (float)dy + j[1], ez = fz - (float)dz + j[2];
         float dd = ex * ex + ey * ey + ez * ez;
-        if (dd < best) { best = dd; bi = d; }
+        if (dd < best) { best = dd; g[0] = gx + dx; g[1] = gy + dy; g[2] = gz + dz; }
     }
-    return b[bi];
+}
+static int blockBiome(int x, int y, int z) {
+    int gx, gy, gz, n = 1;   /* 둘레 격자점 8개가 모두 같으면 흔들림을 볼 필요 없음 */
+    if (G_ED) { gx = x >> 3; gy = y >> 3; gz = z >> 3; } else { gx = (x - 2) >> 2; gy = (y - 2) >> 2; gz = (z - 2) >> 2; }
+    int b = gridBiome(gx, gy, gz);
+    for (int d = 1; d < 8 && n; d++) if (gridBiome(gx + (d >> 2), gy + (d >> 1 & 1), gz + (d & 1)) != b) n = 0;
+    if (n) return b;
+    int g[3]; bbPick(x, y, z, g); return gridBiome(g[0], g[1], g[2]);
 }
 static int BJIT = 1; void set_bjit(int v) { BJIT = v; }
 static int bedJitOn(void) { return BJIT && G_ED && curDim == DIM_OVERWORLD && G.mc >= MC_1_18; }
-int bed_block_biome(int x, int z, int y) { return bedBlockBiome(x, y, z); }
-/* 블록 바이옴: 베드락 1.18+ 지상 세계는 흔들림 포함 블록 단위, 그 밖은 쿼트(4칸) 단위 */
-int biome_at(int x, int z, int y) { if (bedJitOn()) return bedBlockBiome(x, y, z); return getBiomeAt(&G, 4, x >> 2, y >> 2, z >> 2); }
+int bed_block_biome(int x, int z, int y) { return blockBiome(x, y, z); }
+/* 1.17까지의 지상 세계(층 방식): 지도 타일과 같은 64칸 단위로 계산해 두고 꺼냄.
+ * 1.16.1은 요청 범위에 따라 답이 조금 달라서, 지도와 같은 범위로 계산해야 색과 이름이 같음 */
+static int layerBiome(int x, int y, int z) {
+    static int *tile = 0, tx = 1, tz = 1, tmc = -1, tdim = 99; static uint64_t tseed = 0; static int tok = 0;
+    int bx = x & ~63, bz = z & ~63;
+    if (!tok || bx != tx || bz != tz || tmc != G.mc || tdim != curDim || tseed != G.seed) {
+        Range r = { 1, bx, bz, 64, 64, y, 1 };
+        free(tile); tile = allocCache(&G, r); tok = tile && genBiomes(&G, tile, r) == 0;
+        tx = bx; tz = bz; tmc = G.mc; tdim = curDim; tseed = G.seed;
+        if (!tok) return getBiomeAt(&G, 4, x >> 2, y >> 2, z >> 2);
+    }
+    return tile[(z - bz) * 64 + (x - bx)];
+}
+/* 화면에 보이는 블록 바이옴 (지도 축척 1과 같은 값). 엔드와 옛 베드락·베드락 네더는 쿼트(4칸) 단위 그대로 */
+int biome_at(int x, int z, int y) {
+    if (bedJitOn()) return blockBiome(x, y, z);
+    if (!G_ED && curDim != DIM_END) {
+        if (G.mc >= MC_1_18 || (curDim == DIM_NETHER && G.mc >= MC_1_16_1)) return blockBiome(x, y, z);
+        return layerBiome(x, y, z);
+    }
+    return getBiomeAt(&G, 4, x >> 2, y >> 2, z >> 2);
+}
+/* 구조물 판정용 쿼트(4칸) 바이옴 */
+int biome_q(int x, int z, int y) { return getBiomeAt(&G, 4, x >> 2, y >> 2, z >> 2); }
 int sampleBiomeNoiseYB(const BiomeNoise *bn, int x, int yb, int z);
 /* 쿼트 x,z + 블록 y 그대로 깊이 (베드락 구조물 바이옴 검사 방식: 좌표→바이옴 0x1490642d0 키가 x>>2, y, z>>2)
  * 베드락 고대 도시: 청크 모서리 쿼트, y −27 이 깊은 어둠이면 생김 → 실측 231곳 전부 일치 (2026-12-22) */
@@ -1855,9 +1915,9 @@ int *end_center(void) {
         int *o = &endBuf2[51 + i * 4]; o[0] = src[i].x; o[1] = src[i].z; o[2] = d.x; o[3] = d.z;
         /* 바깥 관문 높이: 연결 지점 둘레 16칸 안에서 가장 높은 블록 + 10 (게임 규칙) */
         int top = 0;
-        for (int dz = -16; dz <= 16; dz += 2) for (int dx = -16; dx <= 16; dx += 2) { int h = getEndSurfaceHeight(G.mc, G.seed, d.x + dx, d.z + dz); if (h > top) top = h; }
+        if (G_ED) { endBuf2[131 + i] = edGateTopY + 10; continue; }   /* 베드락: 가장 높은 곳 + 10 */
+        for (int dz = -16; dz <= 16; dz += 2) for (int dx = -16; dx <= 16; dx += 2) { int h = edGetEndSurfaceHeight(G.mc, G.seed, d.x + dx, d.z + dz); if (h > top) top = h; }
         endBuf2[131 + i] = top > 0 ? top + 10 : -9999;
-        if (G_ED) endBuf2[131 + i] = edGateTopY + 10;   /* 베드락: 가장 높은 곳 + 10 */
     }
     return endBuf2;
 }

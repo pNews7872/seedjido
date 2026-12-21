@@ -2,3 +2,4 @@ set_ed ed_wd slime_bedrock dbg_endgw ids_ptr ys_ptr out_ptr set_seed set_seed_di
 bed_block_biome
 set_bjit
 biome_qy
+biome_q

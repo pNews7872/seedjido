@@ -521,41 +521,37 @@ int mapEnd(const EndNoise *en, int *out, int x, int z, int w, int h)
  * cell. By default a range of 12 cells is sampled, which can be overriden for
  * optimization purposes.
  */
-float getEndHeightNoise(const EndNoise *en, int x, int z, int range)
+/* 둘레 청크에서 가장 가까운 섬까지의 값: min(h, 거리^2 * v^2). 섬 크기 v는 좌표만으로 나오므로,
+ * 답을 바꿀 수 없는 칸(거리^2 * v^2 >= 지금 값)은 비싼 심플렉스 노이즈를 부르지 않고 건너뜀. 가운데 줄부터 봐서 h가 빨리 줄어듦 */
+int64_t endIslandMin(const EndNoise *en, int x, int z, int range, int64_t h)
 {
-    int hx = x / 2;
-    int hz = z / 2;
-    int oddx = x % 2;
-    int oddz = z % 2;
-    int i, j;
-
-    int64_t h = 64 * (x*(int64_t)x + z*(int64_t)z);
-    if (range == 0)
-        range = 12;
-
-    for (j = -range; j <= range; j++)
+    int hx = x / 2, hz = z / 2, oddx = x % 2, oddz = z % 2, a, b;
+    for (a = 0; a <= 2*range; a++)
     {
-        for (i = -range; i <= range; i++)
+        int j = (a & 1) ? (a+1)/2 : -(a/2);
+        int64_t dz = oddz - j * 2, dz2 = dz*dz, rz = (int64_t)hz + j;
+        if (dz2 * 81 >= h) continue;
+        float fz = fabsf((float)rz) * 147.0f;
+        for (b = 0; b <= 2*range; b++)
         {
-            int64_t rx = hx + i;
-            int64_t rz = hz + j;
-            uint64_t rsq = rx*rx + rz*rz;
-            uint16_t v = 0;
-            if (rsq > 4096 && sampleSimplex2D(&en->perlin, rx, rz) < -0.9f)
-            {
-                //v = (llabs(rx) * 3439 + llabs(rz) * 147) % 13 + 9;
-                v = (unsigned int)(
-                        fabsf((float)rx) * 3439.0f + fabsf((float)rz) * 147.0f
-                    ) % 13 + 9;
-                rx = (oddx - i * 2);
-                rz = (oddz - j * 2);
-                rsq = rx*rx + rz*rz;
-                int64_t noise = rsq * v*v;
-                if (noise < h)
-                    h = noise;
-            }
+            int i = (b & 1) ? (b+1)/2 : -(b/2);
+            int64_t dx = oddx - i * 2, d2 = dx*dx + dz2, rx = (int64_t)hx + i;
+            if (d2 * 81 >= h) continue;
+            uint16_t v = (unsigned int)(fabsf((float)rx) * 3439.0f + fz) % 13 + 9;
+            int64_t noise = d2 * v*v;
+            if (noise >= h) continue;
+            if ((uint64_t)(rx*rx + rz*rz) > 4096 && sampleSimplex2D(&en->perlin, rx, rz) < -0.9f)
+                h = noise;
         }
     }
+    return h;
+}
+
+float getEndHeightNoise(const EndNoise *en, int x, int z, int range)
+{
+    int64_t h = 64 * (x*(int64_t)x + z*(int64_t)z);
+    if (h > 40000) h = 40000;   /* 그 이상은 어차피 -100으로 잘림 */
+    h = endIslandMin(en, x, z, range ? range : 12, h);
 
     float ret = 100 - sqrtf((float) h);
     if (ret < -100) ret = -100;
