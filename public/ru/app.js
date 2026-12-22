@@ -310,6 +310,20 @@ function bedTCChests(D, pcs, lo, hi) {
   for (const c of piecesChests(D, pcs)) { const k = (c.x >> 4) + "," + (c.z >> 4), s = (g[k] || (g[k] = bedChunkLongs(lo, hi, c.x >> 4, c.z >> 4)))(); if (c.table) o.push([c.table, c.x, c.y, c.z, s]); }
   return o;
 }
+// 베드락 마을 상자: 상자 씨앗 = 상자가 있는 청크 난수의 k번째 값. k = 그 청크에 먼저 놓인 조각이 쓴 개수
+// 길·끝조각 0, 상자 1, 집·중심은 그 청크를 덮는 칸 중 바닥에 땅이나 블록이 있는 칸 수 (T[].n = 세지 않는 칸). 식물이 먼저 놓이면 쓰는 개수를 알 수 없어서 씨앗이 없음 (-1)
+function bedVillageChests(D, pcs, lo) {
+  const used = {}, o = [];
+  for (const p of pcs) {
+    const t = p.el.l, at = (x, z) => { const q = rotPos(x, 0, z, p.rot); return [p.pos[0] + q[0], p.pos[2] + q[2]]; };
+    if (p.el.t === "f") { used[(p.pos[0] >> 4) + "," + (p.pos[2] >> 4)] = NaN; continue; }
+    for (const c of D.T[t].c) { const [x, z] = at(c[0], c[2]), k = (x >> 4) + "," + (z >> 4), n = used[k] === undefined ? 0 : used[k]; o.push([c[3], x, p.pos[1] + c[1], z, n === n ? bedChunkSeed(lo, x >> 4, z >> 4, n) >>> 1 : -1]); used[k] = n + 1; }
+    if (p.el.pr === "t") continue;
+    const s = D.T[t].s, no = new Set(D.T[t].n);
+    for (let i = 0; i < s[0] * s[2]; i++) if (!no.has(i)) { const [x, z] = at(i / s[2] | 0, i % s[2]), k = (x >> 4) + "," + (z >> 4); used[k] = (used[k] === undefined ? 0 : used[k]) + 1; }
+  }
+  return o;
+}
 // 베드락 지하 요새·네더 요새·엔드 도시 상자: 조각을 놓이는 순서대로 훑으며 청크마다 난수를 몇 개 썼는지 셈 → [표, x, y, z, 씨앗] (월드 상자 871개 중 867개 일치, 4개는 나란한 두 상자의 씨앗이 서로 바뀜)
 // 지하 요새: 벽돌 하나마다 난수를 써서 조각마다 쓰는 개수가 정해져 있음 (청크 경계에 걸친 조각도 전체 개수). 네더 요새: 상자만 셈. 엔드 도시: 조각이 그 청크에 놓는 상자 수만큼 먼저 쓰고, 그다음이 씨앗
 const BED_SH_N = { SHS: 134, SHPH: 318, SHLT: 98, SHRT: 98, SHRC: 442, SHSSD: 278, SHSD: 194, SH5C: 595, SHCC: 130, SHPR: 772, SHFC: 0 };
@@ -3063,8 +3077,9 @@ function bedLootChests(st, x, z) {
 }
 function bedChest([tb, cx, cy, cz, seed]) {
     const c = { t: tb.includes("/") ? tb : "chests/" + tb, x: cx, z: cz, items: new Map(), rar: new Map() }; if (cy !== undefined) c.y = cy;
+    if (seed < 0) { c.un = true; return c; }   // 순번을 알 수 없는 상자: 자리만
     for (const it of bedLootFill(tb, seed)) {
-      let id = BED_ALIAS[it.id] || it.id.replace(/^record_/, "music_disc_"), name = koItem(id);
+      let id = BED_ALIAS[it.id + ":" + it.data] || BED_ALIAS[it.id] || it.id.replace(/^record_/, "music_disc_"), name = koItem(id);
       if (it.ench) { if (id === "book") id = "enchanted_book"; name = koItem(id) + (it.en ? ` (${koEnch(it.en[0])}${ONE_LV.has(it.en[0]) ? "" : " " + ROMAN[it.en[1]]})` : " (чары выбирает игра при открытии — предсказать нельзя)"); }
       if (it.potion && it.potion !== "water_breathing") { const [, st2, ef] = /^(strong_)?(.*)$/.exec(it.potion), fk = { healing: "instant_health" }[ef] || ef;
         if (id === "arrow") { id = "tipped_arrow"; name = koItem(id); }
@@ -3083,9 +3098,9 @@ function bedACLoot(ch) {
 async function lootChests(st, x, z) {
   if (J264) await l264Ready().catch(() => {});
   if (typeof ED !== "undefined" && ED) {
-    if (st === 5) { lastPieces = await planPieces(st, x, z); return []; }   // 베드락 마을 상자는 아직 계산하지 못함
-    if (st !== 25 && st !== 13) return bedLootChests(st, x, z);
+    if (st !== 25 && st !== 13 && st !== 5) return bedLootChests(st, x, z);
     lastPieces = await planPieces(st, x, z); if (!lootOK(st)) return [];
+    if (st === 5) return bedVillageChests((await jigsawData(jigFile(5))).d, lastPieces, mapState.lo).map(bedChest);
     return st === 13 ? bedACLoot(lastPieces.ch) : bedTCChests((await jigsawData(jigFile(25))).d, lastPieces, mapState.lo, mapState.hi).map(bedChest);
   }
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
@@ -3144,7 +3159,7 @@ function itemRarity(id, enchanted) { const r = RARITY[id] || 0; if (!enchanted |
 function chestHtml(c) {
   let r = `<div class="lc"><b>${c.big ? "Большой " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b> <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2} (двойной сундук)` : ""}${c.u ? " · может быть неточно" : ""}</span><ul>`;
   for (const [k, v] of c.items) { const rr = c.rar && c.rar.get(k) || 0; const kn = k.includes('<span class="d">→') ? k : escH(k); r += `<li${rr ? ` class="rar${rr}"` : ""}>${rr ? `<span class="nm">${kn}</span>` : kn}${v > 1 ? ` <span class="d">×${v}</span>` : ""}</li>`; }
-  return r + (c.items.size ? "" : `<li class="d">Пустой</li>`) + `</ul></div>`;
+  return r + (c.items.size ? "" : `<li class="d">${c.un ? "Содержимое неизвестно, так как сначала появилось растение" : "Пустой"}</li>`) + `</ul></div>`;
 }
 async function lootHtml(st, x, z) {
   const chests = await lootChests(st, x, z);
@@ -3161,7 +3176,7 @@ async function lootHtml(st, x, z) {
   if (ED) h += `<p class="d">Bedrock: содержимое совпало с сундуками, открытыми в реальных мирах. Чары книг и снаряжения игра выбирает отдельно при открытии сундука, поэтому их нельзя предсказать. Уже открытые или сломанные сундуки могут отличаться.</p>`;
   if (st === 15) h += `<p class="d">Вагонетки с сундуками в шахтах зависят от окружающего рельефа, например пещер и воды, поэтому в проверках на реальных мирах совпало лишь около 3 из 4.</p>`;
   if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "Древний город" : "Испытательные камеры"} сундуков ${chests.length} (координаты x, y, z). Уже открытые или сломанные сундуки могут отличаться.</p>`;
-  if (st === 5) h += `<p class="d">Сундуков деревни  ${chests.length} (координаты x, y, z).${MCV < 22 ? " Деревни следуют высоте земли, поэтому на крутых холмах место или содержимое может быть неверным." : ""} Сундуки в чанках, где сначала появились деревья или цветы, могут быть неверными.</p>`;
+  if (st === 5) h += `<p class="d">Сундуков деревни  ${chests.length} (координаты x, y, z).${MCV < 22 ? " Деревни следуют высоте земли, поэтому на крутых холмах место или содержимое может быть неверным." : ""}${ED ? " Для сундуков в чанках, где сначала появилось растение, показано только место. На крутом рельефе содержимое изредка может быть неверным." : " Сундуки в чанках, где сначала появились деревья или цветы, могут быть неверными."}</p>`;
   return h + `</div>`;
 }
 // 평면도: 조립한 조각을 위에서 내려다본 배치도로 그리고, 상자를 누르면 내용물
@@ -3852,7 +3867,7 @@ function edNote(st, hit) {
   if (st === 19) return '<br><span class="d">Подтверждено по реальному миру Bedrock.</span>';
   if (st === 208) return '<br><span class="d">Порядок порталов в Bedrock сверен с миром. Для связанных внешних порталов 10 из 11 порталов мира совпадают в пределах 10 блоков.</span>';
   if (st === 209) return '<br><span class="d">В Bedrock положение внешних порталов обычно совпадает в пределах 10 блоков (10 из 11 порталов мира). Иногда отклонение около 30 блоков.</span>';
-  if (st === 5) return '<br><span class="d">Место и тип деревни в Bedrock: совпали с типами сундуков в домах всех 28 деревень в реальных мирах · Заброшенность тоже совпала со всеми 58 деревнями (19 заброшенных)' + (planOK(5) ? (hit && hit.flag & 8 ? " · Планы заброшенных деревень совпали во всех 14 деревнях и всех 197 домах" : " · Планы совпали в 74 из 75 деревень, а также во всех 1053 домах на 3 новых сидах") : "") + '</span>';
+  if (st === 5) return '<br><span class="d">Место и тип деревни в Bedrock: совпали с типами сундуков в домах всех 28 деревень в реальных мирах · Заброшенность тоже совпала со всеми 58 деревнями (19 заброшенных)' + (planOK(5) ? (hit && hit.flag & 8 ? " · Планы заброшенных деревень совпали во всех 14 деревнях и всех 197 домах" : " · Планы совпали в 74 из 75 деревень, а также во всех 1053 домах на 3 новых сидах") : "") + (lootOK(5) ? " · Сундуки деревень: все 184 в реальных мирах совпали по месту, и 172 из 174 с рассчитанным содержимым совпали" : "") + '</span>';
   if (st === 4) return '<br><span class="conf likely">Вероятно</span><br><span class="d">Подвалы иглу в Bedrock: совпали все 11 иглу реального мира</span>';
   if (st === 19) return '<br><span class="conf likely">Вероятно</span><br><span class="d">Тип бастиона в Bedrock: типы сундуков совпали у 26 из 27 бастионов реального мира (у 1 не было сундука для проверки)</span>';
   if (st === 17) return '<br><span class="conf likely">Вероятно</span><br><span class="d">Жеоды в Bedrock: из 1437 рассчитанных жеод в 2 реальных мирах 1267 (около 88%) действительно были на месте. Точки посреди больших пещер убраны.</span>';
@@ -4041,8 +4056,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.36.0";
+const SITE_VER = "1.37.0";
 const CHANGELOG = [
+  ["1.37.0", "2026-12-22", ["Добавлено содержимое сундуков деревень в Bedrock 26.71 (все 184 сундука в реальных мирах совпали по месту, и 172 из 174 с рассчитанным содержимым совпали). Для сундуков в чанках, где сначала появилось растение, показано только место", "Сундуки деревень Bedrock добавлены в руководство по добыче и в записи точности"]],
   ["1.36.0", "2026-12-22", ["Добавлены планы деревень Bedrock 26.71 (совпали 74 из 75 деревень и все 1053 дома на 3 новых сидах). Все 14 заброшенных деревень и их 197 домов тоже совпали", "Колокол на значке заброшенной деревни теперь зелёный, как зомби", "Планы деревень Bedrock добавлены в записи о точности", "Исправлено: здания и дороги из песчаника на планах пустынных деревень выглядели серыми"]],
   ["1.35.3", "2026-12-22", ["Исправлено: в Java 1.18 и новее тип, план и сундуки некоторых деревень на границах биомов отличались от настоящих (совпали 4952 из 4954)"]],
   ["1.35.2", "2026-12-22", ["Исправлено: в Java 1.18 и новее часть пустынных храмов, храмов в джунглях, лесных особняков, руин тропы, заброшенных лагерей и заброшенных шахт не показывалась или показывалась там, где их нет (4349 из 4352 совпадают с кодом генерации официального сервера)", "Исправлены ступенчатые границы биомов на местности вокруг планов деревень Java (вместо шага в 4 блока — с точностью до блока)", "Исправлено: при прокрутке журнала обновлений двигалась и страница позади, а её полоса прокрутки светилась", "Исправлен плохо читаемый текст журнала обновлений в тёмной теме", "На страницу точности добавлены недостающие пункты: расположение построек, биомы, слизневые чанки и то, что пока не сравнивалось"]],

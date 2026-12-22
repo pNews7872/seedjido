@@ -310,6 +310,20 @@ function bedTCChests(D, pcs, lo, hi) {
   for (const c of piecesChests(D, pcs)) { const k = (c.x >> 4) + "," + (c.z >> 4), s = (g[k] || (g[k] = bedChunkLongs(lo, hi, c.x >> 4, c.z >> 4)))(); if (c.table) o.push([c.table, c.x, c.y, c.z, s]); }
   return o;
 }
+// 베드락 마을 상자: 상자 씨앗 = 상자가 있는 청크 난수의 k번째 값. k = 그 청크에 먼저 놓인 조각이 쓴 개수
+// 길·끝조각 0, 상자 1, 집·중심은 그 청크를 덮는 칸 중 바닥에 땅이나 블록이 있는 칸 수 (T[].n = 세지 않는 칸). 식물이 먼저 놓이면 쓰는 개수를 알 수 없어서 씨앗이 없음 (-1)
+function bedVillageChests(D, pcs, lo) {
+  const used = {}, o = [];
+  for (const p of pcs) {
+    const t = p.el.l, at = (x, z) => { const q = rotPos(x, 0, z, p.rot); return [p.pos[0] + q[0], p.pos[2] + q[2]]; };
+    if (p.el.t === "f") { used[(p.pos[0] >> 4) + "," + (p.pos[2] >> 4)] = NaN; continue; }
+    for (const c of D.T[t].c) { const [x, z] = at(c[0], c[2]), k = (x >> 4) + "," + (z >> 4), n = used[k] === undefined ? 0 : used[k]; o.push([c[3], x, p.pos[1] + c[1], z, n === n ? bedChunkSeed(lo, x >> 4, z >> 4, n) >>> 1 : -1]); used[k] = n + 1; }
+    if (p.el.pr === "t") continue;
+    const s = D.T[t].s, no = new Set(D.T[t].n);
+    for (let i = 0; i < s[0] * s[2]; i++) if (!no.has(i)) { const [x, z] = at(i / s[2] | 0, i % s[2]), k = (x >> 4) + "," + (z >> 4); used[k] = (used[k] === undefined ? 0 : used[k]) + 1; }
+  }
+  return o;
+}
 // 베드락 지하 요새·네더 요새·엔드 도시 상자: 조각을 놓이는 순서대로 훑으며 청크마다 난수를 몇 개 썼는지 셈 → [표, x, y, z, 씨앗] (월드 상자 871개 중 867개 일치, 4개는 나란한 두 상자의 씨앗이 서로 바뀜)
 // 지하 요새: 벽돌 하나마다 난수를 써서 조각마다 쓰는 개수가 정해져 있음 (청크 경계에 걸친 조각도 전체 개수). 네더 요새: 상자만 셈. 엔드 도시: 조각이 그 청크에 놓는 상자 수만큼 먼저 쓰고, 그다음이 씨앗
 const BED_SH_N = { SHS: 134, SHPH: 318, SHLT: 98, SHRT: 98, SHRC: 442, SHSSD: 278, SHSD: 194, SH5C: 595, SHCC: 130, SHPR: 772, SHFC: 0 };
@@ -3063,8 +3077,9 @@ function bedLootChests(st, x, z) {
 }
 function bedChest([tb, cx, cy, cz, seed]) {
     const c = { t: tb.includes("/") ? tb : "chests/" + tb, x: cx, z: cz, items: new Map(), rar: new Map() }; if (cy !== undefined) c.y = cy;
+    if (seed < 0) { c.un = true; return c; }   // 순번을 알 수 없는 상자: 자리만
     for (const it of bedLootFill(tb, seed)) {
-      let id = BED_ALIAS[it.id] || it.id.replace(/^record_/, "music_disc_"), name = koItem(id);
+      let id = BED_ALIAS[it.id + ":" + it.data] || BED_ALIAS[it.id] || it.id.replace(/^record_/, "music_disc_"), name = koItem(id);
       if (it.ench) { if (id === "book") id = "enchanted_book"; name = koItem(id) + (it.en ? ` (${koEnch(it.en[0])}${ONE_LV.has(it.en[0]) ? "" : " " + ROMAN[it.en[1]]})` : " (enchantement choisi par le jeu à l'ouverture — imprévisible)"); }
       if (it.potion && it.potion !== "water_breathing") { const [, st2, ef] = /^(strong_)?(.*)$/.exec(it.potion), fk = { healing: "instant_health" }[ef] || ef;
         if (id === "arrow") { id = "tipped_arrow"; name = koItem(id); }
@@ -3083,9 +3098,9 @@ function bedACLoot(ch) {
 async function lootChests(st, x, z) {
   if (J264) await l264Ready().catch(() => {});
   if (typeof ED !== "undefined" && ED) {
-    if (st === 5) { lastPieces = await planPieces(st, x, z); return []; }   // 베드락 마을 상자는 아직 계산하지 못함
-    if (st !== 25 && st !== 13) return bedLootChests(st, x, z);
+    if (st !== 25 && st !== 13 && st !== 5) return bedLootChests(st, x, z);
     lastPieces = await planPieces(st, x, z); if (!lootOK(st)) return [];
+    if (st === 5) return bedVillageChests((await jigsawData(jigFile(5))).d, lastPieces, mapState.lo).map(bedChest);
     return st === 13 ? bedACLoot(lastPieces.ch) : bedTCChests((await jigsawData(jigFile(25))).d, lastPieces, mapState.lo, mapState.hi).map(bedChest);
   }
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
@@ -3144,7 +3159,7 @@ function itemRarity(id, enchanted) { const r = RARITY[id] || 0; if (!enchanted |
 function chestHtml(c) {
   let r = `<div class="lc"><b>${c.big ? "Grand " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b> <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2} (coffre double)` : ""}${c.u ? " · peut être faux" : ""}</span><ul>`;
   for (const [k, v] of c.items) { const rr = c.rar && c.rar.get(k) || 0; const kn = k.includes('<span class="d">→') ? k : escH(k); r += `<li${rr ? ` class="rar${rr}"` : ""}>${rr ? `<span class="nm">${kn}</span>` : kn}${v > 1 ? ` <span class="d">×${v}</span>` : ""}</li>`; }
-  return r + (c.items.size ? "" : `<li class="d">Vide</li>`) + `</ul></div>`;
+  return r + (c.items.size ? "" : `<li class="d">${c.un ? "Contenu inconnu, car une plante a été placée avant" : "Vide"}</li>`) + `</ul></div>`;
 }
 async function lootHtml(st, x, z) {
   const chests = await lootChests(st, x, z);
@@ -3161,7 +3176,7 @@ async function lootHtml(st, x, z) {
   if (ED) h += `<p class="d">Bedrock : le contenu correspond aux coffres ouverts dans de vrais mondes. Les enchantements des livres et de l'équipement sont choisis par le jeu à l'ouverture du coffre, ils sont donc imprévisibles. Les coffres déjà ouverts ou cassés peuvent différer.</p>`;
   if (st === 15) h += `<p class="d">Les wagonnets de stockage des mines dépendent du terrain voisin, comme les grottes et l’eau ; lors des tests sur de vrais mondes, seuls 3 sur 4 environ correspondaient.</p>`;
   if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "Cité antique" : "Chambres des épreuves"} coffres ${chests.length} (coordonnées x, y, z). Les coffres déjà ouverts ou cassés peuvent différer.</p>`;
-  if (st === 5) h += `<p class="d">Coffres du village  ${chests.length} (coordonnées x, y, z).${MCV < 22 ? " Les villages suivent la hauteur du sol, donc sur des pentes raides la position ou le contenu peuvent être faux." : ""} Les coffres des tronçons où des arbres ou des fleurs ont été placés avant peuvent être faux.</p>`;
+  if (st === 5) h += `<p class="d">Coffres du village  ${chests.length} (coordonnées x, y, z).${MCV < 22 ? " Les villages suivent la hauteur du sol, donc sur des pentes raides la position ou le contenu peuvent être faux." : ""}${ED ? " Pour les coffres des tronçons où une plante a été placée avant, seule la position est affichée. Sur un terrain raide, le contenu peut rarement être faux." : " Les coffres des tronçons où des arbres ou des fleurs ont été placés avant peuvent être faux."}</p>`;
   return h + `</div>`;
 }
 // 평면도: 조립한 조각을 위에서 내려다본 배치도로 그리고, 상자를 누르면 내용물
@@ -3852,7 +3867,7 @@ function edNote(st, hit) {
   if (st === 19) return '<br><span class="d">Confirmé avec un vrai monde Bedrock.</span>';
   if (st === 208) return '<br><span class="d">L’ordre des portails en Bedrock a été vérifié avec un monde. Pour les portails extérieurs reliés, 10 sur 11 portails du monde correspondent à moins de 10 blocs.</span>';
   if (st === 209) return '<br><span class="d">En Bedrock, la position des portails extérieurs correspond en général à moins de 10 blocs (10 sur 11 portails du monde). Parfois elle peut dévier d’environ 30 blocs.</span>';
-  if (st === 5) return '<br><span class="d">Emplacement et type de village Bedrock : correspondent aux types de coffres des maisons des 28 villages de vrais mondes · Abandonné ou non correspond aussi aux 58 villages (19 abandonnés)' + (planOK(5) ? (hit && hit.flag & 8 ? " · Plans des villages abandonnés : les 14 villages et les 197 maisons concordent" : " · Plans : 74 villages sur 75 et les 1 053 maisons de 3 nouvelles graines concordent") : "") + '</span>';
+  if (st === 5) return '<br><span class="d">Emplacement et type de village Bedrock : correspondent aux types de coffres des maisons des 28 villages de vrais mondes · Abandonné ou non correspond aussi aux 58 villages (19 abandonnés)' + (planOK(5) ? (hit && hit.flag & 8 ? " · Plans des villages abandonnés : les 14 villages et les 197 maisons concordent" : " · Plans : 74 villages sur 75 et les 1 053 maisons de 3 nouvelles graines concordent") : "") + (lootOK(5) ? " · Coffres de village : les 184 de mondes réels concordent en position, et 172 des 174 au contenu calculé concordent" : "") + '</span>';
   if (st === 4) return '<br><span class="conf likely">Probable</span><br><span class="d">Sous-sols d’igloo en Bedrock : les 11 igloos d’un vrai monde correspondaient</span>';
   if (st === 19) return '<br><span class="conf likely">Probable</span><br><span class="d">Type de bastion en Bedrock : les types de coffre correspondaient pour 26 bastions sur 27 d’un vrai monde (1 n’avait pas de coffre à vérifier)</span>';
   if (st === 17) return '<br><span class="conf likely">Probable</span><br><span class="d">Géodes Bedrock : sur 1 437 géodes calculées dans 2 vrais mondes, 1 267 (environ 88 %) étaient bien là. Les points au milieu de grandes grottes sont retirés.</span>';
@@ -4041,8 +4056,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.36.0";
+const SITE_VER = "1.37.0";
 const CHANGELOG = [
+  ["1.37.0", "2026-12-22", ["Ajout du contenu des coffres de village en Bedrock 26.71 (les 184 coffres de mondes réels concordent en position, et 172 des 174 au contenu calculé concordent). Pour les coffres des tronçons où une plante a été placée avant, seule la position est affichée", "Ajout des coffres de village de Bedrock au guide du butin et aux relevés de précision"]],
   ["1.36.0", "2026-12-22", ["Ajout des plans des villages Bedrock 26.71 (74 villages sur 75 et les 1 053 maisons de 3 nouvelles graines concordent). Les 14 villages abandonnés et leurs 197 maisons concordent aussi", "La cloche de l’icône des villages abandonnés passe au vert zombie", "Ajout des plans des villages Bedrock au relevé de précision", "Correction : les bâtiments et chemins en grès apparaissaient en gris sur les plans des villages du désert"]],
   ["1.35.3", "2026-12-22", ["Correction : en Java 1.18 et plus, le type, le plan et les coffres de certains villages en limite de biome différaient des vrais (4 952 sur 4 954 concordent)"]],
   ["1.35.2", "2026-12-22", ["Correction : en Java 1.18 et plus, certains temples du désert et de la jungle, manoirs des bois, ruines de piste, campements abandonnés et mines abandonnées manquaient ou s’affichaient là où il n’y en a pas (4 349 sur 4 352 concordent avec le code de génération du serveur officiel)", "Correction des limites de biomes en escalier dans le terrain autour des plans de villages Java (par pas de 4 blocs, désormais bloc par bloc)", "Correction de la page qui bougeait derrière le journal des mises à jour pendant le défilement, avec sa barre de défilement visible en clair", "Correction du texte peu lisible du journal des mises à jour en mode sombre", "Ajout à la page de précision des éléments manquants : emplacement des structures, biomes, tronçons de slime et éléments pas encore comparés"]],

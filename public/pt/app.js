@@ -310,6 +310,20 @@ function bedTCChests(D, pcs, lo, hi) {
   for (const c of piecesChests(D, pcs)) { const k = (c.x >> 4) + "," + (c.z >> 4), s = (g[k] || (g[k] = bedChunkLongs(lo, hi, c.x >> 4, c.z >> 4)))(); if (c.table) o.push([c.table, c.x, c.y, c.z, s]); }
   return o;
 }
+// 베드락 마을 상자: 상자 씨앗 = 상자가 있는 청크 난수의 k번째 값. k = 그 청크에 먼저 놓인 조각이 쓴 개수
+// 길·끝조각 0, 상자 1, 집·중심은 그 청크를 덮는 칸 중 바닥에 땅이나 블록이 있는 칸 수 (T[].n = 세지 않는 칸). 식물이 먼저 놓이면 쓰는 개수를 알 수 없어서 씨앗이 없음 (-1)
+function bedVillageChests(D, pcs, lo) {
+  const used = {}, o = [];
+  for (const p of pcs) {
+    const t = p.el.l, at = (x, z) => { const q = rotPos(x, 0, z, p.rot); return [p.pos[0] + q[0], p.pos[2] + q[2]]; };
+    if (p.el.t === "f") { used[(p.pos[0] >> 4) + "," + (p.pos[2] >> 4)] = NaN; continue; }
+    for (const c of D.T[t].c) { const [x, z] = at(c[0], c[2]), k = (x >> 4) + "," + (z >> 4), n = used[k] === undefined ? 0 : used[k]; o.push([c[3], x, p.pos[1] + c[1], z, n === n ? bedChunkSeed(lo, x >> 4, z >> 4, n) >>> 1 : -1]); used[k] = n + 1; }
+    if (p.el.pr === "t") continue;
+    const s = D.T[t].s, no = new Set(D.T[t].n);
+    for (let i = 0; i < s[0] * s[2]; i++) if (!no.has(i)) { const [x, z] = at(i / s[2] | 0, i % s[2]), k = (x >> 4) + "," + (z >> 4); used[k] = (used[k] === undefined ? 0 : used[k]) + 1; }
+  }
+  return o;
+}
 // 베드락 지하 요새·네더 요새·엔드 도시 상자: 조각을 놓이는 순서대로 훑으며 청크마다 난수를 몇 개 썼는지 셈 → [표, x, y, z, 씨앗] (월드 상자 871개 중 867개 일치, 4개는 나란한 두 상자의 씨앗이 서로 바뀜)
 // 지하 요새: 벽돌 하나마다 난수를 써서 조각마다 쓰는 개수가 정해져 있음 (청크 경계에 걸친 조각도 전체 개수). 네더 요새: 상자만 셈. 엔드 도시: 조각이 그 청크에 놓는 상자 수만큼 먼저 쓰고, 그다음이 씨앗
 const BED_SH_N = { SHS: 134, SHPH: 318, SHLT: 98, SHRT: 98, SHRC: 442, SHSSD: 278, SHSD: 194, SH5C: 595, SHCC: 130, SHPR: 772, SHFC: 0 };
@@ -3063,8 +3077,9 @@ function bedLootChests(st, x, z) {
 }
 function bedChest([tb, cx, cy, cz, seed]) {
     const c = { t: tb.includes("/") ? tb : "chests/" + tb, x: cx, z: cz, items: new Map(), rar: new Map() }; if (cy !== undefined) c.y = cy;
+    if (seed < 0) { c.un = true; return c; }   // 순번을 알 수 없는 상자: 자리만
     for (const it of bedLootFill(tb, seed)) {
-      let id = BED_ALIAS[it.id] || it.id.replace(/^record_/, "music_disc_"), name = koItem(id);
+      let id = BED_ALIAS[it.id + ":" + it.data] || BED_ALIAS[it.id] || it.id.replace(/^record_/, "music_disc_"), name = koItem(id);
       if (it.ench) { if (id === "book") id = "enchanted_book"; name = koItem(id) + (it.en ? ` (${koEnch(it.en[0])}${ONE_LV.has(it.en[0]) ? "" : " " + ROMAN[it.en[1]]})` : " (encantamento decidido pelo jogo ao abrir — imprevisível)"); }
       if (it.potion && it.potion !== "water_breathing") { const [, st2, ef] = /^(strong_)?(.*)$/.exec(it.potion), fk = { healing: "instant_health" }[ef] || ef;
         if (id === "arrow") { id = "tipped_arrow"; name = koItem(id); }
@@ -3083,9 +3098,9 @@ function bedACLoot(ch) {
 async function lootChests(st, x, z) {
   if (J264) await l264Ready().catch(() => {});
   if (typeof ED !== "undefined" && ED) {
-    if (st === 5) { lastPieces = await planPieces(st, x, z); return []; }   // 베드락 마을 상자는 아직 계산하지 못함
-    if (st !== 25 && st !== 13) return bedLootChests(st, x, z);
+    if (st !== 25 && st !== 13 && st !== 5) return bedLootChests(st, x, z);
     lastPieces = await planPieces(st, x, z); if (!lootOK(st)) return [];
+    if (st === 5) return bedVillageChests((await jigsawData(jigFile(5))).d, lastPieces, mapState.lo).map(bedChest);
     return st === 13 ? bedACLoot(lastPieces.ch) : bedTCChests((await jigsawData(jigFile(25))).d, lastPieces, mapState.lo, mapState.hi).map(bedChest);
   }
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
@@ -3144,7 +3159,7 @@ function itemRarity(id, enchanted) { const r = RARITY[id] || 0; if (!enchanted |
 function chestHtml(c) {
   let r = `<div class="lc"><b>${c.big ? "Grande " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b> <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2} (baú duplo)` : ""}${c.u ? " · pode estar errado" : ""}</span><ul>`;
   for (const [k, v] of c.items) { const rr = c.rar && c.rar.get(k) || 0; const kn = k.includes('<span class="d">→') ? k : escH(k); r += `<li${rr ? ` class="rar${rr}"` : ""}>${rr ? `<span class="nm">${kn}</span>` : kn}${v > 1 ? ` <span class="d">×${v}</span>` : ""}</li>`; }
-  return r + (c.items.size ? "" : `<li class="d">Vazia</li>`) + `</ul></div>`;
+  return r + (c.items.size ? "" : `<li class="d">${c.un ? "Conteúdo desconhecido porque uma planta foi colocada antes" : "Vazia"}</li>`) + `</ul></div>`;
 }
 async function lootHtml(st, x, z) {
   const chests = await lootChests(st, x, z);
@@ -3161,7 +3176,7 @@ async function lootHtml(st, x, z) {
   if (ED) h += `<p class="d">Bedrock: o conteúdo bateu com baús abertos em mundos reais. Os encantamentos de livros e equipamentos são escolhidos pelo jogo ao abrir o baú, então não dá para prever. Baús já abertos ou quebrados podem ser diferentes.</p>`;
   if (st === 15) h += `<p class="d">Os baús de carrinho das minas mudam com o terreno em volta, como cavernas e água, então só cerca de 3 em 4 bateram nos testes com mundos reais.</p>`;
   if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "Cidade Ancestral" : "Câmaras de Provação"} baús ${chests.length} (coordenadas em x, y, z). Baús que já foram abertos ou quebrados podem ser diferentes.</p>`;
-  if (st === 5) h += `<p class="d">Baús da vila  ${chests.length} (coordenadas em x, y, z).${MCV < 22 ? " As vilas seguem a altura do terreno, então em morros íngremes a posição ou o conteúdo podem estar errados." : ""} Baús em chunks onde árvores ou flores foram colocadas antes podem estar errados.</p>`;
+  if (st === 5) h += `<p class="d">Baús da vila  ${chests.length} (coordenadas em x, y, z).${MCV < 22 ? " As vilas seguem a altura do terreno, então em morros íngremes a posição ou o conteúdo podem estar errados." : ""}${ED ? " Para baús em chunks onde uma planta foi colocada antes, só a posição é mostrada. Em terreno íngreme, o conteúdo pode raramente estar errado." : " Baús em chunks onde árvores ou flores foram colocadas antes podem estar errados."}</p>`;
   return h + `</div>`;
 }
 // 평면도: 조립한 조각을 위에서 내려다본 배치도로 그리고, 상자를 누르면 내용물
@@ -3852,7 +3867,7 @@ function edNote(st, hit) {
   if (st === 19) return '<br><span class="d">Confirmado com um mundo Bedrock real.</span>';
   if (st === 208) return '<br><span class="d">A ordem dos portais no Bedrock foi conferida com um mundo. Nos portais externos ligados, 10 de 11 portais do mundo batem a menos de 10 blocos.</span>';
   if (st === 209) return '<br><span class="d">No Bedrock, a posição dos portais externos geralmente bate a menos de 10 blocos (10 de 11 portais do mundo). Às vezes pode errar por uns 30 blocos.</span>';
-  if (st === 5) return '<br><span class="d">Local e tipo de vila no Bedrock: bateram com os tipos de baú das casas de todas as 28 vilas em mundos reais · Se está abandonada também bateu com todas as 58 vilas (19 abandonadas)' + (planOK(5) ? (hit && hit.flag & 8 ? " · As plantas de vilas abandonadas bateram em todas as 14 vilas e em todas as 197 casas" : " · As plantas bateram em 74 de 75 vilas e em todas as 1.053 casas de 3 seeds novas") : "") + '</span>';
+  if (st === 5) return '<br><span class="d">Local e tipo de vila no Bedrock: bateram com os tipos de baú das casas de todas as 28 vilas em mundos reais · Se está abandonada também bateu com todas as 58 vilas (19 abandonadas)' + (planOK(5) ? (hit && hit.flag & 8 ? " · As plantas de vilas abandonadas bateram em todas as 14 vilas e em todas as 197 casas" : " · As plantas bateram em 74 de 75 vilas e em todas as 1.053 casas de 3 seeds novas") : "") + (lootOK(5) ? " · Baús de vila: todos os 184 de mundos reais conferem em posição, e 172 dos 174 com conteúdo calculado conferem" : "") + '</span>';
   if (st === 4) return '<br><span class="conf likely">Provável</span><br><span class="d">Porões de iglu no Bedrock: os 11 iglus de um mundo real bateram</span>';
   if (st === 19) return '<br><span class="conf likely">Provável</span><br><span class="d">Tipo de bastião no Bedrock: os tipos de baú bateram com 26 de 27 bastiões de um mundo real (1 não tinha baú para conferir)</span>';
   if (st === 17) return '<br><span class="conf likely">Provável</span><br><span class="d">Geodos no Bedrock: dos 1.437 geodos calculados em 2 mundos reais, 1.267 (cerca de 88%) existiam de fato. Pontos no meio de cavernas grandes foram removidos.</span>';
@@ -4041,8 +4056,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.36.0";
+const SITE_VER = "1.37.0";
 const CHANGELOG = [
+  ["1.37.0", "2026-12-22", ["Adicionado o conteúdo dos baús de vila no Bedrock 26.71 (todos os 184 baús de mundos reais conferem em posição, e 172 dos 174 com conteúdo calculado conferem). Para baús em chunks onde uma planta foi colocada antes, só a posição é mostrada", "Adicionados os baús de vila do Bedrock ao guia de saque e aos registros de precisão"]],
   ["1.36.0", "2026-12-22", ["Adicionadas as plantas das vilas do Bedrock 26.71 (74 de 75 vilas e todas as 1.053 casas de 3 seeds novas conferem). As 14 vilas abandonadas e suas 197 casas também conferem", "O sino do ícone de vila abandonada agora é verde-zumbi", "Adicionadas as plantas das vilas do Bedrock ao registro de precisão", "Corrigido: construções e caminhos de arenito apareciam em cinza nas plantas das vilas do deserto"]],
   ["1.35.3", "2026-12-22", ["Corrigido: no Java 1.18 ou superior, o tipo, a planta e os baús de algumas vilas em limites de biomas eram diferentes dos reais (4.952 de 4.954 conferem)"]],
   ["1.35.2", "2026-12-22", ["Corrigido: no Java 1.18 ou superior, alguns templos do deserto e da selva, mansões da floresta, ruínas de trilha, acampamentos abandonados e minas abandonadas faltavam ou apareciam onde não existem (4.349 de 4.352 conferem com o código de geração do servidor oficial)", "Corrigidas as bordas de biomas em forma de escada no terreno ao redor das plantas de vilas do Java (de 4 em 4 blocos para bloco a bloco)", "Corrigido: ao rolar o registro de atualizações, a página de trás também se movia e sua barra de rolagem aparecia clara", "Corrigido o texto pouco legível do registro de atualizações no modo escuro", "Adicionados à página de precisão os itens que faltavam: localização das estruturas, biomas, chunks de slime e itens ainda não comparados"]],

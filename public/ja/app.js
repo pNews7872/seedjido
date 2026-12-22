@@ -310,6 +310,20 @@ function bedTCChests(D, pcs, lo, hi) {
   for (const c of piecesChests(D, pcs)) { const k = (c.x >> 4) + "," + (c.z >> 4), s = (g[k] || (g[k] = bedChunkLongs(lo, hi, c.x >> 4, c.z >> 4)))(); if (c.table) o.push([c.table, c.x, c.y, c.z, s]); }
   return o;
 }
+// 베드락 마을 상자: 상자 씨앗 = 상자가 있는 청크 난수의 k번째 값. k = 그 청크에 먼저 놓인 조각이 쓴 개수
+// 길·끝조각 0, 상자 1, 집·중심은 그 청크를 덮는 칸 중 바닥에 땅이나 블록이 있는 칸 수 (T[].n = 세지 않는 칸). 식물이 먼저 놓이면 쓰는 개수를 알 수 없어서 씨앗이 없음 (-1)
+function bedVillageChests(D, pcs, lo) {
+  const used = {}, o = [];
+  for (const p of pcs) {
+    const t = p.el.l, at = (x, z) => { const q = rotPos(x, 0, z, p.rot); return [p.pos[0] + q[0], p.pos[2] + q[2]]; };
+    if (p.el.t === "f") { used[(p.pos[0] >> 4) + "," + (p.pos[2] >> 4)] = NaN; continue; }
+    for (const c of D.T[t].c) { const [x, z] = at(c[0], c[2]), k = (x >> 4) + "," + (z >> 4), n = used[k] === undefined ? 0 : used[k]; o.push([c[3], x, p.pos[1] + c[1], z, n === n ? bedChunkSeed(lo, x >> 4, z >> 4, n) >>> 1 : -1]); used[k] = n + 1; }
+    if (p.el.pr === "t") continue;
+    const s = D.T[t].s, no = new Set(D.T[t].n);
+    for (let i = 0; i < s[0] * s[2]; i++) if (!no.has(i)) { const [x, z] = at(i / s[2] | 0, i % s[2]), k = (x >> 4) + "," + (z >> 4); used[k] = (used[k] === undefined ? 0 : used[k]) + 1; }
+  }
+  return o;
+}
 // 베드락 지하 요새·네더 요새·엔드 도시 상자: 조각을 놓이는 순서대로 훑으며 청크마다 난수를 몇 개 썼는지 셈 → [표, x, y, z, 씨앗] (월드 상자 871개 중 867개 일치, 4개는 나란한 두 상자의 씨앗이 서로 바뀜)
 // 지하 요새: 벽돌 하나마다 난수를 써서 조각마다 쓰는 개수가 정해져 있음 (청크 경계에 걸친 조각도 전체 개수). 네더 요새: 상자만 셈. 엔드 도시: 조각이 그 청크에 놓는 상자 수만큼 먼저 쓰고, 그다음이 씨앗
 const BED_SH_N = { SHS: 134, SHPH: 318, SHLT: 98, SHRT: 98, SHRC: 442, SHSSD: 278, SHSD: 194, SH5C: 595, SHCC: 130, SHPR: 772, SHFC: 0 };
@@ -3063,8 +3077,9 @@ function bedLootChests(st, x, z) {
 }
 function bedChest([tb, cx, cy, cz, seed]) {
     const c = { t: tb.includes("/") ? tb : "chests/" + tb, x: cx, z: cz, items: new Map(), rar: new Map() }; if (cy !== undefined) c.y = cy;
+    if (seed < 0) { c.un = true; return c; }   // 순번을 알 수 없는 상자: 자리만
     for (const it of bedLootFill(tb, seed)) {
-      let id = BED_ALIAS[it.id] || it.id.replace(/^record_/, "music_disc_"), name = koItem(id);
+      let id = BED_ALIAS[it.id + ":" + it.data] || BED_ALIAS[it.id] || it.id.replace(/^record_/, "music_disc_"), name = koItem(id);
       if (it.ench) { if (id === "book") id = "enchanted_book"; name = koItem(id) + (it.en ? ` (${koEnch(it.en[0])}${ONE_LV.has(it.en[0]) ? "" : " " + ROMAN[it.en[1]]})` : "(エンチャントは開けたときにゲームが決めるため予測不可)"); }
       if (it.potion && it.potion !== "water_breathing") { const [, st2, ef] = /^(strong_)?(.*)$/.exec(it.potion), fk = { healing: "instant_health" }[ef] || ef;
         if (id === "arrow") { id = "tipped_arrow"; name = koItem(id); }
@@ -3083,9 +3098,9 @@ function bedACLoot(ch) {
 async function lootChests(st, x, z) {
   if (J264) await l264Ready().catch(() => {});
   if (typeof ED !== "undefined" && ED) {
-    if (st === 5) { lastPieces = await planPieces(st, x, z); return []; }   // 베드락 마을 상자는 아직 계산하지 못함
-    if (st !== 25 && st !== 13) return bedLootChests(st, x, z);
+    if (st !== 25 && st !== 13 && st !== 5) return bedLootChests(st, x, z);
     lastPieces = await planPieces(st, x, z); if (!lootOK(st)) return [];
+    if (st === 5) return bedVillageChests((await jigsawData(jigFile(5))).d, lastPieces, mapState.lo).map(bedChest);
     return st === 13 ? bedACLoot(lastPieces.ch) : bedTCChests((await jigsawData(jigFile(25))).d, lastPieces, mapState.lo, mapState.hi).map(bedChest);
   }
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
@@ -3144,7 +3159,7 @@ function itemRarity(id, enchanted) { const r = RARITY[id] || 0; if (!enchanted |
 function chestHtml(c) {
   let r = `<div class="lc"><b>${c.big ? "大きな" : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b> <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2}と隣り合う2マス(ラージチェスト)` : ""}${c.u ? " · 違うかもしれません" : ""}</span><ul>`;
   for (const [k, v] of c.items) { const rr = c.rar && c.rar.get(k) || 0; const kn = k.includes('<span class="d">→') ? k : escH(k); r += `<li${rr ? ` class="rar${rr}"` : ""}>${rr ? `<span class="nm">${kn}</span>` : kn}${v > 1 ? ` <span class="d">×${v}</span>` : ""}</li>`; }
-  return r + (c.items.size ? "" : `<li class="d">空</li>`) + `</ul></div>`;
+  return r + (c.items.size ? "" : `<li class="d">${c.un ? "先に置かれた植物のため中身は不明" : "空"}</li>`) + `</ul></div>`;
 }
 async function lootHtml(st, x, z) {
   const chests = await lootChests(st, x, z);
@@ -3161,7 +3176,7 @@ async function lootHtml(st, x, z) {
   if (ED) h += `<p class="d">統合版:実際のワールドで開けたチェストと中身が一致しました。エンチャントの本や装備のエンチャントはチェストを開けたときにゲームが別に決めるため予測できません。すでに開けた・壊れたチェストは異なることがあります。</p>`;
   if (st === 15) h += `<p class="d">廃坑のチェスト付きトロッコは洞窟や水など周りの地形で変わるため、実際のワールドでの確認では約4個に3個しか一致しませんでした。</p>`;
   if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "古代都市" : "トライアルチャンバー"}のチェスト ${chests.length}個(座標は x, y, z)。すでに開けたり壊したりしたチェストは違うことがあります。</p>`;
-  if (st === 5) h += `<p class="d">村のチェスト  ${chests.length}個(座標は x, y, z)。${MCV < 22 ? "村は地面の高さに合わせるため、急な丘では位置や中身が違うことがあります。" : ""}木や花が先に置かれたチャンクのチェストは違うことがあります。</p>`;
+  if (st === 5) h += `<p class="d">村のチェスト  ${chests.length}個(座標は x, y, z)。${MCV < 22 ? "村は地面の高さに合わせるため、急な丘では位置や中身が違うことがあります。" : ""}${ED ? "植物が先に置かれたチャンクのチェストは位置だけを表示します。急な地形ではまれに中身が違うことがあります。" : "木や花が先に置かれたチャンクのチェストは違うことがあります。"}</p>`;
   return h + `</div>`;
 }
 // 평면도: 조립한 조각을 위에서 내려다본 배치도로 그리고, 상자를 누르면 내용물
@@ -3852,7 +3867,7 @@ function edNote(st, hit) {
   if (st === 19) return '<br><span class="d">実際のBedrockワールドで確認済みです。</span>';
   if (st === 208) return '<br><span class="d">Bedrockのゲートウェイの順番はワールドで確認済みです。つながった外側のゲートウェイは、ワールドの11個中10個が10ブロック以内で一致します。</span>';
   if (st === 209) return '<br><span class="d">Bedrockの外側のゲートウェイの位置はたいてい10ブロック以内で一致します(ワールドの11個中10個)。まれに30ブロックほどずれることがあります。</span>';
-  if (st === 5) return '<br><span class="d">統合版の村の場所と種類：実際のワールドの村28か所の家のチェストの種類とすべて一致・廃村かどうかも実際のワールドの村58か所（廃村19か所）とすべて一致' + (planOK(5) ? (hit && hit.flag & 8 ? "・廃村の平面図は14か所、家197軒すべてが一致" : "・平面図は新しいシード3個の村75か所中74か所、家1,053軒すべてが一致") : "") + '</span>';
+  if (st === 5) return '<br><span class="d">統合版の村の場所と種類：実際のワールドの村28か所の家のチェストの種類とすべて一致・廃村かどうかも実際のワールドの村58か所（廃村19か所）とすべて一致' + (planOK(5) ? (hit && hit.flag & 8 ? "・廃村の平面図は14か所、家197軒すべてが一致" : "・平面図は新しいシード3個の村75か所中74か所、家1,053軒すべてが一致") : "") + (lootOK(5) ? "・村のチェスト:実際のワールドの184個と位置がすべて一致、中身を計算した174個中172個が一致" : "") + '</span>';
   if (st === 4) return '<br><span class="conf likely">おそらく</span><br><span class="d">Bedrockのイグルーの地下室:実際のワールドの11個すべてが一致</span>';
   if (st === 19) return '<br><span class="conf likely">おそらく</span><br><span class="d">Bedrockの砦の種類:実際のワールドの砦27個中26個でチェストの種類が一致(1個は確認できるチェストなし)</span>';
   if (st === 17) return '<br><span class="conf likely">おそらく</span><br><span class="d">統合版のジオード：実際のワールド2つで計算した1437か所のうち1267か所（約88%）に本当にありました。大きな洞窟の真ん中にかかる場所は除いています。</span>';
@@ -4041,8 +4056,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.36.0";
+const SITE_VER = "1.37.0";
 const CHANGELOG = [
+  ["1.37.0", "2026-12-22", ["Bedrock 26.71の村のチェストの中身を追加(実際のワールドのチェスト184個と位置がすべて一致、中身を計算した174個中172個が一致)。植物が先に置かれたチャンクのチェストは位置だけを表示", "チェストの中身の見方と予測精度の記録にBedrockの村のチェストを追加"]],
   ["1.36.0", "2026-12-22", ["統合版26.71の村の平面図を追加（新しいシード3個の村75か所中74か所、家1,053軒すべてが一致）。廃村も14か所、家197軒すべてが一致", "廃村アイコンの鐘をゾンビの色に変更", "予測精度の記録に統合版の村の平面図の項目を追加", "砂漠の村の平面図で、砂岩の建物と道が灰色に見えていた問題を修正"]],
   ["1.35.3", "2026-12-22", ["Java版1.18以降で、バイオームの境界にある村の種類・平面図・チェストが実際と違っていた問題を修正（4,954か所中4,952か所が一致）"]],
   ["1.35.2", "2026-12-22", ["Java版1.18以降で、砂漠の寺院、ジャングルの寺院、森の洋館、旅路の遺跡、廃キャンプ、廃坑の一部が抜けたり、実際にはない場所に表示されたりしていた問題を修正（公式サーバーの生成コードと比べた4,352か所中4,349か所が一致）", "Java版の村の平面図の周辺地形で、バイオームの境界が階段状に見えていた問題を修正（4ブロック単位→1ブロック単位）", "更新履歴をスクロールすると後ろの画面も動き、スクロールバーが明るく見えていた問題を修正", "ダークモードで更新履歴の文字が読みにくかった問題を修正", "予測精度の記録に、抜けていた構造物の位置、バイオーム、スライムチャンクの項目と、まだ照合していない項目を追加"]],
