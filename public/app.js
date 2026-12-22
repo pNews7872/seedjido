@@ -3219,7 +3219,7 @@ async function planPieces(st, x, z) {
 function beardZones(pcs) {
   const z = [];
   for (const p of pcs) {
-    if (p.el.pr !== "t") z.push([p.bb[0] - 12, p.bb[1] - 12, p.bb[2] - 12, p.bb[3] + 12, p.bb[4] + 12, p.bb[5] + 12]);
+    if (p.el.pr !== "t" || (ED && p.el.t !== "f")) z.push([p.bb[0] - 12, p.bb[1] - 12, p.bb[2] - 12, p.bb[3] + 12, p.bb[4] + 12, p.bb[5] + 12]);
     for (const j of p.jn || []) z.push([j[0] - 12, j[1] - 12, j[2] - 12, j[0] + 12, j[1] + 12, j[2] + 12]);
   }
   return z;
@@ -3274,20 +3274,21 @@ async function planGroup(st, x, z) {
   const ch0 = await lootChests(st, x, z), p0 = NONJIG.has(st) ? structPieces(st, x, z) : (lastPieces || []);
   const ctr = pcs => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const p of pcs) { a = Math.min(a, p.bb[0]); b = Math.max(b, p.bb[3]); c = Math.min(c, p.bb[2]); d = Math.max(d, p.bb[5]); } return [a, b, c, d]; };
   const mk = (t, x, z, pcs, ch) => { const e = ctr(pcs); return { st: t, x, z, pcs, ch, zones: beardZones(pcs), env: e, cx: (e[0] + e[1]) / 2, cz: (e[2] + e[3]) / 2 }; };
-  const members = [mk(st, x, z, p0, ch0)], seen = new Set([st + ":" + x + ":" + z]);
-  for (let qi = 0; qi < members.length && members.length < 8 && mapState.dim === 0 && !ED; qi++) {   // 겹침 찾기는 오버월드만
+  const members = [mk(st, x, z, p0, ch0)], seen = new Set([st + ":" + x + ":" + z]), tried = new Map();
+  for (let qi = 0; qi < members.length && members.length < 8 && mapState.dim === 0; qi++) {   // 겹침 찾기는 오버월드만
     const m = members[qi];
     for (const t of [13, 25, 5]) {
-      const R = t === 5 ? 110 : 150, e = m.env;
+      if (!can("plan", t)) continue;   // 이 버전에서 평면도가 되는 구조물만
+      const R = ED ? 190 : t === 5 ? 110 : 150, e = m.env;   // 베드락은 조각이 중심에서 더 멀리 뻗음
       hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
       const n = srect(hoverEx, t, e[0] - R, e[2] - R, e[1] + R, e[3] + R, 64); if (n <= 0) continue;
       const a = new Int32Array(hoverEx.memory.buffer, hoverEx.rect_ptr(), n * 4).slice();
       for (let i = 0; i < n && members.length < 8; i++) {
         const cx = a[i * 4], cz = a[i * 4 + 2], key = t + ":" + cx + ":" + cz;
-        if (seen.has(key)) continue; seen.add(key);
-        const pcs = await planPieces(t, cx, cz); if (!pcs.length) continue;
+        if (seen.has(key)) continue;
+        const pcs = tried.get(key) || await planPieces(t, cx, cz); tried.set(key, pcs); if (!pcs.length) continue;   // 안 닿은 후보도 다른 구조물을 거쳐 이어질 수 있어서 다시 봄
         if (m.st === 15 ? !spaceMeet({ st: t, pcs }, m) : !zonesMeet(m.zones, beardZones(pcs))) continue;
-        const ch = await lootChests(t, cx, cz);
+        seen.add(key); const ch = await lootChests(t, cx, cz);
         members.push(mk(t, cx, cz, lastPieces || pcs, ch));
       }
     }
@@ -3393,7 +3394,7 @@ function planSetup() {
   const MG = 32; x0 -= MG; z0 -= MG; x1 += MG; z1 += MG;   // 주변 지형용 여유
   PLAN.all = full.filter(p => p.el.t !== "f"); PLAN.full = full; PLAN.members = members; PLAN.box = [x0, z0]; PLAN.terr = {}; PLAN.surf = null;
   Object.assign(PLAN, { st, pcs, chests: chests.map(c => { let y = c.y !== undefined ? +c.y : 0;
-    if (c.y === undefined && members[c._m]) { const q = members[c._m].pcs.filter(q => c.x >= q.bb[0] && c.x <= q.bb[3] && c.z >= q.bb[2] && c.z <= q.bb[5]).sort((a, b) => (a.bb[3] - a.bb[0]) * (a.bb[5] - a.bb[2]) - (b.bb[3] - b.bb[0]) * (b.bb[5] - b.bb[2]))[0]; if (q) y = q.bb[1] + (members[c._m].st === 15 ? 0 : 1); }   // 폐광 수레 상자 높이는 통로 바닥, 지하 요새는 바닥 위
+    if (c.y === undefined && all[c._m]) { const q = all[c._m].pcs.filter(q => c.x >= q.bb[0] && c.x <= q.bb[3] && c.z >= q.bb[2] && c.z <= q.bb[5]).sort((a, b) => (a.bb[3] - a.bb[0]) * (a.bb[5] - a.bb[2]) - (b.bb[3] - b.bb[0]) * (b.bb[5] - b.bb[2]))[0]; if (q) y = q.bb[1] + (all[c._m].st === 15 ? 0 : 1); }   // 폐광 수레 상자 높이는 통로 바닥, 지하 요새는 바닥 위
     return { ...c, y }; }), cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, s: 0, sel: -1, hov: -1, selPiece: null, ext: [x1 - x0 + 1, z1 - z0 + 1] });
   const mainPcs = pcs.filter(p => p._m === 0);
   { const hst = {}; for (const p of mainPcs) { const a = (p.bb[3] - p.bb[0] + 1) * (p.bb[5] - p.bb[2] + 1); hst[p.bb[1]] = (hst[p.bb[1]] || 0) + a; }
@@ -3410,7 +3411,7 @@ function planSetup() {
     PLAN.groupTxt = Object.entries(cnt).map(([t, n]) => `${PLAN_NAME[t]} ${n}개`).join(", ");
     const main = c => c.ch.filter(q => !/^(pots|dispensers)\//.test(q.t)).length;
     box.querySelector(".pml").innerHTML = (st === 27 && !ED ? `<p class="d">지하 요새는 방 위치(X, Z)는 정확하지만, 높이(Y)는 몇 칸 틀릴 수 있어요. 그래서 주변 지형은 그리지 않아요.</p>` : "") + (all.length > 1 ? `<p class="d">공간이 이어졌거나 땅 깎는 범위가 겹친 구조물이에요. 체크하면 같이 그려요.</p>` : "") +
-      all.map((m, i) => `<label class="mrow"><input type="checkbox" data-m="${i}"${PLAN.showSet.has(i) ? " checked" : ""}${i === 0 ? " disabled" : ""}><span><a href="#" data-g="${i}">${PLAN_NAME[m.st]}</a>${i === 0 ? ' <span class="d">선택한 것</span>' : ""}<br><span class="d">${m.x}, ${m.z}${noCh ? "" : ` · 상자 ${main(m)}개`}</span></span></label>`).join("");
+      all.map((m, i) => `<label class="mrow"><input type="checkbox" data-m="${i}"${PLAN.showSet.has(i) ? " checked" : ""}${i === 0 ? " disabled" : ""}><span><a href="#" data-g="${i}">${PLAN_NAME[m.st]}</a>${i === 0 ? ' <span class="d">선택한 것</span>' : ""}<br><span class="d">${m.x}, ${m.z}${noCh || (!m.ch.length && !can("loot", m.st)) ? "" : ` · 상자 ${main(m)}개`}</span></span></label>`).join("");
     box.querySelectorAll(".pml input[data-m]").forEach(el => el.onchange = () => { const i = +el.dataset.m; el.checked ? PLAN.showSet.add(i) : PLAN.showSet.delete(i); try { localStorage.setItem("planGrp", PLAN.showSet.size > 1 ? "1" : "0"); } catch (x) {} planDetail(null); planSetup(); });
     box.querySelectorAll(".pml a[data-g]").forEach(el => el.onclick = ev => { ev.preventDefault(); const m = all[+el.dataset.g]; PLAN.cx = m.cx; PLAN.cz = m.cz; drawPlan(); });
   }
@@ -3586,7 +3587,7 @@ function biomeGround(id) {
 function planBeard(on) {
   if (!on || mapState.dim !== 0 || (ED && PLAN.st === 5)) { hoverEx.beard_set(0, 0, 0, 0, 0); return; }
   const P = PLAN, TY = { 5: 2, 13: 3, 25: 4 }, rig = [], jn = [];
-  for (const p of P.beardFull || P.full) { if (p._st === 15) continue; if (p.el.pr !== "t") rig.push(p.bb[0], p.bb[1], p.bb[2], p.bb[3], p.bb[4], p.bb[5], p.gld || 1, TY[p._st]); for (const j of p.jn || []) jn.push(...j); }
+  for (const p of P.beardFull || P.full) { if (p._st === 15 || (ED && p._st === 5)) continue; if (p.el.pr !== "t") rig.push(p.bb[0], p.bb[1], p.bb[2], p.bb[3], p.bb[4], p.bb[5], p.gld || 1, TY[p._st]); for (const j of p.jn || []) jn.push(...j); }
   const a = hoverEx.malloc(rig.length * 4 + 4), b = hoverEx.malloc(jn.length * 4 + 4);
   new Int32Array(hoverEx.memory.buffer, a, rig.length).set(rig); new Int32Array(hoverEx.memory.buffer, b, jn.length).set(jn);
   hoverEx.beard_set(a, rig.length / 8, b, jn.length / 3, 0); hoverEx.free(a); hoverEx.free(b);
@@ -4061,8 +4062,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.38.0";
+const SITE_VER = "1.39.0";
 const CHANGELOG = [
+  ["1.39.0", "2026-12-23", ["베드락 평면도에 이어진 주변 구조물 같이 보기 추가 (26.71의 고대 도시, 시련의 회당, 마을, 폐광. 지하 요새는 모든 버전). 합쳐진 상자 목록도 함께 표시", "자바·베드락 평면도에서 폐광을 거쳐 이어진 구조물이 일부 빠지던 문제 수정"]],
   ["1.38.0", "2026-12-22", ["얼음 동굴 바이옴 추가 (자바 26.4, 베드락 26.71의 지도, 땅속 보기, 동굴 입구, 시드 찾기)", "자바 26.4에서 지하 요새 일부의 위치가 1청크 이상 다르던 문제 수정 (공식 서버의 생성 코드와 비교한 136곳 모두 일치)", "자바 26.4의 바이옴 계산을 게임과 똑같이 맞춤 (오버월드·네더·엔드 60,000곳 모두 일치). 바이옴 경계에서 구조물이 빠지거나 실제로 없는 곳에 표시되던 문제도 줄어듦", "베드락 26.71의 땅속 바이옴 계산을 게임과 맞춤 (새 시드 월드의 블록 400,000곳 중 399,995곳 일치). 얼음 동굴 근처에서 실제로 없는 난파선, 바다 유적, 마을이 표시되고 땅에 묻힌 보물 일부가 빠지던 문제 수정"]],
   ["1.37.0", "2026-12-22", ["베드락 26.71 마을 상자 내용물 추가 (월드 상자 184개와 자리 모두 일치, 내용물을 계산한 174개 중 172개 일치). 식물이 먼저 놓인 청크의 상자는 자리만 표시", "상자 내용물 보는 법과 예측 정확도 기록에 베드락 마을 상자 추가"]],
   ["1.36.0", "2026-12-22", ["베드락 26.71 마을 평면도 추가 (새 시드 3개의 마을 75곳 중 74곳, 집 1,053채 모두 일치). 버려진 마을도 14곳, 집 197채 모두 일치", "버려진 마을 아이콘의 종을 좀비색으로 변경", "예측 정확도 기록에 베드락 마을 평면도 항목 추가", "사막 마을 평면도에서 사암 건물과 길이 회색으로 보이던 문제 수정"]],

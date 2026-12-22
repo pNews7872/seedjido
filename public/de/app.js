@@ -3219,7 +3219,7 @@ async function planPieces(st, x, z) {
 function beardZones(pcs) {
   const z = [];
   for (const p of pcs) {
-    if (p.el.pr !== "t") z.push([p.bb[0] - 12, p.bb[1] - 12, p.bb[2] - 12, p.bb[3] + 12, p.bb[4] + 12, p.bb[5] + 12]);
+    if (p.el.pr !== "t" || (ED && p.el.t !== "f")) z.push([p.bb[0] - 12, p.bb[1] - 12, p.bb[2] - 12, p.bb[3] + 12, p.bb[4] + 12, p.bb[5] + 12]);
     for (const j of p.jn || []) z.push([j[0] - 12, j[1] - 12, j[2] - 12, j[0] + 12, j[1] + 12, j[2] + 12]);
   }
   return z;
@@ -3274,20 +3274,21 @@ async function planGroup(st, x, z) {
   const ch0 = await lootChests(st, x, z), p0 = NONJIG.has(st) ? structPieces(st, x, z) : (lastPieces || []);
   const ctr = pcs => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const p of pcs) { a = Math.min(a, p.bb[0]); b = Math.max(b, p.bb[3]); c = Math.min(c, p.bb[2]); d = Math.max(d, p.bb[5]); } return [a, b, c, d]; };
   const mk = (t, x, z, pcs, ch) => { const e = ctr(pcs); return { st: t, x, z, pcs, ch, zones: beardZones(pcs), env: e, cx: (e[0] + e[1]) / 2, cz: (e[2] + e[3]) / 2 }; };
-  const members = [mk(st, x, z, p0, ch0)], seen = new Set([st + ":" + x + ":" + z]);
-  for (let qi = 0; qi < members.length && members.length < 8 && mapState.dim === 0 && !ED; qi++) {   // 겹침 찾기는 오버월드만
+  const members = [mk(st, x, z, p0, ch0)], seen = new Set([st + ":" + x + ":" + z]), tried = new Map();
+  for (let qi = 0; qi < members.length && members.length < 8 && mapState.dim === 0; qi++) {   // 겹침 찾기는 오버월드만
     const m = members[qi];
     for (const t of [13, 25, 5]) {
-      const R = t === 5 ? 110 : 150, e = m.env;
+      if (!can("plan", t)) continue;   // 이 버전에서 평면도가 되는 구조물만
+      const R = ED ? 190 : t === 5 ? 110 : 150, e = m.env;   // 베드락은 조각이 중심에서 더 멀리 뻗음
       hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
       const n = srect(hoverEx, t, e[0] - R, e[2] - R, e[1] + R, e[3] + R, 64); if (n <= 0) continue;
       const a = new Int32Array(hoverEx.memory.buffer, hoverEx.rect_ptr(), n * 4).slice();
       for (let i = 0; i < n && members.length < 8; i++) {
         const cx = a[i * 4], cz = a[i * 4 + 2], key = t + ":" + cx + ":" + cz;
-        if (seen.has(key)) continue; seen.add(key);
-        const pcs = await planPieces(t, cx, cz); if (!pcs.length) continue;
+        if (seen.has(key)) continue;
+        const pcs = tried.get(key) || await planPieces(t, cx, cz); tried.set(key, pcs); if (!pcs.length) continue;   // 안 닿은 후보도 다른 구조물을 거쳐 이어질 수 있어서 다시 봄
         if (m.st === 15 ? !spaceMeet({ st: t, pcs }, m) : !zonesMeet(m.zones, beardZones(pcs))) continue;
-        const ch = await lootChests(t, cx, cz);
+        seen.add(key); const ch = await lootChests(t, cx, cz);
         members.push(mk(t, cx, cz, lastPieces || pcs, ch));
       }
     }
@@ -3393,7 +3394,7 @@ function planSetup() {
   const MG = 32; x0 -= MG; z0 -= MG; x1 += MG; z1 += MG;   // 주변 지형용 여유
   PLAN.all = full.filter(p => p.el.t !== "f"); PLAN.full = full; PLAN.members = members; PLAN.box = [x0, z0]; PLAN.terr = {}; PLAN.surf = null;
   Object.assign(PLAN, { st, pcs, chests: chests.map(c => { let y = c.y !== undefined ? +c.y : 0;
-    if (c.y === undefined && members[c._m]) { const q = members[c._m].pcs.filter(q => c.x >= q.bb[0] && c.x <= q.bb[3] && c.z >= q.bb[2] && c.z <= q.bb[5]).sort((a, b) => (a.bb[3] - a.bb[0]) * (a.bb[5] - a.bb[2]) - (b.bb[3] - b.bb[0]) * (b.bb[5] - b.bb[2]))[0]; if (q) y = q.bb[1] + (members[c._m].st === 15 ? 0 : 1); }   // 폐광 수레 상자 높이는 통로 바닥, 지하 요새는 바닥 위
+    if (c.y === undefined && all[c._m]) { const q = all[c._m].pcs.filter(q => c.x >= q.bb[0] && c.x <= q.bb[3] && c.z >= q.bb[2] && c.z <= q.bb[5]).sort((a, b) => (a.bb[3] - a.bb[0]) * (a.bb[5] - a.bb[2]) - (b.bb[3] - b.bb[0]) * (b.bb[5] - b.bb[2]))[0]; if (q) y = q.bb[1] + (all[c._m].st === 15 ? 0 : 1); }   // 폐광 수레 상자 높이는 통로 바닥, 지하 요새는 바닥 위
     return { ...c, y }; }), cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, s: 0, sel: -1, hov: -1, selPiece: null, ext: [x1 - x0 + 1, z1 - z0 + 1] });
   const mainPcs = pcs.filter(p => p._m === 0);
   { const hst = {}; for (const p of mainPcs) { const a = (p.bb[3] - p.bb[0] + 1) * (p.bb[5] - p.bb[2] + 1); hst[p.bb[1]] = (hst[p.bb[1]] || 0) + a; }
@@ -3410,7 +3411,7 @@ function planSetup() {
     PLAN.groupTxt = Object.entries(cnt).map(([t, n]) => `${PLAN_NAME[t]} ${n}`).join(", ");
     const main = c => c.ch.filter(q => !/^(pots|dispensers)\//.test(q.t)).length;
     box.querySelector(".pml").innerHTML = (st === 27 && !ED ? `<p class="d">Die Lage der Festungsräume (X, Z) ist genau, die Höhe (Y) kann aber um einige Blöcke abweichen, darum wird das umliegende Gelände nicht gezeichnet.</p>` : "") + (all.length > 1 ? `<p class="d">Bauwerke, deren Räume verbunden sind oder deren Geländeanpassung sich überschneidet. Anhaken, um sie zusammen zu zeichnen.</p>` : "") +
-      all.map((m, i) => `<label class="mrow"><input type="checkbox" data-m="${i}"${PLAN.showSet.has(i) ? " checked" : ""}${i === 0 ? " disabled" : ""}><span><a href="#" data-g="${i}">${PLAN_NAME[m.st]}</a>${i === 0 ? ' <span class="d">Ausgewählt</span>' : ""}<br><span class="d">${m.x}, ${m.z}${noCh ? "" : ` · Truhen ${main(m)}`}</span></span></label>`).join("");
+      all.map((m, i) => `<label class="mrow"><input type="checkbox" data-m="${i}"${PLAN.showSet.has(i) ? " checked" : ""}${i === 0 ? " disabled" : ""}><span><a href="#" data-g="${i}">${PLAN_NAME[m.st]}</a>${i === 0 ? ' <span class="d">Ausgewählt</span>' : ""}<br><span class="d">${m.x}, ${m.z}${noCh || (!m.ch.length && !can("loot", m.st)) ? "" : ` · Truhen ${main(m)}`}</span></span></label>`).join("");
     box.querySelectorAll(".pml input[data-m]").forEach(el => el.onchange = () => { const i = +el.dataset.m; el.checked ? PLAN.showSet.add(i) : PLAN.showSet.delete(i); try { localStorage.setItem("planGrp", PLAN.showSet.size > 1 ? "1" : "0"); } catch (x) {} planDetail(null); planSetup(); });
     box.querySelectorAll(".pml a[data-g]").forEach(el => el.onclick = ev => { ev.preventDefault(); const m = all[+el.dataset.g]; PLAN.cx = m.cx; PLAN.cz = m.cz; drawPlan(); });
   }
@@ -3586,7 +3587,7 @@ function biomeGround(id) {
 function planBeard(on) {
   if (!on || mapState.dim !== 0 || (ED && PLAN.st === 5)) { hoverEx.beard_set(0, 0, 0, 0, 0); return; }
   const P = PLAN, TY = { 5: 2, 13: 3, 25: 4 }, rig = [], jn = [];
-  for (const p of P.beardFull || P.full) { if (p._st === 15) continue; if (p.el.pr !== "t") rig.push(p.bb[0], p.bb[1], p.bb[2], p.bb[3], p.bb[4], p.bb[5], p.gld || 1, TY[p._st]); for (const j of p.jn || []) jn.push(...j); }
+  for (const p of P.beardFull || P.full) { if (p._st === 15 || (ED && p._st === 5)) continue; if (p.el.pr !== "t") rig.push(p.bb[0], p.bb[1], p.bb[2], p.bb[3], p.bb[4], p.bb[5], p.gld || 1, TY[p._st]); for (const j of p.jn || []) jn.push(...j); }
   const a = hoverEx.malloc(rig.length * 4 + 4), b = hoverEx.malloc(jn.length * 4 + 4);
   new Int32Array(hoverEx.memory.buffer, a, rig.length).set(rig); new Int32Array(hoverEx.memory.buffer, b, jn.length).set(jn);
   hoverEx.beard_set(a, rig.length / 8, b, jn.length / 3, 0); hoverEx.free(a); hoverEx.free(b);
@@ -4061,8 +4062,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.38.0";
+const SITE_VER = "1.39.0";
 const CHANGELOG = [
+  ["1.39.0", "2026-12-23", ["Verbundene Bauwerke in der Nähe in Bedrock-Grundrissen hinzugefügt (Antike Stätte, Prüfungskammern, Dorf und Verlassene Mine in 26.71; Festungsgrundrisse in allen Versionen), mit allen Truhen in einem Plan", "Fehler behoben: In Grundrissen für Java und Bedrock fehlten einige Bauwerke, die über eine Verlassene Mine verbunden sind"]],
   ["1.38.0", "2026-12-22", ["Biom Eishöhlen hinzugefügt (Java 26.4 und Bedrock 26.71: Karte, Untergrundansicht, Höhleneingänge und Seed-Suche)", "Fehler behoben: In Java 26.4 lagen einige Festungen um einen oder mehrere Chunks daneben (alle 136 stimmen mit dem Generierungscode des offiziellen Servers überein)", "Biome in Java 26.4 stimmen jetzt genau mit dem Spiel überein (alle 60.000 Punkte in Oberwelt, Nether und Ende); an Biomgrenzen fehlen dadurch weniger Bauwerke oder werden fälschlich angezeigt", "Unterirdische Biome in Bedrock 26.71 stimmen jetzt mit dem Spiel überein (399.995 von 400.000 Blöcken in einer Welt mit neuem Seed). Behoben: Nahe Eishöhlen wurden Schiffswracks, Ozeanmonumente und Dörfer angezeigt, die es nicht gibt, und einige vergrabene Schätze fehlten"]],
   ["1.37.0", "2026-12-22", ["Truheninhalte für Dörfer in Bedrock 26.71 hinzugefügt (alle 184 Truhen in echten Welten stimmen bei der Position, und 172 der 174 mit berechnetem Inhalt stimmen). Bei Truhen in Chunks, in denen zuerst eine Pflanze gesetzt wurde, wird nur die Position angezeigt", "Dorftruhen in Bedrock in die Anleitung zum Truheninhalt und in die Genauigkeitsübersicht aufgenommen"]],
   ["1.36.0", "2026-12-22", ["Dorfgrundrisse für Bedrock 26.71 hinzugefügt (74 von 75 Dörfern und alle 1.053 Häuser aus 3 neuen Seeds stimmen). Auch alle 14 verlassenen Dörfer mit 197 Häusern stimmen", "Glocke im Symbol für verlassene Dörfer jetzt in Zombiegrün", "Dorfgrundrisse für Bedrock in die Genauigkeitsübersicht aufgenommen", "Fehler behoben: Sandsteingebäude und -wege in Grundrissen von Wüstendörfern erschienen grau"]],
