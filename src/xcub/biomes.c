@@ -13,6 +13,8 @@ int biomeExists(int mc, int id)
 
         switch (id)
         {
+        case ice_caves:
+            return mc >= MC_26_4;
         case dappled_forest:
             return mc >= MC_26_3;
         case sulfur_caves:

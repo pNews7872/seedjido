@@ -8,6 +8,8 @@
 #include "tables/btree215.h"
 #include "tables/btree262.h"
 #include "tables/btree263.h"
+#include "tables/btree264.h"
+#include "tables/btree264b.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -175,8 +177,11 @@ void setNetherSeed(NetherNoise *nn, uint64_t seed)
 
 /* Gets the 3D nether biome at scale 1:4 (for 1.16+).
  */
+int g_bed264 = 0;   /* 베드락(26.71)으로 계산 중. 자바 26.4의 float 잡음은 쓰지 않고 표도 다름 */
+static int netherBiome264(const NetherNoise *nn, int x, int z, float *ndel);
 int getNetherBiome(const NetherNoise *nn, int x, int y, int z, float *ndel)
 {
+    if (nn->mc >= MC_26_4 && !g_bed264) return netherBiome264(nn, x, z, ndel);
     const float npoints[5][4] = {
         { 0,    0,      0,              nether_wastes       },
         { 0,   -0.5,    0,              soul_sand_valley    },
@@ -1137,6 +1142,38 @@ void initBiomeNoise(BiomeNoise *bn, int mc)
 }
 
 
+#include "noise264.h"
+/* 자바 26.4 네더: 잡음은 float, 옥타브는 첫 묶음을 다 더한 뒤 둘째 묶음. 거리는 정수(값 >= 기준이면 1을 더함) */
+static int netherBiome264(const NetherNoise *nn, int x, int z, float *ndel)
+{
+    static const int P[5][4] = { {0, 0, 0, nether_wastes}, {0, -5000, 0, soul_sand_valley}, {4000, 0, 0, crimson_forest},
+        {0, 5000, 3750, warped_forest}, {-5000, 0, 1750, basalt_deltas} };
+    float v[2];
+    for (int k = 0; k < 2; k++)
+    {
+        const DoublePerlinNoise *n = k ? &nn->humidity : &nn->temperature; float s = 0;
+        for (int b = 0; b < 2; b++)
+        {
+            const OctaveNoise *o = b ? &n->octB : &n->octA; double m = b ? 1.0181268882175227 : 1.0;
+            for (int i = 0; i < o->octcnt; i++)
+            {
+                double f = o->octaves[i].lacunarity * m;
+                s += (float)(n->amplitude * o->octaves[i].amplitude) * f264Perlin(o->octaves + i, x * f, 0, z * f);
+            }
+        }
+        v[k] = s;
+    }
+    int64_t t = (int64_t)(v[0] * 10000.0F), h = (int64_t)(v[1] * 10000.0F), d1 = INT64_MAX, d2 = INT64_MAX; int id = 0;
+    for (int i = 0; i < 5; i++)
+    {
+        int64_t a = t - P[i][0], b = h - P[i][1], c = P[i][2] ? P[i][2] : 1;
+        a = a >= 0 ? a + 1 : a; b = b >= 0 ? b + 1 : b;
+        int64_t d = a * a + b * b + c * c;
+        if (d < d1) { d2 = d1; d1 = d; id = i; } else if (d < d2) d2 = d;
+    }
+    if (ndel) { float q = (sqrtf((float)d2) - sqrtf((float)d1)) / 10000.0F - 0.0004F; *ndel = q > 0 ? q : 0; }
+    return P[id][3];
+}
 int g_tieDeepDark = 1;   /* 자바: 동점이면 깊은 어둠 */
 
 /// Biome sampler for MC 1.18
@@ -1149,6 +1186,14 @@ int sampleBiomeNoise(const BiomeNoise *bn, int64_t *np, int x, int y, int z,
             memset(np, 0, NP_MAX*sizeof(*np));
         int64_t id = (int64_t) (10000.0 * sampleClimatePara(bn, np, x, z));
         return (int) id;
+    }
+
+    if (bn->mc >= MC_26_4 && !g_bed264)
+    {
+        int64_t q[6], *r = np ? np : q; int id = none;
+        f264Climate(bn, x, y * 4, z, r, !(sample_flags & SAMPLE_NO_SHIFT), !(sample_flags & SAMPLE_NO_DEPTH));
+        if (!(sample_flags & SAMPLE_NO_BIOME)) id = climateToBiome(bn->mc, (const uint64_t*)r, dat);   /* 동점 규칙(g_tieDeepDark)은 필요 없음: 26.4는 거리가 다르게 계산되어 깊은 어둠으로 정해짐 */
+        return id;
     }
 
     float t = 0, h = 0, c = 0, e = 0, d = 0, w = 0;
@@ -1183,7 +1228,7 @@ int sampleBiomeNoise(const BiomeNoise *bn, int64_t *np, int x, int y, int z,
     p_np[1] = (int64_t)(10000.0F*h);
     p_np[2] = (int64_t)(10000.0F*c);
     p_np[3] = (int64_t)(10000.0F*e);
-    p_np[4] = (int64_t)(10000.0F*d);
+    p_np[4] = (int64_t)(10000.0F*d + (g_bed264 && bn->mc >= MC_26_4 ? 0.1F : 0.0F));   /* 베드락은 깊이가 0.1/10000쯤 큼 (격자점 46만 곳으로 맞춤) */
     p_np[5] = (int64_t)(10000.0F*w);
 
     int id = none;
@@ -1201,6 +1246,7 @@ int sampleBiomeNoise(const BiomeNoise *bn, int64_t *np, int x, int y, int z,
 /* 베드락 구조물 바이옴 검사용: x,z는 쿼트, 깊이는 블록 y 그대로 (yb) */
 int sampleBiomeNoiseYB(const BiomeNoise *bn, int x, int yb, int z)
 {
+    if (bn->mc >= MC_26_4 && !g_bed264) { int64_t q[6]; f264Climate(bn, x, yb, z, q, 1, 1); return climateToBiome(bn->mc, (const uint64_t*)q, NULL); }
     double px = x, pz = z;
     px += sampleDoublePerlin(&bn->climate[NP_SHIFT], x, 0, z) * 4.0;
     pz += sampleDoublePerlin(&bn->climate[NP_SHIFT], z, x, 0) * 4.0;
@@ -1212,7 +1258,7 @@ int sampleBiomeNoiseYB(const BiomeNoise *bn, int x, int yb, int z)
     float d = 1.0 - yb / 128.0 - 83.0/160.0 + off;
     float t = sampleDoublePerlin(&bn->climate[NP_TEMPERATURE], px, 0, pz);
     float h = sampleDoublePerlin(&bn->climate[NP_HUMIDITY], px, 0, pz);
-    int64_t p_np[6] = { (int64_t)(10000.0F*t), (int64_t)(10000.0F*h), (int64_t)(10000.0F*c), (int64_t)(10000.0F*e), (int64_t)(10000.0F*d), (int64_t)(10000.0F*w) };
+    int64_t p_np[6] = { (int64_t)(10000.0F*t), (int64_t)(10000.0F*h), (int64_t)(10000.0F*c), (int64_t)(10000.0F*e), (int64_t)(10000.0F*d + (g_bed264 && bn->mc >= MC_26_4 ? 0.1F : 0.0F)), (int64_t)(10000.0F*w) };
     return climateToBiome(bn->mc, (const uint64_t*)p_np, NULL);
 }
 
@@ -1474,9 +1520,11 @@ int get_resulting_node(const uint64_t np[6], const BiomeTree *bt, int idx,
 const BiomeTree *getBiomeTreeMc(int mc, int *nparam)
 {
 #define BT_(n) static const BiomeTree n = { n##_steps, &n##_param[0][0], n##_nodes, n##_order, sizeof(n##_nodes) / sizeof(uint64_t) }
-    BT_(btree18); BT_(btree192); BT_(btree19); BT_(btree20); BT_(btree21wd); BT_(btree215); BT_(btree262); BT_(btree263);
+    BT_(btree18); BT_(btree192); BT_(btree19); BT_(btree20); BT_(btree21wd); BT_(btree215); BT_(btree262); BT_(btree263); BT_(btree264); BT_(btree264b);
 #undef BT_
 #define R_(n) do { if (nparam) *nparam = (int)(sizeof(n##_param) / sizeof(n##_param[0])); return &n; } while (0)
+    if (mc >= MC_26_4 && g_bed264) R_(btree264b);
+    if (mc >= MC_26_4) R_(btree264);
     if (mc >= MC_26_3) R_(btree263);
     if (mc >= MC_26_2) R_(btree262);
     if (mc >= MC_1_21_5) R_(btree215);
@@ -1519,6 +1567,14 @@ int climateToBiome(int mc, const uint64_t np[6], uint64_t *dat)
         btree262_steps, &btree262_param[0][0], btree262_nodes, btree262_order,
         sizeof(btree262_nodes) / sizeof(uint64_t)
     };
+    static const BiomeTree btree264 = {
+        btree264_steps, &btree264_param[0][0], btree264_nodes, btree264_order,
+        sizeof(btree264_nodes) / sizeof(uint64_t)
+    };
+    static const BiomeTree btree264b = {
+        btree264b_steps, &btree264b_param[0][0], btree264b_nodes, btree264b_order,
+        sizeof(btree264b_nodes) / sizeof(uint64_t)
+    };
     static const BiomeTree btree263 = {
         btree263_steps, &btree263_param[0][0], btree263_nodes, btree263_order,
         sizeof(btree263_nodes) / sizeof(uint64_t)
@@ -1526,7 +1582,9 @@ int climateToBiome(int mc, const uint64_t np[6], uint64_t *dat)
 
     const BiomeTree *bt;
     int idx;
-    if (mc >= MC_26_3)
+    if (mc >= MC_26_4)
+        bt = g_bed264 ? &btree264b : &btree264;
+    else if (mc >= MC_26_3)
         bt = &btree263;
     else if (mc >= MC_26_2)
         bt = &btree262;

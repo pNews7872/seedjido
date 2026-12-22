@@ -15,8 +15,8 @@ static Generator G;
 /* ---------- 에디션: 0 자바, 1 베드락 (바이옴·지형은 같고 구조물 자리 뽑기가 다름) ---------- */
 #include "bedrock.h"
 static int G_ED = 0;
-extern int g_tieDeepDark;
-void set_ed(int e) { G_ED = e; g_tieDeepDark = !e; }
+extern int g_tieDeepDark, g_bed264;
+void set_ed(int e) { G_ED = e; g_tieDeepDark = !e; g_bed264 = e; }
 int ed_wd(void) { return G_ED; }
 static int edGetStructureConfig(int st, int mc, StructureConfig *sc) {
     int ok = getStructureConfig(st, mc, sc);
@@ -337,7 +337,7 @@ static int bedMonumentChunk(int cx, int cz) {
 }
 static int bedrockOceanOK(int st, int cx, int cz) {
     int y = bedStructY(cx, cz), x = cx * 16 + 8, z = cz * 16 + 8;
-    if (st == Treasure) return bedBiomesOnly(x, y, z, 3, okTreasure, 0);
+    if (st == Treasure) return bedBiomesOnly(x, y + 4, z, 3, okTreasure, 0);   /* 한 칸(4블록) 위에서 봐야 월드와 맞음: 바로 아래에 얼음 동굴이 있어도 생김 (보물 403곳 모두 일치, 2026-12-22) */
     if (st == Monument) return bedMonumentChunk(cx, cz);
     /* 난파선 */
     int b = getBiomeAt(&G, 4, x >> 2, y >> 2, z >> 2);
@@ -1964,7 +1964,8 @@ void set_mcv(int v) { G_MCV = v; }
 /* 사이트에서 고르는 버전과 기능별 최소 버전 (enum 값을 JS로 넘김) */
 int mc_const(int i) {
     static const int T[] = { MC_26_3, MC_1_21_11, MC_1_21_1, MC_1_20_6, MC_1_18_2, MC_1_16_1, MC_1_12_2, MC_1_8_9,   /* 0~7 고를 수 있는 버전 */
-        MC_1_18, MC_1_19, MC_1_21_1, MC_1_20, MC_1_16_1, MC_1_17, MC_1_14, MC_1_11 };   /* 8 지형, 9 고대 도시, 10 시련의 방, 11 길의 잔해, 12 보루 잔해, 13 자수정 정동, 14 약탈자 전초기지, 15 삼림 대저택 */
+        MC_1_18, MC_1_19, MC_1_21_1, MC_1_20, MC_1_16_1, MC_1_17, MC_1_14, MC_1_11,
+        MC_26_4 };   /* 16 자바 26.4·베드락 26.71 (얼음 동굴). 앞의 번호: 8 지형, 9 고대 도시, 10 시련의 방, 11 길의 잔해, 12 보루 잔해, 13 자수정 정동, 14 약탈자 전초기지, 15 삼림 대저택 */
     return i >= 0 && i < (int)(sizeof T / sizeof T[0]) ? T[i] : -1;
 }
 int height_at(int x, int z) { return surfaceY(x, z); }

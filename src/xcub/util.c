@@ -86,12 +86,14 @@ const char* mc2str(int mc)
     case MC_26_1:    return "26.1"; break;
     case MC_26_2:    return "26.2"; break;
     case MC_26_3:    return "26.3"; break;
+    case MC_26_4:    return "26.4"; break;
     default:         return "?";
     }
 }
 
 int str2mc(const char *s)
 {
+    if (!strcmp(s, "26.4"))     return MC_26_4;
     if (!strcmp(s, "26.3"))     return MC_26_3;
     if (!strcmp(s, "26.2"))     return MC_26_2;
     if (!strcmp(s, "26.1"))     return MC_26_1;
@@ -291,6 +293,7 @@ const char *biome2str(int mc, int id)
     case pale_garden: return "pale_garden";
     // 26.2 (Chaos Cubed Drop)
     case sulfur_caves: return "sulfur_caves";
+    case ice_caves: return "ice_caves";
     // 26.3
     case dappled_forest: return "dappled_forest";
     }

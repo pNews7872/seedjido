@@ -48,7 +48,8 @@ STRUCT(Range)
 
 // Nether biome generator 1.16+
 STRUCT(NetherNoise)
-{   // altitude and wierdness don't affect nether biomes
+{   int mc;   // 버전 (26.4부터 계산 방식이 다름)
+   // altitude and wierdness don't affect nether biomes
     // and the weight is a 5th noise parameter which is constant
     DoublePerlinNoise temperature;
     DoublePerlinNoise humidity;

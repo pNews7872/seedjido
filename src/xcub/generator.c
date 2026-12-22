@@ -121,6 +121,7 @@ void applySeed(Generator *g, int dim, uint64_t seed)
     }
     else if (dim == DIM_NETHER && g->mc >= MC_1_16_1)
     {
+        g->nn.mc = g->mc;
         setNetherSeed(&g->nn, seed);
     }
     else if (dim == DIM_END && g->mc >= MC_1_9)
