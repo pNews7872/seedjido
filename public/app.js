@@ -270,7 +270,7 @@ function bedLootFill(tb, seed) {
         else if (fn === "enchant_book_for_trading") { const q = f.enchantments[int(f.enchantments.length)]; it.ench = 1; it.en = [q.name, q.min + int(q.max - q.min + 1)]; }   // 회당 보상 책: 마법과 단계까지 씨앗으로 정해짐
         else if (fn === "set_damage" || fn === "set_ominous_bottle_amplifier" || fn === "set_stew_effect") nx();
         else if (fn === "set_potion") it.potion = f.id;
-        else if (fn === "set_data" && typeof f.data === "object") it.data = num(f.data); }
+        else if (fn === "set_data") it.data = num(f.data); }   // 값이 하나로 고정돼 있어도 난수를 하나 씀
       if (it.count > 1 && /^((splash_|lingering_)?potion|suspicious_stew|cake)$/.test(it.id)) for (let q = 0; q < it.count; q++) items.push({ ...it, count: 1 });   // 겹쳐지지 않는 아이템은 먼저 하나씩 나뉨
       else if (it.count > 0) items.push(it);
     }
@@ -307,6 +307,32 @@ function bedChunkLongs(lo, hi, cx, cz) {
 function bedTCChests(D, pcs, lo, hi) {
   const g = {}, o = [];
   for (const c of piecesChests(D, pcs)) { const k = (c.x >> 4) + "," + (c.z >> 4), s = (g[k] || (g[k] = bedChunkLongs(lo, hi, c.x >> 4, c.z >> 4)))(); if (c.table) o.push([c.table, c.x, c.y, c.z, s]); }
+  return o;
+}
+// 베드락 지하 요새·네더 요새·엔드 도시 상자: 조각을 놓이는 순서대로 훑으며 청크마다 난수를 몇 개 썼는지 셈 → [표, x, y, z, 씨앗] (월드 상자 871개 중 867개 일치, 4개는 나란한 두 상자의 씨앗이 서로 바뀜)
+// 지하 요새: 벽돌 하나마다 난수를 써서 조각마다 쓰는 개수가 정해져 있음 (청크 경계에 걸친 조각도 전체 개수). 네더 요새: 상자만 셈. 엔드 도시: 조각이 그 청크에 놓는 상자 수만큼 먼저 쓰고, 그다음이 씨앗
+const BED_SH_N = { SHS: 134, SHPH: 318, SHLT: 98, SHRT: 98, SHRC: 442, SHSSD: 278, SHSD: 194, SH5C: 595, SHCC: 130, SHPR: 772, SHFC: 0 };
+const BED_EC_CH = { "end_city/third_floor_2": [[6, 5, 2]], "end_city/fat_tower_top": [[3, 1, 11], [5, 1, 13]], "end_city/ship": [[5, 4, 7], [7, 4, 7]] };
+function bedPieceChests(st, pcs, lo) {
+  const used = {}, o = [], add = (tb, x, y, z, k) => o.push([tb, x, y, z, bedChunkSeed(lo, x >> 4, z >> 4, k) >>> 1]);
+  for (const p of pcs) {
+    const n = p.el.l, b = p.bb, at = ([x, y, z]) => [[b[0] + x, b[1] + y, b[2] + z], [b[3] - z, b[1] + y, b[2] + x], [b[0] + x, b[1] + y, b[5] - z], [b[0] + z, b[1] + y, b[2] + x]][p.rot & 3];
+    if (st === 27) {
+      const lib = n === "SHLi", tall = b[4] - b[1] > 6, c = lib ? (tall ? 1426 : 1156) : BED_SH_N[n] || 0;
+      const ch = (lib ? (tall ? [[3, 3, 5], [12, 8, 1]] : [[3, 3, 5]]) : n === "SHCC" ? [[3, 2, 3]] : n === "SHRC" && p.v === 2 ? [[3, 4, 8]] : []).map(at);
+      for (let cx = b[0] >> 4; cx <= b[3] >> 4; cx++) for (let cz = b[2] >> 4; cz <= b[5] >> 4; cz++) {
+        const k = cx + "," + cz; used[k] = (used[k] || 0) + c;
+        for (const q of ch) if (q[0] >> 4 === cx && q[2] >> 4 === cz) add(lib ? "stronghold_library" : n === "SHCC" ? "stronghold_corridor" : "stronghold_crossing", q[0], q[1], q[2], used[k]++);
+      }
+    } else if (st === 18) {
+      if (!p.v) continue; const q = at([n === "NeSCLT" ? 3 : 1, 2, 3]), k = (q[0] >> 4) + "," + (q[2] >> 4);
+      used[k] = used[k] || 0; add("nether_bridge", q[0], q[1], q[2], used[k]++);
+    } else {
+      const g = {};
+      for (const [x, y, z] of BED_EC_CH[n] || []) { const d = [[x, z], [-z, x], [-x, -z], [z, -x]][p.rot & 3], q = [p.pos[0] + d[0], p.pos[1] + y, p.pos[2] + d[1]], k = (q[0] >> 4) + "," + (q[2] >> 4); (g[k] || (g[k] = [])).push(q); }
+      for (const k in g) { const u = used[k] || 0; g[k].forEach((q, i) => add("end_city_treasure", q[0], q[1], q[2], u + g[k].length + i)); used[k] = u + 2 * g[k].length; }
+    }
+  }
   return o;
 }
 const BED_AC_TB = ["ancient_city", "ancient_city_ice_box"];   // 베드락 고대 도시 상자 종류
@@ -2977,6 +3003,7 @@ function bedLootChests(st, x, z) {
     const n = hoverEx.bed_dchests(x, z), a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), n * 4).slice();
     list = []; for (let i = 0; i < n; i++) list.push(["simple_dungeon", a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3] >>> 0]);
   }
+  if (st === 27 || st === 18 || st === 21 || st === 121) list = bedPieceChests(st, structPieces(st, x, z), mapState.lo);
   return list.map(bedChest);
 }
 function bedChest([tb, cx, cy, cz, seed]) {
@@ -3072,7 +3099,7 @@ async function lootHtml(st, x, z) {
   chests.filter(c => !minor(c)).forEach(c => h += one(c));
   const mn = chests.filter(minor);
   if (mn.length) h += `<details><summary class="d">장식된 도자기·발사기 ${mn.length}개</summary>${mn.map(one).join("")}</details>`;
-  if (st === 27) h += `<p class="d">지하 요새는 일부 상자가 틀릴 수 있어요.</p>`;
+  if (st === 27 && !ED) h += `<p class="d">지하 요새는 일부 상자가 틀릴 수 있어요.</p>`;
   if (ED && st === 13) h += `<p class="d">스컬크가 먼저 놓인 청크의 상자는 내용물이 다를 수 있어요.</p>`;
   if (ED && st === 201) h += `<p class="d">던전 상자는 지형 계산이 실제와 조금 다르면 없거나 틀릴 수 있어요 (월드 던전 상자 115개 모두 일치).</p>`;
   if (ED) h += `<p class="d">베드락: 실제 월드에서 열어 본 상자와 내용물이 일치했어요. 마법이 부여된 책과 장비의 마법은 상자를 열 때 게임이 따로 정해서 알 수 없어요. 이미 열었거나 부서진 상자는 다를 수 있어요.</p>`;
@@ -3162,7 +3189,7 @@ function structPieces(st, x, z) {
   }
   const q = hoverEx.pieces_struct(st, x, z), u = new Uint8Array(hoverEx.memory.buffer, q); let n = 0; while (u[n]) n++;
   return new TextDecoder().decode(u.slice(0, n)).split("\n").filter(l => l.startsWith("P|")).map((l, i) => { const f = l.split("|");
-    return { el: { t: "b", l: f[1] }, bb: f.slice(2, 8).map(Number), rot: +f[8], kind: +f[9], pos: f.slice(10, 13).map(Number), depth: i, pr: "r" }; });
+    return { el: { t: "b", l: f[1] }, bb: f.slice(2, 8).map(Number), rot: +f[8], kind: +f[9], pos: f.slice(10, 13).map(Number), v: +f[13] || 0, depth: i, pr: "r" }; });
 }
 const NONJIG = new Set([27, 21, 18]);
 const NE_KO = { NeStart: "시작 다리 교차로", NeBS: "다리", NeBCr: "다리 교차로", NeRC: "다리 위 방", NeSR: "다리 계단 방", NeCE: "성 입구", NeSC: "성 복도", NeSCSC: "성 복도 교차로", NeCSR: "네더 사마귀 방", NeCCS: "성 복도 계단", NeCTB: "발코니 복도", NeSCLT: "왼쪽 꺾인 성 복도", NeSCRT: "오른쪽 꺾인 성 복도", NeMT: "몬스터 생성기 방 (블레이즈)", NeBEF: "다리 끝" };
@@ -3305,7 +3332,7 @@ function planSetup() {
   { const cnt = {}; for (const m of all.slice(1)) cnt[m.st] = (cnt[m.st] || 0) + 1;
     PLAN.groupTxt = Object.entries(cnt).map(([t, n]) => `${PLAN_NAME[t]} ${n}개`).join(", ");
     const main = c => c.ch.filter(q => !/^(pots|dispensers)\//.test(q.t)).length;
-    box.querySelector(".pml").innerHTML = (st === 27 ? `<p class="d">지하 요새는 방 위치(X, Z)는 정확하지만, 높이(Y)는 몇 칸 틀릴 수 있어요. 그래서 주변 지형은 그리지 않아요.</p>` : "") + (all.length > 1 ? `<p class="d">공간이 이어졌거나 땅 깎는 범위가 겹친 구조물이에요. 체크하면 같이 그려요.</p>` : "") +
+    box.querySelector(".pml").innerHTML = (st === 27 && !ED ? `<p class="d">지하 요새는 방 위치(X, Z)는 정확하지만, 높이(Y)는 몇 칸 틀릴 수 있어요. 그래서 주변 지형은 그리지 않아요.</p>` : "") + (all.length > 1 ? `<p class="d">공간이 이어졌거나 땅 깎는 범위가 겹친 구조물이에요. 체크하면 같이 그려요.</p>` : "") +
       all.map((m, i) => `<label class="mrow"><input type="checkbox" data-m="${i}"${PLAN.showSet.has(i) ? " checked" : ""}${i === 0 ? " disabled" : ""}><span><a href="#" data-g="${i}">${PLAN_NAME[m.st]}</a>${i === 0 ? ' <span class="d">선택한 것</span>' : ""}<br><span class="d">${m.x}, ${m.z}${noCh ? "" : ` · 상자 ${main(m)}개`}</span></span></label>`).join("");
     box.querySelectorAll(".pml input[data-m]").forEach(el => el.onchange = () => { const i = +el.dataset.m; el.checked ? PLAN.showSet.add(i) : PLAN.showSet.delete(i); try { localStorage.setItem("planGrp", PLAN.showSet.size > 1 ? "1" : "0"); } catch (x) {} planDetail(null); planSetup(); });
     box.querySelectorAll(".pml a[data-g]").forEach(el => el.onclick = ev => { ev.preventDefault(); const m = all[+el.dataset.g]; PLAN.cx = m.cx; PLAN.cz = m.cz; drawPlan(); });
@@ -3957,8 +3984,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.34.0";
+const SITE_VER = "1.35.0";
 const CHANGELOG = [
+  ["1.35.0", "2026-12-22", ["베드락 지하 요새, 네더 요새, 엔드 도시 상자 내용물 추가 (상자 목록과 평면도, 월드 상자 871개와 대조)", "베드락의 큰 엔드 도시에서 실제로 없는 건물이 평면도에 나오거나 없는 배가 표시되던 문제 수정", "상자 내용물 보는 법과 예측 정확도 기록의 베드락 상자 설명 갱신"]],
   ["1.34.0", "2026-12-22", ["베드락 시련의 회당 상자 내용물 추가 (상자·통·장식된 도자기·발사기, 상자 목록과 평면도, 시드 찾기의 상자 아이템 조건)", "베드락 시련의 회당 보상 상자의 책은 마법 종류와 단계까지 표시", "깊은 어둠 경계에서 일부 베드락 시련의 회당이 빠지던 문제 수정"]],
   ["1.33.0", "2026-12-22", ["베드락 고대 도시 상자 내용물 추가 (상자 목록과 평면도, 시드 찾기의 상자 아이템 조건)", "베드락 이글루 지하실 상자에 26.70부터 들어 있는 음반이 빠져 있던 문제 수정", "베드락 최신 버전 표시를 26.71로 변경", "상자 내용물 보는 법과 예측 정확도 기록의 베드락 상자 설명 갱신"]],
   ["1.32.1", "2026-12-22", ["개인정보처리방침을 6개 언어로 추가 (일본어·독일어·스페인어·프랑스어·포르투갈어·러시아어)", "개인정보처리방침 보완: 글꼴과 광고 스크립트를 불러올 때 Google에 전달되는 정보, 브라우저에 저장하는 항목, 이메일 문의 안내 추가"]],

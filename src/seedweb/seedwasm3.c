@@ -818,7 +818,7 @@ static int bshFactory(int k, BMT *r, int x, int y, int z, int o, int depth, BSH 
     p->kind = k; p->o = o; p->depth = depth;
     if (k != BSH_PORTAL) bshDoor(r);
     if (k == BSH_STRAIGHT) { p->open[0] = bmtInt(r, 2) == 0; p->open[1] = bmtInt(r, 2) == 0; }
-    else if (k == BSH_RCROSS) bmtInt(r, 5);
+    else if (k == BSH_RCROSS) p->open[0] = bmtInt(r, 5);   /* 방 종류: 2 = 상자가 있는 다락방 */
     else if (k == BSH_FIVE) { p->open[1] = (bmtNext(r) >> 27) & 1; p->open[0] = (bmtNext(r) >> 27) & 1; p->open[3] = (bmtNext(r) >> 27) & 1; p->open[2] = bmtInt(r, 3) > 0; }
     return 1;
 }
@@ -973,7 +973,7 @@ static void doStrongholdSpawners(void) {
 
 /* ===== 베드락 네더 요새 조각 (베드락 전용 서버 순서를 참고해 새로 씀) =====
  * 지역 난수(위치 2번 + 종류 1번 다음)를 이어서 씀. 시작 다리 교차로 방향 → 가지 → 남은 조각 중 무작위로 하나씩 */
-typedef struct { int kind, x0, y0, z0, x1, y1, z1, o, depth; } BNB;
+typedef struct { int kind, x0, y0, z0, x1, y1, z1, o, depth, ch; } BNB;
 typedef struct { int kind, w, max, row, placed; } BNW;
 #define BNB_MAX 2048
 static BNB bnb[BNB_MAX]; static int bnbN, bnbPend[BNB_MAX], bnbPN, bnbPrev, bnbSX, bnbSZ;
@@ -990,7 +990,7 @@ static int bnbCollide(const BNB *b) { for (int i = 0; i < bnbN; i++) { BNB *p = 
 static void bnbAdd(BNB *b) { if (bnbN >= BNB_MAX) return; bnb[bnbN] = *b; bnbPend[bnbPN++] = bnbN; bnbN++; }
 static int bnbFiller(int x, int y, int z, int o, int depth) {
     BNB b; bnbBox(x, y, z, -1, -3, 5, 10, 8, o, &b); if (b.y0 < 11 || bnbCollide(&b)) return 0;
-    b.kind = NB_FILLER; b.o = o; b.depth = depth; bmtNext(bnbR); bnbAdd(&b); return 1;
+    b.kind = NB_FILLER; b.o = o; b.depth = depth; b.ch = 0; bmtNext(bnbR); bnbAdd(&b); return 1;
 }
 static int bnbCreate(int k, int x, int y, int z, int o, int depth, BNB *b) {
     switch (k) {
@@ -1006,8 +1006,8 @@ static int bnbCreate(int k, int x, int y, int z, int o, int depth, BNB *b) {
     default: return 0;
     }
     if (b->y0 < 11 || bnbCollide(b)) return 0;
-    b->kind = k; b->o = o; b->depth = depth;
-    if (k == NB_RTURN || k == NB_LTURN) bmtInt(bnbR, 3);   /* 상자 여부 */
+    b->kind = k; b->o = o; b->depth = depth; b->ch = 0;
+    if (k == NB_RTURN || k == NB_LTURN) b->ch = bmtInt(bnbR, 3) == 0;   /* 상자 여부 */
     return 1;
 }
 static void bnbNext(int x, int y, int z, int o, int depth, int castle) {
@@ -1067,7 +1067,7 @@ static int bedrockFortressLayout(int rx, int rz) {
     BNW br[6] = {{NB_BRIDGE,30,0,1,0},{NB_BCROSS,10,4,0,0},{NB_RCROSS,10,4,0,0},{NB_STAIRS,10,3,0,0},{NB_THRONE,5,2,0,0},{NB_ENTRANCE,5,1,0,0}};
     BNW ca[7] = {{NB_COR,25,0,1,0},{NB_CCROSS,15,5,0,0},{NB_RTURN,5,10,0,0},{NB_LTURN,5,10,0,0},{NB_CSTAIRS,10,3,1,0},{NB_TBALC,7,2,0,0},{NB_STALK,5,2,0,0}};
     memcpy(bnbBr, br, sizeof br); memcpy(bnbCa, ca, sizeof ca); bnbBrN = 6; bnbCaN = 7;
-    BNB st; st.kind = NB_START; st.o = bmtInt(&m, 4); st.depth = 0;
+    BNB st; st.kind = NB_START; st.o = bmtInt(&m, 4); st.depth = 0; st.ch = 0;
     st.x0 = cx * 16 + 2; st.y0 = 64; st.z0 = cz * 16 + 2; st.x1 = cx * 16 + 20; st.y1 = 73; st.z1 = cz * 16 + 20;
     bnbSX = st.x0; bnbSZ = st.z0; bnb[bnbN++] = st;
     bnbChildren(0);
@@ -1124,13 +1124,20 @@ static void doFortress(int spawners) {
 
 /* ===== 베드락 엔드 시티 (베드락 전용 서버 순서를 참고해 새로 씀) =====
  * 회전 = MT(cx + 소금·cz) & 3, 높이 = 회전으로 고른 네 기둥 중 가장 낮은 땅 (60 이상이어야 생김).
- * 조각은 지역 난수(위치 4번 다음)로 자바와 같은 순서, 겹침 검사 없음. 배는 도시마다 하나 */
+ * 조각은 지역 난수(위치 4번 다음)로 자바와 같은 순서. 가지는 앞에 놓인 다른 가지와 부딪히면 통째로 버림. 배는 도시마다 하나 */
 typedef struct { int x, y, z, rot; } ECP;
 static BMT *ecR; static int ecShip, ecSX, ecSY, ecSZ, ecSRot;
 #define EC_MAX 512
-static struct { ECP p; const char *name; } ecPcs[EC_MAX]; static int ecN;
+static struct { ECP p; const char *name; uint32_t tag; } ecPcs[EC_MAX]; static int ecN, ecBase;   /* tag: 가지 번호(난수), 아직 가지로 묶이지 않은 조각은 0. ecBase: 지금 만드는 가지의 첫 조각 */
 static void ecRotPos(int x, int z, int r, int *ox, int *oz) { switch (r & 3) { case 1: *ox = -z; *oz = x; break; case 2: *ox = -x; *oz = -z; break; case 3: *ox = z; *oz = -x; break; default: *ox = x; *oz = z; } }
-static ECP ecAdd(ECP par, int dx, int dy, int dz, int rot, const char *name) { int ox, oz; ecRotPos(dx, dz, par.rot, &ox, &oz); ECP p = { par.x + ox, par.y + dy, par.z + oz, rot }; if (ecN < EC_MAX) { ecPcs[ecN].p = p; ecPcs[ecN].name = name; ecN++; } return p; }
+static ECP ecAdd(ECP par, int dx, int dy, int dz, int rot, const char *name) { int ox, oz; ecRotPos(dx, dz, par.rot, &ox, &oz); ECP p = { par.x + ox, par.y + dy, par.z + oz, rot }; if (ecN < EC_MAX) { ecPcs[ecN].p = p; ecPcs[ecN].name = name; ecPcs[ecN].tag = 0; ecN++; } return p; }
+static const struct { const char *n; int sx, sy, sz; } EC_SZ[] = {{"base_floor",9,3,9},{"base_roof",11,1,11},{"bridge_end",4,5,1},{"bridge_gentle_stairs",4,6,7},{"bridge_piece",4,5,3},{"bridge_steep_stairs",4,6,3},{"fat_tower_base",12,3,12},{"fat_tower_middle",12,7,12},{"fat_tower_top",16,5,16},{"second_floor_1",11,7,11},{"second_floor_2",11,7,11},{"second_roof",13,1,13},{"ship",12,23,28},{"third_floor_1",13,7,13},{"third_floor_2",13,7,13},{"third_roof",15,1,15},{"tower_base",6,6,6},{"tower_piece",6,3,6},{"tower_top",8,4,8}};
+/* 조각 상자 (x0,y0,z0,x1,y1,z1) */
+static void ecBox(int i, int *B) {
+    int ex = 0, ey = 0, ez = 0; for (unsigned k = 0; k < sizeof EC_SZ / sizeof EC_SZ[0]; k++) if (!strcmp(EC_SZ[k].n, ecPcs[i].name)) { ex = EC_SZ[k].sx; ey = EC_SZ[k].sy; ez = EC_SZ[k].sz; }
+    int ax, az; ECP q = ecPcs[i].p; ecRotPos(ex, ez, q.rot, &ax, &az);
+    B[0] = q.x + (ax < 0 ? ax : 0); B[3] = q.x + (ax > 0 ? ax : 0); B[1] = q.y; B[4] = q.y + ey; B[2] = q.z + (az < 0 ? az : 0); B[5] = q.z + (az > 0 ? az : 0);
+}
 static int ecBool(void) { return (bmtNext(ecR) & (1u << 27)) != 0; }
 static int ecChildren(int g, int depth, ECP par, int ox, int oy, int oz);
 static int ecTower(int depth, ECP par) {
@@ -1180,10 +1187,16 @@ static int ecHouse(int depth, ECP par, int ox, int oy, int oz) {
 }
 static int ecChildren(int g, int depth, ECP par, int ox, int oy, int oz) {
     if (depth >= 9) return 0;
-    int n0 = ecN;
+    int n0 = ecN, base = ecBase; ecBase = n0;
     int ok = g == 0 ? ecTower(depth, par) : g == 1 ? ecFat(depth, par) : g == 2 ? ecBridge(depth, par) : ecHouse(depth, par, ox, oy, oz);
+    ecBase = base;
     if (!ok) { ecN = n0; return 0; }
-    bmtNext(ecR); return 1;
+    uint32_t tag = bmtNext(ecR);
+    for (int i = n0; i < ecN; i++) {   /* 자바와 같은 검사: 처음 부딪힌 조각이 다른 가지면 이 가지를 버림 */
+        int A[6], B[6]; ecBox(i, A); ecPcs[i].tag = tag;
+        for (int j = base; j < n0; j++) { ecBox(j, B); if (A[0] <= B[3] && A[3] >= B[0] && A[1] <= B[4] && A[4] >= B[1] && A[2] <= B[5] && A[5] >= B[2]) { if (ecPcs[j].tag) { ecN = n0; return 0; } break; } }
+    }
+    return 1;
 }
 static int edEndTop(uint64_t seed, int x, int z);
 /* 시작 청크 (cx,cz)의 도시: 생기면 1, 높이 *y, 배가 있으면 *ship = 1 과 배 가운데 (블록) */
@@ -1195,11 +1208,12 @@ static int bedrockEndCity(int rx, int rz, int cx, int cz, int *cy, int *ship, in
     *cy = low;
     BMT m; bmtSeed(&m, (uint32_t)((uint64_t)rx * 341873128712ULL + (uint64_t)rz * 132897987541ULL + G.seed + 10387313u));
     for (int k = 0; k < 4; k++) bmtInt(&m, 9);
-    ecR = &m; ecShip = 0; ecN = 0;
+    ecR = &m; ecShip = 0; ecN = 0; ecBase = 0;
     ECP p = { (cx * 16) | 8, low, (cz * 16) | 8, rot };
-    ecPcs[ecN].p = p; ecPcs[ecN].name = "base_floor"; ecN++;
+    ecPcs[ecN].p = p; ecPcs[ecN].name = "base_floor"; ecPcs[ecN].tag = 0; ecN++;
     p = ecAdd(p, -1, 0, -1, rot, "second_floor_1"); p = ecAdd(p, -1, 4, -1, rot, "third_floor_1"); p = ecAdd(p, -1, 8, -1, rot, "third_roof");
     ecChildren(0, 1, p, 0, 0, 0);
+    if (ecShip) { ecShip = 0; for (int i = 0; i < ecN; i++) if (!strcmp(ecPcs[i].name, "ship")) ecShip = 1; }   /* 배가 달린 가지가 버려졌으면 배도 없음 */
     *ship = ecShip;
     if (ecShip) { int ex, ez; ecRotPos(12, 28, ecSRot, &ex, &ez); *sx = ecSX + ex / 2; *sy = ecSY; *sz = ecSZ + ez / 2; }
     return 1;
@@ -3247,23 +3261,20 @@ char *pieces_struct(int st, int x, int z) {
         if (st == Stronghold) {
             static const char *NM[] = {"SHS", "SHPH", "SHLT", "SHRT", "SHRC", "SHSSD", "SHSD", "SH5C", "SHCC", "SHLi", "SHPR", "SHFC"};
             int n = bedrockStrongholdLayout(x >> 4, z >> 4);
-            for (int i = 0; i < n; i++) { BSH *q = &bsh[i]; snprintf(line, sizeof line, "P|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d\n", NM[q->kind], q->x0, q->y0, q->z0, q->x1, q->y1, q->z1, q->o, q->kind, q->x0, q->y0, q->z0); lootPut(line); }
+            for (int i = 0; i < n; i++) { BSH *q = &bsh[i]; snprintf(line, sizeof line, "P|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d\n", NM[q->kind], q->x0, q->y0, q->z0, q->x1, q->y1, q->z1, q->o, q->kind, q->x0, q->y0, q->z0, q->kind == BSH_RCROSS ? q->open[0] : 0); lootPut(line); }
             return lootBuf;
         }
         if (st == Fortress) {
             static const char *NM[] = {"NeStart", "NeBS", "NeBCr", "NeRC", "NeSR", "NeMT", "NeCE", "NeBEF", "NeSC", "NeSCSC", "NeSCRT", "NeSCLT", "NeCCS", "NeCTB", "NeCSR"};
             int n = bedrockFortressLayout(floorDiv(x >> 4, 30), floorDiv(z >> 4, 30));
-            for (int i = 0; i < n; i++) { BNB *q = &bnb[i]; snprintf(line, sizeof line, "P|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d\n", NM[q->kind], q->x0, q->y0, q->z0, q->x1, q->y1, q->z1, q->o, q->kind, q->x0, q->y0, q->z0); lootPut(line); }
+            for (int i = 0; i < n; i++) { BNB *q = &bnb[i]; snprintf(line, sizeof line, "P|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d\n", NM[q->kind], q->x0, q->y0, q->z0, q->x1, q->y1, q->z1, q->o, q->kind, q->x0, q->y0, q->z0, q->ch); lootPut(line); }
             return lootBuf;
         }
         if (st == End_City) {
-            static const struct { const char *n; int sx, sy, sz; } SZ[] = {{"base_floor",9,3,9},{"base_roof",11,1,11},{"bridge_end",4,5,1},{"bridge_gentle_stairs",4,6,7},{"bridge_piece",4,5,3},{"bridge_steep_stairs",4,6,3},{"fat_tower_base",12,3,12},{"fat_tower_middle",12,7,12},{"fat_tower_top",16,5,16},{"second_floor_1",11,7,11},{"second_floor_2",11,7,11},{"second_roof",13,1,13},{"ship",12,23,28},{"third_floor_1",13,7,13},{"third_floor_2",13,7,13},{"third_roof",15,1,15},{"tower_base",6,6,6},{"tower_piece",6,3,6},{"tower_top",8,4,8}};
             int cy, ship, sx, sy, sz, cx = x >> 4, cz = z >> 4;
             if (!bedrockEndCity(floorDiv(cx, 20), floorDiv(cz, 20), cx, cz, &cy, &ship, &sx, &sy, &sz)) return lootBuf;
             for (int i = 0; i < ecN; i++) {
-                int ex = 0, ey = 0, ez = 0; for (unsigned k = 0; k < sizeof SZ / sizeof SZ[0]; k++) if (!strcmp(SZ[k].n, ecPcs[i].name)) { ex = SZ[k].sx; ey = SZ[k].sy; ez = SZ[k].sz; }
-                int ax, az; ecRotPos(ex, ez, ecPcs[i].p.rot, &ax, &az); ECP q = ecPcs[i].p;
-                int x0 = q.x + (ax < 0 ? ax : 0), x1 = q.x + (ax > 0 ? ax : 0), z0 = q.z + (az < 0 ? az : 0), z1 = q.z + (az > 0 ? az : 0);
+                ECP q = ecPcs[i].p; int B[6]; ecBox(i, B); int x0 = B[0], z0 = B[2], x1 = B[3], ey = B[4] - B[1], z1 = B[5];
                 snprintf(line, sizeof line, "P|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d\n", ecPcs[i].name, x0, q.y, z0, x1, q.y + ey, z1, q.rot, 0, q.x, q.y, q.z); lootPut(line);
             }
             return lootBuf;
