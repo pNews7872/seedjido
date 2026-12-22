@@ -244,7 +244,7 @@ const ready = (WebAssembly.compileStreaming ? WebAssembly.compileStreaming(fetch
 
 // 베드락 상자 내용물: 청크 MT로 상자 씨앗 → 베드락 상자 규칙(베드락 공식 표)으로 뽑고 빈칸에 나눠 담기
 // (베드락 서버 분석 오픈소스 sapling 방식, 실제 월드의 열어 본 상자와 대조)
-const BED_LOOT = {"simple_dungeon":[{"rolls":{"min":1,"max":3},"entries":[{"type":"item","name":"leather","functions":[{"function":"set_count","count":{"min":1,"max":5},"add":false}],"weight":20},{"type":"item","name":"golden_apple","weight":15},{"type":"item","name":"appleEnchanted","weight":2},{"type":"item","name":"record_13","weight":15},{"type":"item","name":"record_cat","weight":15},{"type":"item","name":"record_otherside","weight":2},{"type":"item","name":"name_tag","weight":20},{"type":"item","name":"horsearmorgold","weight":10},{"type":"item","name":"horsearmoriron","weight":15},{"type":"item","name":"copper_horse_armor","weight":15},{"type":"item","name":"horsearmordiamond","weight":5},{"type":"item","name":"book","weight":10,"functions":[{"function":"enchant_randomly"}]}]},{"rolls":{"min":1,"max":4},"entries":[{"type":"item","name":"iron_ingot","weight":10,"functions":[{"function":"set_count","count":{"min":1,"max":4}}]},{"type":"item","name":"gold_ingot","weight":5,"functions":[{"function":"set_count","count":{"min":1,"max":4}}]},{"type":"item","name":"bread","weight":20},{"type":"item","name":"wheat","weight":20,"functions":[{"function":"set_count","count":{"min":1,"max":4}}]},{"type":"item","name":"bucket","weight":10},{"type":"item","name":"redstone","weight":15,"functions":[{"function":"set_count","count":{"min":1,"max":4}}]},{"type":"item","name":"coal","weight":15,"functions":[{"function":"set_count","count":{"min":1,"max":4}}]},{"type":"item","name":"melon_seeds","functions":[{"function":"set_count","count":{"min":2,"max":4}}],"weight":10},{"type":"item","name":"pumpkin_seeds","functions":[{"function":"set_count","count":{"min":2,"max":4}}],"weight":10},{"type":"item","name":"beetroot_seeds","functions":[{"function":"set_count","count":{"min":2,"max":4}}],"weight":10}]},{"rolls":3,"entries":[{"type":"item","name":"bone","weight":10,"functions":[{"function":"set_count","count":{"min":1,"max":8}}]},{"type":"item","name":"gunpowder","weight":10,"functions":[{"function":"set_count","count":{"min":1,"max":8}}]},{"type":"item","name":"rotten_flesh","weight":10,"functions":[{"function":"set_count","count":{"min":1,"max":8}}]},{"type":"item","name":"string","weight":10,"functions":[{"function":"set_count","count":{"min":1,"max":8}}]}]}],"igloo_chest":[{"rolls":{"min":2,"max":8},"entries":[{"type":"item","name":"apple","weight":15,"functions":[{"function":"set_count","count":{"min":1,"max":3}}]},{"type":"item","name":"coal","weight":15,"functions":[{"function":"set_count","count":{"min":1,"max":4}}]},{"type":"item","name":"gold_nugget","weight":10,"functions":[{"function":"set_count","count":{"min":1,"max":3}}]},{"type":"item","name":"stone_axe","weight":2},{"type":"item","name":"rotten_flesh","weight":10},{"type":"item","name":"emerald","weight":1},{"type":"item","name":"wheat","weight":10,"functions":[{"function":"set_count","count":{"min":2,"max":3}}]}]},{"rolls":1,"entries":[{"type":"item","name":"golden_apple","weight":1}]}],"buried_treasure":[{"rolls":1,"entries":[{"type":"item","name":"heart_of_the_sea"}]},{"rolls":{"min":5,"max":8},"entries":[{"type":"item","name":"iron_ingot","functions":[{"function":"set_count","count":{"min":1,"max":4}}],"weight":20},{"type":"item","name":"gold_ingot","functions":[{"function":"set_count","count":{"min":1,"max":4}}],"weight":10},{"type":"item","name":"tnt","functions":[{"function":"set_count","count":{"min":1,"max":5}}],"weight":5}]},{"rolls":{"min":1,"max":3},"entries":[{"type":"item","name":"emerald","weight":5,"functions":[{"function":"set_count","count":{"min":4,"max":8}}]},{"type":"item","name":"diamond","weight":5,"functions":[{"function":"set_count","count":{"min":1,"max":2}}]},{"type":"item","name":"prismarine_crystals","functions":[{"function":"set_count","count":{"min":1,"max":5}}],"weight":5}]},{"rolls":{"min":0,"max":1},"entries":[{"type":"item","name":"leather_chestplate","weight":1},{"type":"item","name":"iron_sword","weight":1},{"type":"item","name":"iron_spear","weight":1}]},{"rolls":2,"entries":[{"type":"item","name":"cooked_cod","functions":[{"function":"set_count","count":{"min":2,"max":4}}]},{"type":"item","name":"cooked_salmon","functions":[{"function":"set_count","count":{"min":2,"max":4}}]}]},{"rolls":{"min":0,"max":2},"entries":[{"type":"item","name":"potion","functions":[{"function":"set_potion","id":"water_breathing"}],"weight":15}]},{"rolls":1,"conditions":[{"condition":"random_chance","chance":0.2}],"entries":[{"type":"item","name":"copper_nautilus_armor","weight":100},{"type":"item","name":"iron_nautilus_armor","weight":50},{"type":"item","name":"golden_nautilus_armor","weight":25},{"type":"item","name":"diamond_nautilus_armor","weight":10}]}],"desert_pyramid":[{"rolls":{"min":2,"max":4},"entries":[{"type":"item","name":"diamond","functions":[{"function":"set_count","count":{"min":1,"max":3}}],"weight":5},{"type":"item","name":"iron_ingot","functions":[{"function":"set_count","count":{"min":1,"max":5}}],"weight":15},{"type":"item","name":"gold_ingot","functions":[{"function":"set_count","count":{"min":2,"max":7}}],"weight":15},{"type":"item","name":"emerald","functions":[{"function":"set_count","count":{"min":1,"max":3}}],"weight":15},{"type":"item","name":"bone","functions":[{"function":"set_count","count":{"min":4,"max":6}}],"weight":25},{"type":"item","name":"spider_eye","functions":[{"function":"set_count","count":{"min":1,"max":3}}],"weight":25},{"type":"item","name":"rotten_flesh","functions":[{"function":"set_count","count":{"min":3,"max":7}}],"weight":25},{"type":"item","name":"leather","functions":[{"function":"set_count","count":{"min":1,"max":5},"add":false}],"weight":20},{"type":"item","name":"horsearmoriron","weight":15},{"type":"item","name":"copper_horse_armor","weight":15},{"type":"item","name":"horsearmorgold","weight":10},{"type":"item","name":"horsearmordiamond","weight":5},{"type":"item","name":"book","weight":20,"functions":[{"function":"enchant_randomly"}]},{"type":"item","name":"golden_apple","weight":20},{"type":"item","name":"appleEnchanted","weight":2},{"type":"empty","weight":15}]},{"rolls":4,"entries":[{"type":"item","name":"bone","weight":10,"functions":[{"function":"set_count","count":{"min":1,"max":8}}]},{"type":"item","name":"gunpowder","weight":10,"functions":[{"function":"set_count","count":{"min":1,"max":8}}]},{"type":"item","name":"rotten_flesh","weight":10,"functions":[{"function":"set_count","count":{"min":1,"max":8}}]},{"type":"item","name":"string","weight":10,"functions":[{"function":"set_count","count":{"min":1,"max":8}}]},{"type":"item","name":"sand","weight":10,"functions":[{"function":"set_count","count":{"min":1,"max":8}}]}]},{"rolls":1,"entries":[{"type":"empty","weight":6},{"type":"item","name":"dune_armor_trim_smithing_template","weight":1,"functions":[{"function":"set_count","count":2}]}]}],"pillager_outpost":[{"rolls":{"min":0,"max":1},"entries":[{"type":"item","name":"crossbow"}]},{"rolls":{"min":2,"max":3},"entries":[{"type":"item","weight":7,"functions":[{"function":"set_count","count":{"min":3,"max":5}}],"name":"wheat"},{"type":"item","weight":5,"functions":[{"function":"set_count","count":{"min":2,"max":5}}],"name":"potato"},{"type":"item","weight":5,"functions":[{"function":"set_count","count":{"min":3,"max":5}}],"name":"carrot"}]},{"rolls":{"min":1,"max":3},"entries":[{"type":"item","name":"dark_oak_log","weight":1,"functions":[{"function":"set_count","count":{"min":2,"max":3}}]}]},{"rolls":{"min":2,"max":3},"entries":[{"type":"item","weight":7,"name":"experience_bottle"},{"type":"item","weight":4,"functions":[{"function":"set_count","count":{"min":1,"max":6}}],"name":"string"},{"type":"item","weight":4,"functions":[{"function":"set_count","count":{"min":2,"max":7}}],"name":"arrow"},{"type":"item","weight":3,"functions":[{"function":"set_count","count":{"min":1,"max":3}}],"name":"tripwire_hook"},{"type":"item","weight":3,"functions":[{"function":"set_count","count":{"min":1,"max":3}}],"name":"iron_ingot"},{"type":"item","functions":[{"function":"enchant_randomly"}],"name":"book"}]},{"rolls":{"min":0,"max":1},"entries":[{"type":"item","name":"goat_horn","functions":[{"function":"set_data","data":{"min":0,"max":3}}]}]},{"rolls":1,"entries":[{"type":"empty","weight":3},{"type":"item","name":"sentry_armor_trim_smithing_template","weight":1,"functions":[{"function":"set_count","count":2}]}]}]};
+let BED_LOOT = bedTables();   // 고른 버전의 상자 표 (versions.js)
 function bedMT(s) { const m = new Uint32Array(624); m[0] = s >>> 0; for (let i = 1; i < 624; i++) { const p = m[i - 1] ^ (m[i - 1] >>> 30); m[i] = (Math.imul(1812433253, p) + i) >>> 0; } let k = 624;
   return () => { if (k >= 624) { for (let i = 0; i < 624; i++) { const y = (m[i] & 0x80000000) | (m[(i + 1) % 624] & 0x7fffffff); m[i] = m[(i + 397) % 624] ^ (y >>> 1) ^ ((y & 1) ? 0x9908b0df : 0); } k = 0; }
     let y = m[k++]; y ^= y >>> 11; y = (y ^ ((y << 7) & 0x9d2c5680)) >>> 0; y = (y ^ ((y << 15) & 0xefc60000)) >>> 0; y ^= y >>> 18; return y >>> 0; }; }
@@ -264,9 +264,13 @@ function bedLootFill(tb, seed) {
       for (const f of e.functions || []) { const fn = f.function;
         if (fn === "set_count" && holds(f.conditions)) it.count = num(f.count);
         else if (fn === "enchant_randomly" && holds(f.conditions)) { int(30); it.ench = 1; }
+        else if (fn === "enchant_with_levels") { nx(); it.ench = 1; }   // 난수는 레벨 하나만 씀. 어떤 마법인지는 게임이 따로 정함
+        else if (fn === "specific_enchants") { const q = f.enchants[0]; it.ench = 1; it.en = [q.id, q.level[0] + int(q.level[1] - q.level[0] + 1)]; }   // 신속한 잠행: 단계까지 씨앗으로 정해짐
+        else if (fn === "set_damage" || fn === "set_stew_effect") nx();
         else if (fn === "set_potion") it.potion = f.id;
         else if (fn === "set_data" && typeof f.data === "object") it.data = num(f.data); }
-      if (it.count > 0) items.push(it);
+      if (it.count > 1 && /^(potion|suspicious_stew)$/.test(it.id)) for (let q = 0; q < it.count; q++) items.push({ ...it, count: 1 });   // 겹쳐지지 않는 아이템은 먼저 하나씩 나뉨
+      else if (it.count > 0) items.push(it);
     }
   }
   // 빈칸 섞기 → 여러 개짜리를 쪼개기 → 섞어서 빈칸 뒤에서부터 담기 (칸이 모자라면 남는 건 이미 담긴 칸에 합쳐짐: 월드의 꽉 찬 상자도 총개수는 그대로)
@@ -286,8 +290,7 @@ function bedChunkSeed(lo, cx, cz, k) {
   lo >>>= 0; const m0 = bedMT(lo), a = (m0() >>> 1) | 1, b = (m0() >>> 1) | 1;
   const m = bedMT(((Math.imul(a, cx) + Math.imul(b, cz)) ^ lo) >>> 0); let v = 0; for (let i = 0; i <= k; i++) v = m(); return v;
 }
-const BED_LOOT_ST = new Set([1, 4, 10, 14, 201]);
-const BED_ALIAS = { horsearmoriron: "iron_horse_armor", horsearmorgold: "golden_horse_armor", horsearmordiamond: "diamond_horse_armor", horsearmorleather: "leather_horse_armor", appleEnchanted: "enchanted_golden_apple" };
+const BED_AC_TB = ["ancient_city", "ancient_city_ice_box"];   // 베드락 고대 도시 상자 종류
 // 상자 자리: [표, 상자 x, 상자 z, 청크 값 순번, (씨앗 청크 x, z: 없으면 상자 청크)]
 function bedSpots(lo, st, x, z) {
   const list = [];
@@ -333,7 +336,7 @@ onmessage = async (ev) => {
     MCV = d.v; ED = d.ed || 0; if (ex) { ex.set_mcv(d.v); ex.set_ed(ED); MC = d.v; }
   } else if (d.type === "run") {
     cfg = d.cfg; cfg.dirN = BigInt(cfg.dir || 1); cursor = BigInt(cfg.start) + BigInt(d.index) * cfg.dirN;
-    if (cfg.mcv) { ex.set_mcv(cfg.mcv); MC = cfg.mcv; } ex.set_ed(cfg.ed || 0);
+    if (cfg.mcv) { ex.set_mcv(cfg.mcv); MC = cfg.mcv; } ex.set_ed(cfg.ed || 0); if (cfg.bloot) BED_LOOT = cfg.bloot;
     if (cfg.l264) { if (lxM !== cfg.l264) { const w = wasiImports(); lx = w.bind((await WebAssembly.instantiate(cfg.l264, w.imp)).exports); lxM = cfg.l264; } } else { lx = null; lxM = null; }
     const m = I32(); const ip = ex.ids_ptr() >> 2, yp = ex.ys_ptr() >> 2, sp = ex.sids_ptr() >> 2;
     cfg.ids.forEach((v, i) => { m[ip + i] = v; m[yp + i] = cfg.ys[i]; });
@@ -581,13 +584,16 @@ function lootList(lo, hi, cx, cz, R) {
   if (!list) {   // 한 시드에서 여러 아이템 조건을 걸어도 상자 계산은 한 번만
     list = [];
     if (cfg.ed) {   // 베드락: 묻힌 보물·사막 피라미드·약탈자 전초기지·이글루 (사이트 정보창과 같은 계산)
-      for (const st of [14, 1, 10, 4]) {
+      if (cfg.bjig && !jigAsm.bed) jigAsm.bed = bedACAssembler(cfg.bjig);
+      for (const st of [14, 1, 10, 4].concat(cfg.bjig ? [13] : [])) {
         const n = srect(ex, st, cx - R, cz - R, cx + R, cz + R, 512); if (n <= 0) continue;
         const a = I32().slice(ex.rect_ptr() >> 2, (ex.rect_ptr() >> 2) + n * 4);
         for (let i = 0; i < n; i++) {
           const x = a[i * 4], z = a[i * 4 + 2], d = Math.hypot(x - cx, z - cz); if (d > R) continue;
           const lines = [];
-          for (const [tb, qx, qz, k, sx, sz] of bedSpots(lo, st, x, z)) for (const it of bedLootFill(tb, bedChunkSeed(lo, sx ?? qx >> 4, sz ?? qz >> 4, k) >>> 1))
+          const sp = st === 13 ? jigAsm.bed.assemble(lo, hi, x >> 4, z >> 4).ch.filter(q => !q.u).map(q => q.kind < 2 ? [BED_AC_TB[q.kind], q.seed] : null)   // 고대 도시: 스컬크 때문에 다를 수 있는 상자는 뺌
+            : bedSpots(lo, st, x, z).map(([tb, qx, qz, k, sx, sz]) => [tb, bedChunkSeed(lo, sx ?? qx >> 4, sz ?? qz >> 4, k) >>> 1]);
+          for (const q of sp) for (const it of q ? bedLootFill(q[0], q[1]) : [{ id: "golden_apple", count: 1 }])
             lines.push("I|" + (BED_ALIAS[it.id] || it.id) + "|" + it.count + "|" + (it.ench ? "?" : ""));
           list.push({ st, x, z, d, lines });
         }
@@ -735,7 +741,7 @@ function loop() {
   postMessage({ type: "progress", checked });
   setTimeout(loop, 0);
 }`;
-const workerURL = URL.createObjectURL(new Blob([workerSrc, "\nconst BED_LOOT = " + JSON.stringify(BED_LOOT) + ", BED_ALIAS = " + JSON.stringify(BED_ALIAS) + ";\n" + [bedMT, bedLootFill, bedChunkSeed, bedSpots].join("\n") + "\n", typeof JIG_SRC === "string" ? JIG_SRC : ""], { type: "text/javascript" }));
+const workerURL = URL.createObjectURL(new Blob([workerSrc, "\nlet BED_LOOT = {}; const BED_ALIAS = " + JSON.stringify(BED_ALIAS) + ";\n" + "const BED_AC_TB = " + JSON.stringify(BED_AC_TB) + ";\n" + [bedMT, bedLootFill, bedChunkSeed, bedSpots, bedACAssembler].join("\n") + "\n", typeof JIG_SRC === "string" ? JIG_SRC : ""], { type: "text/javascript" }));
 
 const $ = id => document.getElementById(id);
 const fmt = n => n.toLocaleString("ko-KR");
@@ -842,10 +848,10 @@ const SR_KEYS = ["srOn", "srSh", "srShR", "srFo", "srFoR", "srBa", "srBaR", "srR
 function srSync() {
   $("srBox").hidden = !$("srOn").checked;
   const bOK = verOK(19); $("srBaRow").hidden = $("srBaHint").hidden = !bOK;
-  const lOK = (typeof MCV === "undefined" || MCV >= 16) && !(typeof ED !== "undefined" && ED);   // 1.13 전·베드락은 상자 아이템 계산 없음
+  const lOK = can("etc", "srItems");
   document.querySelectorAll("#srItems, #srBox .srrow.items, #srItHint").forEach(e => e.hidden = !lOK);
   if ($("srItRow")) $("srItRow").hidden = !lOK;
-  const rOK = (typeof MCV === "undefined" || MCV === 19 || MCV >= 22) && !(typeof ED !== "undefined" && ED);
+  const rOK = can("etc", "srPortal");
   $("srRpRow").hidden = $("srRpHint").hidden = $("srRpWRow").hidden = !rOK;
   document.querySelectorAll("#srBox .srrow").forEach(r => { const c = r.querySelector("input[type=checkbox]"); if (c) r.classList.toggle("off", !c.checked); });
   try { const o = {}; for (const k of SR_KEYS) { const el = $(k); o[k] = el.type === "checkbox" ? el.checked : el.value; } localStorage.setItem("srSet", JSON.stringify(o)); } catch (e) {}
@@ -858,8 +864,8 @@ function srConfig() {
   const num = (id, lo, hi, d) => Math.max(lo, Math.min(hi, Math.round(+$(id).value || d)));
   const sr = { sh: $("srSh").checked ? num("srShR", 1300, 3000, 1700) : 0, fo: $("srFo").checked ? num("srFoR", 16, 1000, 150) : 0,
     ba: verOK(19) && $("srBa").checked ? num("srBaR", 16, 1000, 150) : 0, itR: num("srItR", 50, 1000, 300),
-    rp: (MCV === 19 || MCV >= 22) && !ED && $("srRp").checked ? 1 : 0, rpN: num("srRpN", 0, 20, 0), rpW: $("srRpW").checked ? 1 : 0,
-    items: MCV < 16 || ED ? [] : SR_ITEMS.map((it, i) => ({ k: it.k, n: num("srN" + i, 1, 999, it.n), on: $("srI" + i).checked })).filter(it => it.on) };
+    rp: can("etc", "srPortal") && $("srRp").checked ? 1 : 0, rpN: num("srRpN", 0, 20, 0), rpW: $("srRpW").checked ? 1 : 0,
+    items: !can("etc", "srItems") ? [] : SR_ITEMS.map((it, i) => ({ k: it.k, n: num("srN" + i, 1, 999, it.n), on: $("srI" + i).checked })).filter(it => it.on) };
   if (!sr.sh && !sr.fo && !sr.ba && !sr.rp && !sr.items.length) return null;
   return sr;
 }
@@ -1055,18 +1061,19 @@ async function start() {
     R: Math.max(64, Math.min(5000, +$("radius").value || 500)), step: +$("step").value,
     cx: Math.round(+$("cx").value || 0), cz: Math.round(+$("cz").value || 0),
     spawn: $("center").value === "spawn" ? 1 : 0, fast: $("fast").checked ? 1500 : 0,
-    mode: $("mode").value === "random" ? "random" : "seq", dir: $("mode").value === "down" || $("mode").value === "big" ? -1 : 1, start: seedStart(), mcv: MCV, ed: ED, sr,
+    mode: $("mode").value === "random" ? "random" : "seq", dir: $("mode").value === "down" || $("mode").value === "big" ? -1 : 1, start: seedStart(), mcv: MCV, ed: ED, sr, bloot: ED ? BED_LOOT : null,
   };
   if (J264) { await l264Ready().catch(() => {}); cfg.l264 = l264Module; }   // 자바 26.4 상자 표 엔진을 일꾼에게도
   // 상자 아이템 조건이 있으면 조립식 구조물(고대 도시·시련의 회당·마을) 상자도 계산 (지금은 최신 버전 데이터만 있음)
   const needLoot = selS.some(id => id >= 300 && id < 320) || (sr && (sr.items.length || sr.rp));
-  if (needLoot && !ED && MCV === LATEST && typeof AC_DATA !== "undefined") {
+  if (needLoot && !ED && verIn({ j: "26.3~" }) && typeof AC_DATA !== "undefined") {
     setState(true, "Descargando datos de piezas de estructuras…");
-    const [tv, tt] = await Promise.all([jigsawData("village"), jigsawData("trial_chambers")]);
+    const [tv, tt] = await Promise.all([jigsawData(jigFile(5)), jigsawData(jigFile(25))]);
     cfg.jig = { 13: AC_DATA, 25: tt.d, 5: tv.d };
-  } else if (needLoot && MCV === 19) {   // 1.16.1: 마을만 (그 버전 설계도)
+  } else if (needLoot && ED && can("loot", 13)) cfg.bjig = await fetch("../jigsaw/" + jigFile(13) + ".json").then(r => r.json());
+  else if (needLoot && !ED && jigFile(5)) {   // 1.16.1: 마을만 (그 버전 설계도)
     setState(true, "Descargando datos de piezas de estructuras…");
-    cfg.jig = { 5: (await jigsawData("village_1_16")).d };
+    cfg.jig = { 5: (await jigsawData(jigFile(5))).d };
   }
   target = Math.max(1, Math.min(200, +$("target").value || 10));
   const nW = Math.max(1, Math.min(32, +$("threads").value || 4)); cfg.stride = nW;
@@ -2388,7 +2395,7 @@ function featTxt(hit) {
     const f = hit.flag, env = ["Mediana", "Desierto", "Jungla", "Pantano", "Montañas", "Océano", "Nether"][f & 15];
     const kind = (f & 32) ? `Portal gigante (forma ${f >> 8})` : `Tamaño normal (forma ${f >> 8})`;
     const where = (f & 16) ? ((f & 15) === 4 ? "Dentro de una montaña" : "Enterrado bajo tierra") : (f & 15) === 5 ? "Fondo del océano" : (f & 15) === 6 ? "Nether" : "En la superficie";
-    const conf = ED ? `<br><span class="d">Bedrock: el tamaño y si está enterrado coincidieron con 4 portales en ruinas de un mundo real. Los números de forma aún no se comprobaron.</span>` : MCV === LATEST ? `<br><span class="conf sure">Casi seguro</span><br><span class="d">Tamaño, forma, tipo y si está enterrado coincidieron con 98 portales en ruinas de un mundo real.</span>`
+    const conf = ED ? `<br><span class="d">Bedrock: el tamaño y si está enterrado coincidieron con 4 portales en ruinas de un mundo real. Los números de forma aún no se comprobaron.</span>` : verIn("26.3~") ? `<br><span class="conf sure">Casi seguro</span><br><span class="d">Tamaño, forma, tipo y si está enterrado coincidieron con 98 portales en ruinas de un mundo real.</span>`
       : MCV === 19 ? `<br><span class="conf sure">Casi seguro</span><br><span class="d">Forma, rotación y altura coincidieron con 8 portales en ruinas de un mundo 1.16.1 real.</span>` : "";
     return `<br><span class="d">${kind} · ${env} · ${where}</span>${conf}`;
   }
@@ -2881,7 +2888,21 @@ function bedACAssembler(D) {
     while (queue.length) proc(queue.shift(), false);
     // 사이트 평면도 형식 (자바 조립기와 같은 모양)
     const nm = t => "ancient_city/" + t;
-    return [c0, ...placed].filter(p => p.t !== 1).map(p => ({ el: p.e.length > 1 ? { t: "l", e: p.e.map(t => ({ t: "s", l: nm(t) })) } : { t: "s", l: nm(p.t) }, pos: p.P, rot: p.r, bb: p.box, depth: p.depth, jn: [] }));
+    const out = [c0, ...placed].filter(p => p.t !== 1).map(p => ({ el: p.e.length > 1 ? { t: "l", e: p.e.map(t => ({ t: "s", l: nm(t) })) } : { t: "s", l: nm(p.t) }, pos: p.P, rot: p.r, bb: p.box, depth: p.depth, jn: [] }));
+    out.ch = chests(lo, [c0, ...placed]); return out;
+  }
+  // 상자: 청크마다 놓이는 순서대로 센 번호 k → 씨앗 = 청크 MT의 k번째 값 >> 1 (월드 도시 20곳, 앞에 스컬크가 없는 상자 523개 모두 일치)
+  // D.C = {템플릿: [[x, y, z, 0=상자 1=얼음 상자 2=황금 사과가 고정된 상자]]}. u = 같은 청크에 스컬크가 먼저 놓여서 다를 수 있음
+  function chests(lo, pcs) {
+    const used = {}, fe = new Set(), o = [];
+    for (const p of pcs) {
+      if (p.t === 1) { fe.add((p.P[0] >> 4) + "," + (p.P[2] >> 4)); continue; }
+      for (const t of p.e) for (const [a, b, c, kind] of D.C[t] || []) {
+        const q = rot(a, c, p.r), x = p.P[0] + q[0], z = p.P[2] + q[1], k = (x >> 4) + "," + (z >> 4); used[k] = used[k] || 0;
+        o.push({ x, y: p.P[1] + b, z, kind, seed: bedChunkSeed(lo, x >> 4, z >> 4, used[k]++) >>> 1, u: fe.has(k) });
+      }
+    }
+    return o;
   }
   return { assemble, center };
 }
@@ -2923,15 +2944,12 @@ function jigsawLoot(st, D, x, z, rdq) {
   }
   return out.join("\n");
 }
-const LOOT_ST = new Set([5, 25, 13, 1, 2, 4, 7, 10, 11, 12, 14, 15, 18, 19, 21, 121, 26, 27]);
 let lastPieces = null;
-const PLAN_ST = new Set([5, 13, 25, 27, 19, 21, 121, 18]);
-const BED_PLAN = new Set([27, 18, 21, 121, 25, 13]);
 // 평면도·상자 버튼을 보여 줄지: 자바·베드락 공용 판단 (판마다 되는 구조물만 다름)
-function planOK(st) { return PLAN_ST.has(st) && (ED ? BED_PLAN.has(st) && MCV >= 0 && ((st !== 25 && st !== 13) || MCV_IDX === 8) : MCV === LATEST); }   // 베드락 시련의 회당은 최신판만 월드로 확인
+function planOK(st) { return can("plan", st); }
 // 베드락 시련의 회당: 자바 1.21.1 조각 데이터에서 빈 항아리 템플릿만 빠진 것 (월드 5개·회당 161곳 조각 전부 일치)
-const planTN = t => t === 25 && typeof ED !== "undefined" && ED ? "trial_chambers_bedrock" : PLAN_TN[t];
-function lootOK(st) { if (ED) return BED_LOOT_ST.has(st) && MCV_IDX === 8; return LOOT_ST.has(st) && MCV >= 16 && !(st === 12 && MCV < 22) && (MCV === LATEST || ![13, 5, 25].includes(st) || (st === 5 && MCV === 19)); }   // 베드락: 베드락 조각 배치로 그리는 평면도
+const planTN = st => jigFile(st) || PLAN_TN[st];
+function lootOK(st) { return can("loot", st); }
 function bedLootChests(st, x, z) {
   let list = bedSpots(mapState.lo, st, x, z).map(([tb, cx, cz, k, sx, sz]) => [tb, cx, undefined, cz, bedChunkSeed(mapState.lo, sx ?? cx >> 4, sz ?? cz >> 4, k) >>> 1]);
   if (st === 201 && hoverEx) {   // 던전: 그 던전을 다시 계산하면서 상자 자리·씨앗을 받음 (월드 던전 상자 115개 모두 일치)
@@ -2939,28 +2957,33 @@ function bedLootChests(st, x, z) {
     const n = hoverEx.bed_dchests(x, z), a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), n * 4).slice();
     list = []; for (let i = 0; i < n; i++) list.push(["simple_dungeon", a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3] >>> 0]);
   }
-  return list.map(([tb, cx, cy, cz, seed]) => {
+  return list.map(bedChest);
+}
+function bedChest([tb, cx, cy, cz, seed]) {
     const c = { t: "chests/" + tb, x: cx, z: cz, items: new Map(), rar: new Map() }; if (cy !== undefined) c.y = cy;
     for (const it of bedLootFill(tb, seed)) {
       let id = BED_ALIAS[it.id] || it.id.replace(/^record_/, "music_disc_"), name = koItem(id);
-      if (it.ench) { id = "enchanted_book"; name = koItem(id) + " (el encantamiento lo decide el juego al abrir — no se puede predecir)"; }
+      if (it.ench) { if (id === "book") id = "enchanted_book"; name = koItem(id) + (it.en ? ` (${koEnch(it.en[0])} ${ROMAN[it.en[1]]})` : " (el encantamiento lo decide el juego al abrir — no se puede predecir)"); }
+      if (it.potion === "strong_regeneration") name += ` (${(typeof KO !== "undefined" && KO.f.regeneration) || EFFECT_KO.regeneration} II)`;
       if (it.potion === "water_breathing") name = "Poción de respiración acuática";
       if (id === "goat_horn" && it.data !== undefined) name += ` (${["Reflexión", "Canto", "Búsqueda", "Sentimiento"][it.data] || it.data})`;
-      c.items.set(name, (c.items.get(name) || 0) + it.count); c.rar.set(name, itemRarity(id, false));
+      c.items.set(name, (c.items.get(name) || 0) + it.count); c.rar.set(name, itemRarity(id, !!it.ench && id !== "enchanted_book"));
     }
     return c;
-  });
+}
+// 베드락 고대 도시: 조각을 맞추면서 구한 상자 자리·씨앗으로 내용물 계산 (도시 중심 2번의 상자는 황금 사과 1개로 고정)
+function bedACLoot(ch) {
+  return ch.map(q => { if (q.kind < 2) return bedChest([BED_AC_TB[q.kind], q.x, q.y, q.z, q.seed]);
+    const n = koItem("golden_apple"); return { t: "chests/ancient_city", x: q.x, y: q.y, z: q.z, items: new Map([[n, 1]]), rar: new Map([[n, itemRarity("golden_apple", false)]]) }; });
 }
 async function lootChests(st, x, z) {
   if (J264) await l264Ready().catch(() => {});
-  if (typeof ED !== "undefined" && ED) { if (st === 25 || st === 13) { lastPieces = await planPieces(st, x, z); return []; } return bedLootChests(st, x, z); }   // 베드락 회당: 평면도 조각만 (상자 내용물은 아직)
+  if (typeof ED !== "undefined" && ED) { if (st === 25 || st === 13) { lastPieces = await planPieces(st, x, z); return st === 13 && lootOK(13) ? bedACLoot(lastPieces.ch) : []; } return bedLootChests(st, x, z); }   // 베드락 회당: 평면도 조각만 (상자 내용물은 아직)
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
   const rdq = q => { const u = new Uint8Array(hoverEx.memory.buffer, q); let n = 0; while (u[n]) n++; return new TextDecoder().decode(u.slice(0, n)); };
   let txt;
   if (st === 13) txt = ancientCityLoot(x, z, rdq);
-  else if (st === 19 && MCV === 19) { const d = await jigsawData("bastion_1_16"); hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); txt = jigsawLoot(19, d, x, z, rdq); }
-  else if (st === 5 && MCV === 19) { const d = await jigsawData("village_1_16"); hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); txt = jigsawLoot(5, d, x, z, rdq); }
-  else if ((st === 5 || st === 25 || st === 19) && MCV === LATEST) { const d = await jigsawData(st === 5 ? "village" : st === 19 ? "bastion" : "trial_chambers"); hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); txt = jigsawLoot(st, d, x, z, rdq); }
+  else if ((st === 5 || st === 25 || st === 19) && jigFile(st)) { const d = await jigsawData(jigFile(st)); hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); txt = jigsawLoot(st, d, x, z, rdq); }
   else if (J264 && st === 4 && l264Ex) txt = l264Read(l264Ex, l264Ex.igloo(mapState.lo, mapState.hi, x, z));   // 이글루 26.4 표 (음반 Flurry)
   else txt = rdq(hoverEx.loot_struct(st === 121 ? 21 : st, x, z, 60));
   const chests = [];
@@ -3024,8 +3047,9 @@ async function lootHtml(st, x, z) {
   const mn = chests.filter(minor);
   if (mn.length) h += `<details><summary class="d">Vasijas decoradas y dispensadores ${mn.length}</summary>${mn.map(one).join("")}</details>`;
   if (st === 27) h += `<p class="d">Algunos cofres de la fortaleza pueden estar mal.</p>`;
+  if (ED && st === 13) h += `<p class="d">Los cofres de un chunk donde primero se colocó sculk pueden tener otro contenido.</p>`;
   if (ED && st === 201) h += `<p class="d">Los cofres de mazmorra pueden faltar o fallar si el cálculo del terreno difiere un poco del real (coincidieron los 115 cofres de mundos reales).</p>`;
-  if (ED) h += `<p class="d">Bedrock: el contenido coincidió con cofres abiertos en mundos reales. El encantamiento del libro encantado lo elige el juego al abrir el cofre, así que no se puede predecir. Los cofres ya abiertos o rotos pueden ser distintos.</p>`;
+  if (ED) h += `<p class="d">Bedrock: el contenido coincidió con cofres abiertos en mundos reales. Los encantamientos de libros y equipo los elige el juego al abrir el cofre, así que no se pueden predecir. Los cofres ya abiertos o rotos pueden ser distintos.</p>`;
   if (st === 15) h += `<p class="d">Los cofres de vagoneta de las minas cambian según el terreno cercano, como cuevas y agua, así que en pruebas con mundos reales solo coincidieron unos 3 de cada 4.</p>`;
   if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "Ciudad antigua" : "Cámaras de desafío"} cofres ${chests.length} (coordenadas en x, y, z). Los cofres ya abiertos o rotos pueden ser distintos.</p>`;
   if (st === 5) h += `<p class="d">Cofres de la aldea  ${chests.length} (coordenadas en x, y, z). Las aldeas siguen la altura del suelo, así que en colinas empinadas la posición o el contenido pueden estar mal. Los cofres de chunks donde se colocaron antes árboles o flores también pueden estar mal.</p>`;
@@ -3714,7 +3738,7 @@ function rpTxt(hit) {
   return `<br><span class="d">Portal Y ${r.y} · ${RP_VP[r.vp]}</span><br><b>Marco: ${t}</b>${rk}`;
 }
 function edNote(st, hit) {
-  if (st === 13 && MCV_IDX === 8) return '<br><span class="conf sure">Casi seguro</span><br><span class="d">Ciudad antigua de Bedrock: si se genera o no coincidió en los 231 sitios comprobados en mundos reales. El plano coincidió con el 99,7 % de las piezas en mundos reales</span>';
+  if (st === 13 && lootOK(13)) return '<br><span class="conf sure">Casi seguro</span><br><span class="d">Ciudad antigua de Bedrock: si se genera o no coincidió en los 231 sitios comprobados en mundos reales. El plano coincidió con el 99,7 % de las piezas en mundos reales. El contenido coincidió en 521 de 523 cofres de mundos reales (sin contar los chunks donde primero se colocó sculk)</span>';
   if (st === 19) return '<br><span class="d">Confirmado con un mundo Bedrock real.</span>';
   if (st === 208) return '<br><span class="d">El orden de los portales en Bedrock se comprobó con un mundo. En los portales exteriores enlazados, 10 de 11 portales del mundo coinciden a menos de 10 bloques.</span>';
   if (st === 209) return '<br><span class="d">En Bedrock, la posición de los portales exteriores suele coincidir a menos de 10 bloques (10 de 11 portales del mundo). A veces puede desviarse unos 30 bloques.</span>';
@@ -3907,8 +3931,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.32.1";
+const SITE_VER = "1.33.0";
 const CHANGELOG = [
+  ["1.33.0", "2026-12-22", ["Contenido de los cofres de la Ciudad antigua en Bedrock (lista de cofres, plano y condiciones de cofres del buscador)", "Corregido el disco que faltaba en los cofres del sótano de los Iglús en Bedrock, incluido desde la 26.70", "La versión más reciente de Bedrock pasa a mostrarse como 26.71", "Información de cofres de Bedrock actualizada en la guía de botín y en la página de precisión"]],
   ["1.32.1", "2026-12-22", ["Política de privacidad añadida en 6 idiomas (japonés, alemán, español, francés, portugués y ruso)", "Política de privacidad ampliada: datos que se envían a Google al cargar las fuentes y el script de anuncios, datos guardados en el navegador y contacto por correo electrónico"]],
   ["1.32.0", "2026-12-22", ["Página de precisión actualizada: añadidos resultados de Ciudades antiguas en Java y Bedrock, Cámaras de desafío, bordes de biomas y fósiles, y como puntos débiles los planos de aldeas en Java y los cofres cerca de sculk", "Página de precisión añadida en 7 idiomas más"]],
   ["1.31.3", "2026-12-22", ["Historial de actualizaciones: redacción unificada e historial completo en 7 idiomas más"]],
@@ -4013,19 +4038,18 @@ $("clog").querySelector(".clx").onclick = () => $("clog").close();
 $("clog").addEventListener("click", e => { if (e.target === $("clog")) $("clog").close(); });
 // ---------- 버전 선택 ----------
 // 구조물·기능이 처음 나온 버전 (cubiomes 버전 번호: 11=1.8, 12=1.9, 14=1.11, 16=1.13, 17=1.14, 19=1.16.1, 21=1.17, 22=1.18, 23=1.19, 25=1.20, 26=1.21, 35=26.3)
-var MIN_VER = { 213: 22, 100: 22, 209: 12, 305: 25, 324: 17, 326: 17, 13: 23, 25: 26, 24: 25, 26: 35, 19: 19, 20: 19, 12: 19, 11: 19, 17: 21, 10: 17, 9: 14, 21: 12, 121: 12, 22: 12, 207: 12, 208: 12, 7: 16, 6: 16, 14: 16, 4: 12, 200: 22, 201: 22, 202: 22, 203: 22, 204: 22, 210: 22, 211: 22, 212: 22 };
-var MCV = 35, MCV_IDX = 0, LATEST = 35, TERRAIN_MIN = 22, ED = 0;
+var MCV = 35, MCV_IDX = VER_DEFAULT, ED = 0;   // MCV: 계산 엔진의 버전 번호, MCV_IDX: 고른 버전의 id (VERS)
 // 베드락: 바이옴·지형은 자바와 같고 구조물 자리만 베드락 방식. 아직 못 맞춘 것은 숨김
-var BED_HIDE = new Set([210, 211, 212, 20]);
-function verOK(st) { if (typeof ED !== "undefined" && ED && (BED_HIDE.has(st) || (st >= 300 && st < 320 && (MCV_IDX !== 8 || st >= 307)))) return false;   // 베드락 최신: 묻힌 보물·피라미드·전초기지에 나오는 아이템만
-  if (st >= 300 && st < 400 && typeof MCV !== "undefined" && MCV < 16) return false; return !MIN_VER || MCV >= (MIN_VER[st] || 0); }
-function terrainOK() { return MCV >= TERRAIN_MIN; }
-const BED_JAVA = { 8: 0, 9: 2, 10: 3, 11: 9, 12: 4 }, BED_NAME = { 8: "26.60 (más reciente)", 9: "1.21.0 ~ 1.21.4x", 10: "1.20.x", 11: "1.19.x", 12: "1.18.x" };   // 베드락 목록 번호 → 지형을 빌려 올 자바 번호
+function verOK(st) { return can("show", st); }
+function terrainOK() { return can("etc", "terrain"); }
+const VER_WORD = {"j": "Java", "b": "Bedrock", "latest": " (más reciente)", "run": " (speedrun)", "bl": "Edición Bedrock ", "jl": "Edición Java "};   // 버전 이름에 붙는 말
+const verOptText = V => VER_WORD[V.ed] + " " + V.n + (V.tag ? VER_WORD[V.tag] : "");
+$("mcVer").innerHTML = ["j", "b"].map(e => `<optgroup label="${VER_WORD[e]}">` + VERS.filter(V => V.ed === e).map(V => `<option value="${V.id}">${verOptText(V)}</option>`).join("") + "</optgroup>").join("");
 async function setVersion(idx, reopen) {
-  await ready; MCV_IDX = idx; J264 = idx === 13; ED = idx >= 8 && idx <= 12 ? 1 : 0; MCV = mainEx.mc_const(ED ? BED_JAVA[idx] : J264 ? 0 : idx); if (MCV < 0) { MCV = LATEST; MCV_IDX = 13; ED = 0; J264 = true; }   // 13 = 자바 26.4 (지형은 26.3과 같은 계산, 바뀐 상자 표만 따로). 베드락 옛 버전 지형 = 같은 시기 자바 (월드 대조)
+  await ready; VER = VERS.find(V => V.id === idx) || VERS.find(V => V.id === VER_DEFAULT); MCV_IDX = VER.id; ED = VER.ed === "b" ? 1 : 0; J264 = !!VER.l264; MCV = mainEx.mc_const(VER.mc); BED_LOOT = bedTables();
   if (J264) l264Ready().catch(() => {});
   try { localStorage.setItem("mcVer", MCV_IDX); } catch (e) {}
-  $("mcVer").value = MCV_IDX; $("verText").textContent = ED ? "Edición Bedrock " + BED_NAME[MCV_IDX] : "Edición Java " + $("mcVer").selectedOptions[0].textContent.replace("Java ", "").replace(/ \(.*\)/, "");
+  $("mcVer").value = MCV_IDX; $("verText").textContent = ED ? VER_WORD.bl + VER.n + (VER.tag ? VER_WORD[VER.tag] : "") : VER_WORD.jl + VER.n;
   mainEx.set_mcv(MCV); mainEx.set_ed(ED); if (hoverEx) { hoverEx.set_mcv(MCV); hoverEx.set_ed(ED); }
   if (typeof slimeCache !== "undefined") slimeCache.clear();
   for (const w of mapWorkers) w.postMessage({ type: "mcv", v: MCV, ed: ED });
@@ -4160,7 +4184,7 @@ let lastView = null; try { lastView = JSON.parse(localStorage.getItem("lastView"
     const r = new Uint32Array(2); crypto.getRandomValues(r);
     $("mapSeed").value = BigInt.asIntN(64, (BigInt(r[1]) << 32n) | BigInt(r[0])).toString();
   } }
-{ let vi = 13; try { const v = localStorage.getItem("mcVer"); if (v !== null) vi = +v || 0; } catch (e) {} setVersion(vi, false); }   // 처음 온 사람은 최신(자바 26.4)
+{ let vi = VER_DEFAULT; try { const v = localStorage.getItem("mcVer"); if (v !== null) vi = +v || 0; } catch (e) {} setVersion(vi, false); }   // 처음 온 사람은 최신(자바 26.4)
 // 보던 차원·위치는 지도를 처음 열 때 바로 적용 (오버월드를 먼저 그렸다가 바꾸지 않게)
 { const hs = readHash() || lastView;
   if (hs) { if ([0, -1, 1].includes(hs.d) && hs.d !== mapState.dim) setDim(hs.d); mapState.initView = hs; } }
