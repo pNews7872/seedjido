@@ -639,6 +639,19 @@ function jigLines(st, lo, hi, x, z) {
   }
   return out.join(String.fromCharCode(10)).split(String.fromCharCode(10));
 }
+// 베드락 폐허가 된 차원문: 틀과 상자 흑요석. 어림인 곳은 뺌
+function bedRpList(lo, hi, cx, cz, R) {
+  ex.set_seed_dim(lo, hi, MC, 0);
+  const n = srect(ex, 11, cx - R, cz - R, cx + R, cz + R, 512), out = []; if (n <= 0) return out;
+  const a = I32().slice(ex.rect_ptr() >> 2, (ex.rect_ptr() >> 2) + n * 4);
+  ex.set_seed_dim(lo, hi, ex.mc_wd(), 0);
+  for (let i = 0; i < n; i++) {
+    const x = a[i * 4], z = a[i * 4 + 2], d = Math.hypot(x - cx, z - cz); if (d > R) continue;
+    const y = ex.bed_oportal(x, z), o = I32().slice(ex.out_ptr() >> 2, (ex.out_ptr() >> 2) + 20); if (!o[15] || o[11] >= 99) continue;
+    out.push({ st: 11, x, z, d, f: [o[11], y, o[12], o[10] === 5 ? 4 : 0, 0], lines: bedLootFill("ruined_portal", o[5] >>> 0).map(it => "I|" + (BED_ALIAS[it.id] || it.id) + "|" + it.count + "|") });
+  }
+  ex.set_seed_dim(lo, hi, MC, 0); return out;
+}
 function lootList(lo, hi, cx, cz, R) {
   ex.set_seed_dim(lo, hi, MC, 0);
   const key = lo + ":" + hi + ":" + R + ":" + MC + ":" + (lx ? 1 : 0); let list = lootCache.get(key);
@@ -730,11 +743,11 @@ function srCheck(lo, hi, cx, cz) {
     const o = ex.out_ptr() >> 2, m = I32(); cols.unshift({ x: m[o + 90], z: m[o + 91], d });
   }
   if (s.rp) {   // 폐허가 된 차원문 틀: (필요한 흑요석 - 그 차원문 상자 흑요석)이 가장 적은 것
-    const list = lootList(lo, hi, cx, cz, s.itR); let best = null;
-    ex.set_seed_dim(lo, hi, MC, 0);
+    const list = cfg.ed ? bedRpList(lo, hi, cx, cz, s.itR) : lootList(lo, hi, cx, cz, s.itR); let best = null;
+    if (!cfg.ed) ex.set_seed_dim(lo, hi, MC, 0);
     for (const L of list) { if (L.st !== 11) continue;
-      const need = ex.rp_frame(L.x, L.z); if (need < 0 || need >= 99) continue;
-      const o = I32(), q = ex.out_ptr() >> 2, y = o[q + 100], cry = o[q + 104], vp = o[q + 101], risk = o[q + 113];
+      const need = cfg.ed ? L.f[0] : ex.rp_frame(L.x, L.z); if (need < 0 || need >= 99) continue;
+      const o = I32(), q = ex.out_ptr() >> 2, [y, cry, vp, risk] = cfg.ed ? L.f.slice(1) : [o[q + 100], o[q + 104], o[q + 101], o[q + 113]];
       if (s.rpW && vp === 4) continue;   // 물 밑 차원문 빼기
       let ob = 0; for (const l of L.lines) { const f = l.split("|"); if (f[0] === "I" && f[1].replace("minecraft:", "") === "obsidian") ob += +f[2] || 1; }
       const left = Math.max(0, need - ob);
@@ -907,13 +920,18 @@ const SR_ITEMS = [ { k: "flint_and_steel", n: 1, on: 1 }, { k: "obsidian", n: 2,
 function srItemName(k) { return (typeof koItem === "function" && koItem(k)) || k; }
 $("srItems").innerHTML = SR_ITEMS.map((it, i) => `<div class="srrow"><label><input type="checkbox" id="srI${i}"${it.on ? " checked" : ""}> ${srItemName(it.k)}</label><span><input type="number" id="srN${i}" min="1" max="64" value="${it.n}"> 개 이상</span></div>`).join("");
 const SR_KEYS = ["srOn", "srSh", "srShR", "srFo", "srFoR", "srBa", "srBaR", "srRp", "srRpN", "srRpW", "srItR", ...SR_ITEMS.flatMap((it, i) => ["srI" + i, "srN" + i])];
+const SR_BED = [' 칸 안', '아래 반경 안의 폐허가 된 차원문 중, 틀의 빈칸과 우는 흑요석 자리를 그 차원문 상자의 흑요석으로 채우고도 남는 빈칸이 이 개수 이하인 것을 찾아요. 틀의 모서리 4칸은 없어도 켜져서 세지 않아요. 결과가 어림인 차원문은 건너뛰어요. 베드락은 26.71부터 계산해요.'];   // 베드락: 반경 뒤 글자, 안내
 function srSync() {
   $("srBox").hidden = !$("srOn").checked;
   const bOK = verOK(19); $("srBaRow").hidden = $("srBaHint").hidden = !bOK;
   const lOK = can("etc", "srItems");
   document.querySelectorAll("#srItems, #srBox .srrow.items, #srItHint").forEach(e => e.hidden = !lOK);
-  if ($("srItRow")) $("srItRow").hidden = !lOK;
-  const rOK = can("etc", "srPortal");
+  const rOK = can("etc", "srPortal"), row = $("srItRow"), hint = $("srRpHint");
+  if (row) {
+    row.hidden = !lOK && !rOK; const b = row.querySelector("b"), u = row.querySelector("span").lastChild;
+    if (!row._t) row._t = [b.textContent, u.data, hint.innerHTML];
+    b.textContent = lOK ? row._t[0] : SBY[11].name; u.data = lOK ? row._t[1] : SR_BED[0]; hint.innerHTML = lOK ? row._t[2] : SR_BED[1];
+  }
   $("srRpRow").hidden = $("srRpHint").hidden = $("srRpWRow").hidden = !rOK;
   document.querySelectorAll("#srBox .srrow").forEach(r => { const c = r.querySelector("input[type=checkbox]"); if (c) r.classList.toggle("off", !c.checked); });
   try { const o = {}; for (const k of SR_KEYS) { const el = $(k); o[k] = el.type === "checkbox" ? el.checked : el.value; } localStorage.setItem("srSet", JSON.stringify(o)); } catch (e) {}
@@ -2382,6 +2400,9 @@ function structY(hit) {
   if (st === 207) return '<br><span class="d">흑요석 기둥 위치·높이는 베드락 월드로 확인했어요.</span>';
   if (st === 208) return { y: 75, note: "고정" };
   if (st === 209) return { y, note: "근사" };
+  if (st === 12 && ED && lootOK(12) && hoverEx) { hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), -1); return { y: hoverEx.bed_nportal(x, z), note: "차원문 밑바닥" }; }
+  if (st === 11 && ED && lootOK(11) && hoverEx) { hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0); return { y: hoverEx.bed_oportal(x, z), note: "차원문 밑바닥" }; }
+  if (st === 11 && ED) return { y: null, note: "계산 안 됨" };
   if (st === 12) return { y: null, note: "계산 안 됨" };
   if (y !== undefined && y !== NOY) return { y, note: st === 18 || st === 102 || st === 15 || st === 100 ? "근사" : "근사" };
   if (mapState.dim !== 0 || !hoverEx) return { y: null, note: "" };
@@ -2429,7 +2450,7 @@ function subTxt(hit) {
 }
 // 자바·베드락 공용 정보 글: 판마다 다른 건 (1) 그 정보가 그 판에서 계산되는지(flagOK) (2) 정확도 설명(자바는 J(...), 베드락은 edNote)뿐
 const J = s => ED ? "" : s;
-const JAVA_ONLY_FLAG = new Set([12, 20]);   // 난파선 종류·폐허 차원문 모양·마른 가스트: 자바 계산만 있음 (마을 종류·이글루 지하실·보루 종류는 베드락도 계산)
+const JAVA_ONLY_FLAG = new Set([20]);   // 난파선 종류·폐허 차원문 모양·마른 가스트: 자바 계산만 있음 (마을 종류·이글루 지하실·보루 종류는 베드락도 계산)
 function flagOK(st) { return !ED || !JAVA_ONLY_FLAG.has(st); }
 /* 자바 요새: 몬스터 생성기 (좀벌레)에서 엔드 차원문 가운데까지 (차원문 방 구조로 계산, 실제 월드 2곳 일치) */
 function portalTxt(hit) {
@@ -2461,7 +2482,7 @@ function featTxt(hit) {
     const f = hit.flag, env = ["보통", "사막", "정글", "늪", "산", "바다", "네더"][f & 15];
     const kind = (f & 32) ? `거대 차원문 (${f >> 8}번 모양)` : `보통 크기 (${f >> 8}번 모양)`;
     const where = (f & 16) ? ((f & 15) === 4 ? "산속" : "땅속에 묻힘") : (f & 15) === 5 ? "바다 밑바닥" : (f & 15) === 6 ? "네더" : "땅 위";
-    const conf = ED ? `<br><span class="d">베드락: 실제 월드의 폐허 차원문 4개와 크기·묻힘 여부가 맞았어요. 모양 번호는 아직 대조하지 않았어요.</span>` : verIn("26.3~") ? `<br><span class="conf sure">거의 확실</span><br><span class="d">실제 월드의 폐허 차원문 98개와 크기·모양·종류·묻힘 여부까지 모두 맞았어요.</span>`
+    const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 네더의 폐허 차원문: 실제 월드 59개와 자리·모양·높이가 모두 맞았어요. 상자 내용물은 59개 중 55개가 맞아요. 보루와 겹치거나 주변 땅이 울퉁불퉁한 곳은 다를 수 있어요.</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 오버월드의 폐허 차원문: 실제 월드 359개와 자리·모양이 모두 맞았고, 높이는 349개, 상자 내용물은 350개가 맞았어요. 동굴이나 물가 옆에서는 드물게 다를 수 있어요.</span>` : ED ? `<br><span class="d">베드락: 실제 월드의 폐허 차원문 4개와 크기·묻힘 여부가 맞았어요. 모양 번호는 네더에 있는 차원문만 대조했어요.</span>` : verIn("26.3~") ? `<br><span class="conf sure">거의 확실</span><br><span class="d">실제 월드의 폐허 차원문 98개와 크기·모양·종류·묻힘 여부까지 모두 맞았어요.</span>`
       : MCV === 19 ? `<br><span class="conf sure">거의 확실</span><br><span class="d">1.16.1 실제 월드의 폐허 차원문 8개와 모양·회전·높이까지 맞았어요.</span>` : "";
     return `<br><span class="d">${kind} · ${env}형 · ${where}</span>${conf}`;
   }
@@ -3121,6 +3142,14 @@ function bedLootChests(st, x, z) {
     hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
     const n = hoverEx.bed_dchests(x, z), a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), n * 4).slice();
     list = []; for (let i = 0; i < n; i++) list.push(["simple_dungeon", a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3] >>> 0]);
+  }
+  if (st === 11 && hoverEx) {   // 오버월드의 폐허가 된 차원문 (월드 상자 359개: 자리 모두, 높이 349개, 씨앗 350개 일치)
+    hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0); hoverEx.bed_oportal(x, z);
+    const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 9); list = [["ruined_portal", a[6], a[7], a[8], a[5] >>> 0]];
+  }
+  if (st === 12 && hoverEx) {   // 네더의 폐허가 된 차원문: 네더 지형까지 계산해서 상자 자리·씨앗을 받음 (월드 상자 59개: 자리·높이 모두, 씨앗 55개 일치)
+    hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), -1); hoverEx.bed_nportal(x, z);
+    const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 9); list = [["ruined_portal", a[6], a[7], a[8], a[5] >>> 0]];
   }
   if (st === 27 || st === 18 || st === 21 || st === 121) list = bedPieceChests(st, structPieces(st, x, z), mapState.lo);
   return list.map(bedChest);
@@ -3908,14 +3937,24 @@ function rpInfo(ex, x, z) {
   const r = ex.rp_frame(x, z); if (r < 0) return null; const o = new Int32Array(ex.memory.buffer, ex.out_ptr(), 128);
   return { need: r, y: o[100], vp: o[101], t: o[102], cry: o[104], ok: o[105], risk: o[113] };
 }
+function rpNeedTxt(r) { return r.need >= 99 ? "쓰러진 틀이라 새로 쌓아야 해요" : r.need === 0 ? "바로 켤 수 있어요" : `흑요석 ${r.need}개 더 있으면 켤 수 있어요${r.cry ? ` (우는 흑요석 ${r.cry}개 자리 포함)` : ""}`; }
+// 베드락: 우는 흑요석이 되는 자리까지 엔진이 계산 (bed_oportal의 11 필요한 개수, 12 우는 흑요석, 15 확실한지)
+function bedRpTxt(hit) {
+  if (hit.st !== 11 || !can("etc", "srPortal") || !hoverEx || mapState.dim !== 0) return "";
+  hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0); hoverEx.bed_oportal(hit.x, hit.z);
+  const o = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 20), need = o[11];
+  return `<br><b>틀: ${rpNeedTxt({ need, cry: o[12] })}</b>${need < 99 && !o[15] ? '<br><span class="d">차원문에 닿은 땅이 돌인지 흙인지에 따라 달라질 수 있는 어림값이에요</span>' : ""}`;
+}
 function rpTxt(hit) {
+  if (ED) return bedRpTxt(hit);
   if (hit.st !== 11 || !flagOK(11) || !mainEx || !mainEx.rp_frame || mapState.dim !== 0) return "";
   mainEx.set_seed(mapState.lo, mapState.hi, MCV); const r = rpInfo(mainEx, hit.x, hit.z); if (!r) return "";
-  const t = r.need >= 99 ? "쓰러진 틀이라 새로 쌓아야 해요" : r.need === 0 ? "바로 켤 수 있어요" : `흑요석 ${r.need}개 더 있으면 켤 수 있어요${r.cry ? ` (우는 흑요석 ${r.cry}개 자리 포함)` : ""}`;
+  const t = rpNeedTxt(r);
   const rk = r.risk && r.need < 99 ? `<br><span class="d">네더랙이 흘러내리면서 흑요석이 최대 ${r.risk}개 더 없어질 수 있어요</span>` : "";
   return `<br><span class="d">차원문 Y ${r.y} · ${RP_VP[r.vp]}</span><br><b>틀: ${t}</b>${rk}`;
 }
 function edNote(st, hit) {
+  if (st === 12 || (st === 11 && lootOK(11))) return "";   // 설명은 subTxt에 있음
   if (st === 13 && lootOK(13)) return '<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 고대 도시: 있고 없음이 실제 월드 231곳과 모두 일치. 평면도는 실제 월드 조각 99.7%와 일치. 상자 내용물은 실제 월드 상자 523개 중 521개와 일치 (스컬크가 먼저 놓인 청크 제외)</span>';
   if (st === 19 && planOK(19)) return '<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 보루: 종류와 평면도가 실제 월드와 모두 일치 (종류 131곳, 평면도 88곳의 조각 5,731개). 상자 내용물도 꺼내 본 663개 모두 일치</span>';
   if (st === 19) return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
@@ -4109,8 +4148,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.40.0";
+const SITE_VER = "1.41.0";
 const CHANGELOG = [
+  ["1.41.0", "2026-12-23", ["베드락 26.71 폐허가 된 차원문 상자 내용물 추가 (오버월드 359개 중 350개, 네더 59개 중 55개 일치)", "베드락 26.71 폐허가 된 차원문 높이 추가 (오버월드 359개 중 349개, 네더 59개 모두 일치)", "베드락 26.71 폐허가 된 차원문의 점화에 필요한 추가 흑요석 개수 표시, 스피드런 조건에 추가 (처음 보는 시드 2개에서 73곳 중 59곳 일치. 어림으로 표시되는 19곳을 빼면 54곳 중 49곳)", "베드락 네더의 땅과 동굴 모양을 계산하는 방법을 찾아 정확도 기록에 추가", "베드락 오버월드 폐허가 된 차원문에 자바 방식으로 계산한 높이와 흑요석 개수가 나오던 문제 수정"]],
   ["1.40.0", "2026-12-23", ["베드락 26.71 보루 잔해 평면도 추가 (시드 2개의 88곳, 조각 5,731개 모두 일치)", "베드락 26.71 보루 잔해 상자 내용물 추가 (상자 663개의 자리 모두 일치, 꺼내 본 663개는 내용물까지 모두 일치)", "상자 내용물 보는 법과 예측 정확도 기록에 베드락 보루 잔해 추가"]],
   ["1.39.0", "2026-12-23", ["베드락 평면도에 이어진 주변 구조물 같이 보기 추가 (26.71의 고대 도시, 시련의 회당, 마을, 폐광. 지하 요새는 모든 버전). 합쳐진 상자 목록도 함께 표시", "자바·베드락 평면도에서 폐광을 거쳐 이어진 구조물이 일부 빠지던 문제 수정"]],
   ["1.38.0", "2026-12-22", ["얼음 동굴 바이옴 추가 (자바 26.4, 베드락 26.71의 지도, 땅속 보기, 동굴 입구, 시드 찾기)", "자바 26.4에서 지하 요새 일부의 위치가 1청크 이상 다르던 문제 수정 (공식 서버의 생성 코드와 비교한 136곳 모두 일치)", "자바 26.4의 바이옴 계산을 게임과 똑같이 맞춤 (오버월드·네더·엔드 60,000곳 모두 일치). 바이옴 경계에서 구조물이 빠지거나 실제로 없는 곳에 표시되던 문제도 줄어듦", "베드락 26.71의 땅속 바이옴 계산을 게임과 맞춤 (새 시드 월드의 블록 400,000곳 중 399,995곳 일치). 얼음 동굴 근처에서 실제로 없는 난파선, 바다 유적, 마을이 표시되고 땅에 묻힌 보물 일부가 빠지던 문제 수정"]],

@@ -639,6 +639,19 @@ function jigLines(st, lo, hi, x, z) {
   }
   return out.join(String.fromCharCode(10)).split(String.fromCharCode(10));
 }
+// 베드락 폐허가 된 차원문: 틀과 상자 흑요석. 어림인 곳은 뺌
+function bedRpList(lo, hi, cx, cz, R) {
+  ex.set_seed_dim(lo, hi, MC, 0);
+  const n = srect(ex, 11, cx - R, cz - R, cx + R, cz + R, 512), out = []; if (n <= 0) return out;
+  const a = I32().slice(ex.rect_ptr() >> 2, (ex.rect_ptr() >> 2) + n * 4);
+  ex.set_seed_dim(lo, hi, ex.mc_wd(), 0);
+  for (let i = 0; i < n; i++) {
+    const x = a[i * 4], z = a[i * 4 + 2], d = Math.hypot(x - cx, z - cz); if (d > R) continue;
+    const y = ex.bed_oportal(x, z), o = I32().slice(ex.out_ptr() >> 2, (ex.out_ptr() >> 2) + 20); if (!o[15] || o[11] >= 99) continue;
+    out.push({ st: 11, x, z, d, f: [o[11], y, o[12], o[10] === 5 ? 4 : 0, 0], lines: bedLootFill("ruined_portal", o[5] >>> 0).map(it => "I|" + (BED_ALIAS[it.id] || it.id) + "|" + it.count + "|") });
+  }
+  ex.set_seed_dim(lo, hi, MC, 0); return out;
+}
 function lootList(lo, hi, cx, cz, R) {
   ex.set_seed_dim(lo, hi, MC, 0);
   const key = lo + ":" + hi + ":" + R + ":" + MC + ":" + (lx ? 1 : 0); let list = lootCache.get(key);
@@ -730,11 +743,11 @@ function srCheck(lo, hi, cx, cz) {
     const o = ex.out_ptr() >> 2, m = I32(); cols.unshift({ x: m[o + 90], z: m[o + 91], d });
   }
   if (s.rp) {   // 폐허가 된 차원문 틀: (필요한 흑요석 - 그 차원문 상자 흑요석)이 가장 적은 것
-    const list = lootList(lo, hi, cx, cz, s.itR); let best = null;
-    ex.set_seed_dim(lo, hi, MC, 0);
+    const list = cfg.ed ? bedRpList(lo, hi, cx, cz, s.itR) : lootList(lo, hi, cx, cz, s.itR); let best = null;
+    if (!cfg.ed) ex.set_seed_dim(lo, hi, MC, 0);
     for (const L of list) { if (L.st !== 11) continue;
-      const need = ex.rp_frame(L.x, L.z); if (need < 0 || need >= 99) continue;
-      const o = I32(), q = ex.out_ptr() >> 2, y = o[q + 100], cry = o[q + 104], vp = o[q + 101], risk = o[q + 113];
+      const need = cfg.ed ? L.f[0] : ex.rp_frame(L.x, L.z); if (need < 0 || need >= 99) continue;
+      const o = I32(), q = ex.out_ptr() >> 2, [y, cry, vp, risk] = cfg.ed ? L.f.slice(1) : [o[q + 100], o[q + 104], o[q + 101], o[q + 113]];
       if (s.rpW && vp === 4) continue;   // 물 밑 차원문 빼기
       let ob = 0; for (const l of L.lines) { const f = l.split("|"); if (f[0] === "I" && f[1].replace("minecraft:", "") === "obsidian") ob += +f[2] || 1; }
       const left = Math.max(0, need - ob);
@@ -907,13 +920,18 @@ const SR_ITEMS = [ { k: "flint_and_steel", n: 1, on: 1 }, { k: "obsidian", n: 2,
 function srItemName(k) { return (typeof koItem === "function" && koItem(k)) || k; }
 $("srItems").innerHTML = SR_ITEMS.map((it, i) => `<div class="srrow"><label><input type="checkbox" id="srI${i}"${it.on ? " checked" : ""}> ${srItemName(it.k)}</label><span><input type="number" id="srN${i}" min="1" max="64" value="${it.n}"> or more</span></div>`).join("");
 const SR_KEYS = ["srOn", "srSh", "srShR", "srFo", "srFoR", "srBa", "srBaR", "srRp", "srRpN", "srRpW", "srItR", ...SR_ITEMS.flatMap((it, i) => ["srI" + i, "srN" + i])];
+const SR_BED = [' blocks', 'Among ruined portals within the radius below, finds ones whose empty frame slots and crying obsidian slots, after filling them with obsidian from that portal’s chest, leave this many or fewer gaps. The 4 frame corners are not needed to light it, so they are not counted. Portals with only an estimated result are skipped. Bedrock is supported from 26.71.'];   // 베드락: 반경 뒤 글자, 안내
 function srSync() {
   $("srBox").hidden = !$("srOn").checked;
   const bOK = verOK(19); $("srBaRow").hidden = $("srBaHint").hidden = !bOK;
   const lOK = can("etc", "srItems");
   document.querySelectorAll("#srItems, #srBox .srrow.items, #srItHint").forEach(e => e.hidden = !lOK);
-  if ($("srItRow")) $("srItRow").hidden = !lOK;
-  const rOK = can("etc", "srPortal");
+  const rOK = can("etc", "srPortal"), row = $("srItRow"), hint = $("srRpHint");
+  if (row) {
+    row.hidden = !lOK && !rOK; const b = row.querySelector("b"), u = row.querySelector("span").lastChild;
+    if (!row._t) row._t = [b.textContent, u.data, hint.innerHTML];
+    b.textContent = lOK ? row._t[0] : SBY[11].name; u.data = lOK ? row._t[1] : SR_BED[0]; hint.innerHTML = lOK ? row._t[2] : SR_BED[1];
+  }
   $("srRpRow").hidden = $("srRpHint").hidden = $("srRpWRow").hidden = !rOK;
   document.querySelectorAll("#srBox .srrow").forEach(r => { const c = r.querySelector("input[type=checkbox]"); if (c) r.classList.toggle("off", !c.checked); });
   try { const o = {}; for (const k of SR_KEYS) { const el = $(k); o[k] = el.type === "checkbox" ? el.checked : el.value; } localStorage.setItem("srSet", JSON.stringify(o)); } catch (e) {}
@@ -2382,6 +2400,9 @@ function structY(hit) {
   if (st === 207) return '<br><span class="d">Obsidian pillar positions and heights were checked against a Bedrock world.</span>';
   if (st === 208) return { y: 75, note: "Fixed" };
   if (st === 209) return { y, note: "Approx." };
+  if (st === 12 && ED && lootOK(12) && hoverEx) { hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), -1); return { y: hoverEx.bed_nportal(x, z), note: "Bottom of the portal" }; }
+  if (st === 11 && ED && lootOK(11) && hoverEx) { hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0); return { y: hoverEx.bed_oportal(x, z), note: "Bottom of the portal" }; }
+  if (st === 11 && ED) return { y: null, note: "Not computed" };
   if (st === 12) return { y: null, note: "Not computed" };
   if (y !== undefined && y !== NOY) return { y, note: st === 18 || st === 102 || st === 15 || st === 100 ? "Approx." : "Approx." };
   if (mapState.dim !== 0 || !hoverEx) return { y: null, note: "" };
@@ -2429,7 +2450,7 @@ function subTxt(hit) {
 }
 // 자바·베드락 공용 정보 글: 판마다 다른 건 (1) 그 정보가 그 판에서 계산되는지(flagOK) (2) 정확도 설명(자바는 J(...), 베드락은 edNote)뿐
 const J = s => ED ? "" : s;
-const JAVA_ONLY_FLAG = new Set([12, 20]);   // 난파선 종류·폐허 차원문 모양·마른 가스트: 자바 계산만 있음 (마을 종류·이글루 지하실·보루 종류는 베드락도 계산)
+const JAVA_ONLY_FLAG = new Set([20]);   // 난파선 종류·폐허 차원문 모양·마른 가스트: 자바 계산만 있음 (마을 종류·이글루 지하실·보루 종류는 베드락도 계산)
 function flagOK(st) { return !ED || !JAVA_ONLY_FLAG.has(st); }
 /* 자바 요새: 몬스터 생성기 (좀벌레)에서 엔드 차원문 가운데까지 (차원문 방 구조로 계산, 실제 월드 2곳 일치) */
 function portalTxt(hit) {
@@ -2461,7 +2482,7 @@ function featTxt(hit) {
     const f = hit.flag, env = ["Medium", "Desert", "Jungle", "Swamp", "Mountains", "Ocean", "Nether"][f & 15];
     const kind = (f & 32) ? `Giant portal (shape ${f >> 8})` : `Normal size (shape ${f >> 8})`;
     const where = (f & 16) ? ((f & 15) === 4 ? "In a mountain" : "Buried underground") : (f & 15) === 5 ? "Ocean floor" : (f & 15) === 6 ? "Nether" : "On the surface";
-    const conf = ED ? `<br><span class="d">Bedrock: size and burial matched 4 ruined portals in a real world. Shape numbers have not been checked yet.</span>` : verIn("26.3~") ? `<br><span class="conf sure">Almost certain</span><br><span class="d">Size, shape, type and burial all matched 98 ruined portals in a real world.</span>`
+    const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">Almost certain</span><br><span class="d">Ruined portals in the Bedrock Nether: position, shape and height matched all 59 in real worlds. Chest contents matched 55 of 59. They can differ where a bastion overlaps or the ground nearby is uneven.</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">Almost certain</span><br><span class="d">Ruined portals in the Bedrock Overworld: position and shape matched all 359 in real worlds, height matched 349 and chest contents matched 350. Next to caves or water they can rarely differ.</span>` : ED ? `<br><span class="d">Bedrock: size and burial matched 4 ruined portals in a real world. Shape numbers were only checked for portals in the Nether.</span>` : verIn("26.3~") ? `<br><span class="conf sure">Almost certain</span><br><span class="d">Size, shape, type and burial all matched 98 ruined portals in a real world.</span>`
       : MCV === 19 ? `<br><span class="conf sure">Almost certain</span><br><span class="d">Shape, rotation and height matched 8 ruined portals in a real 1.16.1 world.</span>` : "";
     return `<br><span class="d">${kind} · ${env} · ${where}</span>${conf}`;
   }
@@ -3121,6 +3142,14 @@ function bedLootChests(st, x, z) {
     hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
     const n = hoverEx.bed_dchests(x, z), a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), n * 4).slice();
     list = []; for (let i = 0; i < n; i++) list.push(["simple_dungeon", a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3] >>> 0]);
+  }
+  if (st === 11 && hoverEx) {   // 오버월드의 폐허가 된 차원문 (월드 상자 359개: 자리 모두, 높이 349개, 씨앗 350개 일치)
+    hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0); hoverEx.bed_oportal(x, z);
+    const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 9); list = [["ruined_portal", a[6], a[7], a[8], a[5] >>> 0]];
+  }
+  if (st === 12 && hoverEx) {   // 네더의 폐허가 된 차원문: 네더 지형까지 계산해서 상자 자리·씨앗을 받음 (월드 상자 59개: 자리·높이 모두, 씨앗 55개 일치)
+    hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), -1); hoverEx.bed_nportal(x, z);
+    const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 9); list = [["ruined_portal", a[6], a[7], a[8], a[5] >>> 0]];
   }
   if (st === 27 || st === 18 || st === 21 || st === 121) list = bedPieceChests(st, structPieces(st, x, z), mapState.lo);
   return list.map(bedChest);
@@ -3908,14 +3937,24 @@ function rpInfo(ex, x, z) {
   const r = ex.rp_frame(x, z); if (r < 0) return null; const o = new Int32Array(ex.memory.buffer, ex.out_ptr(), 128);
   return { need: r, y: o[100], vp: o[101], t: o[102], cry: o[104], ok: o[105], risk: o[113] };
 }
+function rpNeedTxt(r) { return r.need >= 99 ? "The frame has fallen and must be rebuilt" : r.need === 0 ? "Can be lit right away" : `Needs ${r.need} more obsidian to light it${r.cry ? ` (including ${r.cry} crying obsidian slots)` : ""}`; }
+// 베드락: 우는 흑요석이 되는 자리까지 엔진이 계산 (bed_oportal의 11 필요한 개수, 12 우는 흑요석, 15 확실한지)
+function bedRpTxt(hit) {
+  if (hit.st !== 11 || !can("etc", "srPortal") || !hoverEx || mapState.dim !== 0) return "";
+  hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0); hoverEx.bed_oportal(hit.x, hit.z);
+  const o = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 20), need = o[11];
+  return `<br><b>Frame: ${rpNeedTxt({ need, cry: o[12] })}</b>${need < 99 && !o[15] ? '<br><span class="d">This is an estimate: it can change depending on whether the ground touching the portal is stone or dirt</span>' : ""}`;
+}
 function rpTxt(hit) {
+  if (ED) return bedRpTxt(hit);
   if (hit.st !== 11 || !flagOK(11) || !mainEx || !mainEx.rp_frame || mapState.dim !== 0) return "";
   mainEx.set_seed(mapState.lo, mapState.hi, MCV); const r = rpInfo(mainEx, hit.x, hit.z); if (!r) return "";
-  const t = r.need >= 99 ? "The frame has fallen and must be rebuilt" : r.need === 0 ? "Can be lit right away" : `Needs ${r.need} more obsidian to light it${r.cry ? ` (including ${r.cry} crying obsidian slots)` : ""}`;
+  const t = rpNeedTxt(r);
   const rk = r.risk && r.need < 99 ? `<br><span class="d">As netherrack collapses, up to ${r.risk} more obsidian may be lost</span>` : "";
   return `<br><span class="d">Portal Y ${r.y} · ${RP_VP[r.vp]}</span><br><b>Frame: ${t}</b>${rk}`;
 }
 function edNote(st, hit) {
+  if (st === 12 || (st === 11 && lootOK(11))) return "";   // 설명은 subTxt에 있음
   if (st === 13 && lootOK(13)) return '<br><span class="conf sure">Almost certain</span><br><span class="d">Bedrock ancient city: whether it generates matched all 231 spots checked in real worlds. The floor plan matched 99.7% of pieces in real worlds. Chest contents matched in 521 of 523 chests in real worlds (excluding chunks where sculk was placed first)</span>';
   if (st === 19 && planOK(19)) return '<br><span class="conf sure">Almost certain</span><br><span class="d">Bedrock bastion: type and floor plan match real worlds in every case (type in 131 bastions, 5,731 pieces in 88 floor plans). Contents match in all 663 emptied chests too</span>';
   if (st === 19) return '<br><span class="d">Confirmed against a real Bedrock world.</span>';
@@ -4109,8 +4148,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.40.0";
+const SITE_VER = "1.41.0";
 const CHANGELOG = [
+  ["1.41.0", "2026-12-23", ["Added Bedrock 26.71 chest contents for ruined portals (350 of 359 match in the Overworld, 55 of 59 in the Nether)", "Added Bedrock 26.71 height for ruined portals (349 of 359 match in the Overworld, all 59 in the Nether)", "Added how much more obsidian a Bedrock 26.71 ruined portal needs to be lit, and a speedrun condition for it (59 of 73 match on 2 unseen seeds; 49 of 54 without the 19 marked as estimates)", "Worked out how Bedrock shapes Nether ground and caves, and added it to the accuracy records", "Fixed Bedrock Overworld ruined portals showing a height and obsidian count worked out the Java way"]],
   ["1.40.0", "2026-12-23", ["Added Bedrock 26.71 Bastion Remnant floor plans (all 5,731 pieces of 88 bastions from 2 seeds match)", "Added Bedrock 26.71 Bastion Remnant chest contents (all 663 chests match in position, and all 663 emptied chests match in contents)", "Added Bedrock Bastion Remnants to the chest loot guide and the accuracy records"]],
   ["1.39.0", "2026-12-23", ["Added connected nearby structures to Bedrock floor plans (Ancient City, Trial Chambers, Village and Mineshaft in 26.71; Stronghold plans in all versions), with their chests combined in one plan", "Fixed Java and Bedrock floor plans missing some structures connected through a Mineshaft"]],
   ["1.38.0", "2026-12-22", ["Added the Ice Caves biome (Java 26.4 and Bedrock 26.71: map, underground view, cave entrances and Seed Finder)", "Fixed some Java 26.4 Strongholds being one or more chunks off (all 136 match the official server’s generation code)", "Java 26.4 biomes now match the game exactly (all 60,000 points across the Overworld, Nether and End), so fewer structures on biome borders are missing or shown where none exist", "Bedrock 26.71 underground biomes now match the game (399,995 of 400,000 blocks in a world with a new seed). Fixed Shipwrecks, Ocean Monuments and villages shown near Ice Caves where none exist, and some missing Buried Treasure"]],

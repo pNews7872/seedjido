@@ -4,3 +4,7 @@ set_bjit
 biome_qy
 biome_q
 set_smear
+bed_nportal
+bed_oportal
+bed_pc
+bed_pg

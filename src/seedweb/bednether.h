@@ -1,0 +1,163 @@
+/* ---------- 베드락 네더 지형·동굴·폐허가 된 차원문 ----------
+ * 지형: 자바 1.12 네더 공식(높이별 cos 보정, 아래위 4칸 세제곱 보정)에 잡음 표만 MT19937((uint32)시드)로 만든 것.
+ *       앞에서부터 16겹+16겹+8겹 순서로 40개. 26.71 월드 2개와 대조: 동굴까지 넣은 일치율 99.86%, 98.78%.
+ * 동굴: 자바 1.12 네더 동굴 공식. 청크 씨앗 = (a*cx + b*cz) ^ 시드 (a, b = 월드 시드 난수>>1 | 1), 함수 인자는 뒤에서부터 뽑음.
+ *       갈래·굴 씨앗은 난수>>1. 용암이 닿으면 그 청크에서는 안 팜.
+ * 차원문: 청크 씨앗 난수를 차례로 [주머니, 회전, 뒤집기, 거대, 모양, 높이, 네더랙 폭] 순으로 쓰고, 네더랙을 퍼뜨린 다음 값이 상자 씨앗. */
+#ifndef SEEDJIDO_BEDNETHER_H
+#define SEEDJIDO_BEDNETHER_H
+#ifndef SEEDJIDO_BEDROCK_H
+#include "bedrock.h"
+#endif
+#include "terrainnoise.h"
+#include <string.h>
+#include <math.h>
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+#define BNW 7                       /* 창 크기 (청크) */
+#define BNI(x, z, y) (((x) * 16 + (z)) * 128 + (y))
+static BlendedNoise bnB; static uint32_t bnBs = 0; static int bnBok = 0;
+static uint8_t bnW[BNW][BNW][32768];   /* 0 빈칸, 1 땅, 2 용암 */
+static uint8_t bnV[BNW][BNW][32768];   /* 동굴로 파일 칸 */
+static int bnX0, bnZ0; static uint32_t bnWs; static int bnWok = 0;
+
+static void bnPerlin(PerlinNoise *p, BMT *m) {
+    p->a = bmtNext(m) / 4294967296.0 * 256; p->b = bmtNext(m) / 4294967296.0 * 256; p->c = bmtNext(m) / 4294967296.0 * 256;
+    p->amplitude = 1; p->lacunarity = 1;
+    for (int i = 0; i < 256; i++) p->d[i] = (uint8_t)i;
+    for (int i = 0; i < 256; i++) { int j = (int)(bmtNext(m) % (uint32_t)(256 - i)) + i; uint8_t t = p->d[i]; p->d[i] = p->d[j]; p->d[j] = t; }
+    p->d[256] = p->d[0];
+    double i2 = floor(p->b), d2 = p->b - i2; p->h2 = (int)i2; p->d2 = d2; p->t2 = d2 * d2 * d2 * (d2 * (d2 * 6 - 15) + 10);
+}
+static void bnInit(uint64_t seed) {
+    if (bnBok && bnBs == (uint32_t)seed) return;
+    initBlendedNoise(&bnB, seed, DIM_NETHER); BMT m; bmtSeed(&m, (uint32_t)seed);
+    for (int i = 0; i < 40; i++) bnPerlin(&bnB.oct[i], &m);
+    bnBs = (uint32_t)seed; bnBok = 1; bnWok = 0;
+}
+static void bnColumn(int cx, int cz, double *o) {   /* 4칸 단위 좌표, 8칸 간격 17개 */
+    for (int k = 0; k < 17; k++) {
+        double b = cos(k * M_PI * 6 / 17.0) * 2, d = k > 8 ? 16 - k : k;
+        if (d < 4) { d = 4 - d; b -= d * d * d * 10; }
+        double v = sampleBase3dNoise(&bnB, cx * 4, k * 8, cz * 4) * 128 - b;
+        if (k > 13) { double t = (k - 13) / 3.0; v = v * (1 - t) - 10 * t; }
+        o[k] = v;
+    }
+}
+static inline uint32_t bmtHalf(BMT *m) { return bmtNext(m) >> 1; }
+static void bnCarve(double x, double y, double z, double h, double v) {
+    int c0 = ((int)floor(x - h) - 1) >> 4, c1 = ((int)floor(x + h) + 1) >> 4, e0 = ((int)floor(z - h) - 1) >> 4, e1 = ((int)floor(z + h) + 1) >> 4;
+    for (int c = c0; c <= c1; c++) for (int e = e0; e <= e1; e++) {
+        int I = c - bnX0, K = e - bnZ0; if (I < 0 || K < 0 || I >= BNW || K >= BNW) continue;
+        int xa = (int)floor(x - h) - c * 16 - 1, xb = (int)floor(x + h) - c * 16 + 1, ya = (int)floor(y - v) - 1, yb = (int)floor(y + v) + 1, za = (int)floor(z - h) - e * 16 - 1, zb = (int)floor(z + h) - e * 16 + 1;
+        if (xa < 0) xa = 0; if (xb > 16) xb = 16; if (ya < 1) ya = 1; if (yb > 120) yb = 120; if (za < 0) za = 0; if (zb > 16) zb = 16;
+        int bad = 0;
+        for (int a = xa; !bad && a < xb; a++) for (int b = za; !bad && b < zb; b++) for (int q = yb + 1; !bad && q >= ya - 1; q--) {
+            if (q < 0 || q > 127) continue;
+            if (bnW[I][K][BNI(a, b, q)] == 2) bad = 1;
+            if (q != ya - 1 && a != xa && a != xb - 1 && b != za && b != zb - 1) q = ya;
+        }
+        if (bad) continue;
+        for (int a = xa; a < xb; a++) { double dx = (a + c * 16 + .5 - x) / h; for (int b = za; b < zb; b++) {
+            double dz = (b + e * 16 + .5 - z) / h; if (dx * dx + dz * dz >= 1) continue;
+            for (int q = yb; q > ya; q--) { double dy = (q - 1 + .5 - y) / v; if (dy > -.7 && dx * dx + dy * dy + dz * dz < 1) bnV[I][K][BNI(a, b, q)] = 1; } } }
+    }
+}
+static void bnTunnel(uint32_t sd, double x, double y, double z, float w, float yaw, float pit, int st, int mx, double ys) {
+    BMT r; bmtSeed(&r, sd); float f = 0, f1 = 0; int room = 0;
+    if (mx <= 0) mx = 112 - bmtInt(&r, 28);
+    if (st == -1) { st = mx / 2; room = 1; }
+    int j = bmtInt(&r, mx / 2) + mx / 4, g = bmtInt(&r, 6) == 0;
+    for (; st < mx; st++) {
+        double h = 1.5 + (double)(sinf(st * (float)M_PI / mx) * w), v = h * ys; float c = cosf(pit), s = sinf(pit);
+        x += cosf(yaw) * c; y += s; z += sinf(yaw) * c;
+        pit *= g ? 0.92f : 0.7f; pit += f1 * 0.1f; yaw += f * 0.1f; f1 *= 0.9f; f *= 0.75f;
+        float a = bmtFloat(&r), b = bmtFloat(&r), e = bmtFloat(&r); f1 += (a - b) * e * 2;
+        a = bmtFloat(&r); b = bmtFloat(&r); e = bmtFloat(&r); f += (a - b) * e * 4;
+        if (!room && st == j && w > 1) {
+            float w1 = bmtFloat(&r) * .5f + .5f; uint32_t s1 = bmtHalf(&r); bnTunnel(s1, x, y, z, w1, yaw - (float)M_PI / 2, pit / 3, st, mx, 1);
+            w1 = bmtFloat(&r) * .5f + .5f; s1 = bmtHalf(&r); bnTunnel(s1, x, y, z, w1, yaw + (float)M_PI / 2, pit / 3, st, mx, 1); return;
+        }
+        if (room || bmtInt(&r, 4) != 0) { bnCarve(x, y, z, h, v); if (room) break; }
+    }
+}
+/* 동굴이 못 파는 표면 블록(3)을 표시: 숲은 바닥 한 겹(네사체), 영혼 모래·현무암은 바닥과 천장 세 겹쯤 */
+static void bnSurface(uint64_t seed) {
+    for (int x = 0; x < BNW * 16; x++) for (int z = 0; z < BNW * 16; z++) {
+        int bi = bedrockNetherBiome(seed, bnX0 * 4 + (x >> 2), bnZ0 * 4 + (z >> 2)); if (bi == nether_wastes) continue;
+        int fo = bi == crimson_forest || bi == warped_forest, D = fo ? 1 : 3; uint8_t *o = bnW[x >> 4][z >> 4] + BNI(x & 15, z & 15, 0); uint8_t t[128]; memcpy(t, o, 128);
+        for (int y = 5; y < 122; y++) if (t[y] == 1) {
+            if (t[y + 1] != 1) for (int d = 0; d < D && t[y - d] == 1; d++) o[y - d] = 3;
+            if (!fo && t[y - 1] != 1) for (int d = 0; d < D && t[y + d] == 1; d++) o[y + d] = 3;
+        }
+    }
+}
+/* 청크 (cx0,cz0)부터 BNW×BNW 청크의 지형을 만듦 */
+static void bnWindow(uint64_t seed, int cx0, int cz0) {
+    bnInit(seed);
+    if (bnWok && bnWs == (uint32_t)seed && bnX0 == cx0 && bnZ0 == cz0) return;
+    bnX0 = cx0; bnZ0 = cz0; bnWs = (uint32_t)seed; bnWok = 1;
+    static double G[BNW * 4 + 1][BNW * 4 + 1][17];
+    for (int a = 0; a <= BNW * 4; a++) for (int b = 0; b <= BNW * 4; b++) bnColumn(cx0 * 4 + a, cz0 * 4 + b, G[a][b]);
+    for (int x = 0; x < BNW * 16; x++) for (int z = 0; z < BNW * 16; z++) {
+        uint8_t *o = bnW[x >> 4][z >> 4] + BNI(x & 15, z & 15, 0); double fx = (x & 3) / 4.0, fz = (z & 3) / 4.0;
+        for (int y = 0; y < 128; y++) {
+            if (y == 127) { o[y] = 1; continue; }
+            int i = y >> 3; double fy = (y & 7) / 8.0, Q[4];
+            for (int q = 0; q < 4; q++) { double *C = G[(x >> 2) + (q & 1)][(z >> 2) + (q >> 1)]; Q[q] = C[i] + fy * (C[i + 1] - C[i]); }
+            double A = Q[0] + fx * (Q[1] - Q[0]), B = Q[2] + fx * (Q[3] - Q[2]);
+            o[y] = A + fz * (B - A) > 0 ? 1 : y < 32 ? 2 : 0;
+        }
+    }
+    memset(bnV, 0, sizeof bnV);
+    bnSurface(seed);
+    BMT m; bmtSeed(&m, (uint32_t)seed); uint32_t a = (bmtNext(&m) >> 1) | 1, b = (bmtNext(&m) >> 1) | 1;
+    for (int cx = cx0 - 8; cx < cx0 + BNW + 8; cx++) for (int cz = cz0 - 8; cz < cz0 + BNW + 8; cz++) {
+        bmtSeed(&m, (a * (uint32_t)cx + b * (uint32_t)cz) ^ (uint32_t)seed);
+        int n = bmtInt(&m, 10); n = bmtInt(&m, n + 1); n = bmtInt(&m, n + 1); if (bmtInt(&m, 5) != 0) n = 0;
+        for (int q = 0; q < n; q++) {
+            double z = cz * 16 + bmtInt(&m, 16), y = bmtInt(&m, 128), x = cx * 16 + bmtInt(&m, 16); int k = 1;
+            if (bmtInt(&m, 4) == 0) { float w = 1 + bmtFloat(&m) * 6; uint32_t s = bmtHalf(&m); bnTunnel(s, x, y, z, w, 0, 0, -1, -1, .5); k += bmtInt(&m, 4); }
+            for (int l = 0; l < k; l++) {
+                float yaw = bmtFloat(&m) * (float)M_PI * 2, p = (bmtFloat(&m) - .5f) * 2 / 8, u = bmtFloat(&m) * 2; u += bmtFloat(&m);
+                uint32_t s = bmtHalf(&m); bnTunnel(s, x, y, z, u * 2, yaw, p, 0, 0, .5);
+            }
+        }
+    }
+    for (int i = 0; i < BNW; i++) for (int k = 0; k < BNW; k++) for (int q = 0; q < 32768; q++) if (bnV[i][k][q] && bnW[i][k][q] == 1) bnW[i][k][q] = 0; else if (bnW[i][k][q] == 3) bnW[i][k][q] = 1;
+}
+static inline int bnBlock(int x, int y, int z) { return bnW[(x >> 4) - bnX0][(z >> 4) - bnZ0][BNI(x & 15, z & 15, y)]; }
+static int bnTop(int x, int z) {   /* 천장에서 내려와 처음 만나는 바닥 (용암은 지나감) */
+    int y = 126; while (y > 0 && bnBlock(x, y, z) == 1) y--; while (y > 0 && bnBlock(x, y, z) != 1) y--; return y;
+}
+static const uint8_t BRP_S[13][2] = { {6,6},{9,9},{8,9},{8,9},{10,7},{5,7},{9,9},{14,9},{10,9},{12,10}, {11,16},{11,16},{16,16} };   /* 모양별 x,z 크기: 1~10, 거대 1~3 */
+
+static const uint8_t BRP_C[13][3] = { {2,2,0},{8,2,6},{3,3,6},{3,3,2},{4,3,2},{1,1,4},{0,1,2},{4,4,2},{4,1,0},{2,1,7}, {4,3,3},{9,1,9},{9,2,3} };   /* 상자 자리 */
+
+/* o: 0 거대, 1 모양(1~), 2 회전, 3 뒤집기, 4 밑바닥 y, 5 상자 씨앗, 6~8 상자 x,y,z
+ * 월드 3개(시드 3개) 차원문 59개 대조: 자리·모양·회전·높이 59개 모두 일치, 상자 씨앗 55개 일치 (나머지는 보루와 겹치거나 3칸 경계에 걸린 곳) */
+static void bedNetherPortal(uint64_t seed, int cx, int cz, int32_t *o) {
+    static const double J[14] = { 1, 1, 1, 1, 1, 1, 1, .9, .9, .8, .7, .6, .4, .2 };
+    BMT m; bmtSeed(&m, (uint32_t)seed); uint32_t a = (bmtNext(&m) >> 1) | 1, b = (bmtNext(&m) >> 1) | 1;
+    bmtSeed(&m, (a * (uint32_t)cx + b * (uint32_t)cz) ^ (uint32_t)seed);
+    int pocket = bmtFloat(&m) < .5f, r = bmtInt(&m, 4), mi = bmtFloat(&m) >= .5f, gi = bmtFloat(&m) < .05f, sh = bmtInt(&m, gi ? 3 : 10), y = bmtInt(&m, 85) + 15;
+    int sx = BRP_S[gi ? 10 + sh : sh][0], sz = BRP_S[gi ? 10 + sh : sh][1], M = 8 - (sx + sz + 2) / 4; if (M < 1) M = 1;
+    int oo = bmtInt(&m, M), X = cx * 16, Z = cz * 16, C[4][2];
+    for (int i = 0; i < 4; i++) { int x = i & 1 ? sx : 0, z = i & 2 ? (mi ? -sz : sz) : 0; C[i][0] = r == 0 ? x : r == 1 ? -z : r == 2 ? -x : z; C[i][1] = r == 0 ? z : r == 1 ? x : r == 2 ? -z : -x; }
+    bnWindow(seed, cx - BNW / 2, cz - BNW / 2);
+    for (; y > 15; y--) { int n = 0; for (int i = 0; i < 4; i++) n += bnBlock(X + C[i][0], y - 1, Z + C[i][1]) == 1; if (n >= 3) break; }
+    int x0 = C[3][0] < 0 ? C[3][0] : 0, x1 = C[3][0] > 0 ? C[3][0] : 0, z0 = C[3][1] < 0 ? C[3][1] : 0, z1 = C[3][1] > 0 ? C[3][1] : 0;
+    int mx = X + x0 + (x1 - x0 + 1) / 2, mz = Z + z0 + (z1 - z0 + 1) / 2;
+    for (int dx = -13; dx <= 13; dx++) for (int dz = -13; dz <= 13; dz++) {
+        int s = abs(dx) + abs(dz) + oo; if (s >= 14) continue;
+        if (!(bmtNext(&m) * 2.3283064365386963e-10 < J[s])) continue;
+        int d = bnTop(mx + dx, mz + dz) - y; if (d < -3 || (!pocket && d > 3)) continue;
+        if (!pocket && (((mx + dx) >> 4) - cx > 1 || cx - ((mx + dx) >> 4) > 1 || ((mz + dz) >> 4) - cz > 1 || cz - ((mz + dz) >> 4) > 1)) continue;   /* 3x3 청크 밖은 못 읽음 */
+        bmtNext(&m); bmtNext(&m); for (int i = 8; i > 0 && bmtFloat(&m) < .5f; i--) bmtNext(&m);
+    }
+    if (!pocket && y >= 32) bmtNext(&m);
+    { const uint8_t *q = BRP_C[gi ? 10 + sh : sh]; int x = q[0], z = mi ? -q[2] : q[2]; o[6] = X + (r == 0 ? x : r == 1 ? -z : r == 2 ? -x : z); o[7] = y + q[1]; o[8] = Z + (r == 0 ? z : r == 1 ? x : r == 2 ? -z : -x); }
+    o[0] = gi; o[1] = sh + 1; o[2] = r; o[3] = mi; o[4] = y; o[5] = (int32_t)(bmtNext(&m) >> 1);
+}
+#endif

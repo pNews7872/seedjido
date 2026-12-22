@@ -1422,13 +1422,16 @@ static int bedPortalFlag(int st, int x, int z) {
     int normal = o[3] * 2.3283064365386963e-10 >= 0.05;
     int shape = (int)(o[4] % (normal ? 10u : 3u)), env = 6, ug = 0;
     if (st != Ruined_Portal_N) {
-        int sx = x & -16, sz = z & -16;
+        int sx = (x & -16) + 8, sz = (z & -16) + 8;   /* 종류는 청크 가운데 바이옴으로 정함 (월드 144개 대조) */
         int b = getBiomeAt(&G, 4, sx >> 2, surfaceY(sx, sz) >> 2, sz >> 2);
         ug = o[0] * 2.3283064365386963e-10 < 0.5;
         env = b == desert ? 1 : (b == swamp || b == mangrove_swamp) ? 3 : bedIsOcean(b) ? 5 : 0;
     }
     return ((shape << 8) | (normal ? 0 : 32) | (ug ? 16 : 0) | env) + 256;
 }
+/* 네더 차원문의 모양·높이·상자 (bednether.h). 결과는 out_ptr에 9칸 */
+#include "bednether.h"
+int bed_nportal(int x, int z) { bedNetherPortal(G.seed, x >> 4, z >> 4, outBuf); return outBuf[4]; }
 /* 보루 잔해: 종류 = 지역 난수 5번째 값을 뒤집은 하위 2비트 */
 static int bedBastionFlag(int x, int z) {
     BMT m; bedRegionMT(&m, floorDiv(x >> 4, 30), floorDiv(z >> 4, 30), 30084232u);
@@ -3470,6 +3473,23 @@ static int rp18Base(int x, int z, int ocean) {
 }
 static int rpNew(void) { return G.mc >= MC_1_18; }
 static int rpBaseAny(int x, int z, int ocean) { return rpNew() ? rp18Base(x, z, ocean) : rpBaseHeight(x, z, ocean); }
+static int rpFrameBest(const int *T, signed char good[24][24], signed char risk[24][24], int ngood) {
+    int fz0 = T[4], fz1 = T[5], fy0 = T[6], fy1 = T[7];
+    /* 설계도 틀 안에서 가장 적게 채워도 되는 틀 (안쪽 최소 2×3) */
+    int best = 999, bc = 0, br = 0, b0 = 0, b1 = 0, b2 = 0, b3 = 0;
+    for (int a0 = fz0; a0 <= fz1; a0++) for (int a1 = a0 + 3; a1 <= fz1; a1++)
+    for (int c0 = fy0; c0 <= fy1; c0++) for (int c1 = c0 + 4; c1 <= fy1; c1++) {
+        int need = 0, cry = 0, rk = 0;
+        for (int zz = a0; zz <= a1; zz++) for (int yy = c0; yy <= c1; yy++) {
+            int edgeZ = (zz == a0 || zz == a1), edgeY = (yy == c0 || yy == c1);
+            if (!(edgeZ || edgeY) || (edgeZ && edgeY)) continue;
+            if (good[yy][zz] != 1) need++; else if (risk[yy][zz]) rk++; if (good[yy][zz] == 2) cry++;
+        }
+        if (need < best || (need == best && rk < br)) { best = need; bc = cry; br = rk; b0 = a0; b1 = a1; b2 = c0; b3 = c1; }
+    }
+    outBuf[103] = best; outBuf[104] = bc; outBuf[105] = ngood; outBuf[108] = b0; outBuf[109] = b1; outBuf[110] = b2; outBuf[111] = b3; outBuf[113] = br;
+    return best;
+}
 int rp_frame(int px, int pz) {
     if (!((G.mc >= MC_1_16_1 && G.mc < MC_1_17) || G.mc >= MC_1_18)) return -1;
     if (rpNew()) ensureTN(); else rpInitNoise();
@@ -3514,7 +3534,7 @@ int rp_frame(int px, int pz) {
     for (int i = 0; i < 16; i++) outBuf[100 + i] = 0;
     outBuf[100] = y; outBuf[101] = vp; outBuf[102] = t; outBuf[106] = rot; outBuf[107] = mir; outBuf[112] = (tp == ocean);
     if (T[3] < 0) { outBuf[103] = 99; return 99; }
-    int fx = T[3], fz0 = T[4], fz1 = T[5], fy0 = T[6], fy1 = T[7];
+    int fx = T[3];
     signed char good[24][24]; memset(good, 0, sizeof good);   /* [y][z] 1 흑요석, 2 우는 흑요석 */
     int ngood = 0;
     for (int k = RP_N[t][0]; k < RP_N[t][1]; k++) {
@@ -3530,20 +3550,7 @@ int rp_frame(int px, int pz) {
         int ty = RP_TOPO[t][zz]; if (ty < 0 || good[ty][zz] != 2) continue;
         for (int k = ty - 1; k >= 0 && k >= ty - 9; k--) risk[k][zz] = 1;   /* 네더랙이 그 기둥에 떨어질지는 장식 난수라 "없어질 수 있음"으로 */
     }
-    /* 설계도 틀 안에서 가장 적게 채워도 되는 틀 (안쪽 최소 2×3) */
-    int best = 999, bc = 0, br = 0, b0 = 0, b1 = 0, b2 = 0, b3 = 0;
-    for (int a0 = fz0; a0 <= fz1; a0++) for (int a1 = a0 + 3; a1 <= fz1; a1++)
-    for (int c0 = fy0; c0 <= fy1; c0++) for (int c1 = c0 + 4; c1 <= fy1; c1++) {
-        int need = 0, cry = 0, rk = 0;
-        for (int zz = a0; zz <= a1; zz++) for (int yy = c0; yy <= c1; yy++) {
-            int edgeZ = (zz == a0 || zz == a1), edgeY = (yy == c0 || yy == c1);
-            if (!(edgeZ || edgeY) || (edgeZ && edgeY)) continue;
-            if (good[yy][zz] != 1) need++; else if (risk[yy][zz]) rk++; if (good[yy][zz] == 2) cry++;
-        }
-        if (need < best || (need == best && rk < br)) { best = need; bc = cry; br = rk; b0 = a0; b1 = a1; b2 = c0; b3 = c1; }
-    }
-    outBuf[103] = best; outBuf[104] = bc; outBuf[105] = ngood; outBuf[108] = b0; outBuf[109] = b1; outBuf[110] = b2; outBuf[111] = b3; outBuf[113] = br;
-    return best;
+    return rpFrameBest(T, good, risk, ngood);
 }
 /* 확인용: (x,z) 블록 기둥의 1.16 지표 높이 (WORLD_SURFACE_WG) */
 int rp_height(int x, int z) { if (rpNew()) { ensureTN(); return rp18Base(x, z, 0); } if (G.mc < MC_1_16_1 || G.mc >= MC_1_17) return -1; rpInitNoise(); return rpBaseHeight(x, z, 0); }
@@ -3610,3 +3617,107 @@ int bedrock_ms_pieces(int cx, int cz) {
         o[0] = p->bb0.x; o[1] = p->bb0.y; o[2] = p->bb0.z; o[3] = p->bb1.x; o[4] = p->bb1.y; o[5] = p->bb1.z; o[6] = p->type | ((p->additionalData >> 1 & 1) << 8) | (p->depth << 16) | (i << 24); }
     return np;
 }
+
+/* 오버월드의 폐허가 된 차원문 (베드락). 청크 난수 순서는 네더와 같음: 땅속(<0.5), 회전, 뒤집기, 거대, 모양, [높이], 네더랙 폭.
+ *  종류는 청크 가운데(+8,+8) 바이옴: 바다 / 사막 / 그 밖. 높이 난수는 땅속과 사막만 씀
+ *  땅속: -49 + 난수 % (지면 - 높이크기 + 49), 사막 땅 위: 지면 - 높이크기 + 1 + 난수 % 6, 나머지: 지면. 그 뒤 네 귀 중 세 곳의 아래가 땅(바다가 아니면 물도)일 때까지 내려감
+ *  네더랙: 땅속·사막은 min(높이, 지면), 나머지는 지면과의 차 3 이내. 나머지는 3x3 청크 밖을 못 읽고, 끝에 난수 1개를 더 씀
+ *  월드 3개(시드 3개) 144개 대조 */
+static const uint8_t BOP_H[13] = { 10,12,9,9,10,7,7,9,8,8, 17,16,16 };
+static int bopTop(int x, int z, int ocean) {   /* 맨 위 단단한 칸(바다가 아니면 물 포함) */
+    int y = wg_height(x, z) - 1; noCarve = 0;
+    for (; y > -64; y--) { int b = blockAt(x, y, z); if (ocean ? b == B_SOLID : b != B_AIR) break; }
+    return y;
+}
+static void bopTile(int x, int z) { ensureCarve3D(floorDiv(x, 256) * 256, floorDiv(z, 256) * 256); cornerReset(floorDiv(x, 256) * 64, floorDiv(z, 256) * 64); }
+#include "bedportal.h"
+/* 자연 블록 가운데 난수를 쓰는 것은 돌뿐이라 겉흙과 심층암을 어림으로 가려냄 (월드 3개에서 센 값)
+ *  월드 5개의 기둥 1,500개: 바다 바닥은 1칸(언 바다 0칸), 그 밖은 대개 3~4칸, 사막·해변은 사암까지 20칸쯤, 돌 해안·눈 비탈은 0칸. 심층암은 y 0 이하 모두, 1~7은 섞임(아래일수록 많음) */
+static uint8_t bopK[18][18][20], bopD[18][18][20]; static signed char bopLim[18][18];   /* 바탕 종류, 겉에서 몇 번째 칸인지(없으면 255), 겉흙 두께 */
+static void bopColumn(int a, int c, int x, int z, int y0, int n) {
+    int tp = wg_height(x, z) - 1; noCarve = 1; while (tp > -60 && blockAt(x, tp, z) != B_SOLID) tp--;
+    memset(bopD[a][c], 255, sizeof bopD[a][c]); bopLim[a][c] = 0;
+    if (y0 + n > tp - 20) {
+        int bi = getBiomeAt(&G, 4, x >> 2, tp >> 2, z >> 2), wet = blockAt(x, tp + 1, z) == B_WATER, lim = 3, d = 0;
+        if (bi == stony_shore || bi == stony_peaks || bi == jagged_peaks || bi == snowy_slopes || bi == frozen_ocean || bi == deep_frozen_ocean) lim = 0;
+        else if (isOceanic(bi)) lim = wet;
+        else if (bi == desert || bi == beach || bi == snowy_beach) lim = wet ? 6 : 20;
+        else if (bi == badlands || bi == eroded_badlands || bi == wooded_badlands) lim = 15;
+        bopLim[a][c] = (signed char)lim;
+        for (int y = tp; y >= tp - 45 && y >= -63 && y >= y0; y--) { int b = blockAt(x, y, z); if (b == B_SOLID) { d++; if (y < y0 + n) bopD[a][c][y - y0] = (uint8_t)d; } }
+    }
+    noCarve = 0;
+    for (int q = 0; q < n; q++) { int b = blockAt(x, y0 + q, z); bopK[a][c][q] = b == B_AIR ? BPK_AIR : b == B_LAVA ? BPK_L : b != B_SOLID ? BPK_NO : BPK_F; }
+}
+/* dl, dy: 겉흙 두께와 심층암 경계를 바꿔 보는 값 */
+static int bopCell(int a, int c, int q, int y, int dl, int dy) {
+    int k = bopK[a][c][q]; if (k != BPK_F) return k; if (y < 5 + dy) return BPK_NO;
+    int lim = bopLim[a][c]; if (lim > 0) { lim += lim > 10 ? dl * 5 : dl; if (lim < 1) lim = 1; } return bopD[a][c][q] <= lim ? BPK_NO : BPK_F;
+}
+#ifndef BP_MG
+#define BP_MG .05f    /* 퍼진 네더랙이 바로 마그마가 되는 비율 */
+#endif
+int bed_oportal(int px, int pz) {
+    static const double J[14] = { 1, 1, 1, 1, 1, 1, 1, .9, .9, .8, .7, .6, .4, .2 };
+    int cx = px >> 4, cz = pz >> 4, X = cx * 16, Z = cz * 16, *o = outBuf;
+    ensureTN(); int nc = noCarve, ba = bActive, cb = g_carveBedrock; bActive = 0; g_carveBedrock = 1;
+    int bio = getBiomeAt(&G, 4, (X + 8) >> 2, surfaceY(X + 8, Z + 8) >> 2, (Z + 8) >> 2), oc = bedIsOcean(bio), de = bio == desert;
+    BMT m; bedChunkMT(&m, cx, cz);
+    int ug = bmtFloat(&m) < .5f, r = bmtInt(&m, 4), mi = bmtFloat(&m) >= .5f, gi = bmtFloat(&m) < .05f, sh = bmtInt(&m, gi ? 3 : 10), t = gi ? 10 + sh : sh;
+    int sx = BRP_S[t][0], sz = BRP_S[t][1], sy = BOP_H[t], M = 8 - (sx + sz + 2) / 4, C[4][2]; if (M < 1) M = 1;
+    for (int i = 0; i < 4; i++) { int x = i & 1 ? sx : 0, z = i & 2 ? (mi ? -sz : sz) : 0; C[i][0] = r == 0 ? x : r == 1 ? -z : r == 2 ? -x : z; C[i][1] = r == 0 ? z : r == 1 ? x : r == 2 ? -z : -x; }
+    int x0 = C[3][0] < 0 ? C[3][0] : 0, x1 = C[3][0] > 0 ? C[3][0] : 0, z0 = C[3][1] < 0 ? C[3][1] : 0, z1 = C[3][1] > 0 ? C[3][1] : 0;
+    int mx = X + x0 + (x1 - x0 + 1) / 2, mz = Z + z0 + (z1 - z0 + 1) / 2;
+    bopTile(mx, mz); int s = bopTop(mx, mz, oc), y = s;
+    if (ug) { int n = s - sy + 49; y = -49 + bmtInt(&m, n < 1 ? 1 : n); } else if (de) y = s - sy + 1 + bmtInt(&m, 6);
+    int oo = bmtInt(&m, M);
+    int cold = bio == snowy_tundra || bio == ice_spikes;   /* 가시 얼음은 월드로 확인 못 함 */
+    static uint8_t col[4][384]; int top = y + 1;
+    for (int i = 0; i < 4; i++) { int x = X + C[i][0], z = Z + C[i][1]; bopTile(x, z); wg_height(x, z); noCarve = 0;
+        for (int q = -64; q <= top && q < 320; q++) { int b = blockAt(x, q, z); col[i][q + 64] = oc ? b == B_SOLID : b != B_AIR; } }
+    for (; y > -49; y--) { int n = 0; for (int i = 0; i < 4; i++) n += col[i][y - 1 + 64]; if (n >= 3) break; }
+    int low = ug || de; static int16_t T[29][29];
+    if (!low) for (int tx = floorDiv(mx - 14, 256); tx <= floorDiv(mx + 14, 256); tx++) for (int tz = floorDiv(mz - 14, 256); tz <= floorDiv(mz + 14, 256); tz++) {
+        bopTile(tx * 256, tz * 256);
+        for (int a = -14; a <= 14; a++) for (int b = -14; b <= 14; b++) { int x = mx + a, z = mz + b; if (floorDiv(x, 256) != tx || floorDiv(z, 256) != tz) continue;
+            int far = (x >> 4) - cx > 1 || (x >> 4) - cx < -1 || (z >> 4) - cz > 1 || (z >> 4) - cz < -1; T[a + 14][b + 14] = abs(a) + abs(b) > 13 || far ? -999 : bopTop(x, z, oc); } }
+    else if (de && !ug) for (int tx = floorDiv(mx - 14, 256); tx <= floorDiv(mx + 14, 256); tx++) for (int tz = floorDiv(mz - 14, 256); tz <= floorDiv(mz + 14, 256); tz++) {
+        bopTile(tx * 256, tz * 256);
+        for (int a = -14; a <= 14; a++) for (int b = -14; b <= 14; b++) { int x = mx + a, z = mz + b; if (floorDiv(x, 256) != tx || floorDiv(z, 256) != tz) continue;
+            T[a + 14][b + 14] = abs(a) + abs(b) > 13 ? -999 : bopTop(x, z, oc); } }
+    else for (int a = 0; a < 29; a++) for (int b = 0; b < 29; b++) T[a][b] = 999;   /* 땅속은 지면이 늘 위에 있음 */
+    static signed char sp[4000][4]; int nsp = 0;
+    for (int a = -13; a <= 13; a++) for (int b = -13; b <= 13; b++) {
+        int q = abs(a) + abs(b) + oo; if (q >= 14) continue;
+        if (!(bmtNext(&m) * 2.3283064365386963e-10 < J[q])) continue;
+        int d = T[a + 14][b + 14] - y; if (d < -3 || (!low && d > 3)) continue;
+        int gx = mx + a - X - x0, gz = mz + b - Z - z0, in = gx >= 0 && gz >= 0 && gx <= x1 - x0 && gz <= z1 - z0, q0 = low && d > 0 ? 0 : d;   /* q0: 놓이는 높이 - y */
+        #define BPUT(h) { int g = bmtFloat(&m) < BP_MG && !cold ? BPK_M : BPK_N; if (in && (h) >= 0 && (h) <= sy && nsp < 4000) { sp[nsp][0] = gx; sp[nsp][1] = (h); sp[nsp][2] = gz; sp[nsp++][3] = g; } }
+        BPUT(q0) BPUT(q0 - 1) for (int i = 8, h = q0 - 2; i > 0 && bmtFloat(&m) < .5f; i--, h--) BPUT(h)
+    }
+    float uAir = low ? (ug ? 0 : 1) : bmtFloat(&m);   /* 설계의 빈칸을 공기로 팔지 */
+    { const uint8_t *q = BRP_C[t]; int x = q[0], z = mi ? -q[2] : q[2]; o[6] = X + (r == 0 ? x : r == 1 ? -z : r == 2 ? -x : z); o[7] = y + q[1]; o[8] = Z + (r == 0 ? z : r == 1 ? x : r == 2 ? -z : -x); }
+    o[0] = gi; o[1] = sh + 1; o[2] = r; o[3] = mi; o[4] = y; o[5] = (int)(bmtNext(&m) >> 1); o[9] = ug; o[10] = oc ? 5 : de ? 1 : 0;
+    /* 틀: 범위 안의 자연 지형 → 퍼진 네더랙 → 설계 순으로 채우고 낡음 처리 */
+    int nx = x1 - x0 + 1, nz = z1 - z0 + 1;
+    static const signed char VR[5][2] = { {0,0}, {-1,-3}, {1,3}, {1,0}, {0,2} }; static uint8_t cv[5][18][18][20]; int same = 1; memset(cv, 0, sizeof cv);
+    for (int tx = floorDiv(X + x0, 256); tx <= floorDiv(X + x1, 256); tx++) for (int tz = floorDiv(Z + z0, 256); tz <= floorDiv(Z + z1, 256); tz++)   /* 구역(256칸)마다 한 번씩만 준비 */
+    for (int a = 0; a < nx; a++) for (int b = 0; b < nz; b++) { int x = X + x0 + a, z = Z + z0 + b; if (floorDiv(x, 256) != tx || floorDiv(z, 256) != tz) continue; bopTile(x, z); bopColumn(a, b, x, z, y, sy + 1); for (int v = 0; v < 5; v++) for (int q = 0; q <= sy; q++) cv[v][a][b][q] = (uint8_t)bopCell(a, b, q, y + q, VR[v][0], VR[v][1]); }
+    const int *Q = RP_T[t]; BMT m0 = m; for (int i = 11; i < 20; i++) o[i] = 0; o[14] = (int)(uAir * 1e6f);
+    static signed char keep[sizeof bpC];
+    for (int v = 0; v < 5; v++) {   /* 0번이 답, 나머지는 자연 블록을 조금 바꿔도 답이 같은지 보는 것 */
+        if (v && (Q[3] < 0 || !same || !memcmp(cv[v], cv[0], sizeof cv[0]))) continue;
+        for (int a = 0; a < nx; a++) for (int b = 0; b < nz; b++) for (int q = 0; q <= sy; q++) bpG[a][q][b] = cv[v][a][b][q];
+        for (int i = 0; i < nsp; i++) bpG[sp[i][0]][sp[i][1]][sp[i][2]] = sp[i][3];
+        m = m0; bpAge(&m, t, Q, r, mi, x0, z0, nx, nz, uAir < .5f, oc, cold); if (!v) memcpy(keep, bpC, sizeof bpC);
+        if (Q[3] < 0) { o[11] = 99; continue; }
+        static signed char good[24][24], risk[24][24]; memset(good, 0, sizeof good); memset(risk, 0, sizeof risk); int ng = 0;
+        for (int q = 0; q < Q[1]; q++) for (int b = 0; b < Q[2]; b++) { good[q][b] = bpC[Q[3]][q][b]; ng += good[q][b] == 1; }
+        int nd = rpFrameBest(Q, good, risk, ng); if (!v) { o[11] = nd; o[12] = o[104]; o[13] = ng; } else if (nd != o[11]) same = 0;
+    }
+    memcpy(bpC, keep, sizeof bpC); o[15] = same;   /* 11 필요한 흑요석, 12 그 틀의 우는 흑요석, 13 멀쩡한 흑요석, 15 확실한지 */
+    noCarve = nc; bActive = ba; g_carveBedrock = cb; return y;
+}
+/* 확인용: 마지막 bed_oportal의 흑요석 결과 (설계 좌표 x*18*17 + y*17 + z) */
+signed char *bed_pc(void) { return &bpC[0][0][0]; }
+uint8_t *bed_pg(void) { return &bpG[0][0][0]; }

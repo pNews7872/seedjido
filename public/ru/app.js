@@ -639,6 +639,19 @@ function jigLines(st, lo, hi, x, z) {
   }
   return out.join(String.fromCharCode(10)).split(String.fromCharCode(10));
 }
+// 베드락 폐허가 된 차원문: 틀과 상자 흑요석. 어림인 곳은 뺌
+function bedRpList(lo, hi, cx, cz, R) {
+  ex.set_seed_dim(lo, hi, MC, 0);
+  const n = srect(ex, 11, cx - R, cz - R, cx + R, cz + R, 512), out = []; if (n <= 0) return out;
+  const a = I32().slice(ex.rect_ptr() >> 2, (ex.rect_ptr() >> 2) + n * 4);
+  ex.set_seed_dim(lo, hi, ex.mc_wd(), 0);
+  for (let i = 0; i < n; i++) {
+    const x = a[i * 4], z = a[i * 4 + 2], d = Math.hypot(x - cx, z - cz); if (d > R) continue;
+    const y = ex.bed_oportal(x, z), o = I32().slice(ex.out_ptr() >> 2, (ex.out_ptr() >> 2) + 20); if (!o[15] || o[11] >= 99) continue;
+    out.push({ st: 11, x, z, d, f: [o[11], y, o[12], o[10] === 5 ? 4 : 0, 0], lines: bedLootFill("ruined_portal", o[5] >>> 0).map(it => "I|" + (BED_ALIAS[it.id] || it.id) + "|" + it.count + "|") });
+  }
+  ex.set_seed_dim(lo, hi, MC, 0); return out;
+}
 function lootList(lo, hi, cx, cz, R) {
   ex.set_seed_dim(lo, hi, MC, 0);
   const key = lo + ":" + hi + ":" + R + ":" + MC + ":" + (lx ? 1 : 0); let list = lootCache.get(key);
@@ -730,11 +743,11 @@ function srCheck(lo, hi, cx, cz) {
     const o = ex.out_ptr() >> 2, m = I32(); cols.unshift({ x: m[o + 90], z: m[o + 91], d });
   }
   if (s.rp) {   // 폐허가 된 차원문 틀: (필요한 흑요석 - 그 차원문 상자 흑요석)이 가장 적은 것
-    const list = lootList(lo, hi, cx, cz, s.itR); let best = null;
-    ex.set_seed_dim(lo, hi, MC, 0);
+    const list = cfg.ed ? bedRpList(lo, hi, cx, cz, s.itR) : lootList(lo, hi, cx, cz, s.itR); let best = null;
+    if (!cfg.ed) ex.set_seed_dim(lo, hi, MC, 0);
     for (const L of list) { if (L.st !== 11) continue;
-      const need = ex.rp_frame(L.x, L.z); if (need < 0 || need >= 99) continue;
-      const o = I32(), q = ex.out_ptr() >> 2, y = o[q + 100], cry = o[q + 104], vp = o[q + 101], risk = o[q + 113];
+      const need = cfg.ed ? L.f[0] : ex.rp_frame(L.x, L.z); if (need < 0 || need >= 99) continue;
+      const o = I32(), q = ex.out_ptr() >> 2, [y, cry, vp, risk] = cfg.ed ? L.f.slice(1) : [o[q + 100], o[q + 104], o[q + 101], o[q + 113]];
       if (s.rpW && vp === 4) continue;   // 물 밑 차원문 빼기
       let ob = 0; for (const l of L.lines) { const f = l.split("|"); if (f[0] === "I" && f[1].replace("minecraft:", "") === "obsidian") ob += +f[2] || 1; }
       const left = Math.max(0, need - ob);
@@ -907,13 +920,18 @@ const SR_ITEMS = [ { k: "flint_and_steel", n: 1, on: 1 }, { k: "obsidian", n: 2,
 function srItemName(k) { return (typeof koItem === "function" && koItem(k)) || k; }
 $("srItems").innerHTML = SR_ITEMS.map((it, i) => `<div class="srrow"><label><input type="checkbox" id="srI${i}"${it.on ? " checked" : ""}> ${srItemName(it.k)}</label><span><input type="number" id="srN${i}" min="1" max="64" value="${it.n}"> или больше</span></div>`).join("");
 const SR_KEYS = ["srOn", "srSh", "srShR", "srFo", "srFoR", "srBa", "srBaR", "srRp", "srRpN", "srRpW", "srItR", ...SR_ITEMS.flatMap((it, i) => ["srI" + i, "srN" + i])];
+const SR_BED = [' блоков', 'Среди разрушенных порталов в радиусе ниже находит те, у которых после заполнения пустых мест и мест плачущего обсидиана в рамке обсидианом из сундука этого портала остаётся столько пропусков или меньше. 4 угла рамки для зажигания не нужны и не считаются. Порталы с приблизительным результатом пропускаются. Bedrock поддерживается с 26.71.'];   // 베드락: 반경 뒤 글자, 안내
 function srSync() {
   $("srBox").hidden = !$("srOn").checked;
   const bOK = verOK(19); $("srBaRow").hidden = $("srBaHint").hidden = !bOK;
   const lOK = can("etc", "srItems");
   document.querySelectorAll("#srItems, #srBox .srrow.items, #srItHint").forEach(e => e.hidden = !lOK);
-  if ($("srItRow")) $("srItRow").hidden = !lOK;
-  const rOK = can("etc", "srPortal");
+  const rOK = can("etc", "srPortal"), row = $("srItRow"), hint = $("srRpHint");
+  if (row) {
+    row.hidden = !lOK && !rOK; const b = row.querySelector("b"), u = row.querySelector("span").lastChild;
+    if (!row._t) row._t = [b.textContent, u.data, hint.innerHTML];
+    b.textContent = lOK ? row._t[0] : SBY[11].name; u.data = lOK ? row._t[1] : SR_BED[0]; hint.innerHTML = lOK ? row._t[2] : SR_BED[1];
+  }
   $("srRpRow").hidden = $("srRpHint").hidden = $("srRpWRow").hidden = !rOK;
   document.querySelectorAll("#srBox .srrow").forEach(r => { const c = r.querySelector("input[type=checkbox]"); if (c) r.classList.toggle("off", !c.checked); });
   try { const o = {}; for (const k of SR_KEYS) { const el = $(k); o[k] = el.type === "checkbox" ? el.checked : el.value; } localStorage.setItem("srSet", JSON.stringify(o)); } catch (e) {}
@@ -2382,6 +2400,9 @@ function structY(hit) {
   if (st === 207) return '<br><span class="d">Положение и высота обсидиановых столбов сверены с миром Bedrock.</span>';
   if (st === 208) return { y: 75, note: "Фиксировано" };
   if (st === 209) return { y, note: "Примерно" };
+  if (st === 12 && ED && lootOK(12) && hoverEx) { hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), -1); return { y: hoverEx.bed_nportal(x, z), note: "Низ портала" }; }
+  if (st === 11 && ED && lootOK(11) && hoverEx) { hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0); return { y: hoverEx.bed_oportal(x, z), note: "Низ портала" }; }
+  if (st === 11 && ED) return { y: null, note: "Не рассчитано" };
   if (st === 12) return { y: null, note: "Не рассчитано" };
   if (y !== undefined && y !== NOY) return { y, note: st === 18 || st === 102 || st === 15 || st === 100 ? "Примерно" : "Примерно" };
   if (mapState.dim !== 0 || !hoverEx) return { y: null, note: "" };
@@ -2429,7 +2450,7 @@ function subTxt(hit) {
 }
 // 자바·베드락 공용 정보 글: 판마다 다른 건 (1) 그 정보가 그 판에서 계산되는지(flagOK) (2) 정확도 설명(자바는 J(...), 베드락은 edNote)뿐
 const J = s => ED ? "" : s;
-const JAVA_ONLY_FLAG = new Set([12, 20]);   // 난파선 종류·폐허 차원문 모양·마른 가스트: 자바 계산만 있음 (마을 종류·이글루 지하실·보루 종류는 베드락도 계산)
+const JAVA_ONLY_FLAG = new Set([20]);   // 난파선 종류·폐허 차원문 모양·마른 가스트: 자바 계산만 있음 (마을 종류·이글루 지하실·보루 종류는 베드락도 계산)
 function flagOK(st) { return !ED || !JAVA_ONLY_FLAG.has(st); }
 /* 자바 요새: 몬스터 생성기 (좀벌레)에서 엔드 차원문 가운데까지 (차원문 방 구조로 계산, 실제 월드 2곳 일치) */
 function portalTxt(hit) {
@@ -2461,7 +2482,7 @@ function featTxt(hit) {
     const f = hit.flag, env = ["Средний", "Пустыня", "Джунгли", "Болото", "Горы", "Океан", "Нижний мир"][f & 15];
     const kind = (f & 32) ? `Гигантский портал (форма ${f >> 8})` : `Обычный размер (форма ${f >> 8})`;
     const where = (f & 16) ? ((f & 15) === 4 ? "В горе" : "Закопан под землёй") : (f & 15) === 5 ? "Дно океана" : (f & 15) === 6 ? "Нижний мир" : "На поверхности";
-    const conf = ED ? `<br><span class="d">Bedrock: размер и засыпанность совпали у 4 разрушенных порталов реального мира. Номера форм ещё не сверены.</span>` : verIn("26.3~") ? `<br><span class="conf sure">Почти точно</span><br><span class="d">Размер, форма, тип и засыпанность совпали у 98 разрушенных порталов реального мира.</span>`
+    const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">Почти точно</span><br><span class="d">Разрушенные порталы в Нижнем мире Bedrock: место, форма и высота совпали у всех 59 в настоящих мирах. Содержимое сундуков совпало у 55 из 59. Оно может отличаться там, где портал пересекается с бастионом или земля вокруг неровная.</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">Почти точно</span><br><span class="d">Разрушенные порталы в Верхнем мире Bedrock: место и форма совпали у всех 359 в настоящих мирах, высота у 349, содержимое сундуков у 350. Рядом с пещерами или водой изредка бывают отличия.</span>` : ED ? `<br><span class="d">Bedrock: размер и засыпанность совпали у 4 разрушенных порталов реального мира. Номера форм сверены только для порталов в Нижнем мире.</span>` : verIn("26.3~") ? `<br><span class="conf sure">Почти точно</span><br><span class="d">Размер, форма, тип и засыпанность совпали у 98 разрушенных порталов реального мира.</span>`
       : MCV === 19 ? `<br><span class="conf sure">Почти точно</span><br><span class="d">Форма, поворот и высота совпали у 8 разрушенных порталов реального мира 1.16.1.</span>` : "";
     return `<br><span class="d">${kind} · ${env} · ${where}</span>${conf}`;
   }
@@ -3121,6 +3142,14 @@ function bedLootChests(st, x, z) {
     hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
     const n = hoverEx.bed_dchests(x, z), a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), n * 4).slice();
     list = []; for (let i = 0; i < n; i++) list.push(["simple_dungeon", a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3] >>> 0]);
+  }
+  if (st === 11 && hoverEx) {   // 오버월드의 폐허가 된 차원문 (월드 상자 359개: 자리 모두, 높이 349개, 씨앗 350개 일치)
+    hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0); hoverEx.bed_oportal(x, z);
+    const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 9); list = [["ruined_portal", a[6], a[7], a[8], a[5] >>> 0]];
+  }
+  if (st === 12 && hoverEx) {   // 네더의 폐허가 된 차원문: 네더 지형까지 계산해서 상자 자리·씨앗을 받음 (월드 상자 59개: 자리·높이 모두, 씨앗 55개 일치)
+    hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), -1); hoverEx.bed_nportal(x, z);
+    const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 9); list = [["ruined_portal", a[6], a[7], a[8], a[5] >>> 0]];
   }
   if (st === 27 || st === 18 || st === 21 || st === 121) list = bedPieceChests(st, structPieces(st, x, z), mapState.lo);
   return list.map(bedChest);
@@ -3908,14 +3937,24 @@ function rpInfo(ex, x, z) {
   const r = ex.rp_frame(x, z); if (r < 0) return null; const o = new Int32Array(ex.memory.buffer, ex.out_ptr(), 128);
   return { need: r, y: o[100], vp: o[101], t: o[102], cry: o[104], ok: o[105], risk: o[113] };
 }
+function rpNeedTxt(r) { return r.need >= 99 ? "Рамка обрушилась, её нужно строить заново" : r.need === 0 ? "Можно зажечь сразу" : `Нужно ещё ${r.need} обсидиана, чтобы зажечь${r.cry ? ` (включая ${r.cry} мест плачущего обсидиана)` : ""}`; }
+// 베드락: 우는 흑요석이 되는 자리까지 엔진이 계산 (bed_oportal의 11 필요한 개수, 12 우는 흑요석, 15 확실한지)
+function bedRpTxt(hit) {
+  if (hit.st !== 11 || !can("etc", "srPortal") || !hoverEx || mapState.dim !== 0) return "";
+  hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0); hoverEx.bed_oportal(hit.x, hit.z);
+  const o = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 20), need = o[11];
+  return `<br><b>Рамка: ${rpNeedTxt({ need, cry: o[12] })}</b>${need < 99 && !o[15] ? '<br><span class="d">Это приблизительное значение: оно может измениться в зависимости от того, камень или земля касается портала</span>' : ""}`;
+}
 function rpTxt(hit) {
+  if (ED) return bedRpTxt(hit);
   if (hit.st !== 11 || !flagOK(11) || !mainEx || !mainEx.rp_frame || mapState.dim !== 0) return "";
   mainEx.set_seed(mapState.lo, mapState.hi, MCV); const r = rpInfo(mainEx, hit.x, hit.z); if (!r) return "";
-  const t = r.need >= 99 ? "Рамка обрушилась, её нужно строить заново" : r.need === 0 ? "Можно зажечь сразу" : `Нужно ещё ${r.need} обсидиана, чтобы зажечь${r.cry ? ` (включая ${r.cry} мест плачущего обсидиана)` : ""}`;
+  const t = rpNeedTxt(r);
   const rk = r.risk && r.need < 99 ? `<br><span class="d">Когда осыпается незерак, может пропасть до ${r.risk} обсидиана</span>` : "";
   return `<br><span class="d">Портал Y ${r.y} · ${RP_VP[r.vp]}</span><br><b>Рамка: ${t}</b>${rk}`;
 }
 function edNote(st, hit) {
+  if (st === 12 || (st === 11 && lootOK(11))) return "";   // 설명은 subTxt에 있음
   if (st === 13 && lootOK(13)) return '<br><span class="conf sure">Почти точно</span><br><span class="d">Древний город в Bedrock: наличие или отсутствие совпало во всех 231 проверенных местах настоящих миров. План совпал с 99,7% частей в настоящих мирах. Содержимое совпало у 521 из 523 сундуков в настоящих мирах (без чанков, где сначала был размещён скалк)</span>';
   if (st === 19 && planOK(19)) return '<br><span class="conf sure">Почти точно</span><br><span class="d">Бастион в Bedrock: тип и план всегда совпадают с настоящими мирами (тип у 131 бастионов, 5731 частей на 88 планах). Содержимое 663 опустошённых сундуков тоже совпало</span>';
   if (st === 19) return '<br><span class="d">Подтверждено по реальному миру Bedrock.</span>';
@@ -4109,8 +4148,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.40.0";
+const SITE_VER = "1.41.0";
 const CHANGELOG = [
+  ["1.41.0", "2026-12-23", ["Добавлено содержимое сундуков разрушенных порталов для Bedrock 26.71 (в Верхнем мире совпали 350 из 359, в Нижнем 55 из 59)", "Добавлена высота разрушенных порталов для Bedrock 26.71 (в Верхнем мире совпали 349 из 359, в Нижнем все 59)", "Добавлено, сколько обсидиана не хватает, чтобы зажечь разрушенный портал в Bedrock 26.71, в том числе как условие спидрана (на 2 новых сидах совпали 59 из 73; без 19 отмеченных как приблизительные 49 из 54)", "Разобрались, как Bedrock формирует землю и пещеры Нижнего мира, и добавили это в записи о точности", "Исправлено: у разрушенных порталов Верхнего мира Bedrock показывались высота и число обсидиана, рассчитанные как в Java"]],
   ["1.40.0", "2026-12-23", ["Добавлены планы руин бастионов для Bedrock 26.71 (все 5731 частей 88 бастионов на 2 сидах совпали)", "Добавлено содержимое сундуков руин бастионов для Bedrock 26.71 (все сундуки (663) совпали по месту, а у 663 опустошённых совпало и содержимое)", "Руины бастионов Bedrock добавлены в руководство по добыче и в записи точности"]],
   ["1.39.0", "2026-12-23", ["На планы Bedrock добавлены соединённые соседние строения (древний город, испытательные камеры, деревня и заброшенная шахта в 26.71; планы крепостей во всех версиях), все их сундуки показаны на одном плане", "Исправлено: на планах Java и Bedrock не хватало некоторых строений, соединённых через заброшенную шахту"]],
   ["1.38.0", "2026-12-22", ["Добавлен биом ледяных пещер (Java 26.4 и Bedrock 26.71: карта, вид под землёй, входы в пещеры и поиск сидов)", "Исправлено: в Java 26.4 некоторые крепости были смещены на один чанк или больше (все 136 совпали с кодом генерации официального сервера)", "Биомы Java 26.4 теперь полностью совпадают с игрой (все 60 000 точек Верхнего мира, Нижнего мира и Энда), поэтому на границах биомов реже пропадают или ошибочно показываются постройки", "Подземные биомы Bedrock 26.71 теперь совпадают с игрой (399 995 из 400 000 блоков в мире с новым сидом). Исправлено: рядом с ледяными пещерами показывались несуществующие затонувшие корабли, подводные крепости и деревни, а часть кладов отсутствовала"]],
