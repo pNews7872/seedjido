@@ -249,33 +249,36 @@ function bedMT(s) { const m = new Uint32Array(624); m[0] = s >>> 0; for (let i =
   return () => { if (k >= 624) { for (let i = 0; i < 624; i++) { const y = (m[i] & 0x80000000) | (m[(i + 1) % 624] & 0x7fffffff); m[i] = m[(i + 397) % 624] ^ (y >>> 1) ^ ((y & 1) ? 0x9908b0df : 0); } k = 0; }
     let y = m[k++]; y ^= y >>> 11; y = (y ^ ((y << 7) & 0x9d2c5680)) >>> 0; y = (y ^ ((y << 15) & 0xefc60000)) >>> 0; y ^= y >>> 18; return y >>> 0; }; }
 function bedLootFill(tb, seed) {
+  const slots = tb.startsWith("pots/") ? 0 : tb.startsWith("dispensers/") ? 9 : 27;   // 항아리는 칸에 나누지 않음
   const nx = bedMT(seed), F32 = new Float32Array(1);
   const int = n => n > 0 ? nx() % n : 0, flt = () => { F32[0] = nx() * 2.3283064365386963e-10; return F32[0]; };
   const num = v => typeof v === "number" ? (int(1), Math.max(0, v | 0)) : (v.min || 0) + int(Math.max(0, (v.max || 0) - (v.min || 0)) + 1);
   const holds = cs => (cs || []).every(c => c.condition === "random_chance" ? flt() < Math.fround(c.chance) : false);
   const items = [];
-  for (const pool of BED_LOOT[tb]) {
+  const run = name => { for (const pool of BED_LOOT[name] || []) {
     if (!holds(pool.conditions)) continue;
     const n = num(pool.rolls === undefined ? 1 : pool.rolls); flt();
     for (let r = 0; r < n; r++) {
       const es = pool.entries.filter(e => holds(e.conditions)), tw = es.reduce((s, e) => s + (e.weight || 1), 0); if (tw < 1) continue;
-      let at = int(tw), e = es.find(q => (at -= q.weight || 1) < 0); if (!e || e.type !== "item") continue;
+      let at = int(tw), e = es.find(q => (at -= q.weight || 1) < 0); if (e && e.type === "loot_table") { run(e.name); continue; } if (!e || e.type !== "item") continue;
       const it = { id: e.name, count: 1 };
       for (const f of e.functions || []) { const fn = f.function;
         if (fn === "set_count" && holds(f.conditions)) it.count = num(f.count);
         else if (fn === "enchant_randomly" && holds(f.conditions)) { int(30); it.ench = 1; }
         else if (fn === "enchant_with_levels") { nx(); it.ench = 1; }   // 난수는 레벨 하나만 씀. 어떤 마법인지는 게임이 따로 정함
         else if (fn === "specific_enchants") { const q = f.enchants[0]; it.ench = 1; it.en = [q.id, q.level[0] + int(q.level[1] - q.level[0] + 1)]; }   // 신속한 잠행: 단계까지 씨앗으로 정해짐
-        else if (fn === "set_damage" || fn === "set_stew_effect") nx();
+        else if (fn === "enchant_book_for_trading") { const q = f.enchantments[int(f.enchantments.length)]; it.ench = 1; it.en = [q.name, q.min + int(q.max - q.min + 1)]; }   // 회당 보상 책: 마법과 단계까지 씨앗으로 정해짐
+        else if (fn === "set_damage" || fn === "set_ominous_bottle_amplifier" || fn === "set_stew_effect") nx();
         else if (fn === "set_potion") it.potion = f.id;
         else if (fn === "set_data" && typeof f.data === "object") it.data = num(f.data); }
-      if (it.count > 1 && /^(potion|suspicious_stew)$/.test(it.id)) for (let q = 0; q < it.count; q++) items.push({ ...it, count: 1 });   // 겹쳐지지 않는 아이템은 먼저 하나씩 나뉨
+      if (it.count > 1 && /^((splash_|lingering_)?potion|suspicious_stew|cake)$/.test(it.id)) for (let q = 0; q < it.count; q++) items.push({ ...it, count: 1 });   // 겹쳐지지 않는 아이템은 먼저 하나씩 나뉨
       else if (it.count > 0) items.push(it);
     }
-  }
+  } };
+  run(tb); if (!slots) return items;
   // 빈칸 섞기 → 여러 개짜리를 쪼개기 → 섞어서 빈칸 뒤에서부터 담기 (칸이 모자라면 남는 건 이미 담긴 칸에 합쳐짐: 월드의 꽉 찬 상자도 총개수는 그대로)
   const shuf = a => { for (let i = 1; i < a.length; i++) { const j = nx() % (i + 1); [a[i], a[j]] = [a[j], a[i]]; } };
-  const free = Array.from({ length: 27 }, (_, i) => i); shuf(free);
+  const free = Array.from({ length: slots }, (_, i) => i); shuf(free);
   let split = items.filter(i => i.count > 1); const stacks = items.filter(i => i.count === 1);
   if (free.length > stacks.length) while (split.length) {
     const it = split.splice(int(split.length), 1)[0], part = int(it.count >> 1) + 1;
@@ -289,6 +292,22 @@ function bedLootFill(tb, seed) {
 function bedChunkSeed(lo, cx, cz, k) {
   lo >>>= 0; const m0 = bedMT(lo), a = (m0() >>> 1) | 1, b = (m0() >>> 1) | 1;
   const m = bedMT(((Math.imul(a, cx) + Math.imul(b, cz)) ^ lo) >>> 0); let v = 0; for (let i = 0; i <= k; i++) v = m(); return v;
+}
+// 베드락의 새 방식 구조물(시련의 회당·버려진 야영지·길의 잔해) 상자 씨앗: 자바와 같은 xoroshiro128++, 청크 난수 = (a·청크x + b·청크z) ^ 시드 (블록 좌표가 아닌 청크 번호, 염분값 없음)
+// 상자마다 nextLong의 아래 32비트. 놓이는 순서대로 하나씩 (월드 용기 2,637개 모두 일치)
+function bedChunkLongs(lo, hi, cx, cz) {
+  const M = (1n << 64n) - 1n, rl = (x, k) => ((x << k) | (x >> (64n - k))) & M;
+  const mix = v => { v = ((v ^ (v >> 30n)) * 0xbf58476d1ce4e5b9n) & M; v = ((v ^ (v >> 27n)) * 0x94d049bb133111ebn) & M; return v ^ (v >> 31n); };
+  const rnd = s => { const q = (s & M) ^ 0x6a09e667f3bcc909n; let l = mix(q), h = mix((q + 0x9e3779b97f4a7c15n) & M);
+    return () => { const r = (rl((l + h) & M, 17n) + l) & M; h ^= l; l = rl(l, 49n) ^ h ^ ((h << 21n) & M); h = rl(h, 28n); return r; }; };
+  const seed = (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0), g = rnd(seed), a = g() | 1n, b = g() | 1n;
+  const n = rnd(((a * BigInt(cx) + b * BigInt(cz)) & M) ^ seed); return () => Number(n() & 0xffffffffn);
+}
+// 베드락 시련의 회당 상자: 표가 없는 통·항아리·발사기도 난수를 하나씩 씀 (호퍼는 안 씀)
+function bedTCChests(D, pcs, lo, hi) {
+  const g = {}, o = [];
+  for (const c of piecesChests(D, pcs)) { const k = (c.x >> 4) + "," + (c.z >> 4), s = (g[k] || (g[k] = bedChunkLongs(lo, hi, c.x >> 4, c.z >> 4)))(); if (c.table) o.push([c.table, c.x, c.y, c.z, s]); }
+  return o;
 }
 const BED_AC_TB = ["ancient_city", "ancient_city_ice_box"];   // 베드락 고대 도시 상자 종류
 // 상자 자리: [표, 상자 x, 상자 z, 청크 값 순번, (씨앗 청크 x, z: 없으면 상자 청크)]
@@ -584,14 +603,15 @@ function lootList(lo, hi, cx, cz, R) {
   if (!list) {   // 한 시드에서 여러 아이템 조건을 걸어도 상자 계산은 한 번만
     list = [];
     if (cfg.ed) {   // 베드락: 묻힌 보물·사막 피라미드·약탈자 전초기지·이글루 (사이트 정보창과 같은 계산)
-      if (cfg.bjig && !jigAsm.bed) jigAsm.bed = bedACAssembler(cfg.bjig);
-      for (const st of [14, 1, 10, 4].concat(cfg.bjig ? [13] : [])) {
+      if (cfg.bjig && !jigAsm.bed) { jigAsm.bed = bedACAssembler(cfg.bjig[13]); jigAsm.bed25 = makeAssembler(cfg.bjig[25]); }
+      for (const st of [14, 1, 10, 4].concat(cfg.bjig ? [13, 25] : [])) {
         const n = srect(ex, st, cx - R, cz - R, cx + R, cz + R, 512); if (n <= 0) continue;
         const a = I32().slice(ex.rect_ptr() >> 2, (ex.rect_ptr() >> 2) + n * 4);
         for (let i = 0; i < n; i++) {
           const x = a[i * 4], z = a[i * 4 + 2], d = Math.hypot(x - cx, z - cz); if (d > R) continue;
           const lines = [];
           const sp = st === 13 ? jigAsm.bed.assemble(lo, hi, x >> 4, z >> 4).ch.filter(q => !q.u).map(q => q.kind < 2 ? [BED_AC_TB[q.kind], q.seed] : null)   // 고대 도시: 스컬크 때문에 다를 수 있는 상자는 뺌
+            : st === 25 ? bedTCChests(cfg.bjig[25], jigAsm.bed25(BigInt.asIntN(64, (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0)), x >> 4, z >> 4, { startPool: "trial_chambers/chamber/end", yMin: -40, yMax: -20, maxDepth: 20, maxDist: 116, pad: [10, 10], aliases: cfg.bjig[25].A }) || [], lo, hi).map(q => [q[0], q[4]])
             : bedSpots(lo, st, x, z).map(([tb, qx, qz, k, sx, sz]) => [tb, bedChunkSeed(lo, sx ?? qx >> 4, sz ?? qz >> 4, k) >>> 1]);
           for (const q of sp) for (const it of q ? bedLootFill(q[0], q[1]) : [{ id: "golden_apple", count: 1 }])
             lines.push("I|" + (BED_ALIAS[it.id] || it.id) + "|" + it.count + "|" + (it.ench ? "?" : ""));
@@ -741,7 +761,7 @@ function loop() {
   postMessage({ type: "progress", checked });
   setTimeout(loop, 0);
 }`;
-const workerURL = URL.createObjectURL(new Blob([workerSrc, "\nlet BED_LOOT = {}; const BED_ALIAS = " + JSON.stringify(BED_ALIAS) + ";\n" + "const BED_AC_TB = " + JSON.stringify(BED_AC_TB) + ";\n" + [bedMT, bedLootFill, bedChunkSeed, bedSpots, bedACAssembler].join("\n") + "\n", typeof JIG_SRC === "string" ? JIG_SRC : ""], { type: "text/javascript" }));
+const workerURL = URL.createObjectURL(new Blob([workerSrc, "\nlet BED_LOOT = {}; const BED_ALIAS = " + JSON.stringify(BED_ALIAS) + ";\n" + "const BED_AC_TB = " + JSON.stringify(BED_AC_TB) + ";\n" + [bedMT, bedLootFill, bedChunkSeed, bedSpots, bedACAssembler, bedChunkLongs, bedTCChests].join("\n") + "\n", typeof JIG_SRC === "string" ? JIG_SRC : ""], { type: "text/javascript" }));
 
 const $ = id => document.getElementById(id);
 const fmt = n => n.toLocaleString("ko-KR");
@@ -1070,7 +1090,7 @@ async function start() {
     setState(true, "Загрузка данных о частях строений…");
     const [tv, tt] = await Promise.all([jigsawData(jigFile(5)), jigsawData(jigFile(25))]);
     cfg.jig = { 13: AC_DATA, 25: tt.d, 5: tv.d };
-  } else if (needLoot && ED && can("loot", 13)) cfg.bjig = await fetch("../jigsaw/" + jigFile(13) + ".json").then(r => r.json());
+  } else if (needLoot && ED && can("loot", 13)) { const [a, t] = await Promise.all([fetch("../jigsaw/" + jigFile(13) + ".json").then(r => r.json()), jigsawData(jigFile(25))]); cfg.bjig = { 13: a, 25: t.d }; }
   else if (needLoot && !ED && jigFile(5)) {   // 1.16.1: 마을만 (그 버전 설계도)
     setState(true, "Загрузка данных о частях строений…");
     cfg.jig = { 5: (await jigsawData(jigFile(5))).d };
@@ -2960,11 +2980,13 @@ function bedLootChests(st, x, z) {
   return list.map(bedChest);
 }
 function bedChest([tb, cx, cy, cz, seed]) {
-    const c = { t: "chests/" + tb, x: cx, z: cz, items: new Map(), rar: new Map() }; if (cy !== undefined) c.y = cy;
+    const c = { t: tb.includes("/") ? tb : "chests/" + tb, x: cx, z: cz, items: new Map(), rar: new Map() }; if (cy !== undefined) c.y = cy;
     for (const it of bedLootFill(tb, seed)) {
       let id = BED_ALIAS[it.id] || it.id.replace(/^record_/, "music_disc_"), name = koItem(id);
-      if (it.ench) { if (id === "book") id = "enchanted_book"; name = koItem(id) + (it.en ? ` (${koEnch(it.en[0])} ${ROMAN[it.en[1]]})` : " (чары выбирает игра при открытии — предсказать нельзя)"); }
-      if (it.potion === "strong_regeneration") name += ` (${(typeof KO !== "undefined" && KO.f.regeneration) || EFFECT_KO.regeneration} II)`;
+      if (it.ench) { if (id === "book") id = "enchanted_book"; name = koItem(id) + (it.en ? ` (${koEnch(it.en[0])}${ONE_LV.has(it.en[0]) ? "" : " " + ROMAN[it.en[1]]})` : " (чары выбирает игра при открытии — предсказать нельзя)"); }
+      if (it.potion && it.potion !== "water_breathing") { const [, st2, ef] = /^(strong_)?(.*)$/.exec(it.potion), fk = { healing: "instant_health" }[ef] || ef;
+        if (id === "arrow") { id = "tipped_arrow"; name = koItem(id); }
+        name += ` (${(typeof KO !== "undefined" && KO.f[fk]) || EFFECT_KO[fk] || fk}${st2 ? " II" : ""})`; }
       if (it.potion === "water_breathing") name = "Зелье подводного дыхания";
       if (id === "goat_horn" && it.data !== undefined) name += ` (${["Размышление", "Воспевание", "Стремление", "Чувство"][it.data] || it.data})`;
       c.items.set(name, (c.items.get(name) || 0) + it.count); c.rar.set(name, itemRarity(id, !!it.ench && id !== "enchanted_book"));
@@ -2978,7 +3000,11 @@ function bedACLoot(ch) {
 }
 async function lootChests(st, x, z) {
   if (J264) await l264Ready().catch(() => {});
-  if (typeof ED !== "undefined" && ED) { if (st === 25 || st === 13) { lastPieces = await planPieces(st, x, z); return st === 13 && lootOK(13) ? bedACLoot(lastPieces.ch) : []; } return bedLootChests(st, x, z); }   // 베드락 회당: 평면도 조각만 (상자 내용물은 아직)
+  if (typeof ED !== "undefined" && ED) {
+    if (st !== 25 && st !== 13) return bedLootChests(st, x, z);
+    lastPieces = await planPieces(st, x, z); if (!lootOK(st)) return [];
+    return st === 13 ? bedACLoot(lastPieces.ch) : bedTCChests((await jigsawData(jigFile(25))).d, lastPieces, mapState.lo, mapState.hi).map(bedChest);
+  }
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
   const rdq = q => { const u = new Uint8Array(hoverEx.memory.buffer, q); let n = 0; while (u[n]) n++; return new TextDecoder().decode(u.slice(0, n)); };
   let txt;
@@ -3931,8 +3957,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.33.0";
+const SITE_VER = "1.34.0";
 const CHANGELOG = [
+  ["1.34.0", "2026-12-22", ["Содержимое Испытательных камер в Bedrock (сундуки, бочки, вазы и раздатчики) в списке сундуков, на плане и в условиях поиска по предметам", "Для книг из наградных сундуков Испытательных камер в Bedrock показаны чары и уровень", "Исправлено: некоторые Испытательные камеры в Bedrock пропадали на границах Тёмных подземелий"]],
   ["1.33.0", "2026-12-22", ["Содержимое сундуков Древнего города в Bedrock (список сундуков, план и условия поиска по предметам)", "Исправлено: в сундуках подвала Иглу в Bedrock не хватало пластинки, которая есть там с версии 26.70", "Последняя версия Bedrock теперь обозначена как 26.71", "Сведения о сундуках Bedrock обновлены в руководстве по добыче и на странице точности"]],
   ["1.32.1", "2026-12-22", ["Политика конфиденциальности добавлена на 6 языках (японский, немецкий, испанский, французский, португальский, русский)", "Политика конфиденциальности дополнена: данные, передаваемые Google при загрузке шрифтов и рекламного скрипта, данные, хранимые в браузере, связь по электронной почте"]],
   ["1.32.0", "2026-12-22", ["Страница точности обновлена: добавлены результаты по Древним городам в Java и Bedrock, Испытательным камерам, границам биомов и окаменелостям, а в слабые места добавлены планы деревень в Java и сундуки рядом со скалком", "Страница точности добавлена ещё на 7 языках"]],

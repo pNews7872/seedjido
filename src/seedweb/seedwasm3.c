@@ -35,10 +35,16 @@ static int edGetMineshafts(int mc, uint64_t seed, int cx0, int cz0, int cx1, int
 }
 /* 베드락 슬라임 청크: 월드 시드와 상관없이 청크 좌표로만 정해짐 */
 int slime_bedrock(int cx, int cz) { BMT m; bmtSeed(&m, (uint32_t)cx * 0x1f1f1f1fu ^ (uint32_t)cz); return bmtNext(&m) % 10 == 0; }
+int sampleBiomeNoiseYB(const BiomeNoise *bn, int x, int yb, int z);
 static int edViable(int st, Generator *g, int x, int z, uint32_t fl) {
     if (G_ED && st == Fortress) return 1;
     if (G_ED && st == Bastion) return bedrockNetherBiome(g->seed, (x & ~15) >> 2, (z & ~15) >> 2) != basalt_deltas;   /* 베드락: 청크 모서리 바이옴이 현무암 삼각주면 안 생김 (월드 대조 11곳) */
     if (G_ED && st == End_City) return bedrockEndCityOk(&g->en.perlin, x, z);   /* 베드락: 섬 높이값으로 (월드 대조) */
+    if (G_ED && st == Trial_Chambers && g->mc >= MC_1_21_1 && g->dim == DIM_OVERWORLD) {   /* 베드락 회당: 시작 조각 가운데 쿼트 + 높이는 블록 그대로 (월드 42곳 일치. 4칸 단위 높이로는 2곳 틀림) */
+        StructureVariant sv; getVariant(&sv, st, g->mc, g->seed, x, z, -1);
+        int cx = x >> 4, cz = z >> 4;
+        return sampleBiomeNoiseYB(&g->bn, (cx * 32 + 2 * sv.x + sv.sx - 1) / 2 >> 2, sv.y, (cz * 32 + 2 * sv.z + sv.sz - 1) / 2 >> 2) != deep_dark;
+    }
     return isViableStructurePos(st, g, x, z, fl);
 }
 #define isViableStructurePos edViable

@@ -60,7 +60,7 @@
   <tr><th>Item</th><th>Result</th></tr>
   <tr><td>Ancient City locations</td><td>All 231 sites in real worlds match. In 10 newly chosen seeds, all 145 confirmed sites match too (another 55 could not be checked because the terrain was not fully generated).</td></tr>
   <tr><td>Ancient City pieces</td><td>1,381 of 1,383 confirmed pieces in 20 cities match.</td></tr>
-  <tr><td>Trial Chambers</td><td>Every piece at 6 sites matches.</td></tr>
+  <tr><td>Trial Chambers</td><td>Every piece at 6 sites matches. Whether a site generates or not also matches at all 42 confirmed sites.</td></tr>
   <tr><td>Biome borders</td><td>Jittered the same way as in the game. All 231 Ancient City sites were right with this calculation.</td></tr>
   <tr><td>Spawn point</td><td>Exact in all 5 worlds.</td></tr>
   <tr><td>Nether biomes</td><td>Calculated with Bedrock’s own formula, with a 99.5% match in worlds of 2 seeds.</td></tr>
@@ -81,20 +81,21 @@
 <table>
   <tr><th>Structure</th><th>Result</th></tr>
   <tr><td>Ancient City</td><td>Across 20 cities, all 530 chests match in position and type, and 525 match in seed. The other 5 are affected by sculk. Of the 523 chests not affected by sculk, 521 had exactly the same contents when opened on a server (for the other 2, some items were missed while collecting them, so the check is incomplete).</td></tr>
+  <tr><td>Trial Chambers</td><td>Position, type and seed match for all 2,115 chests, barrels, pots and dispensers. The 301 emptied on a server match in contents too, and the 3 enchanted books from reward chests match in enchantment and level. Dispenser contents have not been confirmed yet.</td></tr>
   <tr><td>Buried Treasure</td><td>Chest position and seed match at all 225 sites. Of 6 opened chests, 5 match slot by slot and 1 (with all 27 slots full) matches in items and counts.</td></tr>
   <tr><td>Desert Pyramid</td><td>The positions of 12 chests in 3 pyramids match, and so do the contents of 4 opened chests.</td></tr>
   <tr><td>Pillager Outpost</td><td>Chest position and seed match at 6 sites. 1 opened chest matches slot by slot, including the goat horn type.</td></tr>
   <tr><td>Igloo basement</td><td>Chest position and seed match at 11 sites. 2 opened chests match slot by slot.</td></tr>
   <tr><td>Dungeon</td><td>All 115 chests in dungeons found by the site match in position and contents.</td></tr>
 </table>
-<p>In Bedrock, the enchantments on enchanted books and gear are decided separately when the chest is opened, so they cannot be known in advance. The exception is the Swift Sneak book in Ancient Cities, where even the level is known.</p>
+<p>In Bedrock, the enchantments on enchanted books and gear are decided separately when the chest is opened, so they cannot be known in advance. The exceptions are the Swift Sneak book in Ancient Cities and the books in Trial Chambers reward chests, where both enchantment and level are known.</p>
 
 <h2>Still weak</h2>
 <ul>
   <li><b>Java village floor plans:</b> Many villages have a different building layout from the real one. This is separate from village locations, and we plan to fix it.</li>
   <li><b>Java Ancient City chests:</b> Where there is a lot of sculk, some chests have different contents. This was the case for 8 of 683 chests.</li>
   <li><b>Java mineshaft minecart chests:</b> Accuracy is low because nearby terrain changes them.</li>
-  <li><b>Bedrock chests:</b> Not calculated yet for Trial Chambers, Villages, Shipwrecks, Ocean Ruins, Ruined Portals, Strongholds, Nether Fortresses, Bastions and End Cities. We plan to add them one by one.</li>
+  <li><b>Bedrock chests:</b> Not calculated yet for Villages, Shipwrecks, Ocean Ruins, Ruined Portals, Strongholds, Nether Fortresses, Bastions and End Cities. We plan to add them one by one.</li>
   <li><b>Bedrock dungeons:</b> About one in five real dungeons is missing from the map.</li>
   <li><b>Bedrock amethyst geodes:</b> About 12% of the geodes shown do not exist.</li>
 </ul>
