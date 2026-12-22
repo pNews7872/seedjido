@@ -55,6 +55,42 @@
   <tr><td>Mineshaft minecart chests</td><td>Only about 3 of 4 match, because nearby caves and water change them (a weak spot).</td></tr>
 </table>
 
+<h3>Java structure locations</h3>
+<p>We ran the structure generation code of the official 26.4.1 server and compared its results with the site, using 12 seeds for the Overworld and 8 seeds for the Nether and the End. This compares the generation code’s output, not worlds that were actually built.</p>
+<table>
+  <tr><th>Item</th><th>Result</th></tr>
+  <tr><td>Village</td><td>All 1,739 real ones are found, and 3 shown on the map do not exist.</td></tr>
+  <tr><td>Village type</td><td>1,688 of 1,739 match. Most of the wrong ones are villages on biome borders.</td></tr>
+  <tr><td>Ocean Monument</td><td>All 723 real ones are found, and 1 shown on the map do not exist.</td></tr>
+  <tr><td>Shipwreck</td><td>All 4,674 real ones are found, and 2 shown on the map do not exist.</td></tr>
+  <tr><td>Ocean Ruins</td><td>All 6,183 real ones are found, and 3 shown on the map do not exist.</td></tr>
+  <tr><td>Buried Treasure</td><td>All 2,350 real ones are found, and 8 shown on the map do not exist.</td></tr>
+  <tr><td>Desert Pyramid</td><td>All 111 match.</td></tr>
+  <tr><td>Jungle Temple</td><td>186 of 187 real ones are found, and 0 shown on the map do not exist.</td></tr>
+  <tr><td>Woodland Mansion</td><td>All 20 match.</td></tr>
+  <tr><td>Witch Hut</td><td>All 64 match.</td></tr>
+  <tr><td>Igloo</td><td>402 of 403 real ones are found, and 1 shown on the map do not exist.</td></tr>
+  <tr><td>Pillager Outpost</td><td>All 274 match.</td></tr>
+  <tr><td>Ruined Portal</td><td>All 5,215 real ones are found, and 31 shown on the map do not exist.</td></tr>
+  <tr><td>Trail Ruins</td><td>759 of 761 real ones are found, and 3 shown on the map do not exist.</td></tr>
+  <tr><td>Abandoned Camp</td><td>All 2,139 real ones are found, and 1 shown on the map do not exist.</td></tr>
+  <tr><td>Mineshaft</td><td>All 1,134 match.</td></tr>
+  <tr><td>Stronghold</td><td>123 of 136 real ones are found, and 13 shown on the map do not exist.</td></tr>
+  <tr><td>Nether Fortress</td><td>All 872 match.</td></tr>
+  <tr><td>Bastion Remnant</td><td>All 867 match.</td></tr>
+  <tr><td>Ruined Portal (Nether)</td><td>All 800 match.</td></tr>
+  <tr><td>Nether fossil</td><td>4,046 of the 4,158 shown match in position and height.</td></tr>
+  <tr><td>End City</td><td>All 654 match.</td></tr>
+  <tr><td>Slime chunk</td><td>All 288,000 chunks match.</td></tr>
+  <tr><td>Overworld and cave biomes</td><td>19,948 of 20,000 random points match. Of the other 52, 43 are ice caves, which are new in 26.4.</td></tr>
+  <tr><td>Nether biomes</td><td>19,998 of 20,000 random points match.</td></tr>
+  <tr><td>End biomes</td><td>All 20,000 random points match.</td></tr>
+  <tr><td>Chests: Ruined Portal</td><td>The seed matches for 8 of 9 chests. Chest coordinates can be a few blocks off.</td></tr>
+  <tr><td>Chests: Pillager Outpost</td><td>The seed matches for all 3 chests.</td></tr>
+  <tr><td>Chests: Abandoned Camp</td><td>The seed matches for all 3 chests.</td></tr>
+  <tr><td>Chests: Dungeon</td><td>Dungeon chest loot is not calculated for Java yet.</td></tr>
+</table>
+
 <h2>Bedrock Edition</h2>
 <p>In the Bedrock Overworld, the overall shape of biomes and terrain is the same as in Java. However, biome borders are jittered differently, and structures and chests use a different random number method. That is why Bedrock is checked with its own worlds.</p>
 <table>
@@ -77,6 +113,29 @@
   <tr><td>Igloo basements</td><td>All 11 match. Igloo coordinates point to the ladder trapdoor of the real igloo.</td></tr>
 </table>
 
+<h3>Bedrock structure locations</h3>
+<p>We checked chests and blocks in real worlds to see whether the places shown on the map really exist. Most of them are from the central part of a world with seed 1835.</p>
+<table>
+  <tr><th>Item</th><th>Result</th></tr>
+  <tr><td>Village</td><td>All 18 shown were confirmed.</td></tr>
+  <tr><td>Ocean Monument</td><td>All 4 shown were confirmed.</td></tr>
+  <tr><td>Shipwreck</td><td>All 10 shown were confirmed.</td></tr>
+  <tr><td>Ocean Ruins</td><td>All 25 shown were confirmed.</td></tr>
+  <tr><td>Buried Treasure</td><td>All 86 shown were confirmed.</td></tr>
+  <tr><td>Jungle Temple</td><td>All 3 shown were confirmed.</td></tr>
+  <tr><td>Pillager Outpost</td><td>All 4 shown were confirmed.</td></tr>
+  <tr><td>Ruined Portal</td><td>All 26 shown were confirmed.</td></tr>
+  <tr><td>Trail Ruins</td><td>All 2 shown were confirmed.</td></tr>
+  <tr><td>Abandoned Camp</td><td>10 of the 11 shown were confirmed.</td></tr>
+  <tr><td>Mineshaft</td><td>134 of the 142 shown were confirmed.</td></tr>
+  <tr><td>Desert Pyramid</td><td>All 3 shown were confirmed.</td></tr>
+  <tr><td>Igloo</td><td>All 11 shown were confirmed.</td></tr>
+  <tr><td>Stronghold</td><td>All 36 shown were confirmed.</td></tr>
+  <tr><td>Nether Fortress</td><td>All 50 shown were confirmed.</td></tr>
+  <tr><td>End City</td><td>All 80 shown were confirmed.</td></tr>
+  <tr><td>End Gateway</td><td>All 16 shown were confirmed.</td></tr>
+</table>
+
 <h2>Bedrock chest loot</h2>
 <p>In Bedrock, each chest has its own seed that picks the items and then spreads them over the slots. The results below come from opening chests in real worlds or reading the seed of unopened chests.</p>
 <table>
@@ -94,8 +153,17 @@
 </table>
 <p>In Bedrock, the enchantments on enchanted books and gear are decided separately when the chest is opened, so they cannot be known in advance. The exceptions are the Swift Sneak book in Ancient Cities and the books in Trial Chambers reward chests, where both enchantment and level are known.</p>
 
+<h2>No comparison yet</h2>
+<ul>
+  <li><b>Java:</b> Spawn point, Ravine, Cave entrance, Surface lava lake, Desert well, Dragon gateways (linked)</li>
+  <li><b>Java chest loot:</b> Desert Pyramid, Jungle Temple, Shipwreck, Buried Treasure, Igloo, Stronghold, Nether Fortress, Bastion Remnant, End City</li>
+  <li><b>Bedrock:</b> Woodland Mansion, Witch Hut, Ruined Portal (Nether), Slime chunk, Cave entrance, Dragon gateways (linked)</li>
+</ul>
+
 <h2>Still weak</h2>
 <ul>
+  <li><b>Java 26.4 ice caves:</b> The ice caves biome added in 26.4 is not shown yet. This is probably also why 13 of 136 strongholds are in a different place.</li>
+  <li><b>Java village type:</b> Villages on biome borders may be a different type in the game, and their floor plans differ too. This was the case for 51 of 1,739 villages.</li>
   <li><b>Java village chests:</b> Only 7 chests have been checked against real worlds so far. In 1.16.1, village layouts may be wrong on steep hills.</li>
   <li><b>Java Ancient City chests:</b> Where there is a lot of sculk, some chests have different contents. This was the case for 8 of 683 chests.</li>
   <li><b>Java mineshaft minecart chests:</b> Accuracy is low because nearby terrain changes them.</li>

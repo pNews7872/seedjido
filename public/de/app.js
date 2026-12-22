@@ -3534,9 +3534,9 @@ function planTerrain2() {
     const bio = {};
     let lo = 1e9, hi = -1e9; for (const v of hy) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
-      const k = z * W + x, bk = (x >> 2) + "," + (z >> 2);
-      if (bio[bk] === undefined) bio[bk] = biomeGround(hoverEx.biome_at(x0 + x, z0 + z, hy[k]));
-      const c = wt[k] ? [63, 118, 228] : bio[bk], n = z > 0 ? hy[k - W] : hy[k];
+      const k = z * W + x, id = wt[k] ? -1 : hoverEx.biome_at(x0 + x, z0 + z, hy[k]);   // 블록마다 (4칸씩 묶으면 바이옴 경계가 계단처럼 보임)
+      if (id >= 0 && bio[id] === undefined) bio[id] = biomeGround(id);
+      const c = wt[k] ? [63, 118, 228] : bio[id] || biomeGround(id), n = z > 0 ? hy[k - W] : hy[k];
       let f = wt[k] ? 1 : hy[k] > n ? 1.08 : hy[k] < n ? 0.74 : 0.9; f *= 0.75 + 0.25 * (hi > lo ? (hy[k] - lo) / (hi - lo) : 1);
       d[k * 4] = Math.min(255, c[0] * f); d[k * 4 + 1] = Math.min(255, c[1] * f); d[k * 4 + 2] = Math.min(255, c[2] * f); d[k * 4 + 3] = 255;
     }
@@ -3984,8 +3984,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.35.1";
+const SITE_VER = "1.35.2";
 const CHANGELOG = [
+  ["1.35.2", "2026-12-22", ["Fehler behoben: In Java ab 1.18 fehlten manche Wüstentempel, Dschungeltempel, Waldanwesen, Pfadruinen, verlassene Lager und verlassene Minen oder wurden angezeigt, wo es keine gibt (4.349 von 4.352 stimmen mit dem Generierungscode des offiziellen Servers überein)", "Fehler behoben: Biomgrenzen im umliegenden Gelände der Java-Dorfgrundrisse sahen stufig aus (statt 4-Block-Schritten jetzt blockgenau)", "Fehler behoben: Beim Scrollen im Änderungsprotokoll bewegte sich die Seite dahinter mit und ihre Bildlaufleiste schien hell durch", "Fehler behoben: Text im Änderungsprotokoll war im dunklen Design schlecht lesbar", "Seite zur Vorhersagegenauigkeit ergänzt: Standorte der Bauwerke, Biome, Schleimchunks und noch nicht verglichene Punkte"]],
   ["1.35.1", "2026-12-22", ["Fehler behoben: In Dorfgrundrissen für Java 26.3 und 26.4 wichen Gebäude und Truhen von der echten Welt ab (alle 1.850 Bauteile in 14 echten Dörfern stimmen)", "Schäferhaus im verschneiten Dorf ergänzt, das seit Java 26.4 generiert wird", "Fehler behoben: Bodenhöhe war in Java ab 1.18 und in Bedrock an einigen Stellen falsch", "Einträge zu Java-Dörfern auf der Genauigkeitsseite aktualisiert"]],
   ["1.35.0", "2026-12-22", ["Truheninhalte für Festungen, Netherfestungen und Endsiedlungen in Bedrock in Truhenliste und Grundriss (mit 871 Truhen aus echten Welten abgeglichen)", "Fehler behoben: Grundrisse großer Endsiedlungen in Bedrock zeigten Gebäude, die es nicht gibt, und nicht vorhandene Schiffe wurden angezeigt", "Hinweise zu Bedrock-Truhen in der Anleitung zum Truheninhalt und auf der Genauigkeitsseite aktualisiert"]],
   ["1.34.0", "2026-12-22", ["Inhalte der Prüfungskammern in Bedrock (Truhen, Fässer, Krüge und Werfer) in Truhenliste, Grundriss und Truhenbedingungen des Seed-Finders", "Bücher aus Belohnungstruhen der Prüfungskammern in Bedrock jetzt mit Verzauberung und Stufe", "Fehler behoben: Einige Prüfungskammern in Bedrock fehlten an den Grenzen des Tiefen Dunkels"]],
@@ -4083,7 +4084,9 @@ const CHANGELOG = [
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
   $("clogBody").innerHTML = CHANGELOG.map(([v, d, items]) => `<h4>v${v}<span>${d}</span></h4><ul>${items.map(t => `<li>${t}</li>`).join("")}</ul>`).join("");
-  const dl = $("clog"); if (dl.showModal) dl.showModal(); else dl.setAttribute("open", "");
+  const dl = $("clog"), de = document.documentElement, sb = innerWidth - de.clientWidth;   // 창이 열린 동안 뒤 페이지는 움직이지 않게 하고, 스크롤바 자리만큼 띄워 화면이 옆으로 밀리지 않게 함
+  de.classList.add("modalopen"); if (sb > 0) de.style.paddingRight = sb + "px";
+  if (dl.showModal) dl.showModal(); else dl.setAttribute("open", ""); dl.scrollTop = 0;
 }
 document.querySelector(".vercorner").textContent = "v" + SITE_VER;
 /* 언어 메뉴: 바깥을 누르거나 Esc면 닫기 */
@@ -4092,6 +4095,7 @@ document.addEventListener("keydown", e => { const d = document.querySelector(".l
 document.addEventListener("click", e => { const t = e.target.closest("[data-clog]"); if (t) { e.preventDefault(); openClog(); } });
 $("clog").querySelector(".clx").onclick = () => $("clog").close();
 $("clog").addEventListener("click", e => { if (e.target === $("clog")) $("clog").close(); });
+$("clog").addEventListener("close", () => { document.documentElement.classList.remove("modalopen"); document.documentElement.style.paddingRight = ""; });
 // ---------- 버전 선택 ----------
 // 구조물·기능이 처음 나온 버전 (cubiomes 버전 번호: 11=1.8, 12=1.9, 14=1.11, 16=1.13, 17=1.14, 19=1.16.1, 21=1.17, 22=1.18, 23=1.19, 25=1.20, 26=1.21, 35=26.3)
 var MCV = 35, MCV_IDX = VER_DEFAULT, ED = 0;   // MCV: 계산 엔진의 버전 번호, MCV_IDX: 고른 버전의 id (VERS)

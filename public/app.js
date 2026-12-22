@@ -3534,9 +3534,9 @@ function planTerrain2() {
     const bio = {};
     let lo = 1e9, hi = -1e9; for (const v of hy) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
-      const k = z * W + x, bk = (x >> 2) + "," + (z >> 2);
-      if (bio[bk] === undefined) bio[bk] = biomeGround(hoverEx.biome_at(x0 + x, z0 + z, hy[k]));
-      const c = wt[k] ? [63, 118, 228] : bio[bk], n = z > 0 ? hy[k - W] : hy[k];
+      const k = z * W + x, id = wt[k] ? -1 : hoverEx.biome_at(x0 + x, z0 + z, hy[k]);   // 블록마다 (4칸씩 묶으면 바이옴 경계가 계단처럼 보임)
+      if (id >= 0 && bio[id] === undefined) bio[id] = biomeGround(id);
+      const c = wt[k] ? [63, 118, 228] : bio[id] || biomeGround(id), n = z > 0 ? hy[k - W] : hy[k];
       let f = wt[k] ? 1 : hy[k] > n ? 1.08 : hy[k] < n ? 0.74 : 0.9; f *= 0.75 + 0.25 * (hi > lo ? (hy[k] - lo) / (hi - lo) : 1);
       d[k * 4] = Math.min(255, c[0] * f); d[k * 4 + 1] = Math.min(255, c[1] * f); d[k * 4 + 2] = Math.min(255, c[2] * f); d[k * 4 + 3] = 255;
     }
@@ -3984,8 +3984,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.35.1";
+const SITE_VER = "1.35.2";
 const CHANGELOG = [
+  ["1.35.2", "2026-12-22", ["자바 1.18 이상에서 사막 피라미드, 정글 피라미드, 삼림 대저택, 길의 잔해, 버려진 야영지, 폐광의 일부가 빠지거나 실제로 없는 곳에 표시되던 문제 수정 (공식 서버의 생성 코드와 비교한 4,352곳 중 4,349곳 일치)", "자바 마을 평면도의 주변 지형에서 바이옴 경계가 계단처럼 보이던 문제 수정 (4칸 단위 → 블록 단위)", "업데이트 기록을 스크롤할 때 뒤쪽 화면이 같이 움직이고 스크롤바가 밝게 보이던 문제 수정", "어두운 화면에서 업데이트 기록의 글씨가 잘 보이지 않던 문제 수정", "예측 정확도 기록에 빠져 있던 구조물 위치, 바이옴, 슬라임 청크 항목과 아직 대조하지 않은 항목 추가"]],
   ["1.35.1", "2026-12-22", ["자바 26.3, 26.4 마을 평면도의 건물 배치와 상자가 실제와 다르던 문제 수정 (월드 마을 14곳의 조각 1,850개 모두 일치)", "자바 26.4에서 새로 나오기 시작한 눈 마을 양치기 집 반영", "자바 1.18 이상과 베드락에서 땅 높이가 일부 자리에서 틀리게 계산되던 문제 수정", "예측 정확도 기록의 자바 마을 항목 갱신"]],
   ["1.35.0", "2026-12-22", ["베드락 지하 요새, 네더 요새, 엔드 도시 상자 내용물 추가 (상자 목록과 평면도, 월드 상자 871개와 대조)", "베드락의 큰 엔드 도시에서 실제로 없는 건물이 평면도에 나오거나 없는 배가 표시되던 문제 수정", "상자 내용물 보는 법과 예측 정확도 기록의 베드락 상자 설명 갱신"]],
   ["1.34.0", "2026-12-22", ["베드락 시련의 회당 상자 내용물 추가 (상자·통·장식된 도자기·발사기, 상자 목록과 평면도, 시드 찾기의 상자 아이템 조건)", "베드락 시련의 회당 보상 상자의 책은 마법 종류와 단계까지 표시", "깊은 어둠 경계에서 일부 베드락 시련의 회당이 빠지던 문제 수정"]],
@@ -4083,7 +4084,9 @@ const CHANGELOG = [
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
   $("clogBody").innerHTML = CHANGELOG.map(([v, d, items]) => `<h4>v${v}<span>${d}</span></h4><ul>${items.map(t => `<li>${t}</li>`).join("")}</ul>`).join("");
-  const dl = $("clog"); if (dl.showModal) dl.showModal(); else dl.setAttribute("open", "");
+  const dl = $("clog"), de = document.documentElement, sb = innerWidth - de.clientWidth;   // 창이 열린 동안 뒤 페이지는 움직이지 않게 하고, 스크롤바 자리만큼 띄워 화면이 옆으로 밀리지 않게 함
+  de.classList.add("modalopen"); if (sb > 0) de.style.paddingRight = sb + "px";
+  if (dl.showModal) dl.showModal(); else dl.setAttribute("open", ""); dl.scrollTop = 0;
 }
 document.querySelector(".vercorner").textContent = "v" + SITE_VER;
 /* 언어 메뉴: 바깥을 누르거나 Esc면 닫기 */
@@ -4092,6 +4095,7 @@ document.addEventListener("keydown", e => { const d = document.querySelector(".l
 document.addEventListener("click", e => { const t = e.target.closest("[data-clog]"); if (t) { e.preventDefault(); openClog(); } });
 $("clog").querySelector(".clx").onclick = () => $("clog").close();
 $("clog").addEventListener("click", e => { if (e.target === $("clog")) $("clog").close(); });
+$("clog").addEventListener("close", () => { document.documentElement.classList.remove("modalopen"); document.documentElement.style.paddingRight = ""; });
 // ---------- 버전 선택 ----------
 // 구조물·기능이 처음 나온 버전 (cubiomes 버전 번호: 11=1.8, 12=1.9, 14=1.11, 16=1.13, 17=1.14, 19=1.16.1, 21=1.17, 22=1.18, 23=1.19, 25=1.20, 26=1.21, 35=26.3)
 var MCV = 35, MCV_IDX = VER_DEFAULT, ED = 0;   // MCV: 계산 엔진의 버전 번호, MCV_IDX: 고른 버전의 id (VERS)

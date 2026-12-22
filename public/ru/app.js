@@ -3534,9 +3534,9 @@ function planTerrain2() {
     const bio = {};
     let lo = 1e9, hi = -1e9; for (const v of hy) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
-      const k = z * W + x, bk = (x >> 2) + "," + (z >> 2);
-      if (bio[bk] === undefined) bio[bk] = biomeGround(hoverEx.biome_at(x0 + x, z0 + z, hy[k]));
-      const c = wt[k] ? [63, 118, 228] : bio[bk], n = z > 0 ? hy[k - W] : hy[k];
+      const k = z * W + x, id = wt[k] ? -1 : hoverEx.biome_at(x0 + x, z0 + z, hy[k]);   // 블록마다 (4칸씩 묶으면 바이옴 경계가 계단처럼 보임)
+      if (id >= 0 && bio[id] === undefined) bio[id] = biomeGround(id);
+      const c = wt[k] ? [63, 118, 228] : bio[id] || biomeGround(id), n = z > 0 ? hy[k - W] : hy[k];
       let f = wt[k] ? 1 : hy[k] > n ? 1.08 : hy[k] < n ? 0.74 : 0.9; f *= 0.75 + 0.25 * (hi > lo ? (hy[k] - lo) / (hi - lo) : 1);
       d[k * 4] = Math.min(255, c[0] * f); d[k * 4 + 1] = Math.min(255, c[1] * f); d[k * 4 + 2] = Math.min(255, c[2] * f); d[k * 4 + 3] = 255;
     }
@@ -3984,8 +3984,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.35.1";
+const SITE_VER = "1.35.2";
 const CHANGELOG = [
+  ["1.35.2", "2026-12-22", ["Исправлено: в Java 1.18 и новее часть пустынных храмов, храмов в джунглях, лесных особняков, руин тропы, заброшенных лагерей и заброшенных шахт не показывалась или показывалась там, где их нет (4349 из 4352 совпадают с кодом генерации официального сервера)", "Исправлены ступенчатые границы биомов на местности вокруг планов деревень Java (вместо шага в 4 блока — с точностью до блока)", "Исправлено: при прокрутке журнала обновлений двигалась и страница позади, а её полоса прокрутки светилась", "Исправлен плохо читаемый текст журнала обновлений в тёмной теме", "На страницу точности добавлены недостающие пункты: расположение построек, биомы, слизневые чанки и то, что пока не сравнивалось"]],
   ["1.35.1", "2026-12-22", ["Исправлено: на планах деревень в Java 26.3 и 26.4 здания и сундуки отличались от настоящих (совпали все 1850 частей в 14 настоящих деревнях)", "Добавлен дом пастуха в снежной деревне, который начал появляться в Java 26.4", "Исправлена высота земли, которая в некоторых местах была неверной в Java 1.18 и новее и в Bedrock", "Обновлены пункты о деревнях Java на странице точности"]],
   ["1.35.0", "2026-12-22", ["Содержимое сундуков Крепостей, Крепостей Нижнего мира и Городов Энда в Bedrock в списке сундуков и на плане (сверено с 871 сундуком в настоящих мирах)", "Исправлено: на планах больших Городов Энда в Bedrock показывались несуществующие здания, а на карте — корабли, которых нет", "Обновлены пояснения о сундуках Bedrock в руководстве по сундукам и на странице точности"]],
   ["1.34.0", "2026-12-22", ["Содержимое Испытательных камер в Bedrock (сундуки, бочки, вазы и раздатчики) в списке сундуков, на плане и в условиях поиска по предметам", "Для книг из наградных сундуков Испытательных камер в Bedrock показаны чары и уровень", "Исправлено: некоторые Испытательные камеры в Bedrock пропадали на границах Тёмных подземелий"]],
@@ -4083,7 +4084,9 @@ const CHANGELOG = [
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
   $("clogBody").innerHTML = CHANGELOG.map(([v, d, items]) => `<h4>v${v}<span>${d}</span></h4><ul>${items.map(t => `<li>${t}</li>`).join("")}</ul>`).join("");
-  const dl = $("clog"); if (dl.showModal) dl.showModal(); else dl.setAttribute("open", "");
+  const dl = $("clog"), de = document.documentElement, sb = innerWidth - de.clientWidth;   // 창이 열린 동안 뒤 페이지는 움직이지 않게 하고, 스크롤바 자리만큼 띄워 화면이 옆으로 밀리지 않게 함
+  de.classList.add("modalopen"); if (sb > 0) de.style.paddingRight = sb + "px";
+  if (dl.showModal) dl.showModal(); else dl.setAttribute("open", ""); dl.scrollTop = 0;
 }
 document.querySelector(".vercorner").textContent = "v" + SITE_VER;
 /* 언어 메뉴: 바깥을 누르거나 Esc면 닫기 */
@@ -4092,6 +4095,7 @@ document.addEventListener("keydown", e => { const d = document.querySelector(".l
 document.addEventListener("click", e => { const t = e.target.closest("[data-clog]"); if (t) { e.preventDefault(); openClog(); } });
 $("clog").querySelector(".clx").onclick = () => $("clog").close();
 $("clog").addEventListener("click", e => { if (e.target === $("clog")) $("clog").close(); });
+$("clog").addEventListener("close", () => { document.documentElement.classList.remove("modalopen"); document.documentElement.style.paddingRight = ""; });
 // ---------- 버전 선택 ----------
 // 구조물·기능이 처음 나온 버전 (cubiomes 버전 번호: 11=1.8, 12=1.9, 14=1.11, 16=1.13, 17=1.14, 19=1.16.1, 21=1.17, 22=1.18, 23=1.19, 25=1.20, 26=1.21, 35=26.3)
 var MCV = 35, MCV_IDX = VER_DEFAULT, ED = 0;   // MCV: 계산 엔진의 버전 번호, MCV_IDX: 고른 버전의 id (VERS)

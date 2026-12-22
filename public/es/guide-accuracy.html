@@ -55,6 +55,42 @@
   <tr><td>Cofres en vagoneta de minas</td><td>Solo coinciden unos 3 de cada 4, porque cuevas y agua cercanas los cambian (punto débil).</td></tr>
 </table>
 
+<h3>Ubicación de estructuras en Java</h3>
+<p>Ejecutamos directamente el código de generación de estructuras del servidor oficial 26.4.1 y lo comparamos con el sitio, con 12 semillas para la superficie y 8 semillas para el Nether y el End. Se compara el resultado del código, no mundos generados de verdad.</p>
+<table>
+  <tr><th>Elemento</th><th>Resultado</th></tr>
+  <tr><td>Aldea</td><td>Se encuentran los 1.739 reales y 3 de los mostrados no existen.</td></tr>
+  <tr><td>Tipo de aldea</td><td>Coinciden 1.688 de 1.739. Los errores son sobre todo aldeas en límites de biomas.</td></tr>
+  <tr><td>Monumento oceánico</td><td>Se encuentran los 723 reales y 1 de los mostrados no existen.</td></tr>
+  <tr><td>Naufragio</td><td>Se encuentran los 4.674 reales y 2 de los mostrados no existen.</td></tr>
+  <tr><td>Ruinas oceánicas</td><td>Se encuentran los 6.183 reales y 3 de los mostrados no existen.</td></tr>
+  <tr><td>Tesoro enterrado</td><td>Se encuentran los 2.350 reales y 8 de los mostrados no existen.</td></tr>
+  <tr><td>Templo del desierto</td><td>Coinciden los 111.</td></tr>
+  <tr><td>Templo de la jungla</td><td>Se encuentran 186 de 187 reales y 0 de los mostrados no existen.</td></tr>
+  <tr><td>Mansión del bosque</td><td>Coinciden los 20.</td></tr>
+  <tr><td>Cabaña de bruja</td><td>Coinciden los 64.</td></tr>
+  <tr><td>Iglú</td><td>Se encuentran 402 de 403 reales y 1 de los mostrados no existen.</td></tr>
+  <tr><td>Puesto de saqueadores</td><td>Coinciden los 274.</td></tr>
+  <tr><td>Portal en ruinas</td><td>Se encuentran los 5.215 reales y 31 de los mostrados no existen.</td></tr>
+  <tr><td>Ruinas de sendero</td><td>Se encuentran 759 de 761 reales y 3 de los mostrados no existen.</td></tr>
+  <tr><td>Campamento abandonado</td><td>Se encuentran los 2.139 reales y 1 de los mostrados no existen.</td></tr>
+  <tr><td>Mina abandonada</td><td>Coinciden los 1.134.</td></tr>
+  <tr><td>Fortaleza</td><td>Se encuentran 123 de 136 reales y 13 de los mostrados no existen.</td></tr>
+  <tr><td>Fortaleza del Nether</td><td>Coinciden los 872.</td></tr>
+  <tr><td>Bastión en ruinas</td><td>Coinciden los 867.</td></tr>
+  <tr><td>Portal en ruinas (Nether)</td><td>Coinciden los 800.</td></tr>
+  <tr><td>Fósil del Nether</td><td>De los 4.158 mostrados, 4.046 coinciden en posición y altura.</td></tr>
+  <tr><td>Ciudad del End</td><td>Coinciden los 654.</td></tr>
+  <tr><td>Chunk de slime</td><td>Coinciden los 288.000 chunks.</td></tr>
+  <tr><td>Biomas de superficie y cuevas</td><td>Coinciden 19.948 de 20.000 puntos al azar. De los otros 52, 43 son cuevas de hielo, nuevas en 26.4.</td></tr>
+  <tr><td>Biomas del Nether</td><td>Coinciden 19.998 de 20.000 puntos al azar.</td></tr>
+  <tr><td>Biomas del End</td><td>Coinciden los 20.000 puntos al azar.</td></tr>
+  <tr><td>Cofres: Portal en ruinas</td><td>La semilla coincide en 8 de 9 cofres. Las coordenadas del cofre pueden variar unos bloques.</td></tr>
+  <tr><td>Cofres: Puesto de saqueadores</td><td>La semilla coincide en los 3 cofres.</td></tr>
+  <tr><td>Cofres: Campamento abandonado</td><td>La semilla coincide en los 3 cofres.</td></tr>
+  <tr><td>Cofres: Mazmorra</td><td>El botín de los cofres de mazmorra aún no se calcula en Java.</td></tr>
+</table>
+
 <h2>Bedrock Edition</h2>
 <p>En la superficie de Bedrock, la forma general de biomas y terreno es la misma que en Java. Sin embargo, los bordes de los biomas se irregularizan de otra manera, y las estructuras y cofres usan otro método aleatorio. Por eso Bedrock se comprueba con sus propios mundos.</p>
 <table>
@@ -77,6 +113,29 @@
   <tr><td>Sótanos de Iglú</td><td>Coinciden los 11. Las coordenadas apuntan a la trampilla de la escalera del iglú real.</td></tr>
 </table>
 
+<h3>Ubicación de estructuras en Bedrock</h3>
+<p>Comprobamos con cofres y bloques de mundos reales si los lugares mostrados en el mapa existen. La mayoría son de la parte central de un mundo con la semilla 1835.</p>
+<table>
+  <tr><th>Elemento</th><th>Resultado</th></tr>
+  <tr><td>Aldea</td><td>Confirmados los 18 mostrados.</td></tr>
+  <tr><td>Monumento oceánico</td><td>Confirmados los 4 mostrados.</td></tr>
+  <tr><td>Naufragio</td><td>Confirmados los 10 mostrados.</td></tr>
+  <tr><td>Ruinas oceánicas</td><td>Confirmados los 25 mostrados.</td></tr>
+  <tr><td>Tesoro enterrado</td><td>Confirmados los 86 mostrados.</td></tr>
+  <tr><td>Templo de la jungla</td><td>Confirmados los 3 mostrados.</td></tr>
+  <tr><td>Puesto de saqueadores</td><td>Confirmados los 4 mostrados.</td></tr>
+  <tr><td>Portal en ruinas</td><td>Confirmados los 26 mostrados.</td></tr>
+  <tr><td>Ruinas de sendero</td><td>Confirmados los 2 mostrados.</td></tr>
+  <tr><td>Campamento abandonado</td><td>Confirmados 10 de los 11 mostrados.</td></tr>
+  <tr><td>Mina abandonada</td><td>Confirmados 134 de los 142 mostrados.</td></tr>
+  <tr><td>Templo del desierto</td><td>Confirmados los 3 mostrados.</td></tr>
+  <tr><td>Iglú</td><td>Confirmados los 11 mostrados.</td></tr>
+  <tr><td>Fortaleza</td><td>Confirmados los 36 mostrados.</td></tr>
+  <tr><td>Fortaleza del Nether</td><td>Confirmados los 50 mostrados.</td></tr>
+  <tr><td>Ciudad del End</td><td>Confirmados los 80 mostrados.</td></tr>
+  <tr><td>Nexo del End</td><td>Confirmados los 16 mostrados.</td></tr>
+</table>
+
 <h2>Botín de cofres en Bedrock</h2>
 <p>En Bedrock, cada cofre tiene su propia semilla, que elige los objetos y los reparte por las casillas. Estos resultados vienen de abrir cofres en mundos reales o de leer la semilla de cofres sin abrir.</p>
 <table>
@@ -94,8 +153,17 @@
 </table>
 <p>En Bedrock, los encantamientos de libros y equipo se deciden aparte al abrir el cofre, así que no se pueden saber antes. La excepción es el libro de Sigilo rápido de las Ciudades antiguas y los libros de los cofres de recompensa de las Cámaras de desafío, de los que se conocen el encantamiento y el nivel.</p>
 
+<h2>Aún sin comparar</h2>
+<ul>
+  <li><b>Java:</b> Punto de spawn, Barranco, Entrada de cueva, Lago de lava en superficie, Pozo del desierto, Portales del dragón (enlazados)</li>
+  <li><b>Botín de cofres en Java:</b> Templo del desierto, Templo de la jungla, Naufragio, Tesoro enterrado, Iglú, Fortaleza, Fortaleza del Nether, Bastión en ruinas, Ciudad del End</li>
+  <li><b>Bedrock:</b> Mansión del bosque, Cabaña de bruja, Portal en ruinas (Nether), Chunk de slime, Entrada de cueva, Portales del dragón (enlazados)</li>
+</ul>
+
 <h2>Puntos débiles</h2>
 <ul>
+  <li><b>Cuevas de hielo de Java 26.4:</b> El bioma de cuevas de hielo, nuevo en 26.4, aún no se muestra. Probablemente por eso 13 de 136 fortalezas están en otro lugar.</li>
+  <li><b>Tipo de aldea en Java:</b> Las aldeas en límites de biomas pueden ser de otro tipo en el juego, y su plano también cambia. Ocurrió en 51 de 1.739 aldeas.</li>
   <li><b>Cofres de aldeas en Java:</b> Por ahora solo se han comprobado 7 cofres con mundos reales. En 1.16.1, la disposición de las aldeas puede fallar en colinas empinadas.</li>
   <li><b>Cofres de Ciudades antiguas en Java:</b> Donde hay mucho sculk, algunos cofres tienen otro contenido. Pasó en 8 de 683 cofres.</li>
   <li><b>Cofres en vagoneta de minas en Java:</b> La precisión es baja porque el terreno cercano los cambia.</li>

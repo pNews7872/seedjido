@@ -401,6 +401,24 @@ static int bedrockLandOK(int st, int cx, int cz) {
     return scatterKind(getBiomeAt(&G, 4, x >> 2, sy >> 2, z >> 2)) == st;
 }
 int sampleBiomeNoiseYB(const BiomeNoise *bn, int x, int yb, int z);
+int wg_height(int x, int z); static int surfaceY(int x, int z);
+/* 자바 1.18 이상: 게임과 같은 방식의 땅 높이·바이옴 검사 (26.4.1 서버의 구조물 생성 코드와 시드 8개로 대조, 2026-12-22) */
+static int jcen(int o, int d) { return (2 * o + d) / 2; }   /* 게임의 (min + max) / 2: 음수에서 0쪽으로 자름 */
+static int javaTerrainOK(int st, int x, int z) {
+    x &= ~15; z &= ~15; int sx, sz, lim = 64;   /* wg_height = 땅 바로 위 칸. 사원: 해수면(63) 이상, 저택: 60 이상 */
+    if (st == Desert_Pyramid) sx = sz = 21; else if (st == Jungle_Temple) { sx = 12; sz = 15; }
+    else { uint64_t r = chunkGenerateRnd(G.seed, x >> 4, z >> 4); int rot = nextInt(&r, 4); x += 7; z += 7; sx = rot == 1 || rot == 2 ? -5 : 5; sz = rot == 2 || rot == 3 ? -5 : 5; lim = 61; }
+    return wg_height(x, z) >= lim && wg_height(x + sx, z + sz) >= lim && wg_height(x, z + sz) >= lim && wg_height(x + sx, z) >= lim;
+}
+static int javaStartBiome(int st, int x, int z) {   /* 길의 잔해, 버려진 야영지: 시작 조각 가운데의 땅 높이에서 본 바이옴 */
+    x &= ~15; z &= ~15; uint64_t r = chunkGenerateRnd(G.seed, x >> 4, z >> 4); int rot = nextInt(&r, 4), w, d, dy;
+    if (st == Trail_Ruins) { w = d = nextInt(&r, 5) < 2 ? 4 : 6; dy = -15; } else { int k = nextInt(&r, 10); w = k == 2 || k == 7 ? 5 : 7; d = 7; dy = 0; }
+    int ox = rot == 0 ? w : rot == 1 ? -d : rot == 2 ? -w : d, oz = rot == 0 ? d : rot == 1 ? w : rot == 2 ? -d : -w, cx = jcen(x, ox), cz = jcen(z, oz);
+    /* 정확한 땅 높이는 느려서, 하늘 높이와 어림한 땅 높이에서 둘 다 안 되면 먼저 뺌 */
+    int b = getBiomeAt(&G, 4, cx >> 2, 320 >> 2, cz >> 2);
+    if (!isViableFeatureBiome(G.mc, st, b) && !isViableFeatureBiome(G.mc, st, getBiomeAt(&G, 4, cx >> 2, (surfaceY(cx, cz) + dy) >> 2, cz >> 2))) return -1;
+    return getBiomeAt(&G, 4, cx >> 2, (wg_height(cx, cz) + dy) >> 2, cz >> 2);
+}
 static int viableAt(int st, int x, int z) {
     if (G_ED && st == Ancient_City) return sampleBiomeNoiseYB(&G.bn, (x >> 4) * 4, -27, (z >> 4) * 4) == deep_dark;   /* 베드락 고대 도시: 청크 모서리 쿼트, 블록 Y -27 깊이 (실측 231곳 일치) */
     if (G_ED && (st == Treasure || st == Shipwreck || st == Monument)) return bedrockOceanOK(st, x >> 4, z >> 4);   /* 베드락: 예비 땅 높이에서 둘레 바이옴 검사 */
@@ -418,6 +436,7 @@ static int viableAt(int st, int x, int z) {
         /* 바이옴 검사 지점 보정 (월드 파일 대조): 길의 잔해는 청크 시작 지점,
            버려진 캠프는 회전에 따라 시작 지점 또는 한 칸(4블록) 서쪽/북쪽 */
         if (G.mc < (st == Trail_Ruins ? MC_1_20 : MC_26_3)) return 0;
+        if (!G_ED) { int id = javaStartBiome(st, x, z); return id >= 0 && isViableFeatureBiome(G.mc, st, id); }
         int qx = x >> 2, qz = z >> 2;
         if (st == Abandoned_Camp) {
             StructureVariant sv; memset(&sv, 0, sizeof sv); getVariant(&sv, st, G.mc, G.seed, x, z, -1);
@@ -430,6 +449,7 @@ static int viableAt(int st, int x, int z) {
         return isViableStructureTerrain(st, &G, x, z);
     }
     if (!isViableStructurePos(st, &G, x, z, 0)) return 0;
+    if (!G_ED && G.mc >= MC_1_18 && (st == Desert_Pyramid || st == Jungle_Temple || st == Mansion)) return javaTerrainOK(st, x, z);
     if (!isViableStructureTerrain(st, &G, x, z)) return 0;
     return 1;
 }
@@ -727,6 +747,8 @@ static void bmsWorld(const BMS *p, int x, int z, int *wx, int *wz) {
     switch (p->orient) { case 0: *wx = p->x0 + x; *wz = p->z0 + z; break; case 1: *wx = p->x1 - z; *wz = p->z0 + x; break;
                          case 2: *wx = p->x0 + x; *wz = p->z1 - z; break; case 3: *wx = p->x0 + z; *wz = p->z0 + x; break; default: *wx = x; *wz = z; }
 }
+/* 자바: 폐광을 옮긴 뒤의 높이(50 + dy)에서 바이옴이 깊은 어둠이면 생기지 않음 (26.4.1 서버 코드로 대조, 2026-12-22) */
+static int mineDeep(int cx, int cz, int dy) { return G.mc >= MC_1_19 && getBiomeAt(&G, 4, (cx * 16 + 8) >> 2, (50 + dy) >> 2, (cz * 16) >> 2) == deep_dark; }
 static void doMineshafts(int spiders) {
     if (G_ED) {   /* 베드락: 바이옴 검사 없음. 동굴 거미 스포너는 거미 통로의 첫 칸(통로 방향으로 ±1칸 오차) */
         int pad = spiders ? 112 : 0;
@@ -775,6 +797,7 @@ static void doMineshafts(int spiders) {
         if (!spiders) {
             int np = getMineshaftPieces(pieces, 1024, G.mc, G.seed, cx, cz);
             int dy = mineshaftYOffset(np, mesa);
+            if (mineDeep(cx, cz, dy)) continue;
             emit(pieces[0].bb0.x + (pieces[0].bb1.x - pieces[0].bb0.x) / 2, pieces[0].bb0.y + dy, pieces[0].bb0.z + (pieces[0].bb1.z - pieces[0].bb0.z) / 2, mesa);
         } else {
             StructureSaltConfig ss; int b = getBiomeAt(&G, 4, (cx * 16 + 8) >> 2, 50 >> 2, (cz * 16) >> 2);
@@ -782,6 +805,7 @@ static void doMineshafts(int spiders) {
             g_spiderN = 0;
             int np = getMineshaftLoot(pieces, 1024, ss, G.mc, G.seed, cx, cz);
             int dy = mineshaftYOffset(np, mesa);
+            if (mineDeep(cx, cz, dy)) continue;
             for (int i = 0; i < g_spiderN; i++) emit(g_spiderX[i], g_spiderY[i] + dy, g_spiderZ[i], 0);
         }
     }

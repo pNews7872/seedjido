@@ -55,6 +55,42 @@
   <tr><td>Coffres en wagonnet des mines</td><td>Environ 3 sur 4 seulement concordent, car grottes et eau voisines les modifient (point faible).</td></tr>
 </table>
 
+<h3>Emplacement des structures en Java</h3>
+<p>Nous avons exécuté directement le code de génération des structures du serveur officiel 26.4.1 et comparé ses résultats au site, avec 12 graines pour la surface et 8 graines pour le Nether et l’End. La comparaison porte sur le résultat du code, pas sur des mondes réellement générés.</p>
+<table>
+  <tr><th>Élément</th><th>Résultat</th></tr>
+  <tr><td>Village</td><td>Les 1 739 réels sont tous trouvés, et 3 affichés n’existent pas.</td></tr>
+  <tr><td>Type de village</td><td>1 688 sur 1 739 concordent. Les erreurs concernent surtout des villages en limite de biome.</td></tr>
+  <tr><td>Monument sous-marin</td><td>Les 723 réels sont tous trouvés, et 1 affichés n’existent pas.</td></tr>
+  <tr><td>Épave</td><td>Les 4 674 réels sont tous trouvés, et 2 affichés n’existent pas.</td></tr>
+  <tr><td>Ruines sous-marines</td><td>Les 6 183 réels sont tous trouvés, et 3 affichés n’existent pas.</td></tr>
+  <tr><td>Trésor enfoui</td><td>Les 2 350 réels sont tous trouvés, et 8 affichés n’existent pas.</td></tr>
+  <tr><td>Temple du désert</td><td>Les 111 concordent.</td></tr>
+  <tr><td>Temple de la jungle</td><td>186 réels sur 187 sont trouvés, et 0 affichés n’existent pas.</td></tr>
+  <tr><td>Manoir des bois</td><td>Les 20 concordent.</td></tr>
+  <tr><td>Cabane de sorcière</td><td>Les 64 concordent.</td></tr>
+  <tr><td>Igloo</td><td>402 réels sur 403 sont trouvés, et 1 affichés n’existent pas.</td></tr>
+  <tr><td>Avant-poste de pillards</td><td>Les 274 concordent.</td></tr>
+  <tr><td>Portail en ruine</td><td>Les 5 215 réels sont tous trouvés, et 31 affichés n’existent pas.</td></tr>
+  <tr><td>Ruines de piste</td><td>759 réels sur 761 sont trouvés, et 3 affichés n’existent pas.</td></tr>
+  <tr><td>Campement abandonné</td><td>Les 2 139 réels sont tous trouvés, et 1 affichés n’existent pas.</td></tr>
+  <tr><td>Mine abandonnée</td><td>Les 1 134 concordent.</td></tr>
+  <tr><td>Fort</td><td>123 réels sur 136 sont trouvés, et 13 affichés n’existent pas.</td></tr>
+  <tr><td>Forteresse du Nether</td><td>Les 872 concordent.</td></tr>
+  <tr><td>Vestiges de bastion</td><td>Les 867 concordent.</td></tr>
+  <tr><td>Portail en ruine (Nether)</td><td>Les 800 concordent.</td></tr>
+  <tr><td>Fossile du Nether</td><td>Sur les 4 158 affichés, 4 046 concordent en position et en hauteur.</td></tr>
+  <tr><td>Cité de l’End</td><td>Les 654 concordent.</td></tr>
+  <tr><td>Tronçon de slime</td><td>Les 288 000 tronçons concordent.</td></tr>
+  <tr><td>Biomes de surface et de grottes</td><td>19 948 points aléatoires sur 20 000 concordent. Parmi les 52 autres, 43 sont des grottes de glace, nouvelles en 26.4.</td></tr>
+  <tr><td>Biomes du Nether</td><td>19 998 points aléatoires sur 20 000 concordent.</td></tr>
+  <tr><td>Biomes de l’End</td><td>Les 20 000 points aléatoires concordent.</td></tr>
+  <tr><td>Coffres : Portail en ruine</td><td>La graine concorde pour 8 coffres sur 9. Les coordonnées du coffre peuvent différer de quelques blocs.</td></tr>
+  <tr><td>Coffres : Avant-poste de pillards</td><td>La graine concorde pour les 3 coffres.</td></tr>
+  <tr><td>Coffres : Campement abandonné</td><td>La graine concorde pour les 3 coffres.</td></tr>
+  <tr><td>Coffres : Donjon</td><td>Le butin des coffres de donjon n’est pas encore calculé en Java.</td></tr>
+</table>
+
 <h2>Bedrock Edition</h2>
 <p>À la Surface de Bedrock, la forme générale des biomes et du relief est la même qu’en Java. Mais les limites des biomes sont brouillées autrement, et les structures et coffres utilisent un autre tirage aléatoire. Bedrock est donc vérifié avec ses propres mondes.</p>
 <table>
@@ -77,6 +113,29 @@
   <tr><td>Sous-sols d’Igloo</td><td>Les 11 concordent. Les coordonnées visent la trappe de l’échelle du vrai igloo.</td></tr>
 </table>
 
+<h3>Emplacement des structures en Bedrock</h3>
+<p>Nous avons vérifié, avec les coffres et les blocs de mondes réels, que les lieux affichés sur la carte existent. La plupart viennent de la partie centrale d’un monde de graine 1835.</p>
+<table>
+  <tr><th>Élément</th><th>Résultat</th></tr>
+  <tr><td>Village</td><td>Les 18 affichés sont confirmés.</td></tr>
+  <tr><td>Monument sous-marin</td><td>Les 4 affichés sont confirmés.</td></tr>
+  <tr><td>Épave</td><td>Les 10 affichés sont confirmés.</td></tr>
+  <tr><td>Ruines sous-marines</td><td>Les 25 affichés sont confirmés.</td></tr>
+  <tr><td>Trésor enfoui</td><td>Les 86 affichés sont confirmés.</td></tr>
+  <tr><td>Temple de la jungle</td><td>Les 3 affichés sont confirmés.</td></tr>
+  <tr><td>Avant-poste de pillards</td><td>Les 4 affichés sont confirmés.</td></tr>
+  <tr><td>Portail en ruine</td><td>Les 26 affichés sont confirmés.</td></tr>
+  <tr><td>Ruines de piste</td><td>Les 2 affichés sont confirmés.</td></tr>
+  <tr><td>Campement abandonné</td><td>10 des 11 affichés sont confirmés.</td></tr>
+  <tr><td>Mine abandonnée</td><td>134 des 142 affichés sont confirmés.</td></tr>
+  <tr><td>Temple du désert</td><td>Les 3 affichés sont confirmés.</td></tr>
+  <tr><td>Igloo</td><td>Les 11 affichés sont confirmés.</td></tr>
+  <tr><td>Fort</td><td>Les 36 affichés sont confirmés.</td></tr>
+  <tr><td>Forteresse du Nether</td><td>Les 50 affichés sont confirmés.</td></tr>
+  <tr><td>Cité de l’End</td><td>Les 80 affichés sont confirmés.</td></tr>
+  <tr><td>Passerelle de l&#x27;End</td><td>Les 16 affichés sont confirmés.</td></tr>
+</table>
+
 <h2>Butin des coffres en Bedrock</h2>
 <p>En Bedrock, chaque coffre a sa propre graine, qui choisit les objets puis les répartit dans les emplacements. Ces résultats viennent de coffres ouverts dans des mondes réels ou de la graine de coffres non ouverts.</p>
 <table>
@@ -94,8 +153,17 @@
 </table>
 <p>En Bedrock, les enchantements des livres et de l’équipement sont décidés à part à l’ouverture du coffre : il est impossible de les connaître d’avance. Exceptions : le livre Furtivité rapide des Cités antiques et les livres des coffres de récompense des Chambres des épreuves, dont l’enchantement et le niveau sont connus.</p>
 
+<h2>Pas encore comparé</h2>
+<ul>
+  <li><b>Java :</b> Point d’apparition, Ravin, Entrée de grotte, Lac de lave en surface, Puits du désert, Portails du dragon (reliés)</li>
+  <li><b>Butin des coffres en Java :</b> Temple du désert, Temple de la jungle, Épave, Trésor enfoui, Igloo, Fort, Forteresse du Nether, Vestiges de bastion, Cité de l’End</li>
+  <li><b>Bedrock :</b> Manoir des bois, Cabane de sorcière, Portail en ruine (Nether), Tronçon de slime, Entrée de grotte, Portails du dragon (reliés)</li>
+</ul>
+
 <h2>Points encore faibles</h2>
 <ul>
+  <li><b>Grottes de glace de Java 26.4 :</b> Le biome des grottes de glace, nouveau en 26.4, n’est pas encore affiché. C’est sans doute aussi pourquoi 13 forts sur 136 sont à un autre endroit.</li>
+  <li><b>Type de village en Java :</b> Les villages en limite de biome peuvent être d’un autre type dans le jeu, et leur plan diffère alors aussi. C’était le cas de 51 villages sur 1 739.</li>
   <li><b>Coffres des villages en Java :</b> Seuls 7 coffres ont été comparés à de vrais mondes pour l’instant. En 1.16.1, la disposition des villages peut être fausse sur des pentes raides.</li>
   <li><b>Coffres des Cités antiques en Java :</b> Là où le sculk abonde, certains coffres ont un autre contenu : 8 coffres sur 683.</li>
   <li><b>Coffres en wagonnet des mines en Java :</b> La précision est faible, car le terrain voisin les modifie.</li>

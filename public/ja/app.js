@@ -3534,9 +3534,9 @@ function planTerrain2() {
     const bio = {};
     let lo = 1e9, hi = -1e9; for (const v of hy) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
-      const k = z * W + x, bk = (x >> 2) + "," + (z >> 2);
-      if (bio[bk] === undefined) bio[bk] = biomeGround(hoverEx.biome_at(x0 + x, z0 + z, hy[k]));
-      const c = wt[k] ? [63, 118, 228] : bio[bk], n = z > 0 ? hy[k - W] : hy[k];
+      const k = z * W + x, id = wt[k] ? -1 : hoverEx.biome_at(x0 + x, z0 + z, hy[k]);   // 블록마다 (4칸씩 묶으면 바이옴 경계가 계단처럼 보임)
+      if (id >= 0 && bio[id] === undefined) bio[id] = biomeGround(id);
+      const c = wt[k] ? [63, 118, 228] : bio[id] || biomeGround(id), n = z > 0 ? hy[k - W] : hy[k];
       let f = wt[k] ? 1 : hy[k] > n ? 1.08 : hy[k] < n ? 0.74 : 0.9; f *= 0.75 + 0.25 * (hi > lo ? (hy[k] - lo) / (hi - lo) : 1);
       d[k * 4] = Math.min(255, c[0] * f); d[k * 4 + 1] = Math.min(255, c[1] * f); d[k * 4 + 2] = Math.min(255, c[2] * f); d[k * 4 + 3] = 255;
     }
@@ -3984,8 +3984,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.35.1";
+const SITE_VER = "1.35.2";
 const CHANGELOG = [
+  ["1.35.2", "2026-12-22", ["Java版1.18以降で、砂漠の寺院、ジャングルの寺院、森の洋館、旅路の遺跡、廃キャンプ、廃坑の一部が抜けたり、実際にはない場所に表示されたりしていた問題を修正（公式サーバーの生成コードと比べた4,352か所中4,349か所が一致）", "Java版の村の平面図の周辺地形で、バイオームの境界が階段状に見えていた問題を修正（4ブロック単位→1ブロック単位）", "更新履歴をスクロールすると後ろの画面も動き、スクロールバーが明るく見えていた問題を修正", "ダークモードで更新履歴の文字が読みにくかった問題を修正", "予測精度の記録に、抜けていた構造物の位置、バイオーム、スライムチャンクの項目と、まだ照合していない項目を追加"]],
   ["1.35.1", "2026-12-22", ["Java版26.3・26.4の村の平面図で、建物の配置やチェストが実際と違っていた問題を修正（実際のワールドの村14か所、パーツ1,850個がすべて一致）", "Java版26.4から生成されるようになった雪の村の羊飼いの家を反映", "Java版1.18以降とBedrockで、一部の場所の地面の高さが間違って計算されていた問題を修正", "予測精度の記録のJava版の村の項目を更新"]],
   ["1.35.0", "2026-12-22", ["Bedrockの要塞・ネザー要塞・エンドシティのチェストの中身を追加（チェスト一覧と平面図、実際のワールドのチェスト871個と照合）", "Bedrockの大きなエンドシティで、実際にはない建物が平面図に出たり、ない船が表示されたりしていた問題を修正", "チェストの中身の見方と予測精度の記録のBedrockのチェストの説明を更新"]],
   ["1.34.0", "2026-12-22", ["Bedrockのトライアルチャンバーのチェスト・樽・飾り壺・ディスペンサーの中身を追加（チェスト一覧、平面図、シード検索のチェストアイテム条件）", "Bedrockのトライアルチャンバーの報酬チェストの本は、エンチャントの種類とレベルまで表示", "ディープダークの境界で一部のBedrockのトライアルチャンバーが抜けていた問題を修正"]],
@@ -4083,7 +4084,9 @@ const CHANGELOG = [
 function openClog() {
   $("siteVer").textContent = "v" + SITE_VER;
   $("clogBody").innerHTML = CHANGELOG.map(([v, d, items]) => `<h4>v${v}<span>${d}</span></h4><ul>${items.map(t => `<li>${t}</li>`).join("")}</ul>`).join("");
-  const dl = $("clog"); if (dl.showModal) dl.showModal(); else dl.setAttribute("open", "");
+  const dl = $("clog"), de = document.documentElement, sb = innerWidth - de.clientWidth;   // 창이 열린 동안 뒤 페이지는 움직이지 않게 하고, 스크롤바 자리만큼 띄워 화면이 옆으로 밀리지 않게 함
+  de.classList.add("modalopen"); if (sb > 0) de.style.paddingRight = sb + "px";
+  if (dl.showModal) dl.showModal(); else dl.setAttribute("open", ""); dl.scrollTop = 0;
 }
 document.querySelector(".vercorner").textContent = "v" + SITE_VER;
 /* 언어 메뉴: 바깥을 누르거나 Esc면 닫기 */
@@ -4092,6 +4095,7 @@ document.addEventListener("keydown", e => { const d = document.querySelector(".l
 document.addEventListener("click", e => { const t = e.target.closest("[data-clog]"); if (t) { e.preventDefault(); openClog(); } });
 $("clog").querySelector(".clx").onclick = () => $("clog").close();
 $("clog").addEventListener("click", e => { if (e.target === $("clog")) $("clog").close(); });
+$("clog").addEventListener("close", () => { document.documentElement.classList.remove("modalopen"); document.documentElement.style.paddingRight = ""; });
 // ---------- 버전 선택 ----------
 // 구조물·기능이 처음 나온 버전 (cubiomes 버전 번호: 11=1.8, 12=1.9, 14=1.11, 16=1.13, 17=1.14, 19=1.16.1, 21=1.17, 22=1.18, 23=1.19, 25=1.20, 26=1.21, 35=26.3)
 var MCV = 35, MCV_IDX = VER_DEFAULT, ED = 0;   // MCV: 계산 엔진의 버전 번호, MCV_IDX: 고른 버전의 id (VERS)
