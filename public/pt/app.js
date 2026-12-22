@@ -184,13 +184,14 @@ function iconVariant(key, baseId, pal, extra) {
   for (let y = -1; y <= 16; y++) for (let x = -1; x <= 16; x++) { if (on(x, y)) continue; let n = false; for (let dy = -1; dy <= 1 && !n; dy++) for (let dx = -1; dx <= 1; dx++) if (on(x + dx, y + dy)) { n = true; break; } if (n) m.fillRect(x + 1, y + 1, 1, 1); }
   m.drawImage(cv, 1, 1); mv._core = cv; ICONS[key] = mv; return mv;
 }
-/* 마을 종: 평원 노랑 · 사막 사암 · 사바나 아카시아 주황 · 타이가 가문비 갈색 · 눈 덮인 하양. 버려진 마을은 좀비 초록 이끼와 금 간 자국 */
+/* 마을 종: 평원 노랑 · 사막 사암 · 사바나 아카시아 주황 · 타이가 가문비 갈색 · 눈 덮인 하양. 버려진 마을은 종류와 상관없이 좀비색 종과 거미줄 */
 const VILLAGE_PAL = [null, { y: "#e3c27d", Y: "#a8803a" }, { y: "#e07a3c", Y: "#9c4520" }, { y: "#9a6a40", Y: "#5e3c20" }, { y: "#e9f1f8", Y: "#9fb4c8" }];
+const VILLAGE_ZOMBIE = { y: "#5d8f3c", Y: "#2f5520", w: "#9ccb74" };   // 좀비 얼굴 아이콘과 같은 초록
 function villageIcon(flag) {
   const ty = flag & 7, ab = (flag & 8) ? 1 : 0;
   if (!ty && !ab) return ICONS[5];
-  return iconVariant(`5_${ty}_${ab}`, 5, VILLAGE_PAL[ty] || {}, ab ? c => {
-    c.fillStyle = "#4f7a35"; for (const [x, y] of [[5, 8], [6, 9], [4, 10], [7, 4], [9, 6]]) c.fillRect(x, y, 1, 1);   // 이끼
+  return iconVariant(ab ? "5_z" : `5_${ty}_0`, 5, ab ? VILLAGE_ZOMBIE : VILLAGE_PAL[ty] || {}, ab ? c => {
+    c.fillStyle = "#2f5520"; for (const [x, y] of [[5, 8], [6, 9], [4, 10], [7, 4], [9, 6], [8, 8]]) c.fillRect(x, y, 1, 1);   // 얼룩
     // 오른쪽 아래 거미줄 (7×7): 검은 테두리 위에 흰 실
     const W = ["W..W..W", ".W.W.W.", "..WWW..", "WWW.WWW", "..WWW..", ".W.W.W.", "W..W..W"], ox = 9, oy = 9;
     c.fillStyle = "#17181b";
@@ -2954,8 +2955,62 @@ function bedACAssembler(D) {
 }
 let bedACP = null;
 async function bedACPieces(x, z) { if (!bedACP) bedACP = fetch("../jigsaw/ancient_city_bedrock.json").then(r => r.json()).then(bedACAssembler); return (await bedACP).assemble(mapState.lo, mapState.hi, x >> 4, z >> 4); }
+// 베드락 마을 조립 (서버 실험으로 찾은 규칙: 새 시드 3개의 마을 75곳 중 74곳, 집 1,053채 모두 일치)
+// D = { T: {이름: {s: 크기, j: [[x, y, z, 방향, 연결 종류, 풀]]}}, P: {풀: [[칸 수, 0=빈칸 | 1=식물 | 2=없는 조각 | 이름]]}, C: {종류: [중심 조각, ...]} }
+// 지역 MT(시드, 34청크 지역, 10387312) → 5번째 값으로 회전, 7번째 값으로 중심. 그 뒤 깊이 우선으로 이어 붙임. 겹침은 위에서 본 평면으로만 판정
+function bedVillageAssembler(D) {
+  const T = D.T, OPP = [2, 3, 0, 1, 5, 4], DV = [[0, -1], [1, 0], [0, 1], [-1, 0], [0, 0], [0, 0]], LIM = 128, MAXD = 6;
+  const lists = P => { const o = {}; for (const k in P) { o[k] = []; for (const [n, e] of P[k]) for (let i = 0; i < n; i++) o[k].push(e); } return o; };
+  const L0 = lists(D.P), LZ = {}; for (const t in D.Z) LZ[t] = Object.assign({}, L0, lists(D.Z[t]));   // Z: 버려진 마을에서 달라지는 목록
+  const FEAT = { s: [0, 1, 0], j: [[0, 0, 0, 5, 3, "empty"]] };   // 식물은 크기 0: 상자가 뒤집혀서 다른 조각의 끝줄과는 겹치지 않음
+  const tm = t => t === 1 ? FEAT : T[t], terr = t => t !== 1 && /\/(streets|terminators)\//.test(t);
+  const rot = (x, z, r) => r === 0 ? [x, z] : r === 1 ? [-z, x] : r === 2 ? [-x, -z] : [z, -x], rotd = (d, r) => d < 4 ? (d + r) & 3 : d;
+  const box = (t, r, x, z) => { const s = tm(t).s, a = rot(s[0] - 1, s[2] - 1, r), X = x + a[0], Z = z + a[1];
+    return t === 1 ? [Math.max(x, X), Math.max(z, Z), Math.min(x, X), Math.min(z, Z)] : [Math.min(x, X), Math.min(z, Z), Math.max(x, X), Math.max(z, Z)]; };
+  const hit = (a, b) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3], inside = (a, b) => a[0] >= b[0] && a[2] <= b[2] && a[1] >= b[1] && a[3] <= b[3];
+  return function assemble(lo, hi, cx, cz, ty, heightFn, ab) {
+    const L = ab && LZ[ty] || L0;
+    const seed = (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0);
+    const nx = bedMT(Number((BigInt(Math.floor(cx / 34)) * 341873128712n + BigInt(Math.floor(cz / 34)) * 132897987541n + seed + 10387312n) & 0xffffffffn));
+    const sh = n => { const a = Array.from({ length: n }, (_, i) => i); for (let i = 1; i < n; i++) { const k = nx() % (i + 1), t = a[i]; a[i] = a[k]; a[k] = t; } return a; };
+    const v = []; for (let i = 0; i < 7; i++) v.push(nx());
+    const out = [], add = (t, r, x, y, z, b, depth) => { if (!/\/animals\//.test(t)) out.push({ el: t === 1 ? { t: "f", pr: "r" } : { t: "s", l: t, pr: terr(t) ? "t" : "r" }, pos: [x, y, z], rot: r, bb: t === 1 ? [x, y, z, x, y, z] : [b[0], y, b[1], b[2], y + T[t].s[1] - 1, b[3]], depth, jn: [] }); };
+    const c = { t: D.C[ty][v[6] % D.C[ty].length], r: v[4] & 3, x: cx * 16, z: cz * 16, depth: 0, inn: [] };
+    c.b = box(c.t, c.r, c.x, c.z); const mx = (c.b[0] + c.b[2]) >> 1, mz = (c.b[1] + c.b[3]) >> 1, all = [c.b], lim = [mx - LIM, mz - LIM, mx + LIM, mz + LIM];
+    c.y = heightFn(Math.trunc((c.b[0] + c.b[2]) / 2), Math.trunc((c.b[1] + c.b[3]) / 2)) - 1; add(c.t, c.r, c.x, c.y, c.z, c.b, 0);
+    function tryList(p, J, name, front, jx, jz, tx, tz) {
+      const l = L[name], own = tx >= p.b[0] && tx <= p.b[2] && tz >= p.b[1] && tz <= p.b[3] || front > 3;
+      for (const i of sh(l.length)) {
+        const e = l[i]; if (e === 0) return true; if (e === 2) continue;
+        const E = tm(e);
+        for (const q of sh(4)) { const r = (q + 1) & 3;
+          for (const k of sh(E.j.length)) {
+            const K = E.j[k]; if (J[4] === 0 || K[4] !== J[4] || rotd(K[3], r) !== OPP[front]) continue;
+            const o = rot(K[0], K[2], r), x = tx - o[0], z = tz - o[1], b = box(e, r, x, z), S = own ? p.inn : all;
+            if (!inside(b, own ? p.b : lim) || S.some(u => hit(b, u))) continue;
+            S.push(b);
+            const y = !terr(p.t) && !terr(e) ? p.y + J[1] - K[1] + (front === 4 ? 1 : front === 5 ? -1 : 0) : heightFn(jx, jz) - K[1];
+            const n = { t: e, r, x, y, z, b, depth: p.depth + 1, inn: [] }; add(e, r, x, y, z, b, n.depth); proc(n); return true;
+          } }
+      }
+      return false;
+    }
+    function proc(p) {
+      if (p.depth > MAXD) return;
+      const js = tm(p.t).j;
+      for (const i of sh(js.length)) {
+        const J = js[i], pool = J[5]; if (!L[pool]) continue;
+        const front = rotd(J[3], p.r), q = rot(J[0], J[2], p.r), jx = p.x + q[0], jz = p.z + q[1], tx = jx + DV[front][0], tz = jz + DV[front][1];
+        const fb = /(streets|houses)$/.test(pool) ? pool.replace(/(streets|houses)$/, "terminators") : "";
+        if (p.depth < MAXD && tryList(p, J, pool, front, jx, jz, tx, tz)) continue;
+        if (L[fb]) tryList(p, J, fb, front, jx, jz, tx, tz);
+      }
+    }
+    proc(c); return out;
+  };
+}
 function jigsawData(name) {
-  if (!jigsawCache[name]) jigsawCache[name] = fetch("../jigsaw/" + name + ".json").then(r => r.json()).then(d => ({ d, asm: makeAssembler(d) }));
+  if (!jigsawCache[name]) jigsawCache[name] = fetch("../jigsaw/" + name + ".json").then(r => r.json()).then(d => ({ d, asm: d.C ? bedVillageAssembler(d) : makeAssembler(d) }));
   return jigsawCache[name];
 }
 function jigsawLoot(st, D, x, z, rdq) {
@@ -3028,6 +3083,7 @@ function bedACLoot(ch) {
 async function lootChests(st, x, z) {
   if (J264) await l264Ready().catch(() => {});
   if (typeof ED !== "undefined" && ED) {
+    if (st === 5) { lastPieces = await planPieces(st, x, z); return []; }   // 베드락 마을 상자는 아직 계산하지 못함
     if (st !== 25 && st !== 13) return bedLootChests(st, x, z);
     lastPieces = await planPieces(st, x, z); if (!lootOK(st)) return [];
     return st === 13 ? bedACLoot(lastPieces.ch) : bedTCChests((await jigsawData(jigFile(25))).d, lastPieces, mapState.lo, mapState.hi).map(bedChest);
@@ -3136,6 +3192,7 @@ async function planPieces(st, x, z) {
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
   if (st === 25) return D.asm(seed, x >> 4, z >> 4, { startPool: "trial_chambers/chamber/end", yMin: -40, yMax: -20, maxDepth: 20, maxDist: 116, pad: [10, 10], aliases: D.d.A }) || [];
   const ty = ["plains", "desert", "savanna", "taiga", "snowy"][hoverEx.subtype_flag(5, x, z) & 7] || "plains";
+  if (ED) return D.asm(mapState.lo, mapState.hi, x >> 4, z >> 4, ty, (a, b) => hoverEx.wg_height(a, b), (hoverEx.subtype_flag(5, x, z) & 8) > 0);
   return D.asm(seed, x >> 4, z >> 4, { startPool: `village/${ty}/town_centers`, y: 0, heightFn: (a, b) => hoverEx.wg_height(a, b), projectStart: true, maxDepth: 6, maxDist: 80, hack: true }) || [];
 }
 // 땅 다듬기가 닿는 범위: 고정 조각은 상자 둘레 12칸, 연결 지점은 둘레 12칸
@@ -3294,7 +3351,7 @@ async function openPlan(st, x, z) {
   for (const t of new Set(members.map(m => m.st))) {
     const tn = PLAN_TN[t]; if (!tn) continue;
     Object.assign(PLAN.tsize, Object.fromEntries(Object.entries((t === 13 ? AC_DATA : (await jigsawData(planTN(t))).d).T).map(([k, v]) => [k, v.s])));
-    try { PLAN.topsBy[t] = await topsData(tn); } catch (e) {}
+    try { PLAN.topsBy[t] = await topsData(t === 5 && ED ? "village_bedrock" : tn); } catch (e) {}
   }
   planSetup();
 }
@@ -3358,7 +3415,7 @@ function blockColor(n) {
     [/sculk/, "#15606a"], [/soul_(fire|lantern|torch)/, "#5fd3d7"], [/lantern|torch|lamp|campfire|glowstone|shroomlight/, "#f0c060"], [/reinforced_deepslate/, "#5a6160"],
     [/deepslate_tile/, "#55555e"], [/deepslate_brick/, "#64646d"], [/chiseled_deepslate/, "#6e6e77"], [/deepslate/, "#6a6a73"], [/basalt/, "#55565a"],
     [/oxidized/, "#4fa58c"], [/copper/, "#c06a45"], [/vault|trial_spawner/, "#3c4448"], [/tuff/, "#6c6d66"],
-    [/mossy|moss/, "#5f7a4a"], [/stone_brick/, "#7a7a7a"], [/smooth_stone/, "#9a9a9a"], [/cobble/, "#6f6f6f"], [/andesite/, "#8a8b8b"], [/diorite/, "#c8c8c4"], [/granite/, "#9a6b55"], [/stone|stonecutter|grindstone/, "#7d7d7d"],
+    [/mossy|moss/, "#5f7a4a"], [/stone_brick/, "#7a7a7a"], [/smooth_stone/, "#9a9a9a"], [/cobble/, "#6f6f6f"], [/andesite/, "#8a8b8b"], [/diorite/, "#c8c8c4"], [/granite/, "#9a6b55"], [/sandstone/, "#d8cc95"], [/stone|stonecutter|grindstone/, "#7d7d7d"],
     [/sandstone|sand/, "#d8cc95"], [/terracotta/, "#985f45"], [/bricks/, "#965a46"], [/grass_block/, "#6aa84f"], [/short_grass|tall_grass|fern|vine|sapling|wheat|stem|flower|poppy|dandelion|dead_bush|cactus/, "#5d9a3c"],
     [/dirt_path/, "#94793e"], [/farmland/, "#6e4b2a"], [/dirt|clay|podzol/, "#8b6a46"], [/water/, "#3f76e4"], [/lava|magma/, "#e0611c"], [/packed_ice|blue_ice/, "#7aa6f0"], [/ice/, "#a5c3f5"], [/snow/, "#f4f8f8"],
     [/hay/, "#c9a52d"], [/pumpkin/, "#d98a1a"], [/melon/, "#7fae2a"], [/glass/, "#bcd9e0"], [/iron|chain|anvil|cauldron/, "#a7a7a7"], [/bookshelf|lectern|barrel|chest|crafting|cartography|fletching|smithing|loom|composter|note_block/, "#8f6b3f"],
@@ -3507,7 +3564,7 @@ function biomeGround(id) {
 }
 // 게임처럼 구조물이 주변 땅을 다듬은 결과를 반영 (마을 beard_thin, 고대 도시 beard_box, 시련의 회당 encapsulate)
 function planBeard(on) {
-  if (!on || mapState.dim !== 0) { hoverEx.beard_set(0, 0, 0, 0, 0); return; }
+  if (!on || mapState.dim !== 0 || (ED && PLAN.st === 5)) { hoverEx.beard_set(0, 0, 0, 0, 0); return; }
   const P = PLAN, TY = { 5: 2, 13: 3, 25: 4 }, rig = [], jn = [];
   for (const p of P.beardFull || P.full) { if (p._st === 15) continue; if (p.el.pr !== "t") rig.push(p.bb[0], p.bb[1], p.bb[2], p.bb[3], p.bb[4], p.bb[5], p.gld || 1, TY[p._st]); for (const j of p.jn || []) jn.push(...j); }
   const a = hoverEx.malloc(rig.length * 4 + 4), b = hoverEx.malloc(jn.length * 4 + 4);
@@ -3795,7 +3852,7 @@ function edNote(st, hit) {
   if (st === 19) return '<br><span class="d">Confirmado com um mundo Bedrock real.</span>';
   if (st === 208) return '<br><span class="d">A ordem dos portais no Bedrock foi conferida com um mundo. Nos portais externos ligados, 10 de 11 portais do mundo batem a menos de 10 blocos.</span>';
   if (st === 209) return '<br><span class="d">No Bedrock, a posição dos portais externos geralmente bate a menos de 10 blocos (10 de 11 portais do mundo). Às vezes pode errar por uns 30 blocos.</span>';
-  if (st === 5) return '<br><span class="d">Local e tipo de vila no Bedrock: bateram com os tipos de baú das casas de todas as 28 vilas em mundos reais · Se está abandonada também bateu com todas as 58 vilas (19 abandonadas)</span>';
+  if (st === 5) return '<br><span class="d">Local e tipo de vila no Bedrock: bateram com os tipos de baú das casas de todas as 28 vilas em mundos reais · Se está abandonada também bateu com todas as 58 vilas (19 abandonadas)' + (planOK(5) ? (hit && hit.flag & 8 ? " · As plantas de vilas abandonadas bateram em todas as 14 vilas e em todas as 197 casas" : " · As plantas bateram em 74 de 75 vilas e em todas as 1.053 casas de 3 seeds novas") : "") + '</span>';
   if (st === 4) return '<br><span class="conf likely">Provável</span><br><span class="d">Porões de iglu no Bedrock: os 11 iglus de um mundo real bateram</span>';
   if (st === 19) return '<br><span class="conf likely">Provável</span><br><span class="d">Tipo de bastião no Bedrock: os tipos de baú bateram com 26 de 27 bastiões de um mundo real (1 não tinha baú para conferir)</span>';
   if (st === 17) return '<br><span class="conf likely">Provável</span><br><span class="d">Geodos no Bedrock: dos 1.437 geodos calculados em 2 mundos reais, 1.267 (cerca de 88%) existiam de fato. Pontos no meio de cavernas grandes foram removidos.</span>';
@@ -3984,8 +4041,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.35.3";
+const SITE_VER = "1.36.0";
 const CHANGELOG = [
+  ["1.36.0", "2026-12-22", ["Adicionadas as plantas das vilas do Bedrock 26.71 (74 de 75 vilas e todas as 1.053 casas de 3 seeds novas conferem). As 14 vilas abandonadas e suas 197 casas também conferem", "O sino do ícone de vila abandonada agora é verde-zumbi", "Adicionadas as plantas das vilas do Bedrock ao registro de precisão", "Corrigido: construções e caminhos de arenito apareciam em cinza nas plantas das vilas do deserto"]],
   ["1.35.3", "2026-12-22", ["Corrigido: no Java 1.18 ou superior, o tipo, a planta e os baús de algumas vilas em limites de biomas eram diferentes dos reais (4.952 de 4.954 conferem)"]],
   ["1.35.2", "2026-12-22", ["Corrigido: no Java 1.18 ou superior, alguns templos do deserto e da selva, mansões da floresta, ruínas de trilha, acampamentos abandonados e minas abandonadas faltavam ou apareciam onde não existem (4.349 de 4.352 conferem com o código de geração do servidor oficial)", "Corrigidas as bordas de biomas em forma de escada no terreno ao redor das plantas de vilas do Java (de 4 em 4 blocos para bloco a bloco)", "Corrigido: ao rolar o registro de atualizações, a página de trás também se movia e sua barra de rolagem aparecia clara", "Corrigido o texto pouco legível do registro de atualizações no modo escuro", "Adicionados à página de precisão os itens que faltavam: localização das estruturas, biomas, chunks de slime e itens ainda não comparados"]],
   ["1.35.1", "2026-12-22", ["Corrigidas as plantas de vilas do Java 26.3 e 26.4 em que construções e baús eram diferentes dos reais (as 1.850 peças de 14 vilas reais conferem)", "Adicionada a casa do pastor da vila nevada, que passou a ser gerada no Java 26.4", "Corrigida a altura do terreno, que ficava errada em alguns pontos no Java 1.18 ou posterior e no Bedrock", "Atualizados os itens de vilas do Java na página de precisão"]],
