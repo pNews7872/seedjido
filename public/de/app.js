@@ -3984,8 +3984,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.35.2";
+const SITE_VER = "1.35.3";
 const CHANGELOG = [
+  ["1.35.3", "2026-12-22", ["Fehler behoben: In Java ab 1.18 stimmten Art, Grundriss und Truhen von Dörfern an Biomgrenzen teils nicht (4.952 von 4.954 stimmen)"]],
   ["1.35.2", "2026-12-22", ["Fehler behoben: In Java ab 1.18 fehlten manche Wüstentempel, Dschungeltempel, Waldanwesen, Pfadruinen, verlassene Lager und verlassene Minen oder wurden angezeigt, wo es keine gibt (4.349 von 4.352 stimmen mit dem Generierungscode des offiziellen Servers überein)", "Fehler behoben: Biomgrenzen im umliegenden Gelände der Java-Dorfgrundrisse sahen stufig aus (statt 4-Block-Schritten jetzt blockgenau)", "Fehler behoben: Beim Scrollen im Änderungsprotokoll bewegte sich die Seite dahinter mit und ihre Bildlaufleiste schien hell durch", "Fehler behoben: Text im Änderungsprotokoll war im dunklen Design schlecht lesbar", "Seite zur Vorhersagegenauigkeit ergänzt: Standorte der Bauwerke, Biome, Schleimchunks und noch nicht verglichene Punkte"]],
   ["1.35.1", "2026-12-22", ["Fehler behoben: In Dorfgrundrissen für Java 26.3 und 26.4 wichen Gebäude und Truhen von der echten Welt ab (alle 1.850 Bauteile in 14 echten Dörfern stimmen)", "Schäferhaus im verschneiten Dorf ergänzt, das seit Java 26.4 generiert wird", "Fehler behoben: Bodenhöhe war in Java ab 1.18 und in Bedrock an einigen Stellen falsch", "Einträge zu Java-Dörfern auf der Genauigkeitsseite aktualisiert"]],
   ["1.35.0", "2026-12-22", ["Truheninhalte für Festungen, Netherfestungen und Endsiedlungen in Bedrock in Truhenliste und Grundriss (mit 871 Truhen aus echten Welten abgeglichen)", "Fehler behoben: Grundrisse großer Endsiedlungen in Bedrock zeigten Gebäude, die es nicht gibt, und nicht vorhandene Schiffe wurden angezeigt", "Hinweise zu Bedrock-Truhen in der Anleitung zum Truheninhalt und auf der Genauigkeitsseite aktualisiert"]],

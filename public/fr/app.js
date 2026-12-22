@@ -3984,8 +3984,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.35.2";
+const SITE_VER = "1.35.3";
 const CHANGELOG = [
+  ["1.35.3", "2026-12-22", ["Correction : en Java 1.18 et plus, le type, le plan et les coffres de certains villages en limite de biome différaient des vrais (4 952 sur 4 954 concordent)"]],
   ["1.35.2", "2026-12-22", ["Correction : en Java 1.18 et plus, certains temples du désert et de la jungle, manoirs des bois, ruines de piste, campements abandonnés et mines abandonnées manquaient ou s’affichaient là où il n’y en a pas (4 349 sur 4 352 concordent avec le code de génération du serveur officiel)", "Correction des limites de biomes en escalier dans le terrain autour des plans de villages Java (par pas de 4 blocs, désormais bloc par bloc)", "Correction de la page qui bougeait derrière le journal des mises à jour pendant le défilement, avec sa barre de défilement visible en clair", "Correction du texte peu lisible du journal des mises à jour en mode sombre", "Ajout à la page de précision des éléments manquants : emplacement des structures, biomes, tronçons de slime et éléments pas encore comparés"]],
   ["1.35.1", "2026-12-22", ["Correction des plans de villages de Java 26.3 et 26.4 dont les bâtiments et les coffres différaient des vrais (les 1 850 pièces de 14 villages réels concordent)", "Ajout de la maison du berger du village enneigé, qui se génère depuis Java 26.4", "Correction de la hauteur du sol, fausse à certains endroits en Java 1.18 et plus et en Bedrock", "Mise à jour des villages Java sur la page de précision"]],
   ["1.35.0", "2026-12-22", ["Contenu des coffres des Forts, Forteresses du Nether et Cités de l’End en Bedrock dans la liste des coffres et le plan (vérifié sur 871 coffres de mondes réels)", "Correction des plans des grandes Cités de l’End en Bedrock qui montraient des bâtiments inexistants, et de vaisseaux affichés à tort", "Mise à jour des explications sur les coffres Bedrock dans le guide des coffres et la page de précision"]],

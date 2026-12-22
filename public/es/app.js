@@ -3984,8 +3984,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.35.2";
+const SITE_VER = "1.35.3";
 const CHANGELOG = [
+  ["1.35.3", "2026-12-22", ["Corregido: en Java 1.18 o superior, el tipo, el plano y los cofres de algunas aldeas en límites de biomas no coincidían con los reales (coinciden 4.952 de 4.954)"]],
   ["1.35.2", "2026-12-22", ["Corregido: en Java 1.18 o superior faltaban algunos templos del desierto y de la jungla, mansiones del bosque, ruinas de sendero, campamentos abandonados y minas abandonadas, o se mostraban donde no existen (4.349 de 4.352 coinciden con el código de generación del servidor oficial)", "Corregidos los bordes de biomas en forma de escalera en el terreno que rodea los planos de aldeas de Java (de 4 en 4 bloques a bloque por bloque)", "Corregido: al desplazar el registro de cambios se movía también la página de atrás y su barra de desplazamiento se veía clara", "Corregido el texto poco legible del registro de cambios en modo oscuro", "Añadidos a la página de precisión los elementos que faltaban: ubicación de estructuras, biomas, chunks de slime y lo que aún no se ha comparado"]],
   ["1.35.1", "2026-12-22", ["Corregidos los planos de aldeas de Java 26.3 y 26.4 cuyos edificios y cofres no coincidían con los reales (coinciden las 1850 piezas de 14 aldeas reales)", "Añadida la casa del pastor de la aldea nevada, que empezó a generarse en Java 26.4", "Corregida la altura del suelo, que era errónea en algunos puntos en Java 1.18 o posterior y en Bedrock", "Actualizadas las entradas de aldeas de Java en la página de precisión"]],
   ["1.35.0", "2026-12-22", ["Contenido de los cofres de Fortalezas, Fortalezas del Nether y Ciudades del End en Bedrock en la lista de cofres y el plano (comprobado con 871 cofres de mundos reales)", "Corregidos los planos de Ciudades del End grandes en Bedrock que mostraban edificios inexistentes, y barcos que no estaban", "Actualizadas las notas sobre cofres de Bedrock en la guía de cofres y en la página de precisión"]],

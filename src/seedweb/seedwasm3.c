@@ -419,6 +419,30 @@ static int javaStartBiome(int st, int x, int z) {   /* 길의 잔해, 버려진 
     if (!isViableFeatureBiome(G.mc, st, b) && !isViableFeatureBiome(G.mc, st, getBiomeAt(&G, 4, cx >> 2, (surfaceY(cx, cz) + dy) >> 2, cz >> 2))) return -1;
     return getBiomeAt(&G, 4, cx >> 2, (wg_height(cx, cz) + dy) >> 2, cz >> 2);
 }
+/* 자바 1.18 이상 마을 종류: 게임처럼 청크 난수로 5종의 순서를 뽑고, 종류마다 그 중심 조각 가운데의 실제 땅 높이 바이옴을 봄.
+   처음 맞는 종류가 그 마을 (26.4.1 서버의 구조물 생성 코드와 대조, 2026-12-22). 반환: 0 평원 1 사막 2 사바나 3 타이가 4 설원, 없으면 -1 */
+static int javaVillage(int x, int z, StructureVariant *out) {
+    static uint64_t lseed; static int lx, lz, lmc = -1, lres; static StructureVariant lsv;   /* 바로 전에 물은 마을은 다시 계산하지 않음 */
+    if (lmc == G.mc && lseed == G.seed && lx == x && lz == z) { if (out && lres >= 0) *out = lsv; return lres; }
+    int res = -1;
+    static const int BI[5] = { plains, desert, savanna, snowy_tundra, taiga }, TY[5] = { 0, 1, 2, 4, 3 };
+    int cx = x >> 4, cz = z >> 4, left[5] = { 0, 1, 2, 3, 4 }; uint64_t r = chunkGenerateRnd(G.seed, cx, cz);
+    for (int n = 5; n > 0; n--) {
+        int k = nextInt(&r, n), t = left[k]; for (int i = k; i < n - 1; i++) left[i] = left[i + 1];
+        StructureVariant sv; memset(&sv, 0, sizeof sv); getVariant(&sv, Village, G.mc, G.seed, x, z, BI[t]);
+        int bx = jcen(cx * 16 + sv.x, sv.sx - 1), bz = jcen(cz * 16 + sv.z, sv.sz - 1), hi = getBiomeAt(&G, 4, bx >> 2, 320 >> 2, bz >> 2);
+        #define VOK(b) ((b) == BI[t] || (BI[t] == plains && (b) == meadow))
+        /* 땅 위 바이옴은 높이와 상관없이 같고 동굴 바이옴만 사이에 끼어듦. 하늘 높이에서 안 맞으면 바로 넘어가고,
+           맞으면 어림한 땅 위아래를 32칸마다 보고 하나라도 다를 때만 느린 정확한 땅 높이를 계산 */
+        if (!VOK(hi)) continue;
+        int ok = 1, sy = surfaceY(bx, bz);
+        for (int y = sy + 32; ok && y >= sy - 64; y -= 32) ok = VOK(getBiomeAt(&G, 4, bx >> 2, y >> 2, bz >> 2));
+        if (!ok) ok = VOK(getBiomeAt(&G, 4, bx >> 2, wg_height(bx, bz) >> 2, bz >> 2));
+        if (ok) { lsv = sv; if (out) *out = sv; res = TY[t]; break; }
+        #undef VOK
+    }
+    lseed = G.seed; lmc = G.mc; lx = x; lz = z; lres = res; return res;
+}
 static int viableAt(int st, int x, int z) {
     if (G_ED && st == Ancient_City) return sampleBiomeNoiseYB(&G.bn, (x >> 4) * 4, -27, (z >> 4) * 4) == deep_dark;   /* 베드락 고대 도시: 청크 모서리 쿼트, 블록 Y -27 깊이 (실측 231곳 일치) */
     if (G_ED && (st == Treasure || st == Shipwreck || st == Monument)) return bedrockOceanOK(st, x >> 4, z >> 4);   /* 베드락: 예비 땅 높이에서 둘레 바이옴 검사 */
@@ -448,6 +472,7 @@ static int viableAt(int st, int x, int z) {
         if (id < 0 || !isViableFeatureBiome(G.mc, st, id)) return 0;
         return isViableStructureTerrain(st, &G, x, z);
     }
+    if (!G_ED && G.mc >= MC_1_18 && st == Village) return javaVillage(x, z, 0) >= 0;
     if (!isViableStructurePos(st, &G, x, z, 0)) return 0;
     if (!G_ED && G.mc >= MC_1_18 && (st == Desert_Pyramid || st == Jungle_Temple || st == Mansion)) return javaTerrainOK(st, x, z);
     if (!isViableStructureTerrain(st, &G, x, z)) return 0;
@@ -2926,6 +2951,7 @@ char *dbg_chunkseeds(int bx, int bz, int st, int k) {
 static const char *SHIP_NAMES[20] = {"shipwreck/with_mast","shipwreck/upsidedown_full","shipwreck/upsidedown_fronthalf","shipwreck/upsidedown_backhalf","shipwreck/sideways_full","shipwreck/sideways_fronthalf","shipwreck/sideways_backhalf","shipwreck/rightsideup_full","shipwreck/rightsideup_fronthalf","shipwreck/rightsideup_backhalf","shipwreck/with_mast_degraded","shipwreck/upsidedown_full_degraded","shipwreck/upsidedown_fronthalf_degraded","shipwreck/upsidedown_backhalf_degraded","shipwreck/sideways_full_degraded","shipwreck/sideways_fronthalf_degraded","shipwreck/sideways_backhalf_degraded","shipwreck/rightsideup_full_degraded","shipwreck/rightsideup_fronthalf_degraded","shipwreck/rightsideup_backhalf_degraded"};
 int subtypeFlag(int st, int x, int z) {
     if (G_ED) return st == Village ? bedVillageFlag(x, z) : st == Igloo ? bedIglooFlag(x, z) : st == Shipwreck ? bedShipFlag(x, z) : 0;
+    if (st == Village && G.mc >= MC_1_18) { StructureVariant v; int t = javaVillage(x, z, &v); if (t >= 0) return t | (v.abandoned ? 8 : 0); }
     int bid = getBiomeAt(&G, 4, x >> 2, surfaceY(x, z) >> 2, z >> 2);
     StructureVariant sv; memset(&sv, 0, sizeof sv); getVariant(&sv, st, G.mc, G.seed, x, z, bid);
     if (st == Village) {

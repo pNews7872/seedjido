@@ -3984,8 +3984,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.35.2";
+const SITE_VER = "1.35.3";
 const CHANGELOG = [
+  ["1.35.3", "2026-12-22", ["Fixed Java 1.18+ villages on biome borders showing the wrong type, floor plan and chests (4,952 of 4,954 match)"]],
   ["1.35.2", "2026-12-22", ["Fixed Java 1.18+ Desert Pyramids, Jungle Temples, Woodland Mansions, Trail Ruins, Abandoned Camps and Mineshafts sometimes missing or shown where none exist (4,349 of 4,352 match the official server’s generation code)", "Fixed stair-shaped biome borders in the surrounding terrain of Java village floor plans (from 4-block steps to single blocks)", "Fixed the page behind moving and its scrollbar showing brightly while scrolling the update log", "Fixed update log text being hard to read in dark mode", "Added missing items to the prediction accuracy page: structure locations, biomes, slime chunks and items not compared yet"]],
   ["1.35.1", "2026-12-22", ["Fixed Java 26.3 and 26.4 village floor plans whose building layout and chests differed from the real ones (all 1,850 pieces in 14 real villages match)", "Added the snowy village shepherd’s house, which started to generate in Java 26.4", "Fixed ground height being wrong at some spots in Java 1.18 and later and in Bedrock", "Updated the Java village entries on the accuracy page"]],
   ["1.35.0", "2026-12-22", ["Bedrock chest contents for Strongholds, Nether Fortresses and End Cities in the chest list and floor plan (checked against 871 chests in real worlds)", "Fixed floor plans of large Bedrock End Cities showing buildings that do not exist, and ships that were not there", "Updated the Bedrock chest notes in the chest loot guide and the accuracy page"]],

@@ -3984,8 +3984,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.35.2";
+const SITE_VER = "1.35.3";
 const CHANGELOG = [
+  ["1.35.3", "2026-12-22", ["Corrigido: no Java 1.18 ou superior, o tipo, a planta e os baús de algumas vilas em limites de biomas eram diferentes dos reais (4.952 de 4.954 conferem)"]],
   ["1.35.2", "2026-12-22", ["Corrigido: no Java 1.18 ou superior, alguns templos do deserto e da selva, mansões da floresta, ruínas de trilha, acampamentos abandonados e minas abandonadas faltavam ou apareciam onde não existem (4.349 de 4.352 conferem com o código de geração do servidor oficial)", "Corrigidas as bordas de biomas em forma de escada no terreno ao redor das plantas de vilas do Java (de 4 em 4 blocos para bloco a bloco)", "Corrigido: ao rolar o registro de atualizações, a página de trás também se movia e sua barra de rolagem aparecia clara", "Corrigido o texto pouco legível do registro de atualizações no modo escuro", "Adicionados à página de precisão os itens que faltavam: localização das estruturas, biomas, chunks de slime e itens ainda não comparados"]],
   ["1.35.1", "2026-12-22", ["Corrigidas as plantas de vilas do Java 26.3 e 26.4 em que construções e baús eram diferentes dos reais (as 1.850 peças de 14 vilas reais conferem)", "Adicionada a casa do pastor da vila nevada, que passou a ser gerada no Java 26.4", "Corrigida a altura do terreno, que ficava errada em alguns pontos no Java 1.18 ou posterior e no Bedrock", "Atualizados os itens de vilas do Java na página de precisão"]],
   ["1.35.0", "2026-12-22", ["Conteúdo dos baús de Fortalezas, Fortalezas do Nether e Cidades do End no Bedrock na lista de baús e na planta (conferido com 871 baús de mundos reais)", "Corrigidas as plantas de Cidades do End grandes no Bedrock que mostravam construções inexistentes, e navios que não estavam lá", "Atualizadas as notas sobre baús do Bedrock no guia de baús e na página de precisão"]],
