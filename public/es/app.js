@@ -3105,7 +3105,7 @@ async function lootHtml(st, x, z) {
   if (ED) h += `<p class="d">Bedrock: el contenido coincidió con cofres abiertos en mundos reales. Los encantamientos de libros y equipo los elige el juego al abrir el cofre, así que no se pueden predecir. Los cofres ya abiertos o rotos pueden ser distintos.</p>`;
   if (st === 15) h += `<p class="d">Los cofres de vagoneta de las minas cambian según el terreno cercano, como cuevas y agua, así que en pruebas con mundos reales solo coincidieron unos 3 de cada 4.</p>`;
   if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "Ciudad antigua" : "Cámaras de desafío"} cofres ${chests.length} (coordenadas en x, y, z). Los cofres ya abiertos o rotos pueden ser distintos.</p>`;
-  if (st === 5) h += `<p class="d">Cofres de la aldea  ${chests.length} (coordenadas en x, y, z). Las aldeas siguen la altura del suelo, así que en colinas empinadas la posición o el contenido pueden estar mal. Los cofres de chunks donde se colocaron antes árboles o flores también pueden estar mal.</p>`;
+  if (st === 5) h += `<p class="d">Cofres de la aldea  ${chests.length} (coordenadas en x, y, z).${MCV < 22 ? " Las aldeas siguen la altura del suelo, así que en colinas empinadas la posición o el contenido pueden estar mal." : ""} Los cofres de chunks donde se colocaron antes árboles o flores pueden estar mal.</p>`;
   return h + `</div>`;
 }
 // 평면도: 조립한 조각을 위에서 내려다본 배치도로 그리고, 상자를 누르면 내용물
@@ -3984,8 +3984,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.35.0";
+const SITE_VER = "1.35.1";
 const CHANGELOG = [
+  ["1.35.1", "2026-12-22", ["Corregidos los planos de aldeas de Java 26.3 y 26.4 cuyos edificios y cofres no coincidían con los reales (coinciden las 1850 piezas de 14 aldeas reales)", "Añadida la casa del pastor de la aldea nevada, que empezó a generarse en Java 26.4", "Corregida la altura del suelo, que era errónea en algunos puntos en Java 1.18 o posterior y en Bedrock", "Actualizadas las entradas de aldeas de Java en la página de precisión"]],
   ["1.35.0", "2026-12-22", ["Contenido de los cofres de Fortalezas, Fortalezas del Nether y Ciudades del End en Bedrock en la lista de cofres y el plano (comprobado con 871 cofres de mundos reales)", "Corregidos los planos de Ciudades del End grandes en Bedrock que mostraban edificios inexistentes, y barcos que no estaban", "Actualizadas las notas sobre cofres de Bedrock en la guía de cofres y en la página de precisión"]],
   ["1.34.0", "2026-12-22", ["Contenido de las Cámaras de desafío en Bedrock (cofres, barriles, jarrones y dispensadores) en la lista de cofres, el plano y las condiciones de cofres del buscador", "Los libros de los cofres de recompensa de las Cámaras de desafío en Bedrock muestran encantamiento y nivel", "Corregidas algunas Cámaras de desafío de Bedrock que faltaban en los bordes de la Oscuridad profunda"]],
   ["1.33.0", "2026-12-22", ["Contenido de los cofres de la Ciudad antigua en Bedrock (lista de cofres, plano y condiciones de cofres del buscador)", "Corregido el disco que faltaba en los cofres del sótano de los Iglús en Bedrock, incluido desde la 26.70", "La versión más reciente de Bedrock pasa a mostrarse como 26.71", "Información de cofres de Bedrock actualizada en la guía de botín y en la página de precisión"]],

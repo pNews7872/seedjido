@@ -3105,7 +3105,7 @@ async function lootHtml(st, x, z) {
   if (ED) h += `<p class="d">Bedrock : le contenu correspond aux coffres ouverts dans de vrais mondes. Les enchantements des livres et de l'équipement sont choisis par le jeu à l'ouverture du coffre, ils sont donc imprévisibles. Les coffres déjà ouverts ou cassés peuvent différer.</p>`;
   if (st === 15) h += `<p class="d">Les wagonnets de stockage des mines dépendent du terrain voisin, comme les grottes et l’eau ; lors des tests sur de vrais mondes, seuls 3 sur 4 environ correspondaient.</p>`;
   if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "Cité antique" : "Chambres des épreuves"} coffres ${chests.length} (coordonnées x, y, z). Les coffres déjà ouverts ou cassés peuvent différer.</p>`;
-  if (st === 5) h += `<p class="d">Coffres du village  ${chests.length} (coordonnées x, y, z). Les villages suivent la hauteur du sol, donc sur des pentes raides la position ou le contenu peuvent être faux. Les coffres des tronçons où des arbres ou des fleurs ont été placés avant peuvent aussi être faux.</p>`;
+  if (st === 5) h += `<p class="d">Coffres du village  ${chests.length} (coordonnées x, y, z).${MCV < 22 ? " Les villages suivent la hauteur du sol, donc sur des pentes raides la position ou le contenu peuvent être faux." : ""} Les coffres des tronçons où des arbres ou des fleurs ont été placés avant peuvent être faux.</p>`;
   return h + `</div>`;
 }
 // 평면도: 조립한 조각을 위에서 내려다본 배치도로 그리고, 상자를 누르면 내용물
@@ -3984,8 +3984,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.35.0";
+const SITE_VER = "1.35.1";
 const CHANGELOG = [
+  ["1.35.1", "2026-12-22", ["Correction des plans de villages de Java 26.3 et 26.4 dont les bâtiments et les coffres différaient des vrais (les 1 850 pièces de 14 villages réels concordent)", "Ajout de la maison du berger du village enneigé, qui se génère depuis Java 26.4", "Correction de la hauteur du sol, fausse à certains endroits en Java 1.18 et plus et en Bedrock", "Mise à jour des villages Java sur la page de précision"]],
   ["1.35.0", "2026-12-22", ["Contenu des coffres des Forts, Forteresses du Nether et Cités de l’End en Bedrock dans la liste des coffres et le plan (vérifié sur 871 coffres de mondes réels)", "Correction des plans des grandes Cités de l’End en Bedrock qui montraient des bâtiments inexistants, et de vaisseaux affichés à tort", "Mise à jour des explications sur les coffres Bedrock dans le guide des coffres et la page de précision"]],
   ["1.34.0", "2026-12-22", ["Contenu des Chambres des épreuves en Bedrock (coffres, tonneaux, vases et distributeurs) dans la liste des coffres, le plan et les conditions de coffres de la recherche", "Les livres des coffres de récompense des Chambres des épreuves en Bedrock affichent leur enchantement et leur niveau", "Correction de certaines Chambres des épreuves de Bedrock absentes aux limites des Abîmes"]],
   ["1.33.0", "2026-12-22", ["Contenu des coffres de la Cité antique en Bedrock (liste des coffres, plan et conditions de coffres de la recherche)", "Correction du disque manquant dans les coffres du sous-sol des Igloos en Bedrock, présent depuis la 26.70", "Dernière version de Bedrock désormais affichée comme 26.71", "Informations sur les coffres Bedrock mises à jour dans le guide du butin et la page de précision"]],

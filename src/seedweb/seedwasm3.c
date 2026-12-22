@@ -180,13 +180,20 @@ static void prepY(int n) {
 }
 
 static int curDim = 0;
+/* 3D 기본 노이즈에서 높이를 자를 때 더하는 1.0E-7F (SmearedPerlinNoise). 1.18부터 씀. 시험용 스위치: -1 자동, 0 끔, 1 켬 */
+extern double g_smearEps; static int smearSw = -1; static int ccx0, ccz0;
+static void smearSet(int mc) {
+    int on = smearSw >= 0 ? smearSw : mc >= MC_1_18; double v = on ? 1.0000000116860974e-7 : 0.0;
+    if (v != g_smearEps) { g_smearEps = v; ccx0 = ccz0 = -2000000000; }   /* 지형 모서리 캐시 무효 */
+}
+void set_smear(int v) { smearSw = v; }
 void set_seed(uint32_t lo, uint32_t hi, int mc) {
     if (mc != curMc) { setupGenerator(&G, mc, 0); curMc = mc; }
-    applySeed(&G, DIM_OVERWORLD, ((uint64_t)hi << 32) | lo); curDim = 0;
+    applySeed(&G, DIM_OVERWORLD, ((uint64_t)hi << 32) | lo); curDim = 0; smearSet(mc);
 }
 void set_seed_dim(uint32_t lo, uint32_t hi, int mc, int dim) {
     if (mc != curMc) { setupGenerator(&G, mc, 0); curMc = mc; }
-    applySeed(&G, dim, ((uint64_t)hi << 32) | lo); curDim = dim;
+    applySeed(&G, dim, ((uint64_t)hi << 32) | lo); curDim = dim; smearSet(mc);
     if (G_ED && dim == DIM_END) bedrockEndNoise(&G.en.perlin, G.seed);   /* 베드락 엔드 섬 노이즈 */
 }
 
@@ -2974,8 +2981,14 @@ int wg_height(int x, int z) { if (G.mc < MC_1_18) { return rp_height(x, z); }  /
     if (ccx0 != tx / 4 - 1 || ccz0 != tz / 4 - 1) cornerReset(tx / 4, tz / 4);
     noCarve = 1;
     int y = surfaceY(x, z) + 48; if (y > 319) y = 319;
+    /* 그 위에 떠 있는 땅이 있는지: 칸 꼭짓점 여덟 곳의 밀도가 모두 0 이하면 그 칸은 공기 */
+    int qx = fdiv(x, 4), qz = fdiv(z, 4), top = -1;
+    for (int cy = 47; cy >= 0 && -64 + cy * 8 + 7 > y && top < 0; cy--) {
+        int any = 0; for (int n = 0; n < 8 && !any; n++) any = corner(qx + (n & 1), cy + ((n >> 1) & 1), qz + (n >> 2))[0] > 0;
+        if (any) for (int b = 7; b >= 0; b--) if (blockAt(x, -64 + cy * 8 + b, z) != B_AIR) { top = -64 + cy * 8 + b; break; }
+    }
+    if (top > y) y = top;
     while (y > -64 && blockAt(x, y, z) == B_AIR) y--;
-    if (y == surfaceY(x, z) + 48) { y = 319; while (y > -64 && blockAt(x, y, z) == B_AIR) y--; }
     noCarve = 0;
     return y + 1;
 }

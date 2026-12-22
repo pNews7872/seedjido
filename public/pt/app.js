@@ -3105,7 +3105,7 @@ async function lootHtml(st, x, z) {
   if (ED) h += `<p class="d">Bedrock: o conteúdo bateu com baús abertos em mundos reais. Os encantamentos de livros e equipamentos são escolhidos pelo jogo ao abrir o baú, então não dá para prever. Baús já abertos ou quebrados podem ser diferentes.</p>`;
   if (st === 15) h += `<p class="d">Os baús de carrinho das minas mudam com o terreno em volta, como cavernas e água, então só cerca de 3 em 4 bateram nos testes com mundos reais.</p>`;
   if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "Cidade Ancestral" : "Câmaras de Provação"} baús ${chests.length} (coordenadas em x, y, z). Baús que já foram abertos ou quebrados podem ser diferentes.</p>`;
-  if (st === 5) h += `<p class="d">Baús da vila  ${chests.length} (coordenadas em x, y, z). As vilas seguem a altura do terreno, então em morros íngremes a posição ou o conteúdo podem estar errados. Baús em chunks onde árvores ou flores foram colocadas antes também podem estar errados.</p>`;
+  if (st === 5) h += `<p class="d">Baús da vila  ${chests.length} (coordenadas em x, y, z).${MCV < 22 ? " As vilas seguem a altura do terreno, então em morros íngremes a posição ou o conteúdo podem estar errados." : ""} Baús em chunks onde árvores ou flores foram colocadas antes podem estar errados.</p>`;
   return h + `</div>`;
 }
 // 평면도: 조립한 조각을 위에서 내려다본 배치도로 그리고, 상자를 누르면 내용물
@@ -3984,8 +3984,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.35.0";
+const SITE_VER = "1.35.1";
 const CHANGELOG = [
+  ["1.35.1", "2026-12-22", ["Corrigidas as plantas de vilas do Java 26.3 e 26.4 em que construções e baús eram diferentes dos reais (as 1.850 peças de 14 vilas reais conferem)", "Adicionada a casa do pastor da vila nevada, que passou a ser gerada no Java 26.4", "Corrigida a altura do terreno, que ficava errada em alguns pontos no Java 1.18 ou posterior e no Bedrock", "Atualizados os itens de vilas do Java na página de precisão"]],
   ["1.35.0", "2026-12-22", ["Conteúdo dos baús de Fortalezas, Fortalezas do Nether e Cidades do End no Bedrock na lista de baús e na planta (conferido com 871 baús de mundos reais)", "Corrigidas as plantas de Cidades do End grandes no Bedrock que mostravam construções inexistentes, e navios que não estavam lá", "Atualizadas as notas sobre baús do Bedrock no guia de baús e na página de precisão"]],
   ["1.34.0", "2026-12-22", ["Conteúdo das Câmaras de Provação no Bedrock (baús, barris, vasos e ejetores) na lista de baús, na planta e nas condições de baú da busca", "Livros dos baús de recompensa das Câmaras de Provação no Bedrock agora mostram encantamento e nível", "Corrigidas algumas Câmaras de Provação do Bedrock que faltavam nas bordas das Profundezas sombrias"]],
   ["1.33.0", "2026-12-22", ["Conteúdo dos baús da Cidade Ancestral no Bedrock (lista de baús, planta e condições de baú da busca)", "Corrigido o disco que faltava nos baús do porão do Iglu no Bedrock, incluído desde a 26.70", "Versão mais recente do Bedrock agora exibida como 26.71", "Informações sobre baús do Bedrock atualizadas no guia de loot e na página de precisão"]],

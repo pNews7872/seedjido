@@ -3,3 +3,4 @@ bed_block_biome
 set_bjit
 biome_qy
 biome_q
+set_smear

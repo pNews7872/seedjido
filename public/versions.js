@@ -73,7 +73,7 @@ const can = (what, st) => { const r = CAN[what][st]; return r === undefined ? wh
 
 // 구조물 조각 자료 (jigsaw/ 폴더)
 const JIG_FILE = {
-  5: [[{ j: "1.16.1" }, "village_1_16"], [{ j: "26.3~" }, "village"]],
+  5: [[{ j: "1.16.1" }, "village_1_16"], [{ j: "26.4~" }, "village_26_4"], [{ j: "26.3" }, "village"]],   // 26.4에서 눈 마을 양치기 집 연결 이름 오타가 고쳐짐 (MC-170550)
   13: [[{ b: "26.71~" }, "ancient_city_bedrock"]],   // 자바 자료는 app.js 안의 AC_DATA
   19: [[{ j: "1.16.1" }, "bastion_1_16"], [{ j: "26.3~" }, "bastion"]],
   25: [[{ j: "26.3~" }, "trial_chambers"], [{ b: "1.21.50~" }, "trial_chambers_bedrock"]],

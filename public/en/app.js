@@ -3105,7 +3105,7 @@ async function lootHtml(st, x, z) {
   if (ED) h += `<p class="d">Bedrock: contents matched chests opened in real worlds. Enchantments on enchanted books and gear are picked separately by the game when the chest is opened, so they can't be predicted. Chests already opened or broken may differ.</p>`;
   if (st === 15) h += `<p class="d">Mineshaft minecart chests change with nearby terrain such as caves and water, so only about 3 in 4 matched in real-world checks.</p>`;
   if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "Ancient City" : "Trial Chambers"} chests ${chests.length} (coordinates are x, y, z). Chests that were already opened or broken may differ.</p>`;
-  if (st === 5) h += `<p class="d">Village chests  ${chests.length} (coordinates are x, y, z). Villages follow the ground height, so on steep hills positions or contents may be wrong. Chests in chunks where trees or flowers were placed first may also be wrong.</p>`;
+  if (st === 5) h += `<p class="d">Village chests  ${chests.length} (coordinates are x, y, z).${MCV < 22 ? " Villages follow the ground height, so on steep hills positions or contents may be wrong." : ""} Chests in chunks where trees or flowers were placed first may be wrong.</p>`;
   return h + `</div>`;
 }
 // 평면도: 조립한 조각을 위에서 내려다본 배치도로 그리고, 상자를 누르면 내용물
@@ -3984,8 +3984,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.35.0";
+const SITE_VER = "1.35.1";
 const CHANGELOG = [
+  ["1.35.1", "2026-12-22", ["Fixed Java 26.3 and 26.4 village floor plans whose building layout and chests differed from the real ones (all 1,850 pieces in 14 real villages match)", "Added the snowy village shepherd’s house, which started to generate in Java 26.4", "Fixed ground height being wrong at some spots in Java 1.18 and later and in Bedrock", "Updated the Java village entries on the accuracy page"]],
   ["1.35.0", "2026-12-22", ["Bedrock chest contents for Strongholds, Nether Fortresses and End Cities in the chest list and floor plan (checked against 871 chests in real worlds)", "Fixed floor plans of large Bedrock End Cities showing buildings that do not exist, and ships that were not there", "Updated the Bedrock chest notes in the chest loot guide and the accuracy page"]],
   ["1.34.0", "2026-12-22", ["Bedrock Trial Chambers contents (chests, barrels, pots and dispensers) in the chest list, floor plan and the Seed Finder's chest item conditions", "Books in Bedrock Trial Chambers reward chests now show their enchantment and level", "Fixed some Bedrock Trial Chambers missing near Deep Dark borders"]],
   ["1.33.0", "2026-12-22", ["Bedrock Ancient City chest contents (chest list, floor plan and the Seed Finder's chest item conditions)", "Fixed the music disc missing from Bedrock Igloo basement chests, where it is included since 26.70", "Latest Bedrock version label changed to 26.71", "Bedrock chest information updated in the chest loot guide and the accuracy page"]],

@@ -3105,7 +3105,7 @@ async function lootHtml(st, x, z) {
   if (ED) h += `<p class="d">Bedrock: Der Inhalt stimmte mit in echten Welten geöffneten Truhen überein. Die Verzauberungen von Büchern und Ausrüstung wählt das Spiel erst beim Öffnen, daher sind sie nicht vorhersagbar. Bereits geöffnete oder zerstörte Truhen können abweichen.</p>`;
   if (st === 15) h += `<p class="d">Lorenentruhen in Minen ändern sich mit dem Gelände drumherum, etwa Höhlen und Wasser, darum stimmten bei Tests mit echten Welten nur etwa 3 von 4.</p>`;
   if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "Antike Stätte" : "Prüfungskammern"} Truhen ${chests.length} (Koordinaten x, y, z). Bereits geöffnete oder zerstörte Truhen können abweichen.</p>`;
-  if (st === 5) h += `<p class="d">Dorftruhen  ${chests.length} (Koordinaten x, y, z). Dörfer folgen der Bodenhöhe, an steilen Hängen können Lage oder Inhalt falsch sein. Auch Truhen in Chunks, in denen zuerst Bäume oder Blumen gesetzt wurden, können falsch sein.</p>`;
+  if (st === 5) h += `<p class="d">Dorftruhen  ${chests.length} (Koordinaten x, y, z).${MCV < 22 ? " Dörfer folgen der Bodenhöhe, an steilen Hängen können Lage oder Inhalt falsch sein." : ""} Truhen in Chunks, in denen zuerst Bäume oder Blumen gesetzt wurden, können falsch sein.</p>`;
   return h + `</div>`;
 }
 // 평면도: 조립한 조각을 위에서 내려다본 배치도로 그리고, 상자를 누르면 내용물
@@ -3984,8 +3984,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.35.0";
+const SITE_VER = "1.35.1";
 const CHANGELOG = [
+  ["1.35.1", "2026-12-22", ["Fehler behoben: In Dorfgrundrissen für Java 26.3 und 26.4 wichen Gebäude und Truhen von der echten Welt ab (alle 1.850 Bauteile in 14 echten Dörfern stimmen)", "Schäferhaus im verschneiten Dorf ergänzt, das seit Java 26.4 generiert wird", "Fehler behoben: Bodenhöhe war in Java ab 1.18 und in Bedrock an einigen Stellen falsch", "Einträge zu Java-Dörfern auf der Genauigkeitsseite aktualisiert"]],
   ["1.35.0", "2026-12-22", ["Truheninhalte für Festungen, Netherfestungen und Endsiedlungen in Bedrock in Truhenliste und Grundriss (mit 871 Truhen aus echten Welten abgeglichen)", "Fehler behoben: Grundrisse großer Endsiedlungen in Bedrock zeigten Gebäude, die es nicht gibt, und nicht vorhandene Schiffe wurden angezeigt", "Hinweise zu Bedrock-Truhen in der Anleitung zum Truheninhalt und auf der Genauigkeitsseite aktualisiert"]],
   ["1.34.0", "2026-12-22", ["Inhalte der Prüfungskammern in Bedrock (Truhen, Fässer, Krüge und Werfer) in Truhenliste, Grundriss und Truhenbedingungen des Seed-Finders", "Bücher aus Belohnungstruhen der Prüfungskammern in Bedrock jetzt mit Verzauberung und Stufe", "Fehler behoben: Einige Prüfungskammern in Bedrock fehlten an den Grenzen des Tiefen Dunkels"]],
   ["1.33.0", "2026-12-22", ["Truheninhalte der Antiken Stätte in Bedrock (Truhenliste, Grundriss und Truhenbedingungen des Seed-Finders)", "Fehler behoben: In Iglu-Kellertruhen in Bedrock fehlte die Schallplatte, die seit 26.70 enthalten ist", "Anzeige der neuesten Bedrock-Version auf 26.71 geändert", "Angaben zu Bedrock-Truhen in der Beute-Anleitung und auf der Genauigkeitsseite aktualisiert"]],

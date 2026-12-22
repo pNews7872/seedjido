@@ -75,6 +75,8 @@ void xPerlinInit(PerlinNoise *__restrict noise, Xoroshiro *__restrict xr)
     noise->t2 = d2*d2*d2 * (d2 * (d2*6.0-15.0) + 10.0);
 }
 
+/* 높이를 간격 단위로 자를 때 더하는 값. 게임(SmearedPerlinNoise)은 1.0E-7F. 격자 높이가 간격의 배수라서 이 값이 없으면 1.9999999가 1로 잘림 (빠져 있던 것, 2026-12-22) */
+double g_smearEps = 0.0;
 double samplePerlin(const PerlinNoise *noise, double d1, double d2, double d3,
         double yamp, double ymax)
 {
@@ -113,7 +115,7 @@ double samplePerlin(const PerlinNoise *noise, double d1, double d2, double d3,
     if (yamp)
     {
         double yclamp = ymax >= 0.0 && ymax < d2 ? ymax : d2;
-        d2 -= floor(yclamp / yamp) * yamp;
+        d2 -= floor(yclamp / yamp + g_smearEps) * yamp;
     }
 
     const uint8_t *idx = noise->d;
