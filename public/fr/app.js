@@ -3028,8 +3028,53 @@ function bedVillageAssembler(D) {
     proc(c); return out;
   };
 }
+// 베드락 보루 잔해 조립 (표시용 조각을 넣은 월드로 찾은 규칙: 보루 88곳의 조각 5,731개 모두 일치)
+// D = { T: {이름: {s: 크기, j: [[x, y, z, 방향, 위쪽 방향(10 이상 = 상관없음), 이름, 짝 이름, 목록]], c: 상자}}, P: {목록: [[칸 수, 이름 | 1=파일이 없는 조각]]} }
+// 지역 MT(시드, 30청크 지역, 30084232) → 4번째 값으로 회전, 5번째 값으로 종류, 6번째 값은 버림. 그 뒤 너비 우선. 조각 안에 놓이는 조각은 그 안에서만 겹침을 봄
+function bedBastionAssembler(D) {
+  const T = D.T, OPP = [2, 3, 0, 1, 5, 4], DV = [[0, -1], [1, 0], [0, 1], [-1, 0], [0, 0], [0, 0]], LIM = 80, MAXD = 8;
+  const L = {}; for (const k in D.P) { L[k] = []; for (const [n, e] of D.P[k]) for (let i = 0; i < n; i++) L[k].push(e); }
+  const ST = ["bastion/units/air_base", "bastion/hoglin_stable/air_base", "bastion/treasure/big_air_full", "bastion/bridge/starting_pieces/entrance_base"];
+  const rot = (x, z, r) => r === 0 ? [x, z] : r === 1 ? [-z, x] : r === 2 ? [-x, -z] : [z, -x], rotd = (d, r) => d < 4 ? (d + r) & 3 : d;
+  const box = (t, r, P) => { const s = T[t].s, a = rot(s[0] - 1, s[2] - 1, r); return [P[0] + Math.min(0, a[0]), P[1], P[2] + Math.min(0, a[1]), P[0] + Math.max(0, a[0]), P[1] + s[1] - 1, P[2] + Math.max(0, a[1])]; };
+  const hit = (a, b) => a[0] <= b[3] && b[0] <= a[3] && a[1] <= b[4] && b[1] <= a[4] && a[2] <= b[5] && b[2] <= a[5];
+  const inside = (a, b) => a[0] >= b[0] && a[3] <= b[3] && a[1] >= b[1] && a[4] <= b[4] && a[2] >= b[2] && a[5] <= b[5];
+  return function assemble(lo, hi, cx, cz) {
+    const seed = (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0);
+    const nx = bedMT(Number((BigInt(Math.floor(cx / 30)) * 341873128712n + BigInt(Math.floor(cz / 30)) * 132897987541n + seed + 30084232n) & 0xffffffffn));
+    const sh = n => { const a = Array.from({ length: n }, (_, i) => i); for (let i = 1; i < n; i++) { const k = nx() % (i + 1), t = a[i]; a[i] = a[k]; a[k] = t; } return a; };
+    const v = []; for (let i = 0; i < 6; i++) v.push(nx());
+    const c = { t: ST[3 - (v[4] & 3)], r: v[3] & 3, P: [cx * 16, 32, cz * 16], depth: 0 }; c.b = box(c.t, c.r, c.P); c.inn = { b: c.b, u: [] };
+    const mx = (c.b[0] + c.b[3]) >> 1, mz = (c.b[2] + c.b[5]) >> 1; c.ctx = { b: [mx - LIM, -999, mz - LIM, mx + LIM, 999, mz + LIM], u: [c.b] };
+    const out = [c];
+    function place(p, J) {
+      const l = L[J[7]]; if (!l || !l.length) return;
+      const front = rotd(J[3], p.r), q = rot(J[0], J[2], p.r), tg = [p.P[0] + q[0] + DV[front][0], p.P[1] + J[1] + (front === 4 ? 1 : front === 5 ? -1 : 0), p.P[2] + q[1] + DV[front][1]];
+      const S = inside([...tg, ...tg], p.b) ? p.inn : p.ctx;
+      for (const i of sh(l.length)) {
+        const e = l[i]; if (e === 1) { sh(4); continue; }   // 파일이 없는 조각: 회전만 섞고 포기
+        const E = T[e];
+        for (const rr of sh(4)) { const r = (rr + 1) & 3;
+          for (const k of sh(E.j.length)) { const K = E.j[k];
+            if (K[5] !== J[6] || J[6] === "empty" || rotd(K[3], r) !== OPP[front] || (J[4] < 10 && rotd(K[4] % 10, r) !== rotd(J[4], p.r))) continue;
+            const a = rot(K[0], K[2], r), P = [tg[0] - a[0], tg[1] - K[1], tg[2] - a[1]], b = box(e, r, P);
+            if (!inside(b, S.b) || S.u.some(u => hit(b, u))) continue;
+            S.u.push(b); out.push({ t: e, r, P, b, depth: p.depth + 1, inn: { b, u: [] }, ctx: S }); return;
+          } }
+      }
+    }
+    for (let n = 0; n < out.length; n++) { const p = out[n]; if (p.depth > MAXD) continue; const js = T[p.t].j; for (const i of sh(js.length)) if (js[i][7] !== "empty" && p.depth < MAXD) place(p, js[i]); }
+    return out.map(p => ({ el: { t: "s", l: p.t, pr: "r" }, pos: p.P, rot: p.r, bb: p.b, depth: p.depth, jn: [] }));
+  };
+}
+// 베드락 보루 상자: 상자 씨앗 = 상자가 있는 청크 난수의 k번째 값, k = 그 청크에 먼저 놓인 상자 수
+function bedBastionChests(D, pcs, lo) {
+  const used = {}, o = [];
+  for (const p of pcs) for (const c of D.T[p.el.l].c || []) { const q = rotPos(c[0], c[1], c[2], p.rot), x = p.pos[0] + q[0], z = p.pos[2] + q[2], k = (x >> 4) + "," + (z >> 4), n = used[k] = (used[k] === undefined ? -1 : used[k]) + 1; o.push([c[3], x, p.pos[1] + c[1], z, bedChunkSeed(lo, x >> 4, z >> 4, n) >>> 1]); }
+  return o;
+}
 function jigsawData(name) {
-  if (!jigsawCache[name]) jigsawCache[name] = fetch("../jigsaw/" + name + ".json").then(r => r.json()).then(d => ({ d, asm: d.C ? bedVillageAssembler(d) : makeAssembler(d) }));
+  if (!jigsawCache[name]) jigsawCache[name] = fetch("../jigsaw/" + name + ".json").then(r => r.json()).then(d => ({ d, asm: d.C ? bedVillageAssembler(d) : d.B ? bedBastionAssembler(d) : makeAssembler(d) }));
   return jigsawCache[name];
 }
 function jigsawLoot(st, D, x, z, rdq) {
@@ -3103,9 +3148,10 @@ function bedACLoot(ch) {
 async function lootChests(st, x, z) {
   if (J264) await l264Ready().catch(() => {});
   if (typeof ED !== "undefined" && ED) {
-    if (st !== 25 && st !== 13 && st !== 5) return bedLootChests(st, x, z);
+    if (st !== 25 && st !== 13 && st !== 5 && st !== 19) return bedLootChests(st, x, z);
     lastPieces = await planPieces(st, x, z); if (!lootOK(st)) return [];
     if (st === 5) return bedVillageChests((await jigsawData(jigFile(5))).d, lastPieces, mapState.lo).map(bedChest);
+    if (st === 19) return bedBastionChests((await jigsawData(jigFile(19))).d, lastPieces, mapState.lo).map(bedChest);
     return st === 13 ? bedACLoot(lastPieces.ch) : bedTCChests((await jigsawData(jigFile(25))).d, lastPieces, mapState.lo, mapState.hi).map(bedChest);
   }
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
@@ -3209,6 +3255,7 @@ async function planPieces(st, x, z) {
   if (st === 13 && ED) return bedACPieces(x, z);
   if (st === 13) { const asm = ancientCityLoot.asm || (ancientCityLoot.asm = makeAssembler(AC_DATA)); return asm(seed, x >> 4, z >> 4, { startPool: "ancient_city/city_center", startJigsaw: "minecraft:city_anchor", y: -27, maxDepth: 7, maxDist: 116 }) || []; }
   const D = await jigsawData(planTN(st));
+  if (st === 19) return D.asm(mapState.lo, mapState.hi, x >> 4, z >> 4);   // 베드락 보루
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
   if (st === 25) return D.asm(seed, x >> 4, z >> 4, { startPool: "trial_chambers/chamber/end", yMin: -40, yMax: -20, maxDepth: 20, maxDist: 116, pad: [10, 10], aliases: D.d.A }) || [];
   const ty = ["plains", "desert", "savanna", "taiga", "snowy"][hoverEx.subtype_flag(5, x, z) & 7] || "plains";
@@ -3870,12 +3917,12 @@ function rpTxt(hit) {
 }
 function edNote(st, hit) {
   if (st === 13 && lootOK(13)) return '<br><span class="conf sure">Presque certain</span><br><span class="d">Cité antique Bedrock : sa présence ou son absence correspondait aux 231 endroits vérifiés dans des mondes réels. Le plan correspondait à 99,7 % des pièces des mondes réels. Le contenu concordait pour 521 coffres sur 523 dans des mondes réels (hors chunks où du sculk a été placé en premier)</span>';
+  if (st === 19 && planOK(19)) return '<br><span class="conf sure">Presque certain</span><br><span class="d">Bastion en Bedrock : le type et le plan concordent toujours avec de vrais mondes (type de 131 bastions, 5 731 pièces dans 88 plans). Le contenu des 663 coffres vidés concorde aussi</span>';
   if (st === 19) return '<br><span class="d">Confirmé avec un vrai monde Bedrock.</span>';
   if (st === 208) return '<br><span class="d">L’ordre des portails en Bedrock a été vérifié avec un monde. Pour les portails extérieurs reliés, 10 sur 11 portails du monde correspondent à moins de 10 blocs.</span>';
   if (st === 209) return '<br><span class="d">En Bedrock, la position des portails extérieurs correspond en général à moins de 10 blocs (10 sur 11 portails du monde). Parfois elle peut dévier d’environ 30 blocs.</span>';
   if (st === 5) return '<br><span class="d">Emplacement et type de village Bedrock : correspondent aux types de coffres des maisons des 28 villages de vrais mondes · Abandonné ou non correspond aussi aux 58 villages (19 abandonnés)' + (planOK(5) ? (hit && hit.flag & 8 ? " · Plans des villages abandonnés : les 14 villages et les 197 maisons concordent" : " · Plans : les 74 villages et les 1 053 maisons de 3 nouvelles graines concordent") : "") + (lootOK(5) ? " · Coffres de village : les 184 de mondes réels concordent en position, et 172 des 174 au contenu calculé concordent" : "") + '</span>';
   if (st === 4) return '<br><span class="conf likely">Probable</span><br><span class="d">Sous-sols d’igloo en Bedrock : les 11 igloos d’un vrai monde correspondaient</span>';
-  if (st === 19) return '<br><span class="conf likely">Probable</span><br><span class="d">Type de bastion en Bedrock : les types de coffre correspondaient pour 26 bastions sur 27 d’un vrai monde (1 n’avait pas de coffre à vérifier)</span>';
   if (st === 17) return '<br><span class="conf likely">Probable</span><br><span class="d">Géodes Bedrock : sur 1 437 géodes calculées dans 2 vrais mondes, 1 267 (environ 88 %) étaient bien là. Les points au milieu de grandes grottes sont retirés.</span>';
   if (st === 201) return '<br><span class="conf likely">Probable</span><br><span class="d">Comparé à un vrai monde Bedrock, 93–94 % des donjons prévus existaient et 82–87 % des donjons réels ont été trouvés.</span>';
   if (st === 202 || st === 203) return '<br><span class="conf sure">Presque certain</span><br><span class="d">Bedrock : les 26 lacs de lave d’un vrai monde correspondaient</span>';
@@ -4062,8 +4109,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.39.0";
+const SITE_VER = "1.40.0";
 const CHANGELOG = [
+  ["1.40.0", "2026-12-23", ["Ajout des plans des vestiges de bastion en Bedrock 26.71 (les 5 731 pièces de 88 bastions issus de 2 graines concordent)", "Ajout du contenu des coffres des vestiges de bastion en Bedrock 26.71 (les 663 coffres concordent en position, et les 663 coffres vidés concordent aussi en contenu)", "Ajout des vestiges de bastion de Bedrock au guide du butin et au relevé de précision"]],
   ["1.39.0", "2026-12-23", ["Ajout des structures voisines reliées dans les plans Bedrock (cité antique, chambres des épreuves, village et mine abandonnée en 26.71 ; plans de fort dans toutes les versions), avec tous leurs coffres sur un même plan", "Correction : dans les plans Java et Bedrock, certaines structures reliées par une mine abandonnée manquaient"]],
   ["1.38.0", "2026-12-22", ["Ajout du biome des cavernes de glace (Java 26.4 et Bedrock 26.71 : carte, vue souterraine, entrées de grottes et recherche de graines)", "Correction : en Java 26.4, certains forts étaient décalés d’un tronçon ou plus (les 136 concordent avec le code de génération du serveur officiel)", "Les biomes de Java 26.4 correspondent désormais exactement au jeu (les 60 000 points de la surface, du Nether et de l’End) ; moins de structures manquent ou sont affichées à tort en limite de biome", "Les biomes souterrains de Bedrock 26.71 correspondent désormais au jeu (399 995 blocs sur 400 000 dans un monde avec une nouvelle graine). Correction : près des cavernes de glace, des épaves, monuments sous-marins et villages inexistants étaient affichés, et certains trésors enfouis manquaient"]],
   ["1.37.0", "2026-12-22", ["Ajout du contenu des coffres de village en Bedrock 26.71 (les 184 coffres de mondes réels concordent en position, et 172 des 174 au contenu calculé concordent). Pour les coffres des tronçons où une plante a été placée avant, seule la position est affichée", "Ajout des coffres de village de Bedrock au guide du butin et aux relevés de précision"]],

@@ -3028,8 +3028,53 @@ function bedVillageAssembler(D) {
     proc(c); return out;
   };
 }
+// 베드락 보루 잔해 조립 (표시용 조각을 넣은 월드로 찾은 규칙: 보루 88곳의 조각 5,731개 모두 일치)
+// D = { T: {이름: {s: 크기, j: [[x, y, z, 방향, 위쪽 방향(10 이상 = 상관없음), 이름, 짝 이름, 목록]], c: 상자}}, P: {목록: [[칸 수, 이름 | 1=파일이 없는 조각]]} }
+// 지역 MT(시드, 30청크 지역, 30084232) → 4번째 값으로 회전, 5번째 값으로 종류, 6번째 값은 버림. 그 뒤 너비 우선. 조각 안에 놓이는 조각은 그 안에서만 겹침을 봄
+function bedBastionAssembler(D) {
+  const T = D.T, OPP = [2, 3, 0, 1, 5, 4], DV = [[0, -1], [1, 0], [0, 1], [-1, 0], [0, 0], [0, 0]], LIM = 80, MAXD = 8;
+  const L = {}; for (const k in D.P) { L[k] = []; for (const [n, e] of D.P[k]) for (let i = 0; i < n; i++) L[k].push(e); }
+  const ST = ["bastion/units/air_base", "bastion/hoglin_stable/air_base", "bastion/treasure/big_air_full", "bastion/bridge/starting_pieces/entrance_base"];
+  const rot = (x, z, r) => r === 0 ? [x, z] : r === 1 ? [-z, x] : r === 2 ? [-x, -z] : [z, -x], rotd = (d, r) => d < 4 ? (d + r) & 3 : d;
+  const box = (t, r, P) => { const s = T[t].s, a = rot(s[0] - 1, s[2] - 1, r); return [P[0] + Math.min(0, a[0]), P[1], P[2] + Math.min(0, a[1]), P[0] + Math.max(0, a[0]), P[1] + s[1] - 1, P[2] + Math.max(0, a[1])]; };
+  const hit = (a, b) => a[0] <= b[3] && b[0] <= a[3] && a[1] <= b[4] && b[1] <= a[4] && a[2] <= b[5] && b[2] <= a[5];
+  const inside = (a, b) => a[0] >= b[0] && a[3] <= b[3] && a[1] >= b[1] && a[4] <= b[4] && a[2] >= b[2] && a[5] <= b[5];
+  return function assemble(lo, hi, cx, cz) {
+    const seed = (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0);
+    const nx = bedMT(Number((BigInt(Math.floor(cx / 30)) * 341873128712n + BigInt(Math.floor(cz / 30)) * 132897987541n + seed + 30084232n) & 0xffffffffn));
+    const sh = n => { const a = Array.from({ length: n }, (_, i) => i); for (let i = 1; i < n; i++) { const k = nx() % (i + 1), t = a[i]; a[i] = a[k]; a[k] = t; } return a; };
+    const v = []; for (let i = 0; i < 6; i++) v.push(nx());
+    const c = { t: ST[3 - (v[4] & 3)], r: v[3] & 3, P: [cx * 16, 32, cz * 16], depth: 0 }; c.b = box(c.t, c.r, c.P); c.inn = { b: c.b, u: [] };
+    const mx = (c.b[0] + c.b[3]) >> 1, mz = (c.b[2] + c.b[5]) >> 1; c.ctx = { b: [mx - LIM, -999, mz - LIM, mx + LIM, 999, mz + LIM], u: [c.b] };
+    const out = [c];
+    function place(p, J) {
+      const l = L[J[7]]; if (!l || !l.length) return;
+      const front = rotd(J[3], p.r), q = rot(J[0], J[2], p.r), tg = [p.P[0] + q[0] + DV[front][0], p.P[1] + J[1] + (front === 4 ? 1 : front === 5 ? -1 : 0), p.P[2] + q[1] + DV[front][1]];
+      const S = inside([...tg, ...tg], p.b) ? p.inn : p.ctx;
+      for (const i of sh(l.length)) {
+        const e = l[i]; if (e === 1) { sh(4); continue; }   // 파일이 없는 조각: 회전만 섞고 포기
+        const E = T[e];
+        for (const rr of sh(4)) { const r = (rr + 1) & 3;
+          for (const k of sh(E.j.length)) { const K = E.j[k];
+            if (K[5] !== J[6] || J[6] === "empty" || rotd(K[3], r) !== OPP[front] || (J[4] < 10 && rotd(K[4] % 10, r) !== rotd(J[4], p.r))) continue;
+            const a = rot(K[0], K[2], r), P = [tg[0] - a[0], tg[1] - K[1], tg[2] - a[1]], b = box(e, r, P);
+            if (!inside(b, S.b) || S.u.some(u => hit(b, u))) continue;
+            S.u.push(b); out.push({ t: e, r, P, b, depth: p.depth + 1, inn: { b, u: [] }, ctx: S }); return;
+          } }
+      }
+    }
+    for (let n = 0; n < out.length; n++) { const p = out[n]; if (p.depth > MAXD) continue; const js = T[p.t].j; for (const i of sh(js.length)) if (js[i][7] !== "empty" && p.depth < MAXD) place(p, js[i]); }
+    return out.map(p => ({ el: { t: "s", l: p.t, pr: "r" }, pos: p.P, rot: p.r, bb: p.b, depth: p.depth, jn: [] }));
+  };
+}
+// 베드락 보루 상자: 상자 씨앗 = 상자가 있는 청크 난수의 k번째 값, k = 그 청크에 먼저 놓인 상자 수
+function bedBastionChests(D, pcs, lo) {
+  const used = {}, o = [];
+  for (const p of pcs) for (const c of D.T[p.el.l].c || []) { const q = rotPos(c[0], c[1], c[2], p.rot), x = p.pos[0] + q[0], z = p.pos[2] + q[2], k = (x >> 4) + "," + (z >> 4), n = used[k] = (used[k] === undefined ? -1 : used[k]) + 1; o.push([c[3], x, p.pos[1] + c[1], z, bedChunkSeed(lo, x >> 4, z >> 4, n) >>> 1]); }
+  return o;
+}
 function jigsawData(name) {
-  if (!jigsawCache[name]) jigsawCache[name] = fetch("jigsaw/" + name + ".json").then(r => r.json()).then(d => ({ d, asm: d.C ? bedVillageAssembler(d) : makeAssembler(d) }));
+  if (!jigsawCache[name]) jigsawCache[name] = fetch("jigsaw/" + name + ".json").then(r => r.json()).then(d => ({ d, asm: d.C ? bedVillageAssembler(d) : d.B ? bedBastionAssembler(d) : makeAssembler(d) }));
   return jigsawCache[name];
 }
 function jigsawLoot(st, D, x, z, rdq) {
@@ -3103,9 +3148,10 @@ function bedACLoot(ch) {
 async function lootChests(st, x, z) {
   if (J264) await l264Ready().catch(() => {});
   if (typeof ED !== "undefined" && ED) {
-    if (st !== 25 && st !== 13 && st !== 5) return bedLootChests(st, x, z);
+    if (st !== 25 && st !== 13 && st !== 5 && st !== 19) return bedLootChests(st, x, z);
     lastPieces = await planPieces(st, x, z); if (!lootOK(st)) return [];
     if (st === 5) return bedVillageChests((await jigsawData(jigFile(5))).d, lastPieces, mapState.lo).map(bedChest);
+    if (st === 19) return bedBastionChests((await jigsawData(jigFile(19))).d, lastPieces, mapState.lo).map(bedChest);
     return st === 13 ? bedACLoot(lastPieces.ch) : bedTCChests((await jigsawData(jigFile(25))).d, lastPieces, mapState.lo, mapState.hi).map(bedChest);
   }
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
@@ -3209,6 +3255,7 @@ async function planPieces(st, x, z) {
   if (st === 13 && ED) return bedACPieces(x, z);
   if (st === 13) { const asm = ancientCityLoot.asm || (ancientCityLoot.asm = makeAssembler(AC_DATA)); return asm(seed, x >> 4, z >> 4, { startPool: "ancient_city/city_center", startJigsaw: "minecraft:city_anchor", y: -27, maxDepth: 7, maxDist: 116 }) || []; }
   const D = await jigsawData(planTN(st));
+  if (st === 19) return D.asm(mapState.lo, mapState.hi, x >> 4, z >> 4);   // 베드락 보루
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
   if (st === 25) return D.asm(seed, x >> 4, z >> 4, { startPool: "trial_chambers/chamber/end", yMin: -40, yMax: -20, maxDepth: 20, maxDist: 116, pad: [10, 10], aliases: D.d.A }) || [];
   const ty = ["plains", "desert", "savanna", "taiga", "snowy"][hoverEx.subtype_flag(5, x, z) & 7] || "plains";
@@ -3870,12 +3917,12 @@ function rpTxt(hit) {
 }
 function edNote(st, hit) {
   if (st === 13 && lootOK(13)) return '<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 고대 도시: 있고 없음이 실제 월드 231곳과 모두 일치. 평면도는 실제 월드 조각 99.7%와 일치. 상자 내용물은 실제 월드 상자 523개 중 521개와 일치 (스컬크가 먼저 놓인 청크 제외)</span>';
+  if (st === 19 && planOK(19)) return '<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 보루: 종류와 평면도가 실제 월드와 모두 일치 (종류 131곳, 평면도 88곳의 조각 5,731개). 상자 내용물도 꺼내 본 663개 모두 일치</span>';
   if (st === 19) return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
   if (st === 208) return '<br><span class="d">베드락 관문 순서는 월드로 확인했어요. 이어지는 바깥 관문은 월드 관문 11개 중 10개가 10칸 안으로 맞아요.</span>';
   if (st === 209) return '<br><span class="d">베드락 바깥 관문 위치는 대개 10칸 안으로 맞아요 (월드 관문 11개 중 10개). 가끔 30칸쯤 어긋날 수 있어요.</span>';
   if (st === 5) return '<br><span class="d">베드락 마을 자리·종류: 실제 월드 마을 28곳의 집 상자 종류와 모두 일치 · 버려진 마을 여부도 실제 월드 마을 58곳(버려진 마을 19곳)과 모두 일치' + (planOK(5) ? (hit && hit.flag & 8 ? " · 버려진 마을의 평면도는 14곳, 집 197채 모두 일치" : " · 평면도는 새 시드 3개의 마을 74곳, 집 1,053채 모두 일치") : "") + (lootOK(5) ? " · 마을 상자: 실제 월드 184개와 자리 모두 일치, 내용물을 계산한 174개 중 172개 일치" : "") + '</span>';
   if (st === 4) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 이글루 지하실: 실제 월드 이글루 11곳 모두 일치</span>';
-  if (st === 19) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 보루 종류: 실제 월드 보루 27곳 중 26곳 상자 종류 일치 (1곳은 확인할 상자가 없었어요)</span>';
   if (st === 17) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 정동: 실제 월드 2개에서 계산한 정동 1437곳 중 1267곳(약 88%)에 실제로 있어요. 큰 동굴 한가운데에 걸린 자리는 뺐어요.</span>';
   if (st === 201) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 실제 월드와 비교했을 때 예측한 던전의 93~94%가 실제로 있었고, 실제 던전의 82~87%를 찾았어요.</span>';
   if (st === 202 || st === 203) return '<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 실제 월드의 용암 호수 26곳 모두 일치</span>';
@@ -4062,8 +4109,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.39.0";
+const SITE_VER = "1.40.0";
 const CHANGELOG = [
+  ["1.40.0", "2026-12-23", ["베드락 26.71 보루 잔해 평면도 추가 (시드 2개의 88곳, 조각 5,731개 모두 일치)", "베드락 26.71 보루 잔해 상자 내용물 추가 (상자 663개의 자리 모두 일치, 꺼내 본 663개는 내용물까지 모두 일치)", "상자 내용물 보는 법과 예측 정확도 기록에 베드락 보루 잔해 추가"]],
   ["1.39.0", "2026-12-23", ["베드락 평면도에 이어진 주변 구조물 같이 보기 추가 (26.71의 고대 도시, 시련의 회당, 마을, 폐광. 지하 요새는 모든 버전). 합쳐진 상자 목록도 함께 표시", "자바·베드락 평면도에서 폐광을 거쳐 이어진 구조물이 일부 빠지던 문제 수정"]],
   ["1.38.0", "2026-12-22", ["얼음 동굴 바이옴 추가 (자바 26.4, 베드락 26.71의 지도, 땅속 보기, 동굴 입구, 시드 찾기)", "자바 26.4에서 지하 요새 일부의 위치가 1청크 이상 다르던 문제 수정 (공식 서버의 생성 코드와 비교한 136곳 모두 일치)", "자바 26.4의 바이옴 계산을 게임과 똑같이 맞춤 (오버월드·네더·엔드 60,000곳 모두 일치). 바이옴 경계에서 구조물이 빠지거나 실제로 없는 곳에 표시되던 문제도 줄어듦", "베드락 26.71의 땅속 바이옴 계산을 게임과 맞춤 (새 시드 월드의 블록 400,000곳 중 399,995곳 일치). 얼음 동굴 근처에서 실제로 없는 난파선, 바다 유적, 마을이 표시되고 땅에 묻힌 보물 일부가 빠지던 문제 수정"]],
   ["1.37.0", "2026-12-22", ["베드락 26.71 마을 상자 내용물 추가 (월드 상자 184개와 자리 모두 일치, 내용물을 계산한 174개 중 172개 일치). 식물이 먼저 놓인 청크의 상자는 자리만 표시", "상자 내용물 보는 법과 예측 정확도 기록에 베드락 마을 상자 추가"]],
