@@ -1,8 +1,9 @@
 /* 자바 1.18 이상 폐광의 수레 상자: 게임의 배치 코드(MineshaftPieces)를 청크마다 그대로 흉내 냄 (26.4.1). 2026-12-23
  * 게임은 조각을 놓을 때 그 청크 안의 블록만 보므로, 청크 하나씩 땅(동굴·물 포함)을 읽고 조각을 순서대로 놓으면서 난수를 셈.
- * 넣지 않은 것: 먼저 놓이는 용암 호수·자수정 정동, 종류가 다른(일반↔악지) 폐광끼리 겹친 곳, 방의 입구 */
+ * 먼저 놓이는 용암 호수·자수정 정동도 반영 (2026-12-24). 넣지 않은 것: 종류가 다른(일반↔악지) 폐광끼리 겹친 곳, 방의 입구 */
 enum { JM_NONE, JM_AIR, JM_WATER, JM_LAVA, JM_FULL, JM_PLANK, JM_WOOD, JM_FENCE, JM_CHAIN, JM_THIN, JM_WEB };   /* THIN = 레일·횃불·생성기, WEB = 거미줄 (던전 판정에서는 단단한 칸) */
 static int jmTileMode = 0;   /* 1이면 지금 잡힌 타일(둘레 포함)의 땅을 바로 씀 (던전용) */
+static int jmPre = 0;   /* 1이면 이 청크의 용암 호수·정동을 넣은 땅 */
 static int jmOnlySpider, g_jmN, g_jmN0; int g_jmX[256], g_jmY[256], g_jmZ[256];
 static uint8_t jmB[384][16][16];
 #ifdef JM_DEBUG
@@ -14,7 +15,7 @@ __attribute__((export_name("jm_watch"))) uint8_t *jm_watch(int x,int z){jmWX=x;j
 static int jmGet(int x, int y, int z) {   /* 청크 밖이면 공기 */
     if ((x >> 4) != jmX || (z >> 4) != jmZ || y < -63 || y > 319) return JM_AIR;
     uint8_t *b = &jmB[y + 64][z & 15][x & 15];
-    if (!*b) { int t = jmTileMode ? jdBase(x, y, z) : bmsBlockC(x, y, z); *b = t == B_AIR ? JM_AIR : t == B_WATER ? JM_WATER : t == B_LAVA ? JM_LAVA : JM_FULL; }
+    if (!*b) { int t = jmTileMode || jmPre ? jdBase(x, y, z) : bmsBlockC(x, y, z); *b = t == B_AIR ? JM_AIR : t == B_WATER ? JM_WATER : t == B_LAVA ? JM_LAVA : JM_FULL; }
     return *b;
 }
 static void jmPut(int x, int y, int z, int v) {   /* placeBlock: 폐광의 나무는 덮지 않음 */
@@ -149,6 +150,8 @@ static void jcMine(int x, int z, const StructureSaltConfig *s, int n) {
         int any = 0; for (int i = 0; i < A->np; i++) if (A->p[i].type == MS_CORRIDOR && (!jmOnlySpider || (A->p[i].additionalData >> 1 & 1)) && jmTouch(&A->p[i], cx, cz)) any = 1;
         if (!any) continue;
         jmX = cx; jmZ = cz; memset(jmB, 0, sizeof jmB); for (int i = 0; i < 256; i++) jmH[i >> 4][i & 15] = -9999;
+        bmsBlockC(cx * 16, 0, cz * 16); jdLakes(cx, cz, 0); jgNoise(); jdGeoN = 0; jmPre = 1;
+        for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) if (jdGeoN < 4 && jgFind(cx + a, cz + b, &jdGeo[jdGeoN])) jdGeoN++;
         /* 겹친 폐광들은 난수 하나를 이어서 씀. 차례 = 참조 목록(LongOpenHashSet, 32칸)의 순회 순서: 뒤 칸부터 */
         int slot[32]; memset(slot, -1, sizeof slot);
         for (int dx = -8; dx <= 8; dx++) for (int dz = -8; dz <= 8; dz++) for (int k = 0; k < jmLN; k++) { JmS *t = &jmL[k];
@@ -175,7 +178,7 @@ static void jcMine(int x, int z, const StructureSaltConfig *s, int n) {
         if (cx == jmWX && cz == jmWZ) memcpy(jmDbg, jmB, sizeof jmB);
 #endif
     }
-    c3Raw = 0; c3dirty = 1;
+    c3Raw = 0; c3dirty = 1; jmPre = 0;
 }
 #ifdef JM_DEBUG
 __attribute__((export_name("jm_sp"))) int jm_sp(int i,int k){return i<0?g_jmN:k==0?g_jmX[i]:k==1?g_jmY[i]:g_jmZ[i];}

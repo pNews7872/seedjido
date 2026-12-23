@@ -54,12 +54,13 @@ static Pos edSpawn(Generator *g, int exact) { if (G_ED) { if (g->mc >= MC_1_18) 
 /* 베드락 네더 바이옴: 자바와 노이즈가 달라서 따로 계산 (bedrock.h) */
 static int edNetherBx(int scale, int x) { return scale == 1 ? (x >> 2) : scale == 4 ? x : x * (scale / 4) + scale / 8; }
 static int edGetBiomeAt(const Generator *g, int scale, int x, int y, int z) {
-    if (G_ED && g->dim == DIM_NETHER) return bedrockNetherBiome(g->seed, edNetherBx(scale, x), edNetherBx(scale, z));
+    if (G_ED && g->dim == DIM_NETHER) return scale == 1 ? bedrockNetherBlock(g->seed, x, z) : bedrockNetherBiome(g->seed, edNetherBx(scale, x), edNetherBx(scale, z));
     return getBiomeAt(g, scale, x, y, z);
 }
 static int edGenBiomes(const Generator *g, int *cache, Range r) {
     if (G_ED && g->dim == DIM_NETHER) {
         int sy = r.sy < 1 ? 1 : r.sy;
+        if (r.scale == 1) { for (int k = 0; k < sy; k++) bedrockNetherArea(g->seed, r.x, r.z, r.sx, r.sz, cache + (size_t)k * r.sx * r.sz); return 0; }
         for (int k = 0; k < sy; k++) for (int j = 0; j < r.sz; j++) for (int i = 0; i < r.sx; i++)
             cache[(size_t)k * r.sx * r.sz + (size_t)j * r.sx + i] = bedrockNetherBiome(g->seed, edNetherBx(r.scale, r.x + i), edNetherBx(r.scale, r.z + j));
         return 0;
@@ -1462,6 +1463,7 @@ static int bedPortalFlag(int st, int x, int z) {
 }
 /* 네더 차원문의 모양·높이·상자 (bednether.h). 결과는 out_ptr에 9칸 */
 #include "bednether.h"
+int bed_nfossil(int cx, int cz) { return bedNetherFossil(G.seed, cx, cz, outBuf); }
 int bed_nportal(int x, int z) { bedNetherPortal(G.seed, x >> 4, z >> 4, outBuf); return outBuf[4]; }
 /* 보루 잔해: 종류 = 지역 난수 5번째 값을 뒤집은 하위 2비트 */
 static int bedBastionFlag(int x, int z) {
@@ -1478,6 +1480,16 @@ static void bedChunkMuls(void) {
     BMT m; bmtSeed(&m, (uint32_t)G.seed);
     bedChunkMul[0] = (bmtNext(&m) >> 1) | 1; bedChunkMul[1] = (bmtNext(&m) >> 1) | 1;
     bedChunkMulSeed = G.seed; bedChunkMulOk = 1;
+}
+static void bedNetherFossils(void) {   /* 상자의 최소 모서리를 냄. 지형을 5×5 청크씩 계산하므로 그 단위로 돌아서 다시 계산하지 않게 함 */
+    int cx0 = (rx0_ >> 4) - 1, cz0 = (rz0_ >> 4) - 1, cx1 = (rx1_ >> 4) + 1, cz1 = (rz1_ >> 4) + 1;
+    if ((int64_t)(cz1 - cz0 + 1) * (cx1 - cx0 + 1) >= 200001) { rcnt = -1; return; }
+    for (int wx = floorDiv(cx0, 5) * 5; wx <= cx1; wx += 5) for (int wz = floorDiv(cz0, 5) * 5; wz <= cz1; wz += 5)
+        for (int cx = wx < cx0 ? cx0 : wx; cx < wx + 5 && cx <= cx1; cx++) for (int cz = wz < cz0 ? cz0 : wz; cz < wz + 5 && cz <= cz1 && rcnt < rmax; cz++) {
+            int32_t o[5]; if (bedNetherFossil(G.seed, cx, cz, o) != 1) continue;
+            int x = o[2] - (o[1] ? BNF_S[o[0]][0] - 1 : 0), z = o[4] - (o[1] ? BNF_S[o[0]][2] - 1 : 0); if (x < rx0_ || x > rx1_ || z < rz0_ || z > rz1_) continue;
+            emit(x, o[3], z, 0);
+        }
 }
 static void bedDesertWells(void) {
     int cx0 = rx0_ >> 4, cz0 = rz0_ >> 4, cx1 = rx1_ >> 4, cz1 = rz1_ >> 4;
@@ -1581,6 +1593,7 @@ int dbg_endgw(int x0, int z0, int x1, int z1) {
 }
 static void doFossils(void);
 static void doGeodes(void);
+static int javaWellOK(int x, int z); static int javaGatewayY(int x, int z);   /* java_spawn.h */
 int structs_rect(int st, int x0, int z0, int x1, int z1, int max) {
     rcnt = 0; rmax = max > 4096 ? 4096 : max; rx0_ = x0; rz0_ = z0; rx1_ = x1; rz1_ = z1;
     switch (st) {
@@ -1594,6 +1607,7 @@ int structs_rect(int st, int x0, int z0, int x1, int z1, int max) {
     case 204: doCanyons(); return rcnt;            /* canyons */
     }
     if (st == Desert_Well && G_ED) { bedDesertWells(); return rcnt; }
+    if (st == Nether_Fossil && G_ED) { bedNetherFossils(); return rcnt; }
     if (st == End_Gateway && G_ED) { bedEndGateways(); return rcnt; }
     if (st == 213) { doFossils(); return rcnt; }   /* 화석 (위·아래) */
     if (st == Geode) { doGeodes(); return rcnt; }   /* 정동 */
@@ -1647,7 +1661,8 @@ int structs_rect(int st, int x0, int z0, int x1, int z1, int max) {
             if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1) continue;
             if (!viableAt(st, p.x, p.z)) continue;
             int y = NOY, flag = 0;
-            if (st == End_Gateway) y = surfaceY(p.x, p.z);
+            if (st == Desert_Well && G.mc >= MC_1_18 && !javaWellOK(p.x, p.z)) continue;
+            if (st == End_Gateway) y = G.mc >= MC_1_18 ? javaGatewayY(p.x, p.z) : surfaceY(p.x, p.z);
             if (st == Bastion) { if (G_ED) flag = bedBastionFlag(p.x, p.z); else { StructureVariant sv; getVariant(&sv, Bastion, G.mc, G.seed, p.x, p.z, -1); flag = sv.start; } } /* 0 주거 1 호글린 2 보물 3 다리 */
             if (st == Village || st == Igloo || st == Shipwreck) flag = subtypeFlag(st, p.x, p.z);
             if (G_ED && (st == Ruined_Portal || st == Ruined_Portal_N)) flag = bedPortalFlag(st, p.x, p.z);
@@ -1816,9 +1831,10 @@ static Pos bedSpawnPos(int exact) {   /* exact 0: 512칸 고리만 (추정) */
     if (exact) bspRings(x, z, 32, 512, &x, &z, &best);
     Pos p = {x, z}; return p;
 }
+static Pos javaSpawn(void);   /* java_spawn.h */
 int spawn_xz(void) {
     if (G_ED && G.mc >= MC_1_18) { Pos p = bedSpawnPos(1); outBuf[80] = p.x; outBuf[81] = p.z; return 1; }
-    Pos p = getSpawn(&G); outBuf[80] = p.x; outBuf[81] = p.z; return 1;
+    Pos p = G.mc >= MC_1_18 ? javaSpawn() : getSpawn(&G); outBuf[80] = p.x; outBuf[81] = p.z; return 1;
 }
 
 /* 2단계 빠른 검사 (배포 엔진 복구, 기본 켬): 걸리는 기후마다 노이즈를 따로 두고 한 점에서 모든 기후가 범위 안인 바이옴만 인정 */
@@ -1980,6 +1996,7 @@ static int layerBiome(int x, int y, int z) {
 /* 화면에 보이는 블록 바이옴 (지도 축척 1과 같은 값). 엔드와 옛 베드락·베드락 네더는 쿼트(4칸) 단위 그대로 */
 int biome_at(int x, int z, int y) {
     if (bedJitOn()) return blockBiome(x, y, z);
+    if (G_ED && curDim == DIM_NETHER) return bedrockNetherBlock(G.seed, x, z);
     if (!G_ED && curDim != DIM_END) {
         if (G.mc >= MC_1_18 || (curDim == DIM_NETHER && G.mc >= MC_1_16_1)) return blockBiome(x, y, z);
         return layerBiome(x, y, z);
@@ -2893,7 +2910,7 @@ static int lootBiomeOv = -1;
 void loot_biome(int b) { lootBiomeOv = b; }
 /* java_chests.h: 자바 1.18 이상 상자의 자리·높이·씨앗 (정의는 폐허 차원문 틀 뒤) */
 #define JCY_NONE (-9999)
-static int jcY[1100][4]; static uint8_t jcU[1100][4];
+static int jcY[1100][4]; static uint8_t jcU[1100][4]; static uint64_t jcAlt[4]; static int jcAltOn;   /* jcAlt: 두 번째 후보의 씨앗 (해변 난파선) */
 static void jcFix(int st, int x, int z, const StructureVariant *sv, const StructureSaltConfig *s, int n); static int jcBiome(int st, int x, int z, int biome);
 char *loot_struct(int st, int x, int z, int maxChests) {
     lootLen = 0; lootBuf[0] = 0;
@@ -2967,13 +2984,13 @@ char *loot_struct(int st, int x, int z, int maxChests) {
     char line[256]; int chests = 0;
     for (int i = 0; i < n && chests < maxChests; i++) {
         Piece *p = &lootPieces[i];
-        for (int c = 0; c < p->chestCount && c < 4 && chests < maxChests; c++) {
+        for (int c = 0; c < p->chestCount && c < 4 && chests < maxChests; c++) for (int alt = 0; alt <= (i == 0 && jcAltOn >> c & 1); alt++) {
             if (!p->lootTables[c]) continue;
             LootTableContext *ctx = NULL;
             if (!init_loot_table_name(&ctx, p->lootTables[c], G.mc) || !ctx) continue;
-            set_loot_seed(ctx, p->lootSeeds[c]);
+            uint64_t ls = alt ? jcAlt[c] : p->lootSeeds[c]; set_loot_seed(ctx, ls);
             generate_loot(ctx);
-            snprintf(line, sizeof line, "C|%s|%d|%d|%lld|%s|%s|%d", p->lootTables[c], p->chestPoses[c].x, p->chestPoses[c].z, (long long)p->lootSeeds[c], jcU[i][c] ? "u" : "", p->name ? p->name : "", c); lootPut(line);
+            snprintf(line, sizeof line, "C|%s|%d|%d|%lld|%s|%s|%d", p->lootTables[c], p->chestPoses[c].x, p->chestPoses[c].z, (long long)ls, alt ? "b" : jcU[i][c] ? "u" : "", p->name ? p->name : "", c); lootPut(line);
             if (jcY[i][c] != JCY_NONE) { snprintf(line, sizeof line, "|%d", jcY[i][c]); lootPut(line); }
             lootPut("\n");
             for (int k = 0; k < ctx->generated_item_count; k++) {
@@ -3108,6 +3125,7 @@ int wg_height(int x, int z) { if (G.mc < MC_1_18) { return rp_height(x, z); }  /
     return y + 1;
 }
 
+#include "java_spawn.h"
 /* 바다 바닥 높이 OCEAN_FLOOR_WG (카버 전 노이즈 지형에서 고체 맨 위 + 1). 배포 엔진 복구 */
 static int oceanFloorWG(int x, int z) {
     ensureTN(); int tx = fdiv(x, 256) * 256, tz = fdiv(z, 256) * 256;

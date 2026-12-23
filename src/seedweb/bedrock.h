@@ -95,48 +95,74 @@ static inline int bedrockMineshaft(uint64_t seed, int cx, int cz) {
  *  - 펄린 하나: 실수 = 다음값/2^32 로 a,b,c(×256), 섞기는 i=0..255: j = 다음값 % (256-i) + i
  *  - 2겹(주파수 2^-6 진폭 1/3, 2^-7 진폭 2/3) 두 묶음, 두 번째 묶음은 좌표×1.0181268882175227
  *  - 전체 진폭 1.25 (자바는 1.111), 높이는 0 고정 */
-typedef struct { double a, b, c; uint8_t d[512]; } BPerlin;
+typedef struct { float a, b, c; uint8_t d[512]; } BPerlin;
 typedef struct { BPerlin p[4]; } BDPerlin;
 static void bpInit(BPerlin *p, BMT *m) {
-    p->a = bmtNext(m) / 4294967296.0 * 256; p->b = bmtNext(m) / 4294967296.0 * 256; p->c = bmtNext(m) / 4294967296.0 * 256;
+    p->a = bmtNext(m) / 4294967296.0f * 256; p->b = bmtNext(m) / 4294967296.0f * 256; p->c = bmtNext(m) / 4294967296.0f * 256;
     for (int i = 0; i < 256; i++) p->d[i] = (uint8_t)i;
     for (int i = 0; i < 256; i++) { int j = (int)(bmtNext(m) % (uint32_t)(256 - i)) + i; uint8_t t = p->d[i]; p->d[i] = p->d[j]; p->d[j] = t; }
     for (int i = 0; i < 256; i++) p->d[i + 256] = p->d[i];
 }
-static inline double bpFade(double t) { return t * t * t * (t * (t * 6 - 15) + 10); }
-static inline double bpLerp(double t, double a, double b) { return a + t * (b - a); }
-static inline double bpGrad(int i, double a, double b, double c) {
+static inline float bpFade(float t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+static inline float bpLerp(float t, float a, float b) { return a + t * (b - a); }
+static inline float bpGrad(int i, float a, float b, float c) {
     switch (i & 15) { case 0: return a + b; case 1: return -a + b; case 2: return a - b; case 3: return -a - b; case 4: return a + c; case 5: return -a + c;
     case 6: return a - c; case 7: return -a - c; case 8: return b + c; case 9: return -b + c; case 10: return b - c; case 11: return -b - c;
     case 12: return a + b; case 13: return -b + c; case 14: return -a + b; default: return -b - c; }
 }
-static double bpSample(const BPerlin *p, double x, double y, double z) {
+static float bpSample(const BPerlin *p, float x, float y, float z) {
     x += p->a; y += p->b; z += p->c;
-    int i1 = (int)floor(x), i2 = (int)floor(y), i3 = (int)floor(z); x -= i1; y -= i2; z -= i3;
-    double t1 = bpFade(x), t2 = bpFade(y), t3 = bpFade(z); i1 &= 255; i2 &= 255; i3 &= 255; const uint8_t *d = p->d;
+    int i1 = (int)floorf(x), i2 = (int)floorf(y), i3 = (int)floorf(z); x -= i1; y -= i2; z -= i3;
+    float t1 = bpFade(x), t2 = bpFade(y), t3 = bpFade(z); i1 &= 255; i2 &= 255; i3 &= 255; const uint8_t *d = p->d;
     int a1 = d[i1] + i2, b1 = d[i1 + 1] + i2, a2 = d[a1] + i3, b2 = d[b1] + i3, a3 = d[a1 + 1] + i3, b3 = d[b1 + 1] + i3;
-    double l1 = bpGrad(d[a2], x, y, z), l2 = bpGrad(d[b2], x - 1, y, z), l3 = bpGrad(d[a3], x, y - 1, z), l4 = bpGrad(d[b3], x - 1, y - 1, z);
-    double l5 = bpGrad(d[a2 + 1], x, y, z - 1), l6 = bpGrad(d[b2 + 1], x - 1, y, z - 1), l7 = bpGrad(d[a3 + 1], x, y - 1, z - 1), l8 = bpGrad(d[b3 + 1], x - 1, y - 1, z - 1);
+    float l1 = bpGrad(d[a2], x, y, z), l2 = bpGrad(d[b2], x - 1, y, z), l3 = bpGrad(d[a3], x, y - 1, z), l4 = bpGrad(d[b3], x - 1, y - 1, z);
+    float l5 = bpGrad(d[a2 + 1], x, y, z - 1), l6 = bpGrad(d[b2 + 1], x - 1, y, z - 1), l7 = bpGrad(d[a3 + 1], x, y - 1, z - 1), l8 = bpGrad(d[b3 + 1], x - 1, y - 1, z - 1);
     l1 = bpLerp(t1, l1, l2); l3 = bpLerp(t1, l3, l4); l5 = bpLerp(t1, l5, l6); l7 = bpLerp(t1, l7, l8);
     l1 = bpLerp(t2, l1, l3); l5 = bpLerp(t2, l5, l7); return bpLerp(t3, l1, l5);
 }
 static void bdpInit(BDPerlin *n, uint32_t s) { BMT m; bmtSeed(&m, s); for (int i = 0; i < 4; i++) bpInit(&n->p[i], &m); }
-static double bdpSample(const BDPerlin *n, double x, double z) {
-    const double k = 1.0181268882175227; double v = 0;
-    v += bpSample(&n->p[0], x / 64.0, 0, z / 64.0) / 3.0 + bpSample(&n->p[1], x / 128.0, 0, z / 128.0) * 2.0 / 3.0;
-    v += bpSample(&n->p[2], x * k / 64.0, 0, z * k / 64.0) / 3.0 + bpSample(&n->p[3], x * k / 128.0, 0, z * k / 128.0) * 2.0 / 3.0;
-    return v * 1.25;
+static float bdpSample(const BDPerlin *n, float x, float z) {
+    const float k = 1.0181268882175227f; float v = 0;
+    v += bpSample(&n->p[0], x / 64.0f, 0, z / 64.0f) / 3.0f + bpSample(&n->p[1], x / 128.0f, 0, z / 128.0f) * 2.0f / 3.0f;
+    v += bpSample(&n->p[2], x * k / 64.0f, 0, z * k / 64.0f) / 3.0f + bpSample(&n->p[3], x * k / 128.0f, 0, z * k / 128.0f) * 2.0f / 3.0f;
+    return v * 1.25f;
 }
 static BDPerlin bnT, bnH; static uint32_t bnSeed = 0; static int bnOk = 0;
 /* bx, bz: 4칸 단위 좌표 (블록 ÷ 4) */
 static int bedrockNetherBiome(uint64_t seed, int bx, int bz) {
     if (!bnOk || bnSeed != (uint32_t)seed) { bdpInit(&bnT, (uint32_t)seed); bdpInit(&bnH, (uint32_t)(seed + 1)); bnSeed = (uint32_t)seed; bnOk = 1; }
-    double t = bdpSample(&bnT, bx, bz), h = bdpSample(&bnH, bx, bz);
-    static const double P[5][3] = { {0, 0, 0}, {0, -0.5, 0}, {0.4, 0, 0}, {0, 0.5, 0.140625}, {-0.5, 0, 0.030625} };
+    float t = bdpSample(&bnT, bx, bz), h = bdpSample(&bnH, bx, bz);
+    static const float P[5][3] = { {0, 0, 0}, {0, -0.5f, 0}, {0.4f, 0, 0}, {0, 0.5f, 0.140625f}, {-0.5f, 0, 0.030625f} };
     static const int ID[5] = { nether_wastes, soul_sand_valley, crimson_forest, warped_forest, basalt_deltas };
-    int best = 0; double bd = 1e9;
-    for (int i = 0; i < 5; i++) { double d = (P[i][0] - t) * (P[i][0] - t) + (P[i][1] - h) * (P[i][1] - h) + P[i][2]; if (d < bd) { bd = d; best = i; } }
+    int best = 0; float bd = 1e9;
+    for (int i = 0; i < 5; i++) { float d = (P[i][0] - t) * (P[i][0] - t) + (P[i][1] - h) * (P[i][1] - h) + P[i][2]; if (d < bd) { bd = d; best = i; } }
     return ID[best];
+}
+
+/* 블록 하나의 네더 바이옴: 자바 1.14까지 쓰던 경계 흔들기(VoronoiZoom, 소금 10, 월드 시드 64비트)와 같음. 위아래로는 같음.
+ * 위의 잡음은 float로 계산해야 함 (double이면 격자점 28만 개 중 9개가 틀림). 26.71 월드 14개(시드 13개)의 450만 칸 모두 일치 */
+static uint64_t bnvSeed = 1, bnvS, bnvC; static int bnvOk = 0;
+static void bnvInit(uint64_t seed) { if (bnvOk && bnvSeed == seed) return; uint64_t ls = getLayerSalt(10), st = seed; for (int i = 0; i < 3; i++) st = mcStepSeed(st, ls); bnvS = st; bnvC = mcStepSeed(st, 0); bnvSeed = seed; bnvOk = 1; }
+static int bnvPick(uint64_t seed, int x, int z, const int b[4]) {   /* b: 격자점 (0,0) (1,0) (0,1) (1,1)의 바이옴. x, z는 2를 뺀 값 */
+    bnvInit(seed); int fx = x & 3, fz = z & 3, best = 0; int64_t bd = INT64_MAX;
+    for (int d = 0; d < 4; d++) {
+        int dx = d & 1, dz = d >> 1; uint64_t cs = getChunkSeed(bnvC, ((x >> 2) + dx) * 4, ((z >> 2) + dz) * 4);
+        int64_t u = fx * 10240LL - ((mcFirstInt(cs, 1024) - 512) * 36 + dx * 40960LL); cs = mcStepSeed(cs, bnvS);
+        int64_t v = fz * 10240LL - ((mcFirstInt(cs, 1024) - 512) * 36 + dz * 40960LL); u = u * u + v * v; if (u < bd) { bd = u; best = d; }
+    }
+    return b[best];
+}
+static int bedrockNetherBlock(uint64_t seed, int x, int z) {
+    x -= 2; z -= 2; int c = x >> 2, e = z >> 2, b[4] = { bedrockNetherBiome(seed, c, e), bedrockNetherBiome(seed, c + 1, e), bedrockNetherBiome(seed, c, e + 1), bedrockNetherBiome(seed, c + 1, e + 1) };
+    if (b[0] == b[1] && b[0] == b[2] && b[0] == b[3]) return b[0]; return bnvPick(seed, x, z, b);
+}
+/* 직사각형 한꺼번에 (지도용): 격자점을 한 번씩만 계산 */
+static void bedrockNetherArea(uint64_t seed, int x0, int z0, int w, int h, int *out) {
+    int c0 = (x0 - 2) >> 2, e0 = (z0 - 2) >> 2, cw = ((x0 + w - 3) >> 2) - c0 + 2, ch = ((z0 + h - 3) >> 2) - e0 + 2; int *g = (int *)malloc(sizeof(int) * cw * ch);
+    for (int j = 0; j < ch; j++) for (int i = 0; i < cw; i++) g[j * cw + i] = bedrockNetherBiome(seed, c0 + i, e0 + j);
+    for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) { int x = x0 + i - 2, z = z0 + j - 2; const int *q = g + ((z >> 2) - e0) * cw + (x >> 2) - c0; int b[4] = { q[0], q[1], q[cw], q[cw + 1] };
+        out[j * w + i] = b[0] == b[1] && b[0] == b[2] && b[0] == b[3] ? b[0] : bnvPick(seed, x, z, b); }
+    free(g);
 }
 
 /* ---------- 베드락 엔드 ----------

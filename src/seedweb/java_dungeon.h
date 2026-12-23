@@ -14,7 +14,9 @@ static int jdBase(int x, int y, int z) {
     for (int i = 0; i < jdLakeN; i++) { int a = x - jdLakeO[i][0], b = y - jdLakeO[i][1], c = z - jdLakeO[i][2]; if (a >= 0 && a < 16 && c >= 0 && c < 16 && b >= 0 && b < 8 && jdLakeC[i][(a * 16 + c) * 8 + b]) return b >= 4 ? B_AIR : B_LAVA; }
     return blockAt(x, y, z);
 }
+static int jdSol[96][3], jdSolN;   /* 던전 안의 상자·생성기: 막힌 칸 */
 static int jdBlock(int x, int y, int z) {
+    for (int i = 0; i < jdSolN; i++) if (jdSol[i][0] == x && jdSol[i][2] == z && jdSol[i][1] == y) return B_SOLID;
     for (int i = 0; i < jdBoxN; i++) { const int *b = jdBox[i]; if (x >= b[0] && x <= b[3] && y >= b[1] && y <= b[4] && z >= b[2] && z <= b[5]) return B_AIR; }
     if ((x >> 4) == jdCX && (z >> 4) == jdCZ) { int m = jdMine(x, y, z); if (m) return m - 1; }
     return jdBase(x, y, z);
@@ -46,12 +48,13 @@ static int tryDungeonJ(Xoroshiro *xr, int x, int y, int z, int *openOut) {
         break;
     }
     *openOut = open;
+    for (int c = 0; c <= jdChestN && jdSolN < 96; c++) { int *o = jdSol[jdSolN++]; if (c < jdChestN) memcpy(o, jdChest[c], sizeof jdSol[0]); else { o[0] = x; o[1] = y; o[2] = z; } }
     if (jdBoxN < 32) { int *b = jdBox[jdBoxN++]; b[0] = x - j; b[1] = y; b[2] = z - i1; b[3] = x + j; b[4] = y + 3; b[5] = z + i1; }
     return xNextIntJ(xr, 4);
 }
 /* 청크 하나의 던전. want가 있으면 그 자리의 던전에서 멈추고 1 (상자는 jdChest에), 없으면 모두 femit */
 static int jdChunk(int cx, int cz, const int *want) {
-    uint64_t pop = getPopulationSeed(G.mc, G.seed, cx * 16, cz * 16); jdBoxN = 0; jdCX = cx; jdCZ = cz;
+    uint64_t pop = getPopulationSeed(G.mc, G.seed, cx * 16, cz * 16); jdBoxN = 0; jdSolN = 0; jdCX = cx; jdCZ = cz;
     jgNoise(); jdGeoN = 0; { for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) if (jdGeoN < 4 && jgFind(cx + a, cz + b, &jdGeo[jdGeoN])) jdGeoN++; }
     for (int deep = 0; deep < 2; deep++) {
         Xoroshiro xr; xSetSeed(&xr, pop + 30000 + 2 + deep);

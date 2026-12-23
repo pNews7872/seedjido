@@ -337,7 +337,7 @@ function bedLootFill(tb, seed) {
 // 청크 씨앗 MT((a·cx + b·cz) ^ 시드)의 k번째 값 >> 1 = 상자 씨앗 (a, b는 MT(시드)의 처음 두 값을 홀수로)
 function bedChunkSeed(lo, cx, cz, k) {
   lo >>>= 0; const m0 = bedMT(lo), a = (m0() >>> 1) | 1, b = (m0() >>> 1) | 1;
-  const m = bedMT(((Math.imul(a, cx) + Math.imul(b, cz)) ^ lo) >>> 0); let v = 0; for (let i = 0; i <= k; i++) v = m(); return v;
+  const m = bedMT(((Math.imul(a, cx) + Math.imul(b, cz)) ^ lo) >>> 0); if (k < 0) return m; let v = 0; for (let i = 0; i <= k; i++) v = m(); return v;   // k < 0이면 난수 자체
 }
 // 베드락의 새 방식 구조물(시련의 회당·버려진 야영지·길의 잔해) 상자 씨앗: 자바와 같은 xoroshiro128++, 청크 난수 = (a·청크x + b·청크z) ^ 시드 (블록 좌표가 아닌 청크 번호, 염분값 없음)
 // 상자마다 nextLong의 아래 32비트. 놓이는 순서대로 하나씩 (월드 용기 2,637개 모두 일치)
@@ -356,16 +356,55 @@ function bedTCChests(D, pcs, lo, hi) {
   return o;
 }
 // 베드락 마을 상자: 상자 씨앗 = 상자가 있는 청크 난수의 k번째 값. k = 그 청크에 먼저 놓인 조각이 쓴 개수
-// 길·끝조각 0, 상자 1, 집·중심은 그 청크를 덮는 칸 중 바닥에 땅이나 블록이 있는 칸 수 (T[].n = 세지 않는 칸). 식물이 먼저 놓이면 쓰는 개수를 알 수 없어서 씨앗이 없음 (-1)
-function bedVillageChests(D, pcs, lo) {
-  const used = {}, o = [];
+// 길·끝조각 0, 상자 1, 집·중심은 그 청크를 덮는 칸 중 바닥에 땅이나 블록이 있는 칸 수 (T[].n = 세지 않는 칸). 식물이 먼저 놓이면 bedPlantUse로 세고, 알 수 없으면 씨앗이 없음 (-1)
+// 식물 하나가 쓰는 난수 개수. R = 식물 차례부터의 청크 난수, h = 땅 높이(첫 빈칸), mat = 길 조각 바닥(1 단단하거나 길, 2 빈칸, 3 모름), box = 먼저 놓인 집들. 알 수 없으면 NaN
+// 나무 규칙은 서버 파일(definitions/features)과 같음: 1/80 쓰러진 나무, 1/12 덩굴 나무, 벌집은 바이옴에 따라. 더미는 자바 BlockPileFeature와 같음 (월드 3개의 식물 약 150개로 확인)
+function bedPlantUse(k, [X, Y, Z], r, R, h, mat, box, bio) {
+  const ox = (X & 15) + [-1, 1, 1, -1][r], oz = (Z & 15) + [-1, -1, 1, 1][r];
+  if (ox < 0 || ox > 15 || oz < 0 || oz > 15) return 0;   // 상자가 뒤집혀 있어서, 한 칸 옆이 청크 밖이면 아예 안 놓임
+  if (k === "f") return 1;
+  const inb = (x, y, z) => box.some(b => x >= b[0] && x <= b[3] && y >= b[1] && y <= b[4] && z >= b[2] && z <= b[5]), F = 4294967296;
+  if ("oaps".includes(k)) {
+    const m = mat(X, Z); if (m === 3 || h(X, Z) !== Y) return NaN;
+    // 자리: 맨 아래는 자기 칸, 중간은 반지름 1, 꼭대기 두 층은 반지름 2. 0 = 됨, NaN = 집이 가깝거나 비탈이라 모름 (비탈은 게임이 마을 둘레 땅을 다듬어서 실제로는 심기기도 함)
+    const room = (H, thru) => { for (let y = 0; y <= H + 1; y++) { const q = y === 0 ? 0 : y >= H - 1 ? 2 : 1; for (let a = -q; a <= q; a++) for (let c = -q; c <= q; c++) if (inb(X + a, Y + y, Z + c) || !thru && h(X + a, Z + c) > Y + y) return NaN; } return 0; };
+    if (k === "p") { return m ? 1 : room(7 + R[0] % 5, false) + 3; }
+    if (k === "a") return m ? 2 : room(5 + R[0] % 3 + R[1] % 3, true) + (R[5] % 4 === R[2] % 4 ? 6 : 8);
+    const vine = R[1] % 12 === 0; if (R[0] % 80 === 0 || m && vine) return NaN; if (m) return 3;
+    if (k === "s") return room(6 + R[2] % 4, true) + 8;
+    const b = bio(X, Z, Y), bee = [1, 129].includes(b) ? 0.05 : [4, 27, 28, 132, 155, 156].includes(b) ? 0.04 : 0;
+    return room(4 + R[2] % 3, true) + (vine || !bee ? 15 : R[15] / F < bee ? NaN : 16);
+  }
+  if (!"hkmwi".includes(k)) return NaN;   // 선인장과 열매 덤불은 둘레 땅이 1칸만 달라도 밀려서 계산하지 않음
+  const run = g => { let i = 2; const a = 2 + R[0] % 2, b = 2 + R[1] % 2, own = new Set();
+    for (let x = -a; x <= a; x++) for (let y = 0; y < 2; y++) for (let z = -b; z <= b; z++) {
+      const A = R[i++], B = R[i++]; if (!(x * x + z * z <= A / F * 10 - B / F * 6) && !(R[i++] / F < 0.031)) continue;
+      if (inb(X + x, Y + y, Z + z) || inb(X + x, Y + y - 1, Z + z)) return NaN;
+      const t = g(X + x, Z + z); if (Y + y < t) continue;
+      if (!own.has(x + "," + (y - 1) + "," + z)) { if (Y + y > t) continue; const m = mat(X + x, Z + z); if (m === 3) return NaN; if (m === 2) continue; }
+      own.add(x + "," + y + "," + z); if ("hki".includes(k)) i++; }
+    return i; };
+  const n = run(h); return n === run(() => Y) ? n : NaN;   // 엔진 땅과 평평한 땅의 답이 다르면 모름
+}
+const BED_PLANT = { plains: "oh", desert: "cccchhhh", savanna: "aaaahhhhm", taiga: "ppppkkffffb", snowy: "sssswwwwi", snowyZ: "sssswwwwiiii" };   // 마을 장식 목록에서 식물 차례: 참나무, 건초, 선인장, 아카시아, 수박, 소나무, 호박, 풀, 열매, 가문비나무, 눈, 얼음
+function bedVillageChests(D, pcs, lo, E) {
+  const used = {}, o = [], box = [], mt = {}, hs = {}, risk = {};   // risk: 비탈 집 때문에 센 칸 수가 어긋날 수 있는 청크
+  const h = (x, z) => { const k = x + "," + z; return hs[k] === undefined ? hs[k] = E.wg_height(x, z) : hs[k]; };
   for (const p of pcs) {
     const t = p.el.l, at = (x, z) => { const q = rotPos(x, 0, z, p.rot); return [p.pos[0] + q[0], p.pos[2] + q[2]]; };
-    if (p.el.t === "f") { used[(p.pos[0] >> 4) + "," + (p.pos[2] >> 4)] = NaN; continue; }
-    for (const c of D.T[t].c) { const [x, z] = at(c[0], c[2]), k = (x >> 4) + "," + (z >> 4), n = used[k] === undefined ? 0 : used[k]; o.push([c[3], x, p.pos[1] + c[1], z, n === n ? bedChunkSeed(lo, x >> 4, z >> 4, n) >>> 1 : -1]); used[k] = n + 1; }
+    if (p.el.t === "f") {
+      const cx = p.pos[0] >> 4, cz = p.pos[2] >> 4, k = cx + "," + cz, n = used[k] === undefined ? 0 : used[k];
+      if (n === n) { const m = bedChunkSeed(lo, cx, cz, -1), R = []; for (let i = 0; i < n + 420; i++) { const v = m(); if (i >= n) R.push(v); }
+        used[k] = n + bedPlantUse(p.el.k, p.pos, p.rot, R, h, (x, z) => mt[x + "," + z] || 0, box, (x, z, y) => E.biome_at(x, z, y)); }
+      continue;
+    }
+    for (const c of D.T[t].c) { const [x, z] = at(c[0], c[2]), k = (x >> 4) + "," + (z >> 4), n = used[k] === undefined ? 0 : used[k]; o.push([c[3], x, p.pos[1] + c[1], z, n === n ? bedChunkSeed(lo, x >> 4, z >> 4, n) >>> 1 : -1, -1, n === n && !!risk[k]]); used[k] = n + 1; }
+    for (const c of D.T[t].g || []) mt[at(c[0], c[1]).join()] = c[2];
     if (p.el.pr === "t") continue;
-    const s = D.T[t].s, no = new Set(D.T[t].n);
+    box.push(p.bb); const s = D.T[t].s, no = new Set(D.T[t].n);
     for (let i = 0; i < s[0] * s[2]; i++) if (!no.has(i)) { const [x, z] = at(i / s[2] | 0, i % s[2]), k = (x >> 4) + "," + (z >> 4); used[k] = (used[k] === undefined ? 0 : used[k]) + 1; }
+    // 구조물에 없는 바닥 칸은 게임이 땅이 있을 때만 셈. 집 종류로 정한 것과 엔진 땅이 다르면 표시 (월드 5개에서 표시 없는 상자 4,251개 중 8개만 틀림)
+    for (const i of D.T[t].v || []) { const [x, z] = at(i / s[2] | 0, i % s[2]), g = h(x, z) - p.pos[1]; if (no.has(i) ? g >= 1 : g <= 0) risk[(x >> 4) + "," + (z >> 4)] = true; }
   }
   return o;
 }
@@ -678,22 +717,24 @@ function jigLines(st, lo, hi, x, z) {
     pcs = asm(seed, x >> 4, z >> 4, { startPool: "village/" + ty + "/town_centers", y: 0, heightFn: old ? (a, b) => ex.rp_height(a, b) : (a, b) => ex.wg_height(a, b), projectStart: true, maxDepth: 6, maxDist: 80, hack: true, fastutil: old }); salt = old ? 40011 : VSALT[ty]; }
   if (!pcs) return [];
   if (!jigLines.nb) jigLines.nb = ex.malloc(128);
-  const seqs = {}, used = {}, out = [];
+  const seqs = {}, used = {}, out = [], ty5 = st === 5 ? VT[ex.subtype_flag(5, x, z) & 7] || "plains" : "", vf = st === 5 && cfg.vox ? villageFix(ex, lo, hi, D, cfg.vox, pcs, salt, ty5 === "desert") : null;
   for (const c of piecesChests(D, pcs)) {
     const cx = c.x >> 4, cz = c.z >> 4, k = cx + "," + cz;
     if (!seqs[k]) seqs[k] = rdq(ex.salt_longs(cx * 16, cz * 16, salt, st === 13 ? 16 : 64)).trim().split(" ");
     used[k] = used[k] || 0;
-    const ls = BigInt.asUintN(64, BigInt(seqs[k][used[k]++]));
+    let ls = BigInt.asUintN(64, BigInt(seqs[k][used[k]++]));
     if (!c.table && st === 13) { out.push("C|chests/ancient_city|" + c.x + "|" + c.z, "I|minecraft:golden_apple|1"); continue; }   // 도시 중심 2번의 상자: 표 없이 황금 사과 1개가 고정 (자바 26.4.1 월드 확인, 씨앗 난수는 똑같이 하나 씀)
     if (!c.table) continue;
     const tb = c.table.replace("minecraft:", "");
     // 같은 청크 앞쪽에 지형 장식 조각이 있으면 이 상자는 확실하지 않아서 뺌
-    if (st === 5 && pcs.slice(0, c.piece).some(q => q.el.t === "f" && (q.pos[0] >> 4) === cx && (q.pos[2] >> 4) === cz)) continue;
+    if (st === 5 && pcs.slice(0, c.piece).some(q => q.el.t === "f" && (q.pos[0] >> 4) === cx && (q.pos[2] >> 4) === cz)) {
+      const v = vf && vf.chest(c); if (!v || v[1] !== null) continue; ls = v[0]; }   // 26.4: 장식까지 계산. 옆 청크에 따라 갈리는 상자만 뺌
     out.push("C|" + tb + "|" + c.x + "|" + c.z);
     if (st === 13 && lx && tb === "chests/ancient_city") { new Uint8Array(lx.memory.buffer, lx.name_ptr(), 128).set(new TextEncoder().encode(tb + "\0")); const q = lx.loot_named(Number(ls & 0xffffffffn), Number(ls >> 32n)), u = new Uint8Array(lx.memory.buffer, q); let n = 0; while (u[n]) n++; out.push(new TextDecoder().decode(u.slice(0, n)).trim()); }
     else if (st === 13) out.push(rdq(ex.loot_seed(tb === "chests/ancient_city_ice_box" ? 1 : 0, Number(ls & 0xffffffffn), Number(ls >> 32n))).trim());
     else { new Uint8Array(ex.memory.buffer, jigLines.nb, 128).set(new TextEncoder().encode(c.table + "\0")); out.push(rdq(ex.loot_named(jigLines.nb, Number(ls & 0xffffffffn), Number(ls >> 32n))).trim()); }
   }
+  if (vf) vf.done();
   return out.join(String.fromCharCode(10)).split(String.fromCharCode(10));
 }
 // 베드락 이름표: 다른 상자에는 없어서 던전 상자에서 찾음. 가까운 128칸 구역부터 계산하고, 더 가까운 것이 나올 수 없으면 멈춤
@@ -738,7 +779,7 @@ function lootList(lo, hi, cx, cz, R) {
           const lines = [];
           const sp = st === 13 ? jigAsm.bed.assemble(lo, hi, x >> 4, z >> 4).ch.filter(q => !q.u).map(q => q.kind < 2 ? [BED_AC_TB[q.kind], q.seed] : null)   // 고대 도시: 스컬크 때문에 다를 수 있는 상자는 뺌
             : st === 25 ? bedTCChests(cfg.bjig[25], jigAsm.bed25(BigInt.asIntN(64, (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0)), x >> 4, z >> 4, { startPool: "trial_chambers/chamber/end", yMin: -40, yMax: -20, maxDepth: 20, maxDist: 116, pad: [10, 10], aliases: cfg.bjig[25].A }) || [], lo, hi).map(q => [q[0], q[4]])
-            : st === 5 ? raw(bedVillageChests(cfg.bjig[5], bedVillagePcs(ex, lo, hi, x, z, jigAsm.bed5), lo))
+            : st === 5 ? raw(bedVillageChests(cfg.bjig[5], bedVillagePcs(ex, lo, hi, x, z, jigAsm.bed5), lo, ex))
             : st === 26 ? raw(bedCampRaw(ex, lo, hi, x, z, cfg.bjig[26], jigAsm.bed26, cfg.bjig[25], jigAsm.bed25))
             : st === 2 ? raw(bedJungleRaw(null, lo, hi, x, z)) : st === 7 ? raw(bedShipRaw(ex, lo, hi, x, z))
             : st === 11 ? (ex.set_seed_dim(lo, hi, ex.mc_wd(), 0), ex.bed_oportal(x, z), [["ruined_portal", I32()[(ex.out_ptr() >> 2) + 5] >>> 0]])
@@ -758,7 +799,7 @@ function lootList(lo, hi, cx, cz, R) {
         const x = a[i * 4], z = a[i * 4 + 2], d = Math.hypot(x - cx, z - cz); if (d > R) continue;
         if (st === 13 || st === 25 || st === 5 || (st === 26 && cfg.jig && cfg.jig[26])) { ex.set_seed_dim(lo, hi, MC, 0); const L = jigLines(st, lo, hi, x, z); if (L) list.push({ st, x, z, d, lines: L }); continue; }
         const E2 = lx && st === 4 ? lx : ex, q = E2 === lx ? lx.igloo(lo, hi, x, z) : ex.loot_struct(st, x, z, 12), u = new Uint8Array(E2.memory.buffer, q); let k = 0; while (u[k]) k++;
-        list.push({ st, x, z, d, lines: new TextDecoder().decode(u.slice(0, k)).split(String.fromCharCode(10)) });
+        list.push({ st, x, z, d, lines: sureLoot(new TextDecoder().decode(u.slice(0, k)).split(String.fromCharCode(10))) });
       }
     }
     if (lootCache.size > 4) lootCache.clear(); lootCache.set(key, list);
@@ -911,7 +952,7 @@ function loop() {
   postMessage({ type: "progress", checked });
   setTimeout(loop, 0);
 }`;
-const workerURL = URL.createObjectURL(new Blob([workerSrc, "\nlet BED_LOOT = {}; const BED_ALIAS = " + JSON.stringify(BED_ALIAS) + ";\n" + "let BED_AT = -1; const BED_AC_TB = " + JSON.stringify(BED_AC_TB) + ", BED_TAG = " + JSON.stringify(BED_TAG) + ", BED_CAMP = " + JSON.stringify(BED_CAMP) + ", BED_SHIP = " + JSON.stringify(BED_SHIP) + ", bedPosHash = " + bedPosHash + ";\n" + [bedMT, bedLootFill, bedChunkSeed, bedSpots, bedACAssembler, bedChunkLongs, bedTCChests, bedGeodeCut, bedGeoPcs, bedBeard, featTile, bedDch, bedVillageAssembler, bedVillageChests, bedVillagePcs, bedRect, bedCampRaw, bedJungleRaw, bedShipOrder, bedShipRaw].join("\n") + "\n", typeof JIG_SRC === "string" ? JIG_SRC : ""], { type: "text/javascript" }));
+const workerURL = URL.createObjectURL(new Blob([workerSrc, "\nlet BED_LOOT = {}; const BED_ALIAS = " + JSON.stringify(BED_ALIAS) + ";\n" + "let BED_AT = -1; const BED_AC_TB = " + JSON.stringify(BED_AC_TB) + ", BED_TAG = " + JSON.stringify(BED_TAG) + ", BED_CAMP = " + JSON.stringify(BED_CAMP) + ", BED_SHIP = " + JSON.stringify(BED_SHIP) + ", BED_PLANT = " + JSON.stringify(BED_PLANT) + ", bedPosHash = " + bedPosHash + ";\n" + [bedMT, bedLootFill, bedChunkSeed, bedSpots, bedACAssembler, bedChunkLongs, bedTCChests, bedGeodeCut, bedGeoPcs, bedBeard, featTile, bedDch, bedVillageAssembler, bedPlantUse, bedVillageChests, bedVillagePcs, bedRect, bedCampRaw, bedJungleRaw, bedShipOrder, bedShipRaw, vRng, villageFix, sureLoot].join("\n") + "\n", typeof JIG_SRC === "string" ? JIG_SRC : ""], { type: "text/javascript" }));
 
 const $ = id => document.getElementById(id);
 const fmt = n => n.toLocaleString("ko-KR");
@@ -1254,7 +1295,7 @@ async function start() {
   if (needLoot && !ED && verIn({ j: "26.3~" }) && typeof AC_DATA !== "undefined") {
     setState(true, "구조물 조각 데이터 받는 중…");
     const [tv, tt] = await Promise.all([jigsawData(jigFile(5)), jigsawData(jigFile(25))]);
-    cfg.jig = { 13: AC_DATA, 25: tt.d, 5: tv.d }; if (jigFile(26)) cfg.jig[26] = (await jigsawData(jigFile(26))).d;
+    cfg.jig = { 13: AC_DATA, 25: tt.d, 5: tv.d }; if (jigFile("v5")) cfg.vox = await villageBlocks(); if (jigFile(26)) cfg.jig[26] = (await jigsawData(jigFile(26))).d;
   } else if (needLoot && ED && can("loot", 13)) { const [a, t] = await Promise.all([fetch("jigsaw/" + jigFile(13) + ".json").then(r => r.json()), jigsawData(jigFile(25))]), [v, c] = await Promise.all([jigsawData(jigFile(5)), jigsawData(jigFile(26))]); cfg.bjig = { 13: a, 25: t.d, 5: v.d, 26: c.d }; const L = selS.filter(id => id >= 300 && id < 320).map(id => LOOT_ITEMS[id - 300]).concat(sr ? sr.items.map(it => it.k) : []), Q = L.map(bedLootStructs), S = new Set(Q.flat());
     cfg.bst = BED_LOOT_ST.map(q => q[0]).filter(st => S.has(st)); cfg.bdun = L.filter((_, i) => !Q[i].length); }
   else if (needLoot && !ED && jigFile(5)) {   // 1.16.1: 마을만 (그 버전 설계도)
@@ -3127,7 +3168,7 @@ function bedVillageAssembler(D) {
     const nx = bedMT(Number((BigInt(Math.floor(cx / 34)) * 341873128712n + BigInt(Math.floor(cz / 34)) * 132897987541n + seed + 10387312n) & 0xffffffffn));
     const sh = n => { const a = Array.from({ length: n }, (_, i) => i); for (let i = 1; i < n; i++) { const k = nx() % (i + 1), t = a[i]; a[i] = a[k]; a[k] = t; } return a; };
     const v = []; for (let i = 0; i < 7; i++) v.push(nx());
-    const out = [], add = (t, r, x, y, z, b, depth) => { if (!/\/animals\//.test(t)) out.push({ el: t === 1 ? { t: "f", pr: "r" } : { t: "s", l: t, pr: terr(t) ? "t" : "r" }, pos: [x, y, z], rot: r, bb: t === 1 ? [x, y, z, x, y, z] : [b[0], y, b[1], b[2], y + T[t].s[1] - 1, b[3]], depth, jn: [] }); };
+    const out = [], PK = BED_PLANT[ab && ty === "snowy" ? "snowyZ" : ty], add = (t, r, x, y, z, b, depth, pk) => { if (!/\/animals\//.test(t)) out.push({ el: t === 1 ? { t: "f", pr: "r", k: pk } : { t: "s", l: t, pr: terr(t) ? "t" : "r" }, pos: [x, y, z], rot: r, bb: t === 1 ? [x, y, z, x, y, z] : [b[0], y, b[1], b[2], y + T[t].s[1] - 1, b[3]], depth, jn: [] }); };
     const c = { t: D.C[ty][v[6] % D.C[ty].length], r: v[4] & 3, x: cx * 16, z: cz * 16, depth: 0, inn: [] };
     c.b = box(c.t, c.r, c.x, c.z); const mx = (c.b[0] + c.b[2]) >> 1, mz = (c.b[1] + c.b[3]) >> 1, all = [c.b], lim = [mx - LIM, mz - LIM, mx + LIM, mz + LIM];
     c.y = heightFn(Math.trunc((c.b[0] + c.b[2]) / 2), Math.trunc((c.b[1] + c.b[3]) / 2)) - 1; add(c.t, c.r, c.x, c.y, c.z, c.b, 0);
@@ -3143,7 +3184,7 @@ function bedVillageAssembler(D) {
             if (!inside(b, own ? p.b : lim) || S.some(u => hit(b, u))) continue;
             S.push(b);
             const y = !terr(p.t) && !terr(e) ? p.y + J[1] - K[1] + (front === 4 ? 1 : front === 5 ? -1 : 0) : heightFn(jx, jz) - K[1];
-            const n = { t: e, r, x, y, z, b, depth: p.depth + 1, inn: [] }; add(e, r, x, y, z, b, n.depth); proc(n); return true;
+            const n = { t: e, r, x, y, z, b, depth: p.depth + 1, inn: [] }; add(e, r, x, y, z, b, n.depth, e === 1 ? PK[i - l.indexOf(1)] : 0); proc(n); return true;
           } }
       }
       return false;
@@ -3207,11 +3248,93 @@ function bedBastionChests(D, pcs, lo) {
   for (const p of pcs) for (const c of D.T[p.el.l].c || []) { const q = rotPos(c[0], c[1], c[2], p.rot), x = p.pos[0] + q[0], z = p.pos[2] + q[2], k = (x >> 4) + "," + (z >> 4), n = used[k] = (used[k] === undefined ? -1 : used[k]) + 1; o.push([c[3], x, p.pos[1] + c[1], z, bedChunkSeed(lo, x >> 4, z >> 4, n) >>> 1]); }
   return o;
 }
+// ---------- 자바 마을 상자: 앞에 놓인 장식(건초·눈 더미, 나무, 풀, 꽃)이 쓰는 난수까지 게임과 같은 순서로 셈 ----------
+function vRng(seed) {   // 게임의 구조물 난수 (xoroshiro128++). long 하나에 두 번, int·float 하나에 한 번 뽑음
+  const M = (1n << 64n) - 1n, mix = z => { z = ((z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n) & M; z = ((z ^ (z >> 27n)) * 0x94d049bb133111ebn) & M; return z ^ (z >> 31n); }, rl = (x, k) => ((x << k) | (x >> (64n - k))) & M;
+  let a = (seed & M) ^ 0x6a09e667f3bcc909n, b = (a + 0x9e3779b97f4a7c15n) & M; a = mix(a); b = mix(b);
+  const raw = () => { const r = (rl((a + b) & M, 17n) + a) & M, c = b ^ a; a = rl(a, 49n) ^ c ^ ((c << 21n) & M); b = rl(c, 28n); return r; };
+  return {
+    long: () => { const h = BigInt.asIntN(32, raw() >> 32n), l = BigInt.asIntN(32, raw() >> 32n); return BigInt.asUintN(64, (h << 32n) + l); },
+    int: m => { if ((m & -m) === m) return Number((BigInt(m) * (raw() >> 33n)) >> 31n); for (;;) { const u = Number(raw() >> 33n), v = u % m; if (u - v + (m - 1) <= 2147483647) return v; } },
+    float: () => Number(raw() >> 40n) / 16777216, bool: () => !!(raw() >> 63n) };
+}
+// D: 조각 자료, V: 건물 칸 자료(village_26_4_blocks). 칸 종류: 0 빈칸 1 윗면이 단단함 2 그 밖 3 흙길 4 물 5 잎·풀 6 원목 7 흙·잔디 8 모래 9 경작지
+// chest(c) → [씨앗, 두 번째 후보 씨앗 또는 null]. 두 번째는 옆 청크의 건물이 먼저 지어졌을 때. 다 쓰면 done()
+function villageFix(E, lo, hi, D, V, pcs, salt, desert) {
+  const M = (1n << 64n) - 1n, seed = (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0), memo = {}, col = new Map(); let bp = 0;
+  const list = (el, o) => { if (el.t === "l") el.e.forEach(e => list(e, o)); else o.push(el); return o; };
+  const lose = desert ? 0 : salt === 40040 ? 0.1 : 0.2, spot = (x, y, z) => {   // 자리마다 정해진 난수 (RuleProcessor)
+    const q = BigInt.asIntN(64, BigInt(Math.imul(x, 3129871)) ^ BigInt.asIntN(64, BigInt(z) * 116129781n) ^ BigInt(y)), r = BigInt.asIntN(64, q * q * 42317861n + q * 11n) >> 16n, m = (1n << 48n) - 1n;
+    return Number((((r ^ 0x5DEECE66Dn) & m) * 0x5DEECE66Dn + 11n & m) >> 24n) / 16777216; };
+  const rot = (x, z, r) => r === 0 ? [x, z] : r === 1 ? [-z, x] : r === 2 ? [-x, -z] : [z, -x];
+  const beard = () => {   // 건물이 다듬은 땅 (평면도의 planBeard와 같음)
+    const rig = [], jn = []; for (const p of pcs) { if (p.el.pr !== "t") rig.push(...p.bb, p.gld ?? 1, 2); for (const j of p.jn || []) jn.push(...j); }
+    bp = E.malloc((rig.length + jn.length) * 4 + 192); const h = new Int32Array(E.memory.buffer, bp + 192, rig.length + jn.length); h.set(rig); h.set(jn, rig.length);
+    E.beard_set(bp + 192, rig.length / 8, bp + 192 + rig.length * 4, jn.length / 3, 0); };
+  const ground = (x, z) => { const u = x >> 3, w = z >> 3, k = u * 67108864 + w; let v = col.get(k);   // 8×8칸씩 물어야 빠름
+    if (!v) { if (!bp) beard(); E.surf_area(u * 8, w * 8, 8, 8, bp, bp + 128); const h = new Int16Array(E.memory.buffer, bp, 64), q = new Uint8Array(E.memory.buffer, bp + 128, 64); v = []; for (let i = 0; i < 64; i++) v.push([h[i], q[i]]); col.set(k, v); }
+    return v[(z & 7) * 8 + (x & 7)]; };
+  const run = (cx, cz, nb) => {
+    const X0 = cx * 16, Z0 = cz * 16, vox = new Map(), key = (x, y, z) => ((y + 64) * 128 + z - Z0 + 48) * 128 + x - X0 + 48, inC = (x, z) => x >> 4 === cx && z >> 4 === cz, res = {};
+    const get = (x, y, z) => { const v = vox.get(key(x, y, z)); if (v !== undefined) return v; const [t, w] = ground(x, z); return y >= t ? 0 : w && y === t - 1 ? 4 : desert ? (y >= t - 3 ? 8 : 1) : y >= t - 4 ? 7 : 1; };
+    const put = (x, y, z, v) => vox.set(key(x, y, z), v), base = vRng(seed), a0 = base.long() | 1n, b0 = base.long() | 1n;
+    const R = vRng((BigInt.asUintN(64, (BigInt(X0) * a0 + BigInt(Z0) * b0) ^ seed) + BigInt(salt)) & M);
+    const open = b => b === 0 || b === 4 || b === 5, soil = (x, y, z) => { const b = get(x, y, z); return b === 7 || b === 9; }, tri = m => { const q = R.int(m + 1); return q - R.int(m + 1); };
+    const pile = (x, y, z, v, st) => { const i = 2 + R.int(2), j = 2 + R.int(2);
+      for (let c = z - j; c <= z + j; c++) for (let b = y; b <= y + 1; b++) for (let a = x - i; a <= x + i; a++) {
+        const f = Math.fround(R.float() * 10), g = Math.fround(R.float() * 6); if (!((x - a) * (x - a) + (z - c) * (z - c) <= Math.fround(f - g)) && !(R.float() < 0.031)) continue;
+        if (get(a, b, c) !== 0) continue; const u = get(a, b - 1, c); if (u === 3 ? !R.bool() : u !== 1 && u !== 6 && u !== 7 && u !== 8) continue;
+        if (st) R.int(st); put(a, b, c, v); } };
+    const patch = (n, xz, yy, x, y, z, f) => { for (let i = 0; i < n; i++) { const a = x + tri(xz), b = y + tri(yy); f(a, b, z + tri(xz)); } };
+    const fits = (th, x, y, z, limit, up) => { for (let i = 0; i <= th + 1; i++) { const r = i < limit ? 0 : up; for (let a = -r; a <= r; a++) for (let c = -r; c <= r; c++) { const b = get(x + a, y + i, z + c); if (!open(b) && b !== 6) return i - 2 >= th; } } return true; };
+    const row = (x, y, z, r, skip) => { for (let a = -r; a <= r; a++) for (let c = -r; c <= r; c++) if (!skip(Math.abs(a), Math.abs(c), r) && open(get(x + a, y, z + c))) put(x + a, y, z + c, 5); };
+    const trunk = (x, y, z, n) => { for (let i = 0; i < n; i++) if (open(get(x, y + i, z))) put(x, y + i, z, 6); }, corner = (a, c, r) => a === r && c === r && r > 0;
+    const F = {
+      pile_hay: (x, y, z) => pile(x, y, z, 1, 3), pile_snow: (x, y, z) => pile(x, y, z, 2, 0), pile_melon: (x, y, z) => pile(x, y, z, 1, 0), pile_ice: (x, y, z) => pile(x, y, z, 1, 6), pile_pumpkin: (x, y, z) => pile(x, y, z, 1, 20),
+      patch_berry_bush: (x, y, z) => patch(96, 7, 3, x, y, z, (a, b, c) => { if (get(a, b, c) === 0 && get(a, b - 1, c) === 7) put(a, b, c, 5); }),
+      patch_taiga_grass: (x, y, z) => patch(32, 7, 3, x, y, z, (a, b, c) => { if (get(a, b, c) !== 0) return; R.int(5); if (soil(a, b - 1, c)) put(a, b, c, 5); }),
+      flower_plain: (x, y, z) => patch(64, 6, 2, x, y, z, (a, b, c) => { if (get(a, b, c) !== 0) return; if (R.float() < 0.33333334) R.int(4); if (soil(a, b - 1, c)) put(a, b, c, 5); }),   // 튤립이 나는 드문 곳은 아직 구분하지 않음
+      patch_cactus: (x, y, z) => patch(10, 7, 3, x, y, z, (a, b, c) => { if (get(a, b, c) !== 0 || get(a, b - 1, c) !== 8 || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([i, j]) => { const q = get(a + i, b, c + j); return q !== 0 && q !== 5; })) return;
+        const n = 1 + R.int(R.int(3) + 1); R.int(4); for (let i = 0; i < n && get(a, b + i, c) === 0; i++) put(a, b + i, c, 2); }),
+      spruce: (x, y, z) => { if (!soil(x, y - 1, z)) return; const th = 5 + R.int(3) + R.int(2), fh = Math.max(4, th - 1 - R.int(2)), fr = 2 + R.int(2); if (!fits(th, x, y, z, 2, 2)) return;
+        trunk(x, y, z, th); const off = R.int(3); let i = R.int(2), j = 1, k = 0; for (let l = off; l >= -fh; l--) { row(x, y + th + l, z, i, corner); if (i >= j) { i = k; k = 1; j = Math.min(j + 1, fr); } else i++; } },
+      pine: (x, y, z) => { if (!soil(x, y - 1, z)) return; const th = 6 + R.int(5) + R.int(1), fh = 3 + R.int(2), fr = 1 + R.int(Math.max(th - fh + 1, 1)); if (!fits(th, x, y, z, 2, 2)) return;
+        trunk(x, y, z, th); let i = 0; for (let l = 1; l >= 1 - fh; l--) { row(x, y + th + l, z, i, corner); if (i >= 1 && l === 2 - fh) i--; else if (i < fr) i++; } },
+      oak: (x, y, z) => { if (!soil(x, y - 1, z)) return; const th = 4 + R.int(3) + R.int(1); if (!fits(th, x, y, z, 1, 1)) return;
+        trunk(x, y, z, th); for (let l = 0; l >= -3; l--) row(x, y + th + l, z, Math.max(1 - Math.trunc(l / 2), 0), (a, c, q) => a === q && c === q && (R.int(2) === 0 || l === 0)); },
+      acacia: (x, y, z) => { if (!soil(x, y - 1, z)) return; const th = 5 + R.int(3) + R.int(3); if (!fits(th, x, y, z, 1, 2)) return;
+        const DX = [0, 1, 0, -1], DZ = [-1, 0, 1, 0], d = R.int(4), i = th - R.int(4) - 1, at = []; let j = 3 - R.int(3), px = x, pz = z, top = null;
+        const log = q => { if (open(get(px, y + q, pz))) { put(px, y + q, pz, 6); top = y + q + 1; } };
+        for (let q = 0; q < th; q++) { if (q >= i && j > 0) { px += DX[d]; pz += DZ[d]; j--; } log(q); }
+        if (top !== null) at.push([px, top, pz, 1]); px = x; pz = z; const e = R.int(4);
+        if (e !== d) { let q = i - R.int(2) - 1, u = 1 + R.int(3); top = null; for (; q < th && u > 0; q++, u--) if (q >= 1) { px += DX[e]; pz += DZ[e]; log(q); } if (top !== null) at.push([px, top, pz, 0]); }
+        for (const [a, b, c, o] of at) { row(a, b - 1, c, 2 + o, corner); row(a, b, c, 1 + o, (p, q) => (p > 1 || q > 1) && p !== 0 && q !== 0); } } };
+    const build = (p, el, ok) => { const T = V[el.l]; if (!T) return; const [sx, sy, sz, s] = T;
+      for (let y = 0, q = 0; y < sy; y++) for (let z = 0; z < sz; z++) for (let x = 0; x < sx; x++, q++) { let v = +s[q]; if (!v) continue; const [a, b] = rot(x, z, p.rot), wx = p.pos[0] + a, wz = p.pos[2] + b; if (!ok(wx, wz)) continue;
+        let wy = p.pos[1] + y; if (el.pr === "t") { const [t, w] = ground(wx, wz); if (w && wy < t) v = v === 3 ? 1 : v === 7 ? 4 : v; else if (v === 3 && lose && spot(wx, wy, wz) < lose) v = 7; wy = t - 1 + y; } put(wx, wy, wz, v); } };   // 길은 땅을 따라감. 물 위에서는 판자·물, 땅 위에서는 일부가 잔디로 바뀜 (street_* 규칙)
+    const hit = (p, m) => p.bb[3] >= X0 - m && p.bb[0] <= X0 + 15 + m && p.bb[5] >= Z0 - m && p.bb[2] <= Z0 + 15 + m;
+    if (nb) for (const p of pcs) if (hit(p, 10)) for (const el of list(p.el, [])) if (el.t === "s") build(p, el, (x, z) => !inC(x, z) && x >= X0 - 10 && x < X0 + 26 && z >= Z0 - 10 && z < Z0 + 26);
+    for (const p of pcs) if (hit(p, 0)) for (const el of list(p.el, [])) {
+      if (el.t === "f") { const f = F[(el.f || el.l || "").replace("minecraft:", "")]; if (f) f(...p.pos); continue; }
+      if (el.t !== "s") continue; build(p, el, inC);
+      for (const c of (D.T[el.l] || {}).c || []) { const [a, b] = rot(c[0], c[2], p.rot), x = p.pos[0] + a, z = p.pos[2] + b; if (inC(x, z)) res[x + "," + (p.pos[1] + c[1]) + "," + z] = R.long(); } }
+    return res;
+  };
+  return { chest: c => { const cx = c.x >> 4, cz = c.z >> 4, k = cx + "," + cz, m = memo[k] || (memo[k] = [run(cx, cz, 0), run(cx, cz, 1)]), q = c.x + "," + c.y + "," + c.z; return m[0][q] === undefined ? null : [m[0][q], m[1][q] === m[0][q] ? null : m[1][q]]; },
+    done: () => { if (bp) { E.beard_set(0, 0, 0, 0, 0); E.free(bp); bp = 0; } } };
+}
+// 후보가 둘인 상자("b" 줄)는 양쪽에 다 있는 아이템만 남김 (시드 찾기용)
+function sureLoot(lines) {
+  const out = []; let cur = null; const id = l => { const f = l.split("|"); return f[1] + "|" + (f[3] || ""); };
+  for (const l of lines) { if (l[0] === "C") { if (l.split("|")[5] === "b" && cur) { cur.b = []; } else out.push(cur = { h: l, a: [], b: null }); } else if (cur && l) (cur.b || cur.a).push(l); }
+  return out.flatMap(c => { const s = c.b && new Set(c.b.map(id)); return [c.h, ...(s ? c.a.filter(l => s.has(id(l))) : c.a)]; });
+}
+let villageBlk = null; const villageBlocks = () => villageBlk || (villageBlk = fetch("jigsaw/" + jigFile("v5") + ".json").then(r => r.json()).catch(e => { villageBlk = null; throw e; }));
 function jigsawData(name) {
   if (!jigsawCache[name]) jigsawCache[name] = fetch("jigsaw/" + name + ".json").then(r => r.json()).then(d => ({ d, asm: d.C ? bedVillageAssembler(d) : d.B ? bedBastionAssembler(d) : makeAssembler(d) }));
   return jigsawCache[name];
 }
-function jigsawLoot(st, D, x, z, rdq) {
+function jigsawLoot(st, D, x, z, rdq, vox) {
   const seed = BigInt.asIntN(64, (BigInt(mapState.hi >>> 0) << 32n) | BigInt(mapState.lo >>> 0));
   const VT = ["plains", "desert", "savanna", "taiga", "snowy"], VSALT = { desert: 40039, plains: 40040, savanna: 40041, snowy: 40042, taiga: 40043 };
   let pcs, salt;
@@ -3231,18 +3354,21 @@ function jigsawLoot(st, D, x, z, rdq) {
   lastPieces = pcs;
   if (!jigsawLoot.nb) jigsawLoot.nb = hoverEx.malloc(128);
   const nb = jigsawLoot.nb;
-  const seqs = {}, used = {}, out = [];
+  const seqs = {}, used = {}, out = [], vf = vox ? villageFix(hoverEx, mapState.lo, mapState.hi, D.d, vox, pcs, salt, salt === VSALT.desert) : null;
   for (const c of piecesChests(D.d, pcs)) {
     const cx = c.x >> 4, cz = c.z >> 4, k = cx + "," + cz;
     if (!seqs[k]) seqs[k] = rdq(hoverEx.salt_longs(cx * 16, cz * 16, salt, 64)).trim().split(" ");
     used[k] = used[k] || 0;
-    const ls = BigInt.asUintN(64, BigInt(seqs[k][used[k]++]));
+    let ls = BigInt.asUintN(64, BigInt(seqs[k][used[k]++])), alt = null;
     if (!c.table) continue;
-    const unsure = pcs.slice(0, c.piece).some(q => q.el.t === "f" && (q.pos[0] >> 4) === cx && (q.pos[2] >> 4) === cz);
+    let unsure = pcs.slice(0, c.piece).some(q => q.el.t === "f" && (q.pos[0] >> 4) === cx && (q.pos[2] >> 4) === cz);
+    if (unsure && vf) { const v = vf.chest(c); if (v) { ls = v[0]; alt = v[1]; unsure = false; } }   // 앞에 놓인 장식이 쓴 난수까지 셈
     new Uint8Array(hoverEx.memory.buffer, nb, 128).set(new TextEncoder().encode(c.table + "\0"));
-    out.push(`C|${c.table}|${c.x}|${c.z}|0|${unsure ? "u" : "0"}|0|0|${c.y}`);
-    out.push(rdq(hoverEx.loot_named(nb, Number(ls & 0xffffffffn), Number(ls >> 32n))).trim());
+    for (const [q, u] of alt === null ? [[ls, unsure ? "u" : "0"]] : [[ls, "0"], [alt, "b"]]) {
+      out.push(`C|${c.table}|${c.x}|${c.z}|0|${u}|0|0|${c.y}`);
+      out.push(rdq(hoverEx.loot_named(nb, Number(q & 0xffffffffn), Number(q >> 32n))).trim()); }
   }
+  if (vf) vf.done();
   return out.join("\n");
 }
 let lastPieces = null;
@@ -3351,7 +3477,7 @@ async function lootChests(st, x, z) {
     if (st === 201) await geoLoad();   // 회당·고대 도시 자료가 있어야 던전 둘레 땅이 맞음
     if (st !== 25 && st !== 13 && st !== 5 && st !== 19) return bedLootChests(st, x, z);
     lastPieces = await planPieces(st, x, z); if (!lootOK(st)) return [];
-    if (st === 5) return bedVillageChests((await jigsawData(jigFile(5))).d, lastPieces, mapState.lo).map(bedChest);
+    if (st === 5) return bedVillageChests((await jigsawData(jigFile(5))).d, lastPieces, mapState.lo, hoverEx).map(bedChestRaw);
     if (st === 19) return bedBastionChests((await jigsawData(jigFile(19))).d, lastPieces, mapState.lo).map(bedChest);
     return st === 13 ? bedACLoot(lastPieces.ch) : bedTCChests((await jigsawData(jigFile(25))).d, lastPieces, mapState.lo, mapState.hi).map(bedChest);
   }
@@ -3359,14 +3485,15 @@ async function lootChests(st, x, z) {
   const rdq = q => { const u = new Uint8Array(hoverEx.memory.buffer, q); let n = 0; while (u[n]) n++; return new TextDecoder().decode(u.slice(0, n)); };
   let txt;
   if (st === 13) txt = ancientCityLoot(x, z, rdq);
-  else if ((st === 5 || st === 25 || st === 19 || st === 26) && jigFile(st)) { const d = await jigsawData(jigFile(st)); hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); txt = jigsawLoot(st, d, x, z, rdq); }
+  else if ((st === 5 || st === 25 || st === 19 || st === 26) && jigFile(st)) { const d = await jigsawData(jigFile(st)), vox = st === 5 && jigFile("v5") ? await villageBlocks().catch(() => null) : null; hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); txt = jigsawLoot(st, d, x, z, rdq, vox); }
   else if (st === 201) txt = javaDungeonLoot(x, z, rdq);
   else if (J264 && st === 4 && l264Ex) txt = l264Read(l264Ex, l264Ex.igloo(mapState.lo, mapState.hi, x, z));   // 이글루 26.4 표 (음반 Flurry)
   else txt = rdq(hoverEx.loot_struct(st === 121 ? 21 : st, x, z, 60));
-  const chests = [];
+  const chests = []; let cur = null;   // "b" 줄은 앞 상자의 두 번째 후보
   for (const l of txt.split("\n")) {
     const f = l.split("|");
-    if (f[0] === "C") chests.push({ t: f[1], x: +f[2], z: +f[3], y: f[8], u: f[5] === "u", items: new Map() });
+    if (f[0] === "C" && f[5] === "b" && cur) cur = cur.alt = { t: f[1], x: +f[2], z: +f[3], items: new Map() };
+    else if (f[0] === "C") chests.push(cur = { t: f[1], x: +f[2], z: +f[3], y: f[8], u: f[5] === "u", items: new Map() });
     else if (f[0] === "I" && chests.length) {
       const id = f[1].replace("minecraft:", ""), cnt = +f[2];
       const ench = f[3] ? f[3].split(",").map(e => { const [k, lv] = e.split(":"); return koEnch(k) + (ONE_LV.has(k) ? "" : " " + (ROMAN[+lv] || lv)); }) : [];
@@ -3374,13 +3501,12 @@ async function lootChests(st, x, z) {
       let extra = "";
       if (f[4]) { const [en, dur] = f[4].replace("minecraft:", "").split(":"); const sec = Math.round(+dur / 20);
         extra = ` (${(typeof KO !== "undefined" && KO.f[en]) || EFFECT_KO[en] || en}${+dur > 1 ? ` ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}` : ""})`; }
-      const cur = chests[chests.length - 1];
       let tgt = 0;
       if (MAP_TARGET[id]) tgt = MAP_TARGET[id];
       else if (id === "map" && cur.t === "chests/shipwreck_map" && !cur.items.size) { tgt = 14; name = "보물 지도"; }   // 난파선 지도 상자의 첫 지도 = 땅에 묻힌 보물 지도
       if (tgt) { try { extra += mapTargetTxt(tgt, cur.x, cur.z); } catch (e) {} }
       const key = name + (ench.length ? " (" + ench.join(", ") + ")" : "") + extra;
-      const m = chests[chests.length - 1].items; m.set(key, (m.get(key) || 0) + cnt);
+      const m = cur.items; m.set(key, (m.get(key) || 0) + cnt);
       (cur.rar || (cur.rar = new Map())).set(key, itemRarity(id, ench.length > 0));
     }
   }
@@ -3389,6 +3515,7 @@ async function lootChests(st, x, z) {
   for (let i = 0; i < chests.length; i++) { const a = chests[i]; if (!isCh(a) || a.big) continue;
     for (let j = i + 1; j < chests.length; j++) { const b = chests[j];
       if (!isCh(b) || b.big || +b.y !== +a.y || Math.abs(b.x - a.x) + Math.abs(b.z - a.z) !== 1) continue;
+      if (a.alt || b.alt) { const n = a.alt || { items: new Map(a.items), rar: new Map(a.rar) }, w = b.alt || b; for (const [k, v] of w.items) n.items.set(k, (n.items.get(k) || 0) + v); for (const [k, v] of w.rar || []) (n.rar || (n.rar = new Map())).set(k, v); a.alt = n; }
       a.big = true; a.x2 = b.x; a.z2 = b.z; if (b.u) a.u = true; if (b.t !== a.t) a.t2 = b.t;
       for (const [k, v] of b.items) a.items.set(k, (a.items.get(k) || 0) + v);
       chests.splice(j, 1); break; } }
@@ -3410,9 +3537,11 @@ const RARITY = (() => { const m = {};
   return m; })();
 function itemRarity(id, enchanted) { const r = RARITY[id] || 0; if (!enchanted || id === "book" || id === "enchanted_book") return id === "book" && enchanted ? 1 : r; return r >= 2 ? 3 : 2; }
 function chestHtml(c) {
-  let r = `<div class="lc"><b>${c.big ? "큰 " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b> <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2}와 붙은 두 칸` : ""}${c.u ? " · 틀릴 수 있음" : ""}</span><ul>`;
-  for (const [k, v] of c.items) { const rr = c.rar && c.rar.get(k) || 0; const kn = k.includes('<span class="d">→') ? k : escH(k); r += `<li${rr ? ` class="rar${rr}"` : ""}>${rr ? `<span class="nm">${kn}</span>` : kn}${v > 1 ? ` <span class="d">×${v}</span>` : ""}</li>`; }
-  return r + (c.items.size ? "" : `<li class="d">${c.un ? "앞에 놓인 식물 때문에 내용물을 알 수 없음" : "비어 있음"}</li>`) + `</ul></div>`;
+  const ul = o => { let r = "<ul>"; for (const [k, v] of o.items) { const rr = o.rar && o.rar.get(k) || 0; const kn = k.includes('<span class="d">→') ? k : escH(k); r += `<li${rr ? ` class="rar${rr}"` : ""}>${rr ? `<span class="nm">${kn}</span>` : kn}${v > 1 ? ` <span class="d">×${v}</span>` : ""}</li>`; }
+    return r + (o.items.size ? "" : `<li class="d">${c.un ? "앞에 놓인 식물 때문에 내용물을 알 수 없음" : "비어 있음"}</li>`) + `</ul>`; };
+  let r = `<div class="lc"><b>${c.big ? "큰 " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b> <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2}와 붙은 두 칸` : ""}${c.u ? " · 틀릴 수 있음" : ""}${c.alt && ul(c) !== ul(c.alt) ? " · 둘 중 하나" : ""}</span>`;
+  const A = ul(c), B = c.alt ? ul(c.alt) : A;
+  return r + (A === B ? A : [A, B].map((h, i) => `<div class="d">후보 ${i + 1}</div>${h}`).join("")) + `</div>`;
 }
 async function lootHtml(st, x, z) {
   const chests = await lootChests(st, x, z);
@@ -3423,15 +3552,16 @@ async function lootHtml(st, x, z) {
   chests.filter(c => !minor(c)).forEach(c => h += one(c));
   const mn = chests.filter(minor);
   if (mn.length) h += `<details><summary class="d">장식된 도자기·발사기 ${mn.length}개</summary>${mn.map(one).join("")}</details>`;
-  if (st === 27 && !ED) h += `<p class="d">폐광, 자수정 정동, 던전과 겹친 방의 상자는 내용물이 틀릴 수 있어요 (26.4 월드의 상자 315개 중 295개 일치).</p>`;
+  if (st === 27 && !ED) h += `<p class="d">폐광, 자수정 정동, 던전과 겹친 방의 상자는 내용물이 틀릴 수 있어요 (26.4 월드의 상자 315개 중 309개 일치).</p>`;
   if (ED && st === 13) h += `<p class="d">스컬크가 먼저 놓인 청크의 상자는 내용물이 다를 수 있어요.</p>`;
   if (!ED && st === 201) h += `<p class="d">던전 상자는 지형 계산이 실제와 조금 다르거나 다른 구조물과 겹치면 없거나 틀릴 수 있어요 (26.4 월드에서 찾은 던전의 상자 1,699개 중 1,688개는 위치와 내용물 모두 일치).</p>`;
+  if (!ED && st === 7 && chests.some(c => c.alt)) h += `<p class="d">해변에 걸친 난파선은 청크가 만들어지는 순서에 따라 내용물이 둘 중 하나로 정해져요. 어느 쪽인지는 시드만으로 알 수 없어서 둘 다 보여 줘요 (서버 코드로 만든 상자 161개가 모두 둘 중 하나와 일치).</p>`;
   if (ED && st === 7) h += `<p class="d">난파선 상자의 높이는 1~2칸 다를 수 있어요. 언 바다에서는 빙산 때문에 높이를 알 수 없어서 X, Z만 보여 줘요.</p>`;
   if (ED && st === 201) h += `<p class="d">던전 상자는 지형 계산이 실제와 조금 다르면 없거나 틀릴 수 있어요 (26.71 월드에서 찾은 던전의 상자 1,080개 중 1,065개는 위치와 내용물 모두 일치).</p>`;
   if (ED) h += `<p class="d">베드락: 실제 월드에서 열어 본 상자와 내용물이 일치했어요. 마법이 부여된 책과 장비의 마법은 상자를 열 때 게임이 따로 정해서 알 수 없어요. 이미 열었거나 부서진 상자는 다를 수 있어요.</p>`;
-  if (st === 15) h += `<p class="d">${!ED && verIn("1.18~") ? "폐광 수레 상자는 주변 동굴과 물까지 계산해요. 26.4 월드의 상자 331개 중 321개가 위치와 내용물까지 맞았어요." : "폐광 수레 상자는 주변 동굴·물 같은 지형에 따라 바뀌어서, 실제 월드 대조에서 4개 중 3개 정도만 맞았어요."}</p>`;
+  if (st === 15) h += `<p class="d">${!ED && verIn("1.18~") ? "폐광 수레 상자는 주변 동굴과 물까지 계산해요. 26.4 월드의 상자 331개 중 322개가 위치와 내용물까지 맞았어요." : "폐광 수레 상자는 주변 동굴·물 같은 지형에 따라 바뀌어서, 실제 월드 대조에서 4개 중 3개 정도만 맞았어요."}</p>`;
   if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "고대 도시" : "시련의 회당"} 상자 ${chests.length}개 (좌표는 x, y, z). 이미 열었거나 부서진 상자는 다를 수 있어요.</p>`;
-  if (st === 5) h += `<p class="d">마을 상자 ${chests.length}개 (좌표는 x, y, z).${MCV < 22 ? " 마을은 땅 높이를 따라 지어져서, 언덕이 심한 곳은 위치나 내용물이 틀릴 수 있어요." : ""}${ED ? " 식물이 먼저 놓인 청크의 상자는 자리만 보여 줘요. 가파른 땅에서는 드물게 내용물이 틀릴 수 있어요." : " 나무·꽃 같은 장식이 먼저 놓인 청크의 상자는 틀릴 수 있어요."}</p>`;
+  if (st === 5) h += `<p class="d">마을 상자 ${chests.length}개 (좌표는 x, y, z).${MCV < 22 ? " 마을은 땅 높이를 따라 지어져서, 언덕이 심한 곳은 위치나 내용물이 틀릴 수 있어요." : ""}${ED ? " 식물이 먼저 놓인 청크의 상자는 일부만 내용물을 계산하고, 나머지는 자리만 보여 줘요. 비탈에 지은 집 때문에 내용물이 달라질 수 있는 상자에는 따로 표시해요." : jigFile("v5") ? " 나무나 건초 더미 같은 장식이 상자보다 먼저 놓이는 것까지 계산해요. 옆 청크에 따라 달라지는 상자는 후보 두 가지를 보여 줘요." : " 나무·꽃 같은 장식이 먼저 놓인 청크의 상자는 틀릴 수 있어요."}</p>`;
   return h + `</div>`;
 }
 // 평면도: 조립한 조각을 위에서 내려다본 배치도로 그리고, 상자를 누르면 내용물
@@ -4235,6 +4365,7 @@ function edNote(st, hit) {
   if (st === 4) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 이글루 지하실: 실제 월드 이글루 11곳 모두 일치</span>';
   if (st === 17) return (verIn({ b: "26.71~" }) ? '<br><span class="conf sure">거의 확실</span>' : '<br><span class="conf likely">높은 확률</span>') + '<br><span class="d">베드락 정동: 시드 22개의 26.71 월드에서 표시한 1,205곳 중 1,182곳(98%)이 실제로 있고, 실제 정동 1,183곳 중 1,182곳을 찾았어요. 동굴이나 물에 걸리거나 폐광, 시련의 회당, 고대 도시와 겹쳐서 게임이 만들지 않는 자리는 뺐어요. 얼음 동굴 안에서는 틀릴 수 있어요.</span>';
   if (st === 201) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 26.71 월드 28개와 비교했을 때 표시한 던전의 96%가 실제로 있었고, 실제 던전의 91%를 찾았어요.</span>';
+  if (st === 20) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 네더 화석: 표시된 곳의 89%가 실제로 있고, 실제 화석의 98%를 찾아요 (26.71 월드 화석 171개 대조). 보루나 네더 요새와 겹친 곳은 없을 수 있어요.</span>';
   if (st === 202 || st === 203) return '<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 실제 월드의 용암 호수 26곳 모두 일치</span>';
   if (st === 204) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 동굴·협곡 깎기 계산이 실제 월드 땅속 빈칸과 96~98% 일치</span>';
   if (st === 207) return '<br><span class="d">베드락 엔드 월드와 대조해서 기둥 순서·위치를 확인했어요.</span>';
@@ -4423,8 +4554,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.44.0";
+const SITE_VER = "1.45.0";
 const CHANGELOG = [
+  ["1.45.0", "2026-12-24", ["베드락 26.71 네더 화석 위치 추가 (월드 14개의 화석 171개 중 167개를 찾고, 처음 보는 시드 10개에서는 33개 중 32개를 높이까지 일치. 표시한 것의 약 89%가 실제)", "베드락 네더 바이옴 경계를 1칸 단위로 정확하게 표시 (26.71 월드 14개의 450만 칸 모두 일치. 전에는 4칸 단위로 약 99%)", "베드락 26.71 마을에서 식물이 먼저 놓인 청크의 상자도 일부 내용물 표시 (해당 상자의 절반쯤. 처음 보는 시드의 마을 40곳에서 46개 중 45개 일치)", "베드락 26.71 마을에서 비탈에 지은 집 때문에 내용물이 달라질 수 있는 상자에 '틀릴 수 있음' 표시 (월드 3개에서 표시가 없는 상자 356개 중 353개 일치)", "자바 1.18 이상 스폰 지점, 사막 우물, 엔드 관문 높이의 정확도 개선 (26.4 월드의 스폰 지점 115개 중 113개 일치, 실제로 없는 우물 표시 22곳 → 2곳, 관문 126곳 중 125곳의 높이 일치)", "자바 지하 요새 상자 내용물의 정확도 개선: 겹친 폐광, 자수정 정동, 던전까지 계산 (26.4 월드의 상자 315개 중 일치 295개 → 309개)", "자바 동굴 거미 몬스터 생성기와 폐광 수레 상자 계산에 자수정 정동과 용암 호수의 영향 추가 (생성기 221개 중 일치 202개 → 206개)", "자바 26.4 마을 상자 내용물의 정확도 개선: 상자보다 먼저 놓이는 나무, 풀, 건초 더미까지 계산 (26.4 월드의 상자 495개 중 일치 416개 → 487개). 옆 청크에 따라 달라지는 상자는 후보 두 가지 표시", "자바 1.18 이상 해변 난파선 상자에 가능한 내용물 두 가지 모두 표시 (비교한 상자 161개 모두 둘 중 하나와 일치). 시드 찾기에서는 양쪽에 다 있는 아이템만 인정"]],
   ["1.44.0", "2026-12-23", ["베드락 26.71 자수정 정동의 정확도 개선 (표시한 곳 중 실제로 있는 비율 약 88% → 98%, 처음 보는 시드 2개에서는 203곳 모두 일치). 폐광, 시련의 회당, 고대 도시와 겹쳐서 생기지 않는 정동 제외", "베드락 시드 찾기의 상자 아이템 조건에서 실제로 없는 고대 도시가 섞이던 문제 수정", "지도를 누르면 압정 끝이 누른 자리에 정확히 꽂히도록 수정 (크게 확대했을 때 옆으로 벗어나던 문제)", "자바 던전 찾기의 정확도 개선: 동굴 경계, 폐광, 자수정 정동, 용암 호수의 영향까지 계산 (26.4 월드 4개의 던전 806개 중 찾은 것 721개 → 770개, 표시한 것의 96%가 실제)", "베드락 던전 찾기의 정확도 개선: 동굴 경계, 물이 있는 폐광, 시련의 회당과 고대 도시 둘레의 땅까지 계산 (26.71 월드 28개의 던전 732개 중 찾은 비율 약 83% → 91%, 표시한 것 중 실제로 있는 비율 약 87% → 96%)", "베드락 던전 상자가 대부분 나오지 않던 문제 수정 (찾은 던전의 상자 1,080개 중 1,065개가 위치와 내용물까지 일치)"]],
   ["1.43.0", "2026-12-23", ["베드락 26.71 시드 찾기의 상자 아이템 조건에 마을, 폐허가 된 차원문, 버려진 야영지, 정글 피라미드, 난파선 상자 추가 (시드 3개의 구조물 331곳에서 지도의 상자 내용물과 모두 일치)", "베드락 26.71 시드 찾기에 안장, 이름표, 흑요석 조건 추가. 이름표는 던전 상자에서 찾음", "베드락 26.71 스피드런 조건에 상자 아이템 추가", "베드락의 동굴 계산 속도 개선 (땅속 단면 약 3배, 폐허가 된 차원문과 난파선 상자 3~5배)", "베드락 던전 상자를 다시 열거나 지도를 움직였을 때 내용물과 몹 종류가 달라질 수 있던 문제 수정, 던전 상자를 여는 속도 개선 (약 1.2초 → 0.05초)", "자바 시드 찾기의 이름표 조건이 늘 결과 없음이던 문제 수정. 폐광 상자에서 찾고, 26.4는 던전 상자도 포함", "자바 1.16.1 오버월드 바이옴의 경계 위치 수정 (1.16.1 월드 5개의 모래·잔디 표면 99.9% 일치)", "자바 26.4 버려진 야영지의 상자와 통마다 정확한 좌표와 높이 추가, 내용물 수정 (시드 10개의 3,590개 모두 일치)"]],
   ["1.42.1", "2026-12-23", ["평면도에서 높이를 조정할 때 화면이 멈추던 문제 수정 (주변 지형을 화면과 따로 미리 계산)", "지도 클릭 변경: 왼쪽 클릭으로 빈 곳에 압정 꽂기, 오른쪽 클릭으로 창 닫기 (구조물과 메모지는 어느 쪽으로 눌러도 정보 표시)", "좌표 옆 버튼을 누르면 좌표 칸이 /tp 명령어로 바뀌도록 변경 (그대로 눌러서 복사, 다음에도 유지)", "지도 압정에 흰 테두리를 추가하고 크기를 키워 어떤 바이옴 색에서도 잘 보이도록 개선"]],

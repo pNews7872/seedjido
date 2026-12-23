@@ -13,4 +13,4 @@ floor_at
 feat_win
 java_camp
 seed_lo
-seed_hi
+seed_hi bed_nfossil

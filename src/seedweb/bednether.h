@@ -45,17 +45,24 @@ static void bnColumn(int cx, int cz, double *o) {   /* 4칸 단위 좌표, 8칸 
         o[k] = v;
     }
 }
+/* 필요한 기둥만 계산하는 방식 (화석용): 땅 전체를 만들지 않고 물어본 기둥만. bnLz가 1인 동안 bnW 대신 씀. 결과는 전체 계산과 같음 */
+static int bnLz = 0; static uint8_t bnNeed[BNW][BNW]; static double bnLG[BNW * 4 + 1][BNW * 4 + 1][17]; static uint8_t bnLH[BNW * 4 + 1][BNW * 4 + 1];
+static inline double bnDens(int lx, int y, int lz) {   /* 창 안 좌표 */
+    double fx = (lx & 3) / 4.0, fz = (lz & 3) / 4.0, fy = (y & 7) / 8.0, Q[4]; int i = y >> 3;
+    for (int q = 0; q < 4; q++) { int a = (lx >> 2) + (q & 1), b = (lz >> 2) + (q >> 1); double *C = bnLG[a][b]; if (!bnLH[a][b]) { bnColumn(bnX0 * 4 + a, bnZ0 * 4 + b, C); bnLH[a][b] = 1; } Q[q] = C[i] + fy * (C[i + 1] - C[i]); }
+    double A = Q[0] + fx * (Q[1] - Q[0]), B = Q[2] + fx * (Q[3] - Q[2]); return A + fz * (B - A);
+}
 static inline uint32_t bmtHalf(BMT *m) { return bmtNext(m) >> 1; }
 static void bnCarve(double x, double y, double z, double h, double v) {
     int c0 = ((int)floor(x - h) - 1) >> 4, c1 = ((int)floor(x + h) + 1) >> 4, e0 = ((int)floor(z - h) - 1) >> 4, e1 = ((int)floor(z + h) + 1) >> 4;
     for (int c = c0; c <= c1; c++) for (int e = e0; e <= e1; e++) {
-        int I = c - bnX0, K = e - bnZ0; if (I < 0 || K < 0 || I >= BNW || K >= BNW) continue;
+        int I = c - bnX0, K = e - bnZ0; if (I < 0 || K < 0 || I >= BNW || K >= BNW || (bnLz && !bnNeed[I][K])) continue;
         int xa = (int)floor(x - h) - c * 16 - 1, xb = (int)floor(x + h) - c * 16 + 1, ya = (int)floor(y - v) - 1, yb = (int)floor(y + v) + 1, za = (int)floor(z - h) - e * 16 - 1, zb = (int)floor(z + h) - e * 16 + 1;
         if (xa < 0) xa = 0; if (xb > 16) xb = 16; if (ya < 1) ya = 1; if (yb > 120) yb = 120; if (za < 0) za = 0; if (zb > 16) zb = 16;
-        int bad = 0;
+        int bad = 0; if (!bnLz || ya - 1 < 32)
         for (int a = xa; !bad && a < xb; a++) for (int b = za; !bad && b < zb; b++) for (int q = yb + 1; !bad && q >= ya - 1; q--) {
             if (q < 0 || q > 127) continue;
-            if (bnW[I][K][BNI(a, b, q)] == 2) bad = 1;
+            if (bnLz ? q < 32 && !(bnDens(I * 16 + a, q, K * 16 + b) > 0) : bnW[I][K][BNI(a, b, q)] == 2) bad = 1;
             if (q != ya - 1 && a != xa && a != xb - 1 && b != za && b != zb - 1) q = ya;
         }
         if (bad) continue;
@@ -65,6 +72,14 @@ static void bnCarve(double x, double y, double z, double h, double v) {
     }
 }
 static void bnTunnel(uint32_t sd, double x, double y, double z, float w, float yaw, float pit, int st, int mx, double ys) {
+    if (bnLz) {   /* 굴 하나는 자기 씨앗만 쓰므로, 필요한 청크까지 닿을 수 없으면 통째로 건너뜀 (한 걸음에 많아야 1칸, 길이 112 이하, 굵기 여유 16) */
+        double L = (mx > 0 ? mx - (st > 0 ? st : 0) : 112) + 16; int hit = 0;
+        for (int i = 0; i < BNW && !hit; i++) for (int k = 0; k < BNW && !hit; k++) if (bnNeed[i][k]) {
+            double dx = x - (bnX0 + i) * 16.0, dz = z - (bnZ0 + k) * 16.0; dx = dx < 0 ? -dx : dx > 16 ? dx - 16 : 0; dz = dz < 0 ? -dz : dz > 16 ? dz - 16 : 0;
+            if (dx * dx + dz * dz <= L * L) hit = 1;
+        }
+        if (!hit) return;
+    }
     BMT r; bmtSeed(&r, sd); float f = 0, f1 = 0; int room = 0;
     if (mx <= 0) mx = 112 - bmtInt(&r, 28);
     if (st == -1) { st = mx / 2; room = 1; }
@@ -83,13 +98,30 @@ static void bnTunnel(uint32_t sd, double x, double y, double z, float w, float y
     }
 }
 /* 동굴이 못 파는 표면 블록(3)을 표시: 숲은 바닥 한 겹(네사체), 영혼 모래·현무암은 바닥과 천장 세 겹쯤 */
+static void bnSurfCol(uint8_t *o, int bi) {
+    if (bi == nether_wastes) return;
+    int fo = bi == crimson_forest || bi == warped_forest, D = fo ? 1 : 3; uint8_t t[128]; memcpy(t, o, 128);
+    for (int y = 5; y < 122; y++) if (t[y] == 1) {
+        if (t[y + 1] != 1) for (int d = 0; d < D && t[y - d] == 1; d++) o[y - d] = 3;
+        if (!fo && t[y - 1] != 1) for (int d = 0; d < D && t[y + d] == 1; d++) o[y + d] = 3;
+    }
+}
 static void bnSurface(uint64_t seed) {
-    for (int x = 0; x < BNW * 16; x++) for (int z = 0; z < BNW * 16; z++) {
-        int bi = bedrockNetherBiome(seed, bnX0 * 4 + (x >> 2), bnZ0 * 4 + (z >> 2)); if (bi == nether_wastes) continue;
-        int fo = bi == crimson_forest || bi == warped_forest, D = fo ? 1 : 3; uint8_t *o = bnW[x >> 4][z >> 4] + BNI(x & 15, z & 15, 0); uint8_t t[128]; memcpy(t, o, 128);
-        for (int y = 5; y < 122; y++) if (t[y] == 1) {
-            if (t[y + 1] != 1) for (int d = 0; d < D && t[y - d] == 1; d++) o[y - d] = 3;
-            if (!fo && t[y - 1] != 1) for (int d = 0; d < D && t[y + d] == 1; d++) o[y + d] = 3;
+    for (int x = 0; x < BNW * 16; x++) for (int z = 0; z < BNW * 16; z++)
+        bnSurfCol(bnW[x >> 4][z >> 4] + BNI(x & 15, z & 15, 0), bedrockNetherBlock(seed, bnX0 * 16 + x, bnZ0 * 16 + z));
+}
+static void bnCaves(uint64_t seed, int cx0, int cz0) {
+    BMT m; bmtSeed(&m, (uint32_t)seed); uint32_t a = (bmtNext(&m) >> 1) | 1, b = (bmtNext(&m) >> 1) | 1;
+    for (int cx = cx0 - 8; cx < cx0 + BNW + 8; cx++) for (int cz = cz0 - 8; cz < cz0 + BNW + 8; cz++) {
+        bmtSeed(&m, (a * (uint32_t)cx + b * (uint32_t)cz) ^ (uint32_t)seed);
+        int n = bmtInt(&m, 10); n = bmtInt(&m, n + 1); n = bmtInt(&m, n + 1); if (bmtInt(&m, 5) != 0) n = 0;
+        for (int q = 0; q < n; q++) {
+            double z = cz * 16 + bmtInt(&m, 16), y = bmtInt(&m, 128), x = cx * 16 + bmtInt(&m, 16); int k = 1;
+            if (bmtInt(&m, 4) == 0) { float w = 1 + bmtFloat(&m) * 6; uint32_t s = bmtHalf(&m); bnTunnel(s, x, y, z, w, 0, 0, -1, -1, .5); k += bmtInt(&m, 4); }
+            for (int l = 0; l < k; l++) {
+                float yaw = bmtFloat(&m) * (float)M_PI * 2, p = (bmtFloat(&m) - .5f) * 2 / 8, u = bmtFloat(&m) * 2; u += bmtFloat(&m);
+                uint32_t s = bmtHalf(&m); bnTunnel(s, x, y, z, u * 2, yaw, p, 0, 0, .5);
+            }
         }
     }
 }
@@ -112,19 +144,7 @@ static void bnWindow(uint64_t seed, int cx0, int cz0) {
     }
     memset(bnV, 0, sizeof bnV);
     bnSurface(seed);
-    BMT m; bmtSeed(&m, (uint32_t)seed); uint32_t a = (bmtNext(&m) >> 1) | 1, b = (bmtNext(&m) >> 1) | 1;
-    for (int cx = cx0 - 8; cx < cx0 + BNW + 8; cx++) for (int cz = cz0 - 8; cz < cz0 + BNW + 8; cz++) {
-        bmtSeed(&m, (a * (uint32_t)cx + b * (uint32_t)cz) ^ (uint32_t)seed);
-        int n = bmtInt(&m, 10); n = bmtInt(&m, n + 1); n = bmtInt(&m, n + 1); if (bmtInt(&m, 5) != 0) n = 0;
-        for (int q = 0; q < n; q++) {
-            double z = cz * 16 + bmtInt(&m, 16), y = bmtInt(&m, 128), x = cx * 16 + bmtInt(&m, 16); int k = 1;
-            if (bmtInt(&m, 4) == 0) { float w = 1 + bmtFloat(&m) * 6; uint32_t s = bmtHalf(&m); bnTunnel(s, x, y, z, w, 0, 0, -1, -1, .5); k += bmtInt(&m, 4); }
-            for (int l = 0; l < k; l++) {
-                float yaw = bmtFloat(&m) * (float)M_PI * 2, p = (bmtFloat(&m) - .5f) * 2 / 8, u = bmtFloat(&m) * 2; u += bmtFloat(&m);
-                uint32_t s = bmtHalf(&m); bnTunnel(s, x, y, z, u * 2, yaw, p, 0, 0, .5);
-            }
-        }
-    }
+    bnCaves(seed, cx0, cz0);
     for (int i = 0; i < BNW; i++) for (int k = 0; k < BNW; k++) for (int q = 0; q < 32768; q++) if (bnV[i][k][q] && bnW[i][k][q] == 1) bnW[i][k][q] = 0; else if (bnW[i][k][q] == 3) bnW[i][k][q] = 1;
 }
 static inline int bnBlock(int x, int y, int z) { return bnW[(x >> 4) - bnX0][(z >> 4) - bnZ0][BNI(x & 15, z & 15, y)]; }
@@ -159,5 +179,46 @@ static void bedNetherPortal(uint64_t seed, int cx, int cz, int32_t *o) {
     if (!pocket && y >= 32) bmtNext(&m);
     { const uint8_t *q = BRP_C[gi ? 10 + sh : sh]; int x = q[0], z = mi ? -q[2] : q[2]; o[6] = X + (r == 0 ? x : r == 1 ? -z : r == 2 ? -x : z); o[7] = y + q[1]; o[8] = Z + (r == 0 ? z : r == 1 ? x : r == 2 ? -z : -x); }
     o[0] = gi; o[1] = sh + 1; o[2] = r; o[3] = mi; o[4] = y; o[5] = (int32_t)(bmtNext(&m) >> 1);
+}
+/* ---------- 베드락 네더 화석 ----------
+ * 게임 파일(feature_rules/soulsand_valley_fossil_surface_feature.json)의 규칙. 장식마다 씨앗 = ((m<<6)+(m>>2)+이름 해시+0x9e3779b9) ^ m, m은 청크 씨앗.
+ * 이름 해시 = FNV-1 64비트의 아래 32비트. 화석은 이름 "minecraft:soulsand_valley_fossil_surface_feature" → 2636908930
+ * 값 0: 짝수면 생김, 회전(0 또는 180도)에도 다시 씀. 값 1: x(16)와 종류(14). 값 2: z. 값 3: 시작 높이 32 + (값 % 93) */
+static const uint8_t BNF_S[14][3] = { {4,4,5},{5,1,5},{3,4,2},{3,4,1},{2,5,1},{7,5,5},{4,6,5},{3,5,1},{3,5,5},{3,7,1},{5,5,7},{4,4,3},{4,5,6},{7,7,6} };
+/* 난수와 바이옴만: v = 종류, 회전, x, z, 시작 높이, 네 귀퉁이까지의 거리(부호 있음) */
+static int bnFosDraw(uint64_t seed, int cx, int cz, int *q) {
+    static uint32_t ls, a, b; static int ok = 0; BMT m;
+    if (!ok || ls != (uint32_t)seed) { bmtSeed(&m, (uint32_t)seed); a = (bmtNext(&m) >> 1) | 1; b = (bmtNext(&m) >> 1) | 1; ls = (uint32_t)seed; ok = 1; }
+    uint32_t j = (a * (uint32_t)cx + b * (uint32_t)cz) ^ (uint32_t)seed; bmtSeed(&m, ((j << 6) + (j >> 2) + 2636908930u) ^ j);
+    uint32_t v0 = bmtNext(&m), v1 = bmtNext(&m), v2 = bmtNext(&m), v3 = bmtNext(&m);
+    if (v0 & 1) return 0;
+    int r = v0 & 3, t = v1 % 14, x = cx * 16 + (int)(v1 & 15), z = cz * 16 + (int)(v2 & 15), y = 32 + (int)(v3 % 93), g = r ? -1 : 1, w = BNF_S[t][0] - 1, d = BNF_S[t][2] - 1;
+    if (bedrockNetherBlock(seed, cx * 16 + 15, cz * 16 + 15) != soul_sand_valley) return 0;   /* 바이옴은 청크의 (15, 15) 칸에서 봄 (월드 화석 147개 모두 일치) */
+    q[0] = t; q[1] = r; q[2] = x; q[3] = z; q[4] = y; q[5] = g * w; q[6] = g * d; return 1;
+}
+static void bnLazy(uint64_t seed, int cx0, int cz0) {
+    static int X, Z, ok = 0; static uint32_t S; bnInit(seed);
+    if (ok && X == cx0 && Z == cz0 && S == (uint32_t)seed && !bnWok) { bnX0 = X; bnZ0 = Z; return; }
+    X = bnX0 = cx0; Z = bnZ0 = cz0; S = (uint32_t)seed; ok = 1; bnWok = 0; memset(bnLH, 0, sizeof bnLH); memset(bnV, 0, sizeof bnV);
+    memset(bnNeed, 0, sizeof bnNeed);
+    for (int c = 1; c < BNW - 1; c++) for (int e = 1; e < BNW - 1; e++) { int q[7]; if (!bnFosDraw(seed, cx0 + c, cz0 + e, q)) continue;
+        for (int n = 0; n < 4; n++) bnNeed[((q[2] + (n & 1 ? q[5] : 0)) >> 4) - cx0][((q[3] + (n & 2 ? q[6] : 0)) >> 4) - cz0] = 1; }
+    bnLz = 1; bnCaves(seed, cx0, cz0); bnLz = 0;
+}
+static void bnLazyCol(uint64_t seed, int x, int z, uint8_t *o) {   /* 기둥 하나: 0 빈칸, 1 땅, 2 용암 */
+    int lx = x - bnX0 * 16, lz = z - bnZ0 * 16; const uint8_t *v = bnV[lx >> 4][lz >> 4] + BNI(lx & 15, lz & 15, 0);
+    for (int y = 0; y < 127; y++) o[y] = bnDens(lx, y, lz) > 0 ? 1 : y < 32 ? 2 : 0; o[127] = 1;
+    bnSurfCol(o, bedrockNetherBlock(seed, x, z));
+    for (int y = 0; y < 128; y++) o[y] = o[y] == 1 && v[y] ? 0 : o[y] == 3 ? 1 : o[y];
+}
+static int bedNetherFossil(uint64_t seed, int cx, int cz, int32_t *o) {
+    int q[7]; if (!bnFosDraw(seed, cx, cz, q)) return 0;
+    int wx = (cx >= 0 ? cx / 5 : -((-cx + 4) / 5)) * 5 - 1, wz = (cz >= 0 ? cz / 5 : -((-cz + 4) / 5)) * 5 - 1; bnLazy(seed, wx, wz);
+    int t = q[0], r = q[1], x = q[2], z = q[3], y = q[4];
+    int C[4][2] = { {x, z}, {x + q[5], z}, {x, z + q[6]}, {x + q[5], z + q[6]} };
+    /* 아래 네 귀퉁이는 땅, 위 네 귀퉁이는 빈칸인 곳까지 내려감 (키가 1인 2번 화석은 그런 곳이 없어서 안 생김). 가장 낮은 자리는 34 */
+    int h = BNF_S[t][1]; uint8_t K[4][128]; for (int i = 0; i < 4; i++) bnLazyCol(seed, C[i][0], C[i][1], K[i]);
+    for (; y > 33; y--) { int k = 0; for (int i = 0; i < 4; i++) k += K[i][y - 1] == 1 && (y + h - 2 > 127 || K[i][y + h - 2] != 1); if (k == 4) break; }
+    o[0] = t; o[1] = r; o[2] = x; o[3] = y; o[4] = z; return y > 33 && y + h - 2 <= 127 ? 1 : 0;   /* 천장에 걸리면 안 생김 */
 }
 #endif

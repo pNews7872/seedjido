@@ -27,6 +27,25 @@ static void jcFortress(const StructureSaltConfig *s, int n) {
         if (k == nc) { if (nc >= 512) return; ck[nc][0] = cx; ck[nc][1] = cz; jcSeed(&cr[nc++], s, cx, cz); }
         p->chestCount = 1; p->chestPoses[0] = (Pos){x, z}; p->lootSeeds[0] = absNextLong(&cr[k]); jcY[i][0] = p->bb0.y + dy + 2; }
 }
+/* 지하 요새보다 먼저 놓이는 것(폐광, 자수정 정동, 용암 호수, 던전)을 그 청크에 놓은 뒤의 땅. 옆 청크의 정동·던전은 어느 쪽이 먼저인지 시드로 알 수 없어서,
+ * 벽에 닿으면 그 청크의 상자를 "틀릴 수 있음"으로 함. 2026-12-24 */
+static int jcTch, jcDN, jcDB[256][6], jcGE[4];
+static void jcPrep(int cx, int cz) {
+    ensureTN(); int tx = fdiv(cx, 16) * 256, tz = fdiv(cz, 16) * 256, fn = featN;
+    if (ensureCarve3D(tx, tz) || ccx0 != tx / 4 - CCB || ccz0 != tz / 4 - CCB) cornerReset(tx / 4, tz / 4);
+    jdTileInit(tx, tz); featN = 2048; jcDN = 0;   /* 표시 목록은 건드리지 않음 */
+    for (int k = 0; k < 9; k++) { int a = k == 8 ? 0 : (k < 4 ? k : k + 1) % 3 - 1, b = k == 8 ? 0 : (k < 4 ? k : k + 1) / 3 - 1;   /* 이 청크는 맨 뒤에 */
+        jdLakes(cx + a, cz + b, 0); jdChunk(cx + a, cz + b, 0);
+        if (k < 8) for (int i = 0; i < jdBoxN && jcDN < 256; i++) memcpy(jcDB[jcDN++], jdBox[i], sizeof jcDB[0]); }
+    featN = fn;
+}
+static int jcSolid(int x, int y, int z) {   /* 벽을 놓을 때 공기가 아니면 1 */
+    int b = jdBlock(x, y, z) != B_AIR;
+    if (jcTch) return b;
+    for (int i = 0; i < jcDN; i++) { const int *q = jcDB[i]; if (x >= q[0] && x <= q[3] && y >= q[1] && y <= q[4] && z >= q[2] && z <= q[5] && b) { jcTch = 1; return b; } }
+    for (int i = 0; i < jdGeoN; i++) if (jdGeo[i].cx != jdCX || jdGeo[i].cz != jdCZ) { int v = jgAt(&jdGeo[i], x, y, z); if (v && (v == 1) != (blockAt(x, y, z) != B_AIR)) { jcTch = 1; return b; } }
+    return b;
+}
 /* 지하 요새: 벽을 쌓을 때 이미 비어 있는 칸(동굴)은 난수를 쓰지 않으므로, 그 칸의 지형을 보고 셈 */
 static int jcWall(const Piece *p, int cx, int cz, int dy, int mx, int my, int mz) {   /* 벽 상자의 겉면에서 공기가 아닌 칸 수 */
     int c = 0;
@@ -35,32 +54,12 @@ static int jcWall(const Piece *p, int cx, int cz, int dy, int mx, int my, int mz
             if (y && y != my && x && x != mx && z && z != mz) continue;
             int wx = x, wz = z; rotPos(p->bb0, p->bb1, &wx, &wz, p->rot);
             if (wx >> 4 != cx || wz >> 4 != cz) continue;
-            if (jcBlock(wx, wy, wz) != B_AIR) c++; } }
+            if (jcBase ? jcBlock(wx, wy, wz) != B_AIR : jcSolid(wx, wy, wz)) c++; } }
     return c;
 }
-static int jcTch;
 static int jcChest(Piece *p, int i, int c, int lx, int ly, int lz, int dy, int cx, int cz, const char *tb, RandomSource *r) {
     int x = lx, z = lz; rotPos(p->bb0, p->bb1, &x, &z, p->rot); if (x >> 4 != cx || z >> 4 != cz) return 0;
     p->chestPoses[c] = (Pos){x, z}; p->lootTables[c] = tb; p->lootSeeds[c] = absNextLong(r); jcY[i][c] = p->bb0.y + dy + ly; jcU[i][c] = jcTch; return 1;
-}
-/* 요새보다 먼저 놓이는 폐광·자수정 정동이 벽과 겹치면 빈 칸 수가 달라져서 씨앗이 바뀔 수 있음 → 그 청크의 상자는 "틀릴 수 있음" */
-int *mine_boxes(int x0, int z0, int x1, int z1); int structs_rect(int st, int x0, int z0, int x1, int z1, int max);
-static int jcGN, jcG[64][3], jcGR = 7, jcMD = 3, jcMS = 1;   /* 월드 상자 315개로 정한 겹침 여유: 정동 반지름, 폐광 아래, 폐광 옆 */
-static int jcTouch(const Piece *p, int cx, int cz, int dy) {
-    int X0 = p->bb0.x, X1 = p->bb1.x, Z0 = p->bb0.z, Z1 = p->bb1.z, Y0 = p->bb0.y + dy, Y1 = p->bb1.y + dy;
-    int x0 = X0 > cx * 16 ? X0 : cx * 16, x1 = X1 < cx * 16 + 15 ? X1 : cx * 16 + 15, z0 = Z0 > cz * 16 ? Z0 : cz * 16, z1 = Z1 < cz * 16 + 15 ? Z1 : cz * 16 + 15;
-    for (int g = 0; g < jcGN; g++) { int *q = jcG[g];
-        for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) for (int y = Y0; y <= Y1; y++) {
-            if (x != X0 && x != X1 && z != Z0 && z != Z1 && y != Y0 && y != Y1) continue;
-            int a = x - q[0], b = y - q[1], c = z - q[2]; if (a * a + b * b + c * c <= jcGR * jcGR) return 1; } }
-    const int *m = mbBuf; int o = 1;
-    for (int k = 0; k < m[0]; k++) { int np = m[o + 2]; o += 3;
-        for (int i = 0; i < np; i++, o += 7) { const int *q = m + o + 1;
-            int m0 = q[0] - jcMS, m1 = q[1] - jcMD, m2 = q[2] - jcMS, m3 = q[3] + jcMS, m4 = q[4], m5 = q[5] + jcMS;
-            int a0 = m0 > x0 ? m0 : x0, a1 = m3 < x1 ? m3 : x1, b0 = m1 > Y0 ? m1 : Y0, b1 = m4 < Y1 ? m4 : Y1, c0 = m2 > z0 ? m2 : z0, c1 = m5 < z1 ? m5 : z1;
-            if (a0 > a1 || b0 > b1 || c0 > c1) continue;
-            if (a0 <= X0 || a1 >= X1 || b0 <= Y0 || b1 >= Y1 || c0 <= Z0 || c1 >= Z1) return 1; } }
-    return 0;
 }
 static void jcStronghold(const StructureSaltConfig *s, int n) {
     int dy = jcShift(Stronghold, n), x0 = 1 << 30, z0 = 1 << 30, x1 = -(1 << 30), z1 = -(1 << 30);
@@ -68,21 +67,17 @@ static void jcStronghold(const StructureSaltConfig *s, int n) {
         if (p->bb0.x < x0) x0 = p->bb0.x; if (p->bb0.z < z0) z0 = p->bb0.z; if (p->bb1.x > x1) x1 = p->bb1.x; if (p->bb1.z > z1) z1 = p->bb1.z; }
     if (x0 > x1) return; x0 >>= 4; z0 >>= 4; x1 >>= 4; z1 >>= 4;
     /* 게임은 요새 둘레의 땅을 메움 (terrain_adaptation bury): 방 근처의 동굴이 막혀서 비어 있는 칸이 줄어듦 */
-    if (!jcBase) { mine_boxes(x0 * 16 - 128, z0 * 16 - 128, x1 * 16 + 143, z1 * 16 + 143);
-        int gc = geodeCheck; geodeCheck = 0; int g = structs_rect(Geode, x0 * 16 - 24, z0 * 16 - 24, x1 * 16 + 39, z1 * 16 + 39, 64); geodeCheck = gc; jcGN = g < 64 ? g : 64;
-        for (int i = 0; i < jcGN; i++) { jcG[i][0] = rectBuf[i * 4]; jcG[i][1] = rectBuf[i * 4 + 1]; jcG[i][2] = rectBuf[i * 4 + 2]; } }
     static int rig[1024 * 8]; int nr = 0;
     if (!jcBase) { for (int i = 0; i < n && i < 1024; i++) { Piece *p = &lootPieces[i]; int *q = rig + 8 * nr++; q[0] = p->bb0.x; q[1] = p->bb0.y + dy; q[2] = p->bb0.z; q[3] = p->bb1.x; q[4] = p->bb1.y + dy; q[5] = p->bb1.z; q[6] = 0; q[7] = 1; }
-        beard_set(rig, nr, rig, 0, 1); }
+        beard_set(rig, nr, rig, 0, 1); c3Raw = 1; }
     for (int tz = z0 >> 4; tz <= z1 >> 4; tz++) for (int tx = x0 >> 4; tx <= x1 >> 4; tx++)   /* 지형 캐시가 256칸 단위라 그 순서로 */
     for (int cz = tz * 16; cz < tz * 16 + 16; cz++) for (int cx = tx * 16; cx < tx * 16 + 16; cx++) {
         int last = -1;   /* 이 청크에 상자가 놓이는 마지막 조각까지만 */
         for (int i = 0; i < n; i++) { Piece *p = &lootPieces[i]; if (!p->chestCount || p->bb1.x >> 4 < cx || p->bb0.x >> 4 > cx || p->bb1.z >> 4 < cz || p->bb0.z >> 4 > cz) continue; last = i; }
         if (last < 0) continue;
-        RandomSource r; jcSeed(&r, s, cx, cz); jcTch = 0;
+        RandomSource r; jcSeed(&r, s, cx, cz); jcTch = 0; if (!jcBase) jcPrep(cx, cz);
         for (int i = 0; i <= last; i++) { Piece *p = &lootPieces[i];
             if (p->bb1.x >> 4 < cx || p->bb0.x >> 4 > cx || p->bb1.z >> 4 < cz || p->bb0.z >> 4 > cz) continue;
-            if (!jcBase && !jcTch) jcTch = jcTouch(p, cx, cz, dy);
             #define JW(a, b, c) absSkipN(&r, jcWall(p, cx, cz, dy, a, b, c))
             switch (p->type) {
             case SH_STRAIGHT: JW(4, 4, 6); absSkipN(&r, 4); break;
@@ -100,7 +95,7 @@ static void jcStronghold(const StructureSaltConfig *s, int n) {
             #undef JW
         }
     }
-    if (nr) beard_set(rig, 0, rig, 0, 0);
+    if (nr) { beard_set(rig, 0, rig, 0, 0); c3Raw = 0; c3dirty = 1; }
 }
 /* 네더 기본 지형 (표면 규칙 전): 단단하면 1, y 31 이하의 빈 곳은 용암 */
 static BlendedNoise jcNB; static uint64_t jcNSeed; static int jcNOK = 0;
@@ -146,8 +141,9 @@ static void jcShip(const StructureSaltConfig *s, const StructureVariant *sv) {
         int cx = p->chestPoses[c].x >> 4, cz = p->chestPoses[c].z >> 4, idx[4], m = 0;
         for (int d = c; d < p->chestCount; d++) if (p->chestPoses[d].x >> 4 == cx && p->chestPoses[d].z >> 4 == cz) { idx[m++] = d; done |= 1 << d; }
         RandomSource r; jcSeed(&r, s, cx, cz); if (beach && one) absNextInt(&r, 3);
-        for (int q = 0; q < m; q++) absNextLong(&r);
-        for (int q = 0; q < m; q++) { p->lootSeeds[idx[q]] = absNextLong(&r); jcU[0][idx[q]] = beach && !one; } }
+        RandomSource t = r; absNextInt(&t, 3);   /* 이 청크가 가장 먼저 만들어지면 높이를 정하느라 난수를 하나 더 씀 (서버 코드의 상자 161개가 모두 둘 중 하나) */
+        for (int q = 0; q < m; q++) { absNextLong(&r); absNextLong(&t); }
+        for (int q = 0; q < m; q++) { p->lootSeeds[idx[q]] = absNextLong(&r); jcAlt[idx[q]] = absNextLong(&t); if (beach && !one) jcAltOn |= 1 << idx[q]; } }
 }
 /* 사막 피라미드: 건물이 향한 방향에 따라 네 상자가 북·동·남·서 순서로 놓임 */
 static void jcDesert(int x, int z) {
@@ -169,6 +165,7 @@ static void jcOutpost(int x, int z, const StructureSaltConfig *s) {
 }
 #include "java_mine.h"
 static void jcFix(int st, int x, int z, const StructureVariant *sv, const StructureSaltConfig *s, int n) {
+    jcAltOn = 0;
     for (int i = 0; i < n; i++) for (int c = 0; c < 4; c++) { jcY[i][c] = JCY_NONE; jcU[i][c] = 0; }
     if (G_ED || G.mc < MC_1_18 || n <= 0) return;
     switch (st) {
