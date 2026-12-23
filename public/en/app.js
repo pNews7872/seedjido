@@ -328,6 +328,10 @@ function bedVillageChests(D, pcs, lo) {
   }
   return o;
 }
+function bedVillagePcs(E, lo, hi, x, z, asm) {
+  E.set_seed_dim(lo, hi, E.mc_wd(), 0); const f = E.subtype_flag(5, x, z);
+  return asm(lo, hi, x >> 4, z >> 4, ["plains", "desert", "savanna", "taiga", "snowy"][f & 7] || "plains", (a, b) => E.wg_height(a, b), (f & 8) > 0);
+}
 // 베드락 지하 요새·네더 요새·엔드 도시 상자: 조각을 놓이는 순서대로 훑으며 청크마다 난수를 몇 개 썼는지 셈 → [표, x, y, z, 씨앗] (월드 상자 871개 중 867개 일치, 4개는 나란한 두 상자의 씨앗이 서로 바뀜)
 // 지하 요새: 벽돌 하나마다 난수를 써서 조각마다 쓰는 개수가 정해져 있음 (청크 경계에 걸친 조각도 전체 개수). 네더 요새: 상자만 셈. 엔드 도시: 조각이 그 청크에 놓는 상자 수만큼 먼저 쓰고, 그다음이 씨앗
 const BED_SH_N = { SHS: 134, SHPH: 318, SHLT: 98, SHRT: 98, SHRC: 442, SHSSD: 278, SHSD: 194, SH5C: 595, SHCC: 130, SHPR: 772, SHFC: 0 };
@@ -377,6 +381,9 @@ function dispXZ(st, x, z) {
   if (st === 10) { const o = [[-15, -15], [-1, -1], [-15, -1], [-1, -15]][bedChunkSeed(mapState.lo, x >> 4, z >> 4, 2) % 4]; return [x + o[0], z + o[1]]; }   // 약탈자 전초기지: 탑 가운데 (월드 탑 블록 + 상자 방향 6곳으로 회전)
   return [x, z];
 }
+const BED_CAMP = ["bamboo_jungle", "birch_forest", "cherry_grove", "dappled_forest", "flower_forest", "forest", "meadow", "old_growth_birch_forest", "old_growth_pine_taiga", "old_growth_spruce_taiga", "pale_garden", "savanna", "snowy_taiga", "sparse_jungle", "swamp", "taiga", "windswept_forest", "wooded_badlands"];
+const BED_SHIP = [[28,["shipwreck_supply",4,3,9],["shipwreck_map",5,3,18],["shipwreck_treasure",6,5,24]],[28,["shipwreck_supply",4,6,8],["shipwreck_map",3,6,17],["shipwreck_treasure",2,3,24]],[22,["shipwreck_supply",4,6,8],["shipwreck_map",3,6,17]],[16,["shipwreck_map",3,6,5],["shipwreck_treasure",2,3,12]],[28,["shipwreck_supply",5,4,8],["shipwreck_map",6,4,19],["shipwreck_treasure",3,3,24]],[24,["shipwreck_supply",5,4,8]],[17,["shipwreck_map",6,4,8],["shipwreck_treasure",3,3,13]],[28,["shipwreck_supply",4,3,8],["shipwreck_map",5,3,18],["shipwreck_treasure",6,5,24]],[24,["shipwreck_supply",4,3,8]],[16,["shipwreck_map",5,3,6],["shipwreck_treasure",6,5,12]]];
+const bedPosHash = p => p.reduce((s, v) => { let h = 0x84222325; for (let i = 0; i < 32; i += 8) h = Math.imul(h ^ (v >>> i & 255), 0x1b3); return s ^ (h + 0x9e3779b9 + (s << 6) + (s >>> 2)); }, 0) & 7;
 const workerSrc = `
 // 베드락 고대 도시: 청크 모서리 쿼트에서 Y -27(깊이는 블록 높이 그대로) 바이옴이 깊은 어둠이어야 생김 (실제 월드 231곳 전부 일치)
 function srect(E, st, x0, z0, x1, z1, cap) {
@@ -586,10 +593,10 @@ function nearRect(st, cx, cz, R, filt) {
   return best;
 }
 // 256칸 타일 단위로 계산하는 것(던전·용암 호수·동굴 입구): 가까운 타일부터, 더 가까운 게 나올 수 없으면 멈춤
-function nearTiles(cx, cz, R, getTile) {
-  const t0x = Math.floor((cx - R) / 256), t1x = Math.floor((cx + R) / 256), t0z = Math.floor((cz - R) / 256), t1z = Math.floor((cz + R) / 256), tl = [];
+function nearTiles(cx, cz, R, getTile, T = 256) {
+  const t0x = Math.floor((cx - R) / T), t1x = Math.floor((cx + R) / T), t0z = Math.floor((cz - R) / T), t1z = Math.floor((cz + R) / T), tl = [];
   for (let tz = t0z; tz <= t1z; tz++) for (let tx = t0x; tx <= t1x; tx++) {
-    const dx = Math.max(tx * 256 - cx, 0, cx - (tx * 256 + 255)), dz = Math.max(tz * 256 - cz, 0, cz - (tz * 256 + 255));
+    const dx = Math.max(tx * T - cx, 0, cx - (tx * T + T - 1)), dz = Math.max(tz * T - cz, 0, cz - (tz * T + T - 1));
     tl.push({ tx, tz, md: Math.hypot(dx, dz) });
   }
   tl.sort((a, b) => a.md - b.md); let best = null;
@@ -620,6 +627,8 @@ function jigLines(st, lo, hi, x, z) {
   let pcs, salt;
   if (st === 13) { pcs = asm(seed, x >> 4, z >> 4, { startPool: "ancient_city/city_center", startJigsaw: "minecraft:city_anchor", y: -27, maxDepth: 7, maxDist: 116 }); salt = 70000; }
   else if (st === 25) { pcs = asm(seed, x >> 4, z >> 4, { startPool: "trial_chambers/chamber/end", yMin: -40, yMax: -20, maxDepth: 20, maxDist: 116, pad: [10, 10], aliases: D.A }); salt = 30004; }
+  else if (st === 26) { const t = ex.java_camp(x, z); if (t < 0) return [];   // 버려진 야영지: 지도의 상자 창과 같은 조립 (26.4)
+    pcs = asm(seed, x >> 4, z >> 4, { startPool: "abandoned_camp/tent/" + BED_CAMP[t], y: 0, heightFn: (a, b) => ex.wg_height(a, b), projectStart: true, maxDepth: 2, maxDist: 80, hack: true }); salt = 40000 + t; }
   else { const ty = VT[ex.subtype_flag(5, x, z) & 7] || "plains", old = MC < 22;   // 1.16: 지형·섞기 방식·상자 난수 번호가 다름
     pcs = asm(seed, x >> 4, z >> 4, { startPool: "village/" + ty + "/town_centers", y: 0, heightFn: old ? (a, b) => ex.rp_height(a, b) : (a, b) => ex.wg_height(a, b), projectStart: true, maxDepth: 6, maxDist: 80, hack: true, fastutil: old }); salt = old ? 40011 : VSALT[ty]; }
   if (!pcs) return [];
@@ -642,6 +651,18 @@ function jigLines(st, lo, hi, x, z) {
   }
   return out.join(String.fromCharCode(10)).split(String.fromCharCode(10));
 }
+// 베드락 이름표: 다른 상자에는 없어서 던전 상자에서 찾음. 가까운 128칸 구역부터 계산하고, 더 가까운 것이 나올 수 없으면 멈춤
+function bedDunNear(lo, hi, cx, cz, R, pat) {
+  ex.set_seed_dim(lo, hi, MC, 0);
+  return nearTiles(cx, cz, R, (tx, tz) => {
+    ex.feat_win(tx * 8, tz * 8, tx * 8 + 7, tz * 8 + 7);
+    const n = ex.features_tile(tx >> 1, tz >> 1), a = I32().slice(ex.feat_ptr() >> 2, (ex.feat_ptr() >> 2) + n * 4), r = []; ex.feat_win(1, 0, 0, 0);
+    for (let i = 0; i < n * 4; i += 4) { if ((a[i + 3] & 15) !== 1) continue;
+      const k = ex.bed_dchests(a[i], a[i + 2]), q = I32().slice(ex.out_ptr() >> 2, (ex.out_ptr() >> 2) + k * 4);
+      for (let j = 0; j < k; j++) if (bedLootFill("simple_dungeon", q[j * 4 + 3] >>> 0).some(it => lootMatch("I|" + (BED_ALIAS[it.id] || it.id) + "|1|" + (it.ench ? "?" : ""), pat))) { r.push([a[i], a[i + 2]]); break; } }
+    return r;
+  }, 128);
+}
 // 베드락 폐허가 된 차원문: 틀과 상자 흑요석. 어림인 곳은 뺌
 function bedRpList(lo, hi, cx, cz, R) {
   ex.set_seed_dim(lo, hi, MC, 0);
@@ -660,9 +681,11 @@ function lootList(lo, hi, cx, cz, R) {
   const key = lo + ":" + hi + ":" + R + ":" + MC + ":" + (lx ? 1 : 0); let list = lootCache.get(key);
   if (!list) {   // 한 시드에서 여러 아이템 조건을 걸어도 상자 계산은 한 번만
     list = [];
-    if (cfg.ed) {   // 베드락: 묻힌 보물·사막 피라미드·약탈자 전초기지·이글루 (사이트 정보창과 같은 계산)
-      if (cfg.bjig && !jigAsm.bed) { jigAsm.bed = bedACAssembler(cfg.bjig[13]); jigAsm.bed25 = makeAssembler(cfg.bjig[25]); }
-      for (const st of [14, 1, 10, 4].concat(cfg.bjig ? [13, 25] : [])) {
+    if (cfg.ed) {   // 베드락: 지도의 상자 창과 같은 계산. 다를 수 있다고 표시되는 상자와 씨앗을 모르는 상자는 뺌
+      if (cfg.bjig && !jigAsm.bed) { jigAsm.bed = bedACAssembler(cfg.bjig[13]); jigAsm.bed25 = makeAssembler(cfg.bjig[25]); jigAsm.bed5 = bedVillageAssembler(cfg.bjig[5]); jigAsm.bed26 = makeAssembler(cfg.bjig[26]); }
+      const raw = L => L.filter(q => q[4] >= 0 && !q[6]).map(q => [q[0], q[4], q[5]]);
+      for (const st of cfg.bst || [14, 1, 10, 4]) {
+        ex.set_seed_dim(lo, hi, MC, 0);
         const n = srect(ex, st, cx - R, cz - R, cx + R, cz + R, 512); if (n <= 0) continue;
         const a = I32().slice(ex.rect_ptr() >> 2, (ex.rect_ptr() >> 2) + n * 4);
         for (let i = 0; i < n; i++) {
@@ -670,21 +693,25 @@ function lootList(lo, hi, cx, cz, R) {
           const lines = [];
           const sp = st === 13 ? jigAsm.bed.assemble(lo, hi, x >> 4, z >> 4).ch.filter(q => !q.u).map(q => q.kind < 2 ? [BED_AC_TB[q.kind], q.seed] : null)   // 고대 도시: 스컬크 때문에 다를 수 있는 상자는 뺌
             : st === 25 ? bedTCChests(cfg.bjig[25], jigAsm.bed25(BigInt.asIntN(64, (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0)), x >> 4, z >> 4, { startPool: "trial_chambers/chamber/end", yMin: -40, yMax: -20, maxDepth: 20, maxDist: 116, pad: [10, 10], aliases: cfg.bjig[25].A }) || [], lo, hi).map(q => [q[0], q[4]])
+            : st === 5 ? raw(bedVillageChests(cfg.bjig[5], bedVillagePcs(ex, lo, hi, x, z, jigAsm.bed5), lo))
+            : st === 26 ? raw(bedCampRaw(ex, lo, hi, x, z, cfg.bjig[26], jigAsm.bed26, cfg.bjig[25], jigAsm.bed25))
+            : st === 2 ? raw(bedJungleRaw(null, lo, hi, x, z)) : st === 7 ? raw(bedShipRaw(ex, lo, hi, x, z))
+            : st === 11 ? (ex.set_seed_dim(lo, hi, ex.mc_wd(), 0), ex.bed_oportal(x, z), [["ruined_portal", I32()[(ex.out_ptr() >> 2) + 5] >>> 0]])
             : bedSpots(lo, st, x, z).map(([tb, qx, qz, k, sx, sz]) => [tb, bedChunkSeed(lo, sx ?? qx >> 4, sz ?? qz >> 4, k) >>> 1]);
-          for (const q of sp) for (const it of q ? bedLootFill(q[0], q[1]) : [{ id: "golden_apple", count: 1 }])
-            lines.push("I|" + (BED_ALIAS[it.id] || it.id) + "|" + it.count + "|" + (it.ench ? "?" : ""));
+          for (const q of sp) for (const it of q ? (BED_AT = q[2] === undefined ? -1 : q[2], bedLootFill(q[0], q[1])) : [{ id: "golden_apple", count: 1 }])
+            lines.push("I|" + (BED_ALIAS[it.id + ":" + it.data] || BED_ALIAS[it.id] || it.id) + "|" + it.count + "|" + (it.ench ? "?" : ""));
           list.push({ st, x, z, d, lines });
         }
       }
       if (lootCache.size > 4) lootCache.clear(); lootCache.set(key, list); return list;
     }
-    for (const st of LOOT_OW.concat(cfg.jig ? Object.keys(cfg.jig).map(Number) : [])) {
+    for (const st of LOOT_OW.filter(s => !cfg.jig || !cfg.jig[s]).concat(cfg.jig ? Object.keys(cfg.jig).map(Number) : [])) {
       ex.set_seed_dim(lo, hi, MC, 0);
       const n = srect(ex, st, cx - R, cz - R, cx + R, cz + R, 512); if (n <= 0) continue;
       const a = I32().slice(ex.rect_ptr() >> 2, (ex.rect_ptr() >> 2) + n * 4);
       for (let i = 0; i < n; i++) {
         const x = a[i * 4], z = a[i * 4 + 2], d = Math.hypot(x - cx, z - cz); if (d > R) continue;
-        if (st === 13 || st === 25 || st === 5) { ex.set_seed_dim(lo, hi, MC, 0); const L = jigLines(st, lo, hi, x, z); if (L) list.push({ st, x, z, d, lines: L }); continue; }
+        if (st === 13 || st === 25 || st === 5 || (st === 26 && cfg.jig && cfg.jig[26])) { ex.set_seed_dim(lo, hi, MC, 0); const L = jigLines(st, lo, hi, x, z); if (L) list.push({ st, x, z, d, lines: L }); continue; }
         const E2 = lx && st === 4 ? lx : ex, q = E2 === lx ? lx.igloo(lo, hi, x, z) : ex.loot_struct(st, x, z, 12), u = new Uint8Array(E2.memory.buffer, q); let k = 0; while (u[k]) k++;
         list.push({ st, x, z, d, lines: new TextDecoder().decode(u.slice(0, k)).split(String.fromCharCode(10)) });
       }
@@ -693,7 +720,27 @@ function lootList(lo, hi, cx, cz, R) {
   }
   return list;
 }
+// 자바 이름표: 폐광 상자(가까운 곳부터)와, 던전 상자를 계산할 수 있는 버전이면 던전 상자까지. 다를 수 있다고 표시되는 상자는 뺌
+function javaTagNear(lo, hi, cx, cz, R, pat) {
+  ex.set_seed_dim(lo, hi, MC, 0); let best = null;
+  const has = t => { let u = false; return t.split(String.fromCharCode(10)).some(l => { const f = l.split("|"); if (f[0] === "C") { u = f[5] === "u"; return false; } return !u && lootMatch(l, pat); }); };
+  const n = srect(ex, 15, cx - R, cz - R, cx + R, cz + R, 512), a = n > 0 ? I32().slice(ex.rect_ptr() >> 2, (ex.rect_ptr() >> 2) + n * 4) : [], ms = [];
+  for (let i = 0; i < a.length; i += 4) { const d = Math.hypot(a[i] - cx, a[i + 2] - cz); if (d <= R) ms.push([d, a[i], a[i + 2]]); }
+  for (const [d, x, z] of ms.sort((p, q) => p[0] - q[0])) if (has(rdq(ex.loot_struct(15, x, z, 60)))) { best = { x, z, d: Math.round(d) }; break; }
+  if (!cfg.jdun) return best;
+  if (!jigLines.nb) jigLines.nb = ex.malloc(128);
+  const q = nearTiles(cx, cz, best ? best.d : R, (tx, tz) => {
+    const k = ex.features_tile(tx, tz), t = I32().slice(ex.feat_ptr() >> 2, (ex.feat_ptr() >> 2) + k * 4), r = [];
+    for (let i = 0; i < k * 4; i += 4) { if ((t[i + 3] & 15) !== 1) continue;
+      const c = ex.java_dchests(t[i], t[i + 2]), v = I32().slice(ex.out_ptr() >> 2, (ex.out_ptr() >> 2) + Math.max(0, c) * 5);
+      for (let j = 0; j < v.length; j += 5) { new Uint8Array(ex.memory.buffer, jigLines.nb, 128).set(new TextEncoder().encode("chests/simple_dungeon\0")); if (has(rdq(ex.loot_named(jigLines.nb, v[j + 3] >>> 0, v[j + 4] >>> 0)))) { r.push([t[i], t[i + 2]]); break; } } }
+    return r;
+  });
+  return q || best;
+}
 function lootNear(lo, hi, cx, cz, R, pat) {
+  if (cfg.ed && cfg.bdun && cfg.bdun.includes(pat)) return bedDunNear(lo, hi, cx, cz, R, pat);
+  if (!cfg.ed && pat === "name_tag") return javaTagNear(lo, hi, cx, cz, R, pat);
   const list = lootList(lo, hi, cx, cz, R);
   let best = null;
   for (const it of list) if ((!best || it.d < best.d) && it.lines.some(l => lootMatch(l, pat))) best = { x: it.x, z: it.z, d: Math.round(it.d) };
@@ -819,7 +866,7 @@ function loop() {
   postMessage({ type: "progress", checked });
   setTimeout(loop, 0);
 }`;
-const workerURL = URL.createObjectURL(new Blob([workerSrc, "\nlet BED_LOOT = {}; const BED_ALIAS = " + JSON.stringify(BED_ALIAS) + ";\n" + "const BED_AC_TB = " + JSON.stringify(BED_AC_TB) + ";\n" + [bedMT, bedLootFill, bedChunkSeed, bedSpots, bedACAssembler, bedChunkLongs, bedTCChests].join("\n") + "\n", typeof JIG_SRC === "string" ? JIG_SRC : ""], { type: "text/javascript" }));
+const workerURL = URL.createObjectURL(new Blob([workerSrc, "\nlet BED_LOOT = {}; const BED_ALIAS = " + JSON.stringify(BED_ALIAS) + ";\n" + "let BED_AT = -1; const BED_AC_TB = " + JSON.stringify(BED_AC_TB) + ", BED_TAG = " + JSON.stringify(BED_TAG) + ", BED_CAMP = " + JSON.stringify(BED_CAMP) + ", BED_SHIP = " + JSON.stringify(BED_SHIP) + ", bedPosHash = " + bedPosHash + ";\n" + [bedMT, bedLootFill, bedChunkSeed, bedSpots, bedACAssembler, bedChunkLongs, bedTCChests, bedVillageAssembler, bedVillageChests, bedVillagePcs, bedRect, bedCampRaw, bedJungleRaw, bedShipOrder, bedShipRaw].join("\n") + "\n", typeof JIG_SRC === "string" ? JIG_SRC : ""], { type: "text/javascript" }));
 
 const $ = id => document.getElementById(id);
 const fmt = n => n.toLocaleString("ko-KR");
@@ -923,7 +970,7 @@ const SR_ITEMS = [ { k: "flint_and_steel", n: 1, on: 1 }, { k: "obsidian", n: 2,
 function srItemName(k) { return (typeof koItem === "function" && koItem(k)) || k; }
 $("srItems").innerHTML = SR_ITEMS.map((it, i) => `<div class="srrow"><label><input type="checkbox" id="srI${i}"${it.on ? " checked" : ""}> ${srItemName(it.k)}</label><span><input type="number" id="srN${i}" min="1" max="64" value="${it.n}"> or more</span></div>`).join("");
 const SR_KEYS = ["srOn", "srSh", "srShR", "srFo", "srFoR", "srBa", "srBaR", "srRp", "srRpN", "srRpW", "srItR", ...SR_ITEMS.flatMap((it, i) => ["srI" + i, "srN" + i])];
-const SR_BED = [' blocks', 'Among ruined portals within the radius below, finds ones whose empty frame slots and crying obsidian slots, after filling them with obsidian from that portal’s chest, leave this many or fewer gaps. The 4 frame corners are not needed to light it, so they are not counted. Portals with only an estimated result are skipped. Bedrock is supported from 26.71.'];   // 베드락: 반경 뒤 글자, 안내
+const SR_BED = [' blocks', 'Among ruined portals within the radius below, finds ones whose empty frame slots and crying obsidian slots, after filling them with obsidian from that portal’s chest, leave this many or fewer gaps. The 4 frame corners are not needed to light it, so they are not counted. Portals with only an estimated result are skipped. Bedrock is supported from 26.71.', 'Chest items add up the real loot of the chests in these structures, using Bedrock’s loot tables: @. Chests marked as possibly different are not counted. Not included: #. Bedrock is supported from 26.71.'];   // 베드락: 반경 뒤 글자, 안내
 function srSync() {
   $("srBox").hidden = !$("srOn").checked;
   const bOK = verOK(19); $("srBaRow").hidden = $("srBaHint").hidden = !bOK;
@@ -933,7 +980,8 @@ function srSync() {
   if (row) {
     row.hidden = !lOK && !rOK; const b = row.querySelector("b"), u = row.querySelector("span").lastChild;
     if (!row._t) row._t = [b.textContent, u.data, hint.innerHTML];
-    b.textContent = lOK ? row._t[0] : SBY[11].name; u.data = lOK ? row._t[1] : SR_BED[0]; hint.innerHTML = lOK ? row._t[2] : SR_BED[1];
+    b.textContent = lOK ? row._t[0] : SBY[11].name; u.data = lOK ? row._t[1] : SR_BED[0]; hint.innerHTML = ED ? SR_BED[1] : row._t[2];
+    const ih = $("srItHint"), nm = L => L.map(i => SBY[i].name).join(", "); if (!ih._t) ih._t = ih.innerHTML; ih.innerHTML = ED ? SR_BED[2].replace("@", nm([11, 7, 14, 1, 2, 10, 4, 26, 5, 13, 25])).replace("#", nm([201, 27, 15])) : ih._t;
   }
   $("srRpRow").hidden = $("srRpHint").hidden = $("srRpWRow").hidden = !rOK;
   document.querySelectorAll("#srBox .srrow").forEach(r => { const c = r.querySelector("input[type=checkbox]"); if (c) r.classList.toggle("off", !c.checked); });
@@ -960,6 +1008,14 @@ function srCols(sr) {
   if (sr.rp) c.push({ kind: "s", id: 11, name: "Ruined portal frame", sr: "rp", nw: 1 });
   for (const it of sr.items) c.push({ kind: "i", id: it.k, name: `${srItemName(it.k)} ${it.n}+`, sr: "it", nw: 1 });
   return c;
+}
+
+// 베드락: 찾는 아이템이 상자 표에 아예 없는 구조물은 계산하지 않음 (지도에 보이는 상자 전체가 아니라 찾는 아이템만 필요)
+const BED_LOOT_ST = [[14, /^buried_treasure$/], [1, /^desert_pyramid$/], [10, /^pillager_outpost$/], [4, /^igloo_chest$/], [2, /^jungle_temple$/], [7, /^shipwreck_/], [11, /^ruined_portal$/], [26, /abandoned_camp/], [5, /village/], [13, /^ancient_city/], [25, /trial_chambers/]];
+function bedLootStructs(p) {
+  const hit = e => { const id = BED_ALIAS[e.name] || e.name; return e.type === "item" && (p === "@book" ? id === "book" : p.startsWith("*") ? id.endsWith(p.slice(1)) : p.endsWith("*") ? id.startsWith(p.slice(0, -1)) : id === p); };
+  const has = n => (BED_LOOT[n] || []).some(q => q.entries.some(e => e.type === "loot_table" ? has(e.name) : hit(e)));
+  return BED_LOOT_ST.filter(([st, re]) => (st === 13 && p === "golden_apple") || Object.keys(BED_LOOT).some(n => re.test(n) && has(n))).map(q => q[0]);
 }
 
 /* ---------------- search: run ---------------- */
@@ -1144,7 +1200,7 @@ async function start() {
     R: Math.max(64, Math.min(5000, +$("radius").value || 500)), step: +$("step").value,
     cx: Math.round(+$("cx").value || 0), cz: Math.round(+$("cz").value || 0),
     spawn: $("center").value === "spawn" ? 1 : 0, fast: $("fast").checked ? 1500 : 0,
-    mode: $("mode").value === "random" ? "random" : "seq", dir: $("mode").value === "down" || $("mode").value === "big" ? -1 : 1, start: seedStart(), mcv: MCV, ed: ED, sr, bloot: ED ? BED_LOOT : null,
+    mode: $("mode").value === "random" ? "random" : "seq", dir: $("mode").value === "down" || $("mode").value === "big" ? -1 : 1, start: seedStart(), mcv: MCV, ed: ED, sr, bloot: ED ? BED_LOOT : null, jdun: !ED && can("loot", 201),
   };
   if (J264) { await l264Ready().catch(() => {}); cfg.l264 = l264Module; }   // 자바 26.4 상자 표 엔진을 일꾼에게도
   // 상자 아이템 조건이 있으면 조립식 구조물(고대 도시·시련의 회당·마을) 상자도 계산 (지금은 최신 버전 데이터만 있음)
@@ -1152,8 +1208,9 @@ async function start() {
   if (needLoot && !ED && verIn({ j: "26.3~" }) && typeof AC_DATA !== "undefined") {
     setState(true, "Downloading structure piece data…");
     const [tv, tt] = await Promise.all([jigsawData(jigFile(5)), jigsawData(jigFile(25))]);
-    cfg.jig = { 13: AC_DATA, 25: tt.d, 5: tv.d };
-  } else if (needLoot && ED && can("loot", 13)) { const [a, t] = await Promise.all([fetch("../jigsaw/" + jigFile(13) + ".json").then(r => r.json()), jigsawData(jigFile(25))]); cfg.bjig = { 13: a, 25: t.d }; }
+    cfg.jig = { 13: AC_DATA, 25: tt.d, 5: tv.d }; if (jigFile(26)) cfg.jig[26] = (await jigsawData(jigFile(26))).d;
+  } else if (needLoot && ED && can("loot", 13)) { const [a, t] = await Promise.all([fetch("../jigsaw/" + jigFile(13) + ".json").then(r => r.json()), jigsawData(jigFile(25))]), [v, c] = await Promise.all([jigsawData(jigFile(5)), jigsawData(jigFile(26))]); cfg.bjig = { 13: a, 25: t.d, 5: v.d, 26: c.d }; const L = selS.filter(id => id >= 300 && id < 320).map(id => LOOT_ITEMS[id - 300]).concat(sr ? sr.items.map(it => it.k) : []), Q = L.map(bedLootStructs), S = new Set(Q.flat());
+    cfg.bst = BED_LOOT_ST.map(q => q[0]).filter(st => S.has(st)); cfg.bdun = L.filter((_, i) => !Q[i].length); }
   else if (needLoot && !ED && jigFile(5)) {   // 1.16.1: 마을만 (그 버전 설계도)
     setState(true, "Downloading structure piece data…");
     cfg.jig = { 5: (await jigsawData(jigFile(5))).d };
@@ -3116,6 +3173,8 @@ function jigsawLoot(st, D, x, z, rdq) {
     pcs = D.asm(seed, x >> 4, z >> 4, old ? { startPool: "bastion/starts", y: 33, maxDepth: 20, maxDist: 80, minY: 0, maxY: 255, fastutil: true, elFirst: true, startSkip: 1 }
                                         : { startPool: "bastion/starts", y: 33, maxDepth: 6, maxDist: 80, minY: 0, maxY: 255 }); salt = old ? 40012 : 40018; }
   else if (st === 25) { pcs = D.asm(seed, x >> 4, z >> 4, { startPool: "trial_chambers/chamber/end", yMin: -40, yMax: -20, maxDepth: 20, maxDist: 116, pad: [10, 10], aliases: D.d.A }); salt = 30004; }
+  else if (st === 26) { const t = hoverEx.java_camp(x, z); if (t < 0) return "";   // 버려진 야영지: 종류는 시작 천막 가운데의 바이옴, 상자 난수 번호는 종류마다 다름 (서버 코드로 만든 시드 10개의 3,590개, 월드 상자 23개 모두 일치)
+    pcs = D.asm(seed, x >> 4, z >> 4, { startPool: "abandoned_camp/tent/" + BED_CAMP[t], y: 0, heightFn: (a, b) => hoverEx.wg_height(a, b), projectStart: true, maxDepth: 2, maxDist: 80, hack: true }); salt = 40000 + t; }
   else {
     const ty = VT[hoverEx.subtype_flag(5, x, z) & 7] || "plains", old = MCV < 22;
     pcs = D.asm(seed, x >> 4, z >> 4, { startPool: `village/${ty}/town_centers`, y: 0, heightFn: old ? (a, b) => hoverEx.rp_height(a, b) : (a, b) => hoverEx.wg_height(a, b), projectStart: true, maxDepth: 6, maxDist: 80, hack: true, fastutil: old });
@@ -3197,48 +3256,51 @@ function javaDungeonLoot(x, z, rdq) {
   return out.join("\n");
 }
 // 베드락 버려진 야영지: 종류와 땅 높이는 엔진(bed_camp), 천막과 야영터는 자바와 같은 조립. 상자 씨앗은 새 방식 청크 난수라, 같은 청크에 시련의 회당 상자가 있으면 그만큼 먼저 씀 (월드 상자 67개 자리·높이·씨앗 모두 일치)
-const BED_CAMP = ["bamboo_jungle", "birch_forest", "cherry_grove", "dappled_forest", "flower_forest", "forest", "meadow", "old_growth_birch_forest", "old_growth_pine_taiga", "old_growth_spruce_taiga", "pale_garden", "savanna", "snowy_taiga", "sparse_jungle", "swamp", "taiga", "windswept_forest", "wooded_badlands"];
 async function bedCampChests(x, z) {
-  const J = await jigsawData(jigFile(26)), TC = await jigsawData(jigFile(25)), { lo, hi } = mapState, used = {}, seed = BigInt.asIntN(64, (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0));
+  const J = await jigsawData(jigFile(26)), TC = await jigsawData(jigFile(25));
+  return bedCampRaw(hoverEx, mapState.lo, mapState.hi, x, z, J.d, J.asm, TC.d, TC.asm).map(bedChestRaw);
+}
+function bedChestRaw(q) { BED_AT = q[5]; const c = bedChest(q); if (q[6]) c.u = true; if (c.y === undefined) delete c.y; return c; }
+// 상자 목록 [표, x, y, z, 씨앗, 바이옴, 다를 수 있음]: 지도와 시드 찾기 일꾼이 같이 씀 (E = 계산 엔진)
+function bedRect(E, st, x, z, r) { const n = E.structs_rect(st, x - r, z - r, x + r, z + r, 8), a = Array.from(new Int32Array(E.memory.buffer, E.rect_ptr(), Math.max(0, n) * 4)), o = []; for (let i = 0; i < a.length; i += 4) o.push([a[i], a[i + 2]]); return o; }
+function bedCampRaw(E, lo, hi, x, z, D, asm, TD, tasm) {
+  const used = {}, seed = BigInt.asIntN(64, (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0));
   const next = (a, b) => (used[a + "," + b] || (used[a + "," + b] = bedChunkLongs(lo, hi, a, b)))();
-  hoverEx.set_seed_dim(lo, hi, hoverEx.mc_wd(), 0); const t = hoverEx.bed_camp(x, z); if (t < 0) return [];
-  const h = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 1)[0];
-  const near = (st, r) => { const n = hoverEx.structs_rect(st, x - r, z - r, x + r, z + r, 8); return Array.from(new Int32Array(hoverEx.memory.buffer, hoverEx.rect_ptr(), Math.max(0, n) * 4)); };
-  const ch = piecesChests(J.d, J.asm(seed, x >> 4, z >> 4, { startPool: "abandoned_camp/tent/" + BED_CAMP[t], y: 0, heightFn: () => h, projectStart: true, maxDepth: 3, maxDist: 116, pad: [10, 10] }) || []);
-  const tr = near(25, 180), ruin = near(24, 80), bio = ch.map(c => hoverEx.biome_q(c.x, c.z, c.y));
-  for (let i = 0; i < tr.length; i += 4) for (const c of piecesChests(TC.d, await planPieces(25, tr[i], tr[i + 2]))) next(c.x >> 4, c.z >> 4);
-  return ch.map((c, i) => { BED_AT = bio[i]; const o = bedChest([c.table, c.x, c.y, c.z, next(c.x >> 4, c.z >> 4)]); if (ruin.length) o.u = true; return o; });
+  E.set_seed_dim(lo, hi, E.mc_wd(), 0); const t = E.bed_camp(x, z); if (t < 0) return [];
+  const h = new Int32Array(E.memory.buffer, E.out_ptr(), 1)[0];
+  const ch = piecesChests(D, asm(seed, x >> 4, z >> 4, { startPool: "abandoned_camp/tent/" + BED_CAMP[t], y: 0, heightFn: () => h, projectStart: true, maxDepth: 3, maxDist: 116, pad: [10, 10] }) || []); if (!ch.length) return [];
+  const tr = bedRect(E, 25, x, z, 180), ruin = bedRect(E, 24, x, z, 80).length > 0, bio = ch.map(c => E.biome_q(c.x, c.z, c.y));
+  for (const [a, b] of tr) for (const c of piecesChests(TD, tasm(seed, a >> 4, b >> 4, { startPool: "trial_chambers/chamber/end", yMin: -40, yMax: -20, maxDepth: 20, maxDist: 116, pad: [10, 10], aliases: TD.A }) || [])) next(c.x >> 4, c.z >> 4);
+  return ch.map((c, i) => [c.table, c.x, c.y, c.z, next(c.x >> 4, c.z >> 4), bio[i], ruin]);
 }
 // 베드락 정글 피라미드: 상자 2개는 시작 청크 난수의 1513번째와 1525번째. 높이 = 12×15칸 땅 높이의 평균 - 3 (월드 29곳의 상자 58개 모두 일치)
-function bedJungleChests(x, z) {
-  const X = x >> 4 << 4, Z = z >> 4 << 4, { lo, hi } = mapState; let h = 0; hoverEx.set_seed_dim(lo, hi, hoverEx.mc_wd(), 0);
-  for (let a = 0; a < 12; a++) for (let b = 0; b < 15; b++) h += hoverEx.wg_height(X + a, Z + b);
-  h = Math.floor(h / 180) - 3; return [[8, 3, 1513], [9, 10, 1525]].map(([a, b, k]) => bedChest(["jungle_temple", X + a, h, Z + b, bedChunkSeed(lo, X >> 4, Z >> 4, k) >>> 1]));
+function bedJungleRaw(E, lo, hi, x, z) {
+  const X = x >> 4 << 4, Z = z >> 4 << 4; let h = 0;
+  if (E) { E.set_seed_dim(lo, hi, E.mc_wd(), 0); for (let a = 0; a < 12; a++) for (let b = 0; b < 15; b++) h += E.wg_height(X + a, Z + b); h = Math.floor(h / 180) - 3; }   // 엔진을 안 주면 높이는 계산하지 않음
+  return [[8, 3, 1513], [9, 10, 1525]].map(([a, b, k]) => ["jungle_temple", X + a, h, Z + b, bedChunkSeed(lo, X >> 4, Z >> 4, k) >>> 1]);
 }
 // 베드락 난파선: 배 모양마다 [길이, 상자 표시 칸 (상자 바로 위)…]. 순서는 SHIP_NAMES
-const BED_SHIP = [[28,["shipwreck_supply",4,3,9],["shipwreck_map",5,3,18],["shipwreck_treasure",6,5,24]],[28,["shipwreck_supply",4,6,8],["shipwreck_map",3,6,17],["shipwreck_treasure",2,3,24]],[22,["shipwreck_supply",4,6,8],["shipwreck_map",3,6,17]],[16,["shipwreck_map",3,6,5],["shipwreck_treasure",2,3,12]],[28,["shipwreck_supply",5,4,8],["shipwreck_map",6,4,19],["shipwreck_treasure",3,3,24]],[24,["shipwreck_supply",5,4,8]],[17,["shipwreck_map",6,4,8],["shipwreck_treasure",3,3,13]],[28,["shipwreck_supply",4,3,8],["shipwreck_map",5,3,18],["shipwreck_treasure",6,5,24]],[24,["shipwreck_supply",4,3,8]],[16,["shipwreck_map",5,3,6],["shipwreck_treasure",6,5,12]]];
 // 상자를 놓는 차례: 표시 칸 좌표의 해시(좌표마다 FNV-1a를 섞은 값)를 8로 나눈 나머지가 같은 것끼리 나중 것이 앞으로 옴 (월드 난파선 77척 모두 일치)
-const bedPosHash = p => p.reduce((s, v) => { let h = 0x84222325; for (let i = 0; i < 32; i += 8) h = Math.imul(h ^ (v >>> i & 255), 0x1b3); return s ^ (h + 0x9e3779b9 + (s << 6) + (s >>> 2)); }, 0) & 7;
 function bedShipOrder(ps) { const o = [], b = ps.map(bedPosHash); b.forEach((v, i) => { const k = o.findIndex(q => b[q] === v); k < 0 ? o.push(i) : o.splice(k, 0, i); }); return o; }
 // 모든 상자가 시작 청크의 난수를 씀: 4개 + (상자 수 - 1)개 다음부터, 보급·보물 상자는 (값 % 10 >= 5)일 때만 놓이고, 지도 상자는 늘 놓임. 높이 = 배 가운데 띠의 바다 바닥 평균 (월드 약 85% 정확, 언 바다는 빙산 때문에 틀림)
 // 해변에 걸친 배는 난수를 하나 더 쓰고, 높이는 땅 높이로 재되 63보다 낮아지지 않음
-function bedShipChests(x, z) {
-  const X = x >> 4 << 4, Z = z >> 4 << 4, { lo, hi } = mapState; hoverEx.set_seed_dim(lo, hi, hoverEx.mc_wd(), 0);
-  const f = hoverEx.subtype_flag(7, x, z), r = f >> 6 & 3, T = BED_SHIP[(f & 31) % 10], len = T[0], M = T.slice(1), beach = f & 32 ? 1 : 0;
+function bedShipRaw(E, lo, hi, x, z) {
+  const X = x >> 4 << 4, Z = z >> 4 << 4; E.set_seed_dim(lo, hi, E.mc_wd(), 0);
+  const f = E.subtype_flag(7, x, z), r = f >> 6 & 3, T = BED_SHIP[(f & 31) % 10], len = T[0], M = T.slice(1), beach = f & 32 ? 1 : 0;
   const at = (a, b) => r === 0 ? [X + a, Z + b] : r === 1 ? [X + 15 - b, Z + a] : r === 2 ? [X + 15 - a, Z + 15 - b] : [X + b, Z + 15 - a];
-  let h = 0; for (let a = 2; a < 7; a++) for (let b = (len >> 1) - 7; b < (len >> 1) + 8; b++) h += beach ? hoverEx.wg_height(...at(a, b)) : hoverEx.floor_at(...at(a, b), 1);
+  let h = 0; for (let a = 2; a < 7; a++) for (let b = (len >> 1) - 7; b < (len >> 1) + 8; b++) h += beach ? E.wg_height(...at(a, b)) : E.floor_at(...at(a, b), 1);
   const y0 = Math.ceil(h / 75 - 0.96) - ((f & 31) % 10 >= 1 && (f & 31) % 10 <= 3 ? 4 : 2), y = beach ? Math.max(63, y0) : y0, ps = d => M.map(([, a, b, c]) => { const [p, q] = at(a, c); return [p, y + d + b, q]; });
-  const ice = !beach && [10, 50].includes(hoverEx.biome_q(X + 8, Z + 8, 62)), O = bedShipOrder(ps(0)), t = Math.ceil(h / 75 - 0.96) - (h / 75 - 0.96), sure = [t > 0.8 && !(beach && y === 63) ? -1 : 0, t < 0.2 && !(beach && y0 < 62) ? 1 : 0].concat(ice ? Array.from({ length: 19 }, (_, i) => i + 2) : []).every(d => bedShipOrder(ps(d)).join() === O.join());
+  const ice = !beach && [10, 50].includes(E.biome_q(X + 8, Z + 8, 62)), O = bedShipOrder(ps(0)), t = Math.ceil(h / 75 - 0.96) - (h / 75 - 0.96), sure = [t > 0.8 && !(beach && y === 63) ? -1 : 0, t < 0.2 && !(beach && y0 < 62) ? 1 : 0].concat(ice ? Array.from({ length: 19 }, (_, i) => i + 2) : []).every(d => bedShipOrder(ps(d)).join() === O.join());
   let k = 3 + beach + M.length; const out = [];
   for (const i of O) { if (M[i][0] !== "shipwreck_map" && bedChunkSeed(lo, X >> 4, Z >> 4, k++) % 10 < 5) continue;
-    const [p, h2, q] = ps(0)[i], c = bedChest([M[i][0], p, h2 - 1, q, bedChunkSeed(lo, X >> 4, Z >> 4, k++) >>> 1]); if (!sure) c.u = true; if (ice) delete c.y; out.push([i, c]); }
+    const [p, h2, q] = ps(0)[i]; out.push([i, [M[i][0], p, ice ? undefined : h2 - 1, q, bedChunkSeed(lo, X >> 4, Z >> 4, k++) >>> 1, -1, !sure]]); }
   return out.sort((a, b) => a[0] - b[0]).map(q => q[1]);
 }
 async function lootChests(st, x, z) {
   if (J264) await l264Ready().catch(() => {});
   if (typeof ED !== "undefined" && ED) {
     if (st === 26) return lootOK(26) ? bedCampChests(x, z) : [];
-    if (st === 2 || st === 7) return !lootOK(st) ? [] : st === 2 ? bedJungleChests(x, z) : bedShipChests(x, z);
+    if (st === 2 || st === 7) return !lootOK(st) ? [] : (st === 2 ? bedJungleRaw : bedShipRaw)(hoverEx, mapState.lo, mapState.hi, x, z).map(bedChestRaw);
     if (st !== 25 && st !== 13 && st !== 5 && st !== 19) return bedLootChests(st, x, z);
     lastPieces = await planPieces(st, x, z); if (!lootOK(st)) return [];
     if (st === 5) return bedVillageChests((await jigsawData(jigFile(5))).d, lastPieces, mapState.lo).map(bedChest);
@@ -3249,7 +3311,7 @@ async function lootChests(st, x, z) {
   const rdq = q => { const u = new Uint8Array(hoverEx.memory.buffer, q); let n = 0; while (u[n]) n++; return new TextDecoder().decode(u.slice(0, n)); };
   let txt;
   if (st === 13) txt = ancientCityLoot(x, z, rdq);
-  else if ((st === 5 || st === 25 || st === 19) && jigFile(st)) { const d = await jigsawData(jigFile(st)); hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); txt = jigsawLoot(st, d, x, z, rdq); }
+  else if ((st === 5 || st === 25 || st === 19 || st === 26) && jigFile(st)) { const d = await jigsawData(jigFile(st)); hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); txt = jigsawLoot(st, d, x, z, rdq); }
   else if (st === 201) txt = javaDungeonLoot(x, z, rdq);
   else if (J264 && st === 4 && l264Ex) txt = l264Read(l264Ex, l264Ex.igloo(mapState.lo, mapState.hi, x, z));   // 이글루 26.4 표 (음반 Flurry)
   else txt = rdq(hoverEx.loot_struct(st === 121 ? 21 : st, x, z, 60));
@@ -3353,7 +3415,7 @@ async function planPieces(st, x, z) {
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
   if (st === 25) return D.asm(seed, x >> 4, z >> 4, { startPool: "trial_chambers/chamber/end", yMin: -40, yMax: -20, maxDepth: 20, maxDist: 116, pad: [10, 10], aliases: D.d.A }) || [];
   const ty = ["plains", "desert", "savanna", "taiga", "snowy"][hoverEx.subtype_flag(5, x, z) & 7] || "plains";
-  if (ED) return D.asm(mapState.lo, mapState.hi, x >> 4, z >> 4, ty, (a, b) => hoverEx.wg_height(a, b), (hoverEx.subtype_flag(5, x, z) & 8) > 0);
+  if (ED) return bedVillagePcs(hoverEx, mapState.lo, mapState.hi, x, z, D.asm);
   return D.asm(seed, x >> 4, z >> 4, { startPool: `village/${ty}/town_centers`, y: 0, heightFn: (a, b) => hoverEx.wg_height(a, b), projectStart: true, maxDepth: 6, maxDist: 80, hack: true }) || [];
 }
 // 땅 다듬기가 닿는 범위: 고정 조각은 상자 둘레 12칸, 연결 지점은 둘레 12칸
@@ -4312,8 +4374,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.42.1";
+const SITE_VER = "1.43.0";
 const CHANGELOG = [
+  ["1.43.0", "2026-12-23", ["Added village, ruined portal, abandoned camp, jungle pyramid and shipwreck chests to the chest item conditions of the Bedrock 26.71 seed finder (all 331 structures on 3 seeds match the chest contents on the map)", "Added saddle, name tag and obsidian conditions to the Bedrock 26.71 seed finder. Name tags are looked for in dungeon chests", "Added chest items to the speedrun conditions for Bedrock 26.71", "Faster Bedrock cave calculation (about 3 times for underground slices, 3 to 5 times for ruined portal and shipwreck chests)", "Fixed Bedrock dungeon chest contents and mob types that could change when the chest was opened again or the map was moved, and made opening dungeon chests faster (about 1.2 s → 0.05 s)", "Fixed the name tag condition of the Java seed finder never finding anything. It now looks in mineshaft chests, and in dungeon chests too on 26.4", "Fixed Overworld biome borders in Java 1.16.1 (99.9% of sand and grass surfaces in 5 worlds on 1.16.1 match)", "Added exact coordinates and height for every chest and barrel in Abandoned Camps in Java 26.4, with contents corrected (all 3,590 in 10 seeds match)"]],
   ["1.42.1", "2026-12-23", ["Fixed floor plans freezing while adjusting the height (the surrounding terrain is now calculated ahead in the background)", "Changed map clicks: left-click an empty spot to place a pin, right-click to close the window (structures and notes open with either button)", "The button next to coordinates now switches them to a /tp command (click the command to copy it; the choice is remembered)", "Added a white outline to the map pin and made it larger so it stands out on any biome color"]],
   ["1.42.0", "2026-12-23", ["Added chest contents for Bedrock 26.71 Abandoned Camps, Jungle Pyramids and Shipwrecks (of chests opened on a server, all 155 camp and 58 pyramid chests match, and 147 of 152 shipwreck chests)", "Fixed the wrong type being shown for beached Shipwrecks in Bedrock (all 47 ships match)", "Fixed Abandoned Camps missing from the Bedrock map in rare cases", "Added the three Bedrock chest types to the chest guide and the accuracy record", "Added dungeon chest contents for Java 26.4 (1,409 of 1,422 chests in dungeons found across 8 worlds match)", "Fixed some Java dungeons showing the wrong spawner mob (899 of 906 match)", "Added Java dungeon chests to the chest guide and the accuracy record", "Fixed the position and contents of Nether Fortress, Stronghold, Desert Pyramid and Ruined Portal chests in Java 26.4 (compared with the official server on 10 new seeds: all 980 Nether Fortress, 16 Desert Pyramid and 761 portal chests match)", "Java Stronghold chests now show their height, and chests that may be wrong because of an overlapping mineshaft or similar are marked (all 315 chests in 26.4 worlds match in position, 295 in contents)", "Fixed some enchantments on books and gear in Java 26.4 chests", "Fixed part of a Java End City being missing in rare cases (all 803 chests on 10 new seeds match)", "Fixed Ruined Portals that do not exist being shown on the Java map", "Improved the accuracy of Java Pillager Outpost and Shipwreck chests", "Improved accuracy of mineshaft minecart chests in Java: nearby caves, water and overlapping mineshafts are now included (254 → 321 of 331 chests match in 7 worlds on 26.4)", "Fixed Nether fossil positions in Java (all 4,352 in 6 new seeds match)", "Fixed surface fossil positions in Java (all 53 in 8 worlds on 26.4 match)", "Improved accuracy of cave spider spawners and badlands mineshaft heights in Java", "Added toggles for chests, barrels, pots and dispensers on floor plans", "Added the coordinates and height under the mouse on floor plans", "Changed the floor plan color guide to outlines, shown only while piece outlines are on", "Fixed corridors, intersections and reward rooms all using the chamber color on Trial Chambers floor plans", "Improved the accuracy of the surrounding terrain on floor plans: ravines and cave openings around villages, and the ground shaped by structures (164,561 of 164,639 blocks match at 7 villages on an unseen Java 26.4 seed)", "Improved the accuracy of the terrain around Bedrock 26.71 villages and Ancient Cities", "Added slope shading, water depth and cave floors to the surrounding terrain on floor plans", "Added a button to copy coordinates as a /tp command in the map info window", "Improved the game link panel, and fixed some of its buttons staying visible on Bedrock", "Changed the Fossil icon to the same icon as the Nether fossil", "Widened the description under the title and the introduction"]],
   ["1.41.0", "2026-12-23", ["Added Bedrock 26.71 chest contents for ruined portals (350 of 359 match in the Overworld, 55 of 59 in the Nether)", "Added Bedrock 26.71 height for ruined portals (349 of 359 match in the Overworld, all 59 in the Nether)", "Added how much more obsidian a Bedrock 26.71 ruined portal needs to be lit, and a speedrun condition for it (59 of 73 match on 2 unseen seeds; 49 of 54 without the 19 marked as estimates)", "Worked out how Bedrock shapes Nether ground and caves, and added it to the accuracy records", "Fixed Bedrock Overworld ruined portals showing a height and obsidian count worked out the Java way"]],

@@ -375,11 +375,14 @@ static void bedrock_carve_tile(uint64_t seed64, int x0, int z0, int size) {
         }
     }
     /* 협곡: 대상 청크마다 주변 출발 청크를 처음부터 다시 걸음 */
+    /* 협곡이 시작하는 청크(100곳 중 1곳)는 한 번만 골라 둠. 대상 청크마다 다시 고르면 256칸 구역 하나에 7만 번 */
+    int gw = tcx1 - tcx0 + 17, gh = tcz1 - tcz0 + 17; uint8_t *cs = malloc((size_t)gw * gh);
+    for (int i = 0; i < gw; i++) for (int j = 0; j < gh; j++) { CMT q; cmtSeed(&q, seed ^ (uint32_t)(a * (tcx0 - 8 + i) + b * (tcz0 - 8 + j))); cs[i * gh + j] = cmtInt(&q, 100) == 0; }
     for (int cx = tcx0; cx <= tcx1; cx++) for (int cz = tcz0; cz <= tcz1; cz++) {
         float cX = (float)((16 * cx) | 8), cZ = (float)((16 * cz) | 8);
         for (int sx = cx - 8; sx <= cx + 8; sx++) for (int sz = cz - 8; sz <= cz + 8; sz++) {
-            CMT q; cmtSeed(&q, seed ^ (uint32_t)(a * sx + b * sz));
-            if (cmtInt(&q, 100) != 0) continue;
+            if (!cs[(sx - tcx0 + 8) * gh + sz - tcz0 + 8]) continue;
+            CMT q; cmtSeed(&q, seed ^ (uint32_t)(a * sx + b * sz)); cmtNext(&q);
             float x = (float)(16 * sx + cmtInt(&q, 16)), y = (float)(cmtInt(&q, 58) + 64 + 10);
             cmtNext(&q); cmtNext(&q);
             float z = (float)(16 * sz + cmtInt(&q, 16));
@@ -390,6 +393,7 @@ static void bedrock_carve_tile(uint64_t seed64, int x0, int z0, int size) {
             bCanyonWalk(cx, cz, cX, cZ, st, x, y, z, yaw, pitch, width, 4.0f);
         }
     }
+    free(cs);
 }
 
 /* 베드락 협곡 경로 (표시용): 출발 청크에서 협곡이 시작하면 경로 위 6점과 판 높이 범위, 단계 수 */

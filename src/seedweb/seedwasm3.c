@@ -419,6 +419,11 @@ static int javaStartBiome(int st, int x, int z) {   /* 길의 잔해, 버려진 
     if (!isViableFeatureBiome(G.mc, st, b) && !isViableFeatureBiome(G.mc, st, getBiomeAt(&G, 4, cx >> 2, (surfaceY(cx, cz) + dy) >> 2, cz >> 2))) return -1;
     return getBiomeAt(&G, 4, cx >> 2, (wg_height(cx, cz) + dy) >> 2, cz >> 2);
 }
+/* 자바 버려진 야영지 종류 (번호는 bed_camp와 같고, 상자 난수 번호 = 40000 + 종류). 바이옴 18개와 하나씩 짝. 없으면 -1 */
+__attribute__((export_name("java_camp"))) int java_camp(int x, int z) {
+    StructureSaltConfig s; int b = G_ED || G.mc < MC_26_3 ? -1 : javaStartBiome(Abandoned_Camp, x, z);
+    return b >= 0 && isViableFeatureBiome(G.mc, Abandoned_Camp, b) && getStructureSaltConfig(Abandoned_Camp, G.mc, b, &s) ? (int)s.decoratorIndex : -1;
+}
 /* 베드락 버려진 야영지 종류: 시작 천막 가운데의 땅 높이 바이옴에 맞는 종류. 맞는 종류가 여럿인 바이옴 4개는 게임처럼 18개 중에서 하나씩 뽑아 처음 맞는 것 (월드 27곳 모두 일치)
    0 대나무 정글 1 자작나무 숲 2 벚나무 숲 3 얼룩덜룩한 숲 4 꽃 숲 5 숲 6 목초지 7 자작나무 원시림 8 소나무 원시 타이가 9 가문비나무 원시 타이가 10 창백한 정원 11 사바나 12 눈 덮인 타이가 13 듬성듬성한 정글 14 늪 15 타이가 16 바람이 세찬 숲 17 나무가 우거진 악지, 없으면 -1 */
 static int surfaceY(int x, int z);
@@ -2098,7 +2103,7 @@ int bedrock_canyon_trace(uint64_t seed64, int cx, int cz, int out[6][3], int *ym
 #define NOSLICE (-99999)
 static uint8_t carve2D[(1024 * 1024) / 8];
 static uint8_t carve3D[(256 * 256 * 384) / 8];
-static int c3x = 1 << 30, c3z = 1 << 30; static uint64_t c3seed = 0;
+static int c3x = 1 << 30, c3z = 1 << 30; static uint64_t c3seed = 0; static int c3dirty = 0;   /* 던전 방·용암 호수를 파 넣은 땅: 다음에 쓸 때 처음부터 다시 (안 그러면 두 번째 계산부터 몹·상자가 달라짐) */
 static inline void c3set(int x0, int z0, int x, int y, int z) {
     if (x < x0 || x >= x0 + 256 || z < z0 || z >= z0 + 256 || y < -64 || y > 319) return;
     long i = ((long)(y + 64) * 256 + (z - z0)) * 256 + (x - x0); carve3D[i >> 3] |= (uint8_t)(1 << (i & 7));
@@ -2165,8 +2170,8 @@ static void stampMineshafts(int x0, int z0) {
 static int c3Raw = 0;   /* 1이면 폐광 자리를 파 두지 않은 땅 (폐광을 놓기 전). 바꿀 때마다 c3x를 비울 것 */
 static void ensureCarve3D(int x0, int z0) {
     static int c3ed = -1;
-    if (c3x == x0 && c3z == z0 && c3seed == G.seed && c3ed == G_ED) return;
-    c3ed = G_ED;
+    if (c3x == x0 && c3z == z0 && c3seed == G.seed && c3ed == G_ED && !c3dirty) return;
+    c3ed = G_ED; c3dirty = 0;
     g_carveBedrock = G_ED; carve_tile_into(G.seed, G.mc, x0, z0, 256, NOSLICE, carve3D);
     if (G_ED) stampMineshaftsBedrock(x0, z0); else if (!c3Raw) stampMineshafts(x0, z0);
     c3x = x0; c3z = z0; c3seed = G.seed;
@@ -2540,7 +2545,7 @@ static int bLavaLake(BMT *r, int x, int y, int z) {
     #undef LC
     #undef LEDGE
     for (int i = 0; i < 16; i++) for (int k = 0; k < 16; k++) for (int j = 0; j < 8; j++) if (cell[(i * 16 + k) * 8 + j]) c3set(c3x, c3z, x + i, y + j, z + k);   /* 판 자리 (위는 공기, 아래는 용암이라 단단하지 않음) */
-    lakeX = x + 8; lakeY = y + 3; lakeZ = z + 8; return 1;
+    c3dirty = 1; lakeX = x + 8; lakeY = y + 3; lakeZ = z + 8; return 1;
 }
 static int dchOn = 0, dchX, dchZ, dchN, dchBuf[32];   /* bed_dchests: 이 던전의 상자 (x,y,z,상자 씨앗) */
 static int tryDungeonB(BMT *m, int x, int y, int z, int *openOut) {
@@ -2555,7 +2560,7 @@ static int tryDungeonB(BMT *m, int x, int y, int z, int *openOut) {
     if (open < 1 || open > 5) return -1;
     for (int dx = k; dx <= l; dx++) for (int dz = j1; dz <= k1; dz++)
         if (blockAt(x + dx, y - 2, z + dz) == B_SOLID) bmtNext(m);
-    int wx = 1 << 30, wz = 0;   /* 앞 상자 자리 (상자도 막힌 블록으로 셈, 배포 엔진 복구) */
+    c3dirty = 1; int wx = 1 << 30, wz = 0;   /* 앞 상자 자리 (상자도 막힌 블록으로 셈, 배포 엔진 복구) */
     for (int c = 0; c < 2; c++) for (int t = 0; t < 3; t++) {
         int pz = z + (int)(bmtNext(m) % (uint32_t)(i1 * 2 + 1)) - i1, px = x + (int)(bmtNext(m) % (uint32_t)(j * 2 + 1)) - j, n = 0;   /* 베드락: z 먼저 */
         if (blockAt(px, y, pz) != B_AIR) continue;
@@ -2606,6 +2611,9 @@ static int lakeShapeOK(Xoroshiro *xr, int ox, int oy, int oz, int lava) {
     return 1;
 }
 static int topSolid(int x, int z, int from) { for (int y = from; y > -64; y--) if (blockAt(x, y, z) == B_SOLID) return y; return -64; }
+/* 베드락 던전을 볼 청크 범위를 좁힘 (시드 찾기: 가까운 곳부터 조금씩). x1 < x0이면 제한 없음 */
+static int fwX0 = 1, fwZ0, fwX1 = 0, fwZ1;
+void feat_win(int x0, int z0, int x1, int z1) { fwX0 = x0; fwZ0 = z0; fwX1 = x1; fwZ1 = z1; }
 /* 타일(256칸) 안의 던전·용암 호수 후보. 결과 (x,y,z,flag): flag 하위 4비트 = 종류(1 던전, 2 지하 용암 호수, 3 지표 용암 호수), 던전은 (몹<<4)|(구멍 수<<8) */
 int features_tile(int tx, int tz) { if (G.mc < MC_1_18) { return 0; }  /* 1.18 전 지형은 이 계산이 없음 */
     ensureTN();
@@ -2617,6 +2625,11 @@ int features_tile(int tx, int tz) { if (G.mc < MC_1_18) { return 0; }  /* 1.18 �
     {   /* 베드락 던전: 청크 씨앗 MT((a·cx + b·cz) ^ 시드), 1번 버림, 깊은 곳 4번(y -58~-1) 다음 보통 10번(y 0~319), +8칸 (월드 던전 893개로 찾음) */
         BMT m0; bmtSeed(&m0, (uint32_t)G.seed); uint32_t a = (bmtNext(&m0) >> 1) | 1, b = (bmtNext(&m0) >> 1) | 1;
         for (int cz = z0 >> 4; cz < (z0 >> 4) + 16; cz++) for (int cx = x0 >> 4; cx < (x0 >> 4) + 16; cx++) {
+            if (fwX1 >= fwX0 && !dchOn && (cx < fwX0 || cx > fwX1 || cz < fwZ0 || cz > fwZ1)) continue;
+            if (dchOn) {   /* 던전 하나의 상자만 볼 때: 그 청크와, 먼저 생겨서 영향을 줄 수 있는 둘레 2청크만 */
+                int ox = cx - ((dchX - 8) >> 4), oz = cz - ((dchZ - 8) >> 4);
+                if (ox < -2 || ox > 2 || oz < -2 || oz > 0 || (oz == 0 && ox > 0)) continue;
+            }
             BMT m; bmtSeed(&m, (a * (uint32_t)cx + b * (uint32_t)cz) ^ (uint32_t)G.seed);
             if (G.mc >= MC_26_3 && bmtInt(&m, 8) == 0) {   /* 최신(26.x): 던전 앞에 용암 호수 시도 (1.21.4x 이하는 없음) */
                 int lx = bmtInt(&m, 9), ly = bmtInt(&m, bmtInt(&m, 120) + 8), lz = bmtInt(&m, 9);
@@ -2744,13 +2757,13 @@ static int bmsBlock(int x, int y, int z) {
 /* 카버까지 넣은 블록 (폐광 건너뛰기 검사용) */
 static int bmsBlockC(int x, int y, int z) {
     ensureTN(); int tx = fdiv(x, 256) * 256, tz = fdiv(z, 256) * 256;
-    if (c3x != tx || c3z != tz) { ensureCarve3D(tx, tz); cornerReset(tx / 4, tz / 4); }
+    if (c3x != tx || c3z != tz || c3dirty) { ensureCarve3D(tx, tz); cornerReset(tx / 4, tz / 4); }
     else if (ccx0 != tx / 4 - 1 || ccz0 != tz / 4 - 1) cornerReset(tx / 4, tz / 4);
     return blockAt(x, y, z);
 }
 int dbg_block(int x, int y, int z) {
     ensureTN(); int tx = fdiv(x, 256) * 256, tz = fdiv(z, 256) * 256;
-    if (c3x != tx || c3z != tz) { ensureCarve3D(tx, tz); cornerReset(tx / 4, tz / 4); }
+    if (c3x != tx || c3z != tz || c3dirty) { ensureCarve3D(tx, tz); cornerReset(tx / 4, tz / 4); }
     else if (ccx0 != tx / 4 - 1 || ccz0 != tz / 4 - 1) cornerReset(tx / 4, tz / 4);
     return blockAt(x, y, z);
 }
@@ -3185,7 +3198,7 @@ static void doGeodes(void) {
                     if (ox < rx0_ || ox > rx1_ || oz < rz0_ || oz > rz1_) continue;
                     if (geodeCheck) {
                         ensureTN(); int ttx = fdiv(x, 256) * 256, ttz = fdiv(z, 256) * 256;
-                        if (c3x != ttx || c3z != ttz || c3seed != G.seed) { ensureCarve3D(ttx, ttz); cornerReset(ttx / 4, ttz / 4); }
+                        if (c3x != ttx || c3z != ttz || c3seed != G.seed || c3dirty) { ensureCarve3D(ttx, ttz); cornerReset(ttx / 4, ttz / 4); }
                         int nc = noCarve, ba = bActive; noCarve = 0; bActive = 0;
                         int pts = xNextIntJ(&xr, 2) + 3, bad = 0, fail = 0;
                         xNextLong(&xr); xNextLong(&xr);   /* 균열 크기 nextDouble, 균열 여부 nextFloat (GeodeFeature) */
@@ -3270,7 +3283,7 @@ void slice_area(int x0, int z0, int w, int h, int y, unsigned char *out) { if (G
     ensureTN();
     for (int tz = fdiv(z0, 256) * 256; tz < z0 + h; tz += 256)
     for (int tx = fdiv(x0, 256) * 256; tx < x0 + w; tx += 256) {
-        if (c3x != tx || c3z != tz) { ensureCarve3D(tx, tz); cornerReset(tx / 4, tz / 4); }
+        if (c3x != tx || c3z != tz || c3dirty) { ensureCarve3D(tx, tz); cornerReset(tx / 4, tz / 4); }
         else if (ccx0 != tx / 4 - 1 || ccz0 != tz / 4 - 1) cornerReset(tx / 4, tz / 4);
         for (int z = tz > z0 ? tz : z0; z < tz + 256 && z < z0 + h; z++)
         for (int x = tx > x0 ? tx : x0; x < tx + 256 && x < x0 + w; x++) {
