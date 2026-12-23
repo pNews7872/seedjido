@@ -23,6 +23,13 @@
 #include "loot_tables/chests/buried_treasure_1_13.h"
 #include "loot_tables/chests/buried_treasure_1_18.h"
 #include "loot_tables/chests/buried_treasure_1_21_11.h"
+#include "loot_tables/chests/simple_dungeon_26_4.h"
+#include "loot_tables/chests/stronghold_corridor_26_4.h"
+#include "loot_tables/chests/jungle_temple_26_4.h"
+#include "loot_tables/chests/end_city_treasure_26_4.h"
+#include "loot_tables/chests/stronghold_crossing_26_4.h"
+#include "loot_tables/chests/stronghold_library_26_4.h"
+#include "loot_tables/chests/bastion_bridge_26_4.h"
 #include "loot_tables/chests/desert_pyramid_1_13.h"
 #include "loot_tables/chests/desert_pyramid_1_20.h"
 #include "loot_tables/chests/desert_pyramid_1_21_6.h"
@@ -230,6 +237,9 @@ int init_loot_table_name(LootTableContext** context, const char* loot_table, int
     if (strcmp(loot_table, "chests/buried_treasure") == 0) {
         return init_buried_treasure(context, version);
     }
+    if (strcmp(loot_table, "chests/simple_dungeon") == 0) {
+        *context = init_simple_dungeon_26_4(); return version >= MC_26_4;   /* 자바 26.4 서버의 표. 그 전 버전은 대조하지 않음 */
+    }
     if (strcmp(loot_table, "chests/desert_pyramid") == 0) {
         return init_desert_pyramid(context, version);
     }
@@ -325,6 +335,7 @@ int init_abandoned_mineshaft(LootTableContext** context, int version) {
 }
 
 int init_bastion_bridge(LootTableContext** context, int version) {
+    if (version >= MC_26_4) { *context = init_bastion_bridge_26_4(); return 1; }   /* 무작위 마법 목록이 26.4와 달랐음 (서버 파일로 확인) */
     if (version < MC_1_16_5) *context = init_bastion_bridge_1_16_1();
     else if (version < MC_1_20) *context = init_bastion_bridge_1_16_5();
     else *context = init_bastion_bridge_1_20();
@@ -357,6 +368,7 @@ int init_desert_pyramid(LootTableContext** context, int version) {
 }
 
 int init_end_city_treasure(LootTableContext** context, int version) {
+    if (version >= MC_26_4) { *context = init_end_city_treasure_26_4(); return 1; }   /* 마법 비용 범위가 26.4와 달랐음 */
     if (version < MC_1_20) *context = init_end_city_treasure_1_13();
     else if (version < MC_1_21_9) *context = init_end_city_treasure_1_20();
     else if (version < MC_1_21_11) *context = init_end_city_treasure_1_21_9();
@@ -370,6 +382,7 @@ int init_igloo_chest(LootTableContext** context, int version) {
 }
 
 int init_jungle_temple(LootTableContext** context, int version) {
+    if (version >= MC_26_4) { *context = init_jungle_temple_26_4(); return 1; }   /* 마법 비용 범위가 26.4와 달랐음 */
     if (version < MC_1_14) *context = init_jungle_temple_1_13();
     else if (version < MC_1_20) *context = init_jungle_temple_1_14();
     else if (version < MC_1_21_6) *context = init_jungle_temple_1_20();
@@ -430,6 +443,7 @@ int init_shipwreck_treasure(LootTableContext** context, int version) {
 }
 
 int init_stronghold_corridor(LootTableContext** context, int version) {
+    if (version >= MC_26_4) { *context = init_stronghold_corridor_26_4(); return 1; }   /* 마법 비용 범위가 26.4와 달랐음 */
     if (version < MC_1_18) *context = init_stronghold_corridor_1_13();
     else if (version < MC_1_20) *context = init_stronghold_corridor_1_18();
     else if (version < MC_1_21_6) *context = init_stronghold_corridor_1_20();
@@ -439,11 +453,13 @@ int init_stronghold_corridor(LootTableContext** context, int version) {
 }
 
 int init_stronghold_crossing(LootTableContext** context, int version) {
+    if (version >= MC_26_4) { *context = init_stronghold_crossing_26_4(); return 1; }   /* 무작위 마법 목록이 26.4와 달랐음 (서버 파일로 확인) */
     *context = init_stronghold_crossing_1_13();
     return version > MC_1_12;
 }
 
 int init_stronghold_library(LootTableContext** context, int version) {
+    if (version >= MC_26_4) { *context = init_stronghold_library_26_4(); return 1; }   /* 무작위 마법 목록이 26.4와 달랐음 (서버 파일로 확인) */
     if (version < MC_1_20) *context = init_stronghold_library_1_13();
     else *context = init_stronghold_library_1_20();
     return version > MC_1_12;

@@ -8,3 +8,5 @@ bed_nportal
 bed_oportal
 bed_pc
 bed_pg
+bed_camp
+floor_at

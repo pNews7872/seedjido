@@ -265,6 +265,8 @@ static inline int choose_enchantment(RandomSource* rand, int enchantmentVec[], c
 
 static int IS_INCOMPATIBLE_ENCHANT[64][64];
 static int INCOMPATIBLE_INITIALIZED = 0;
+static int IS_INCOMPATIBLE_264[64][64];
+static int g_incompat264 = 0;   /* 지금 굴리는 표가 26.4 것인지 */
 static void fill_incompatible_enchantments()
 {
     if (INCOMPATIBLE_INITIALIZED) return;
@@ -311,6 +313,15 @@ static void fill_incompatible_enchantments()
 
     IS_INCOMPATIBLE_ENCHANT[DENSITY][BREACH] = 1;
     IS_INCOMPATIBLE_ENCHANT[BREACH][DENSITY] = 1;
+
+    /* 26.4 exclusive_set: 찌르기·육중·파괴가 날카로움 계열과 한 묶음이고, 섬세한 손길은 행운하고만 못 붙음 */
+    memcpy(IS_INCOMPATIBLE_264, IS_INCOMPATIBLE_ENCHANT, sizeof(IS_INCOMPATIBLE_264));
+    int damage[] = { SHARPNESS, SMITE, BANE_OF_ARTHROPODS, IMPALING, DENSITY, BREACH };
+    for (int i = 0; i < 6; i++)
+        for (int j = 0; j < 6; j++)
+            IS_INCOMPATIBLE_264[damage[i]][damage[j]] = 1;
+    IS_INCOMPATIBLE_264[LOOTING][SILK_TOUCH] = IS_INCOMPATIBLE_264[SILK_TOUCH][LOOTING] = 0;
+    IS_INCOMPATIBLE_264[LUCK_OF_THE_SEA][SILK_TOUCH] = IS_INCOMPATIBLE_264[SILK_TOUCH][LUCK_OF_THE_SEA] = 0;
 }
 
 static inline void remove_incompatible_enchantments(int enchantmentIndex, int enchantVec[], int* vecSize, int* totalWeight)
@@ -323,7 +334,7 @@ static inline void remove_incompatible_enchantments(int enchantmentIndex, int en
     while (i < *vecSize)
     {
         const int ix = 3 * i;
-        const int incompatible = IS_INCOMPATIBLE_ENCHANT[enchantmentID][enchantVec[ix]];
+        const int incompatible = (g_incompat264 ? IS_INCOMPATIBLE_264 : IS_INCOMPATIBLE_ENCHANT)[enchantmentID][enchantVec[ix]];
 
         if (moveBack > 0 && !incompatible)
             memcpy(enchantVec + ix - moveBack, enchantVec + ix, sizeof(int) * 3);
@@ -343,6 +354,7 @@ static inline void remove_incompatible_enchantments(int enchantmentIndex, int en
 static void enchant_with_levels_function(RandomSource* rand, ItemStack* is, const void* params)
 {
     const int** varparams_int_arr = (const int**)params;
+    g_incompat264 = varparams_int_arr[0][3];
     // params[0][0] - item enchantability
     // params[0][1] - min levels
     // params[0][2] - max levels
@@ -590,8 +602,28 @@ static int is_treasure_enchantment(const Enchantment enchantment)
     }
 }
 
+/* 26.4: 마법마다 비용의 위쪽 범위가 옛 계산과 다름 (서버의 enchantment/*.json과 대조, 2026-12-23). 그 전 버전은 대조하지 않아 그대로 둠 */
+static int g_cost264 = 0;
+static int max_cost_264(const Enchantment e, const int i)
+{
+    switch (e)
+    {
+    case KNOCKBACK: return 55 + 20 * (i - 1);
+    case FIRE_ASPECT: return 60 + 20 * (i - 1);
+    case LOOTING: case FORTUNE: case LUCK_OF_THE_SEA: case LURE: return 65 + 9 * (i - 1);
+    case EFFICIENCY: return 51 + 10 * (i - 1);
+    case SILK_TOUCH: return 65;
+    case UNBREAKING: return 55 + 8 * (i - 1);
+    default: return -1;
+    }
+}
 static int test_effective_level(const Enchantment enchantment, const int i, const int n)
 {
+    if (g_cost264 && max_cost_264(enchantment, i) >= 0)
+    {
+        static const int lo[][3] = { {KNOCKBACK, 5, 20}, {FIRE_ASPECT, 10, 20}, {LOOTING, 15, 9}, {FORTUNE, 15, 9}, {LUCK_OF_THE_SEA, 15, 9}, {LURE, 15, 9}, {EFFICIENCY, 1, 10}, {SILK_TOUCH, 15, 0}, {UNBREAKING, 5, 8} };
+        for (int k = 0; k < 9; k++) if (lo[k][0] == (int)enchantment) return n >= lo[k][1] + lo[k][2] * (i - 1) && n <= max_cost_264(enchantment, i);
+    }
     switch (enchantment)
     {
     case PROTECTION:
@@ -860,6 +892,9 @@ static int get_enchantability(const char* item_name)
     if (strcmp(item_name, "minecraft:diamond_shovel") == 0) return 10;
     if (strcmp(item_name, "minecraft:diamond_sword") == 0) return 10;
     if (strcmp(item_name, "minecraft:bow") == 0) return 1;
+    if (strcmp(item_name, "minecraft:diamond_spear") == 0) return 10;
+    if (strcmp(item_name, "minecraft:iron_spear") == 0) return 14;
+    if (strcmp(item_name, "minecraft:copper_spear") == 0) return 13;
     return 1;
 }
 
@@ -1174,6 +1209,7 @@ void create_enchant_randomly_tag(LootFunction* lf, const int version, const Item
 
 void create_enchant_with_levels(LootFunction* lf, const int version, const char* item_name, const ItemType item_type, const int min_level, const int max_level, const int isTreasure)
 {
+    g_cost264 = version >= MC_26_4;
     fill_incompatible_enchantments(); // only need this if we're using the enchant_with_levels function
 
     // need 2*maxLevel vectors for enchantment instances
@@ -1185,7 +1221,8 @@ void create_enchant_with_levels(LootFunction* lf, const int version, const char*
     lf->params = (void*)lf->varparams_int_arr;
 
     // basic data vector
-    lf->varparams_int_arr[0] = (int*)malloc(3 * sizeof(int));
+    lf->varparams_int_arr[0] = (int*)malloc(4 * sizeof(int));
+    lf->varparams_int_arr[0][3] = version >= MC_26_4;
     lf->varparams_int_arr[0][0] = get_enchantability(item_name);
     lf->varparams_int_arr[0][1] = min_level;
     lf->varparams_int_arr[0][2] = max_level;
@@ -1219,6 +1256,7 @@ void create_enchant_with_levels(LootFunction* lf, const int version, const char*
 
 void create_enchant_with_levels_tag(LootFunction* lf, const int version, const char* item_name, const ItemType item_type, const int min_level, const int max_level, const char* tag, const int allowTreasure)
 {
+    g_cost264 = version >= MC_26_4;
     fill_incompatible_enchantments();
 
     init_function(lf);
@@ -1226,7 +1264,8 @@ void create_enchant_with_levels_tag(LootFunction* lf, const int version, const c
     lf->varparams_int_arr_size = 2 * max_level + 1;
     lf->params = (void*)lf->varparams_int_arr;
 
-    lf->varparams_int_arr[0] = (int*)malloc(3 * sizeof(int));
+    lf->varparams_int_arr[0] = (int*)malloc(4 * sizeof(int));
+    lf->varparams_int_arr[0][3] = version >= MC_26_4;
     lf->varparams_int_arr[0][0] = get_enchantability(item_name);
     lf->varparams_int_arr[0][1] = min_level;
     lf->varparams_int_arr[0][2] = max_level;

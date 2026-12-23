@@ -419,6 +419,25 @@ static int javaStartBiome(int st, int x, int z) {   /* 길의 잔해, 버려진 
     if (!isViableFeatureBiome(G.mc, st, b) && !isViableFeatureBiome(G.mc, st, getBiomeAt(&G, 4, cx >> 2, (surfaceY(cx, cz) + dy) >> 2, cz >> 2))) return -1;
     return getBiomeAt(&G, 4, cx >> 2, (wg_height(cx, cz) + dy) >> 2, cz >> 2);
 }
+/* 베드락 버려진 야영지 종류: 시작 천막 가운데의 땅 높이 바이옴에 맞는 종류. 맞는 종류가 여럿인 바이옴 4개는 게임처럼 18개 중에서 하나씩 뽑아 처음 맞는 것 (월드 27곳 모두 일치)
+   0 대나무 정글 1 자작나무 숲 2 벚나무 숲 3 얼룩덜룩한 숲 4 꽃 숲 5 숲 6 목초지 7 자작나무 원시림 8 소나무 원시 타이가 9 가문비나무 원시 타이가 10 창백한 정원 11 사바나 12 눈 덮인 타이가 13 듬성듬성한 정글 14 늪 15 타이가 16 바람이 세찬 숲 17 나무가 우거진 악지, 없으면 -1 */
+static int surfaceY(int x, int z);
+static int bedCampOK(int b) { return b == bamboo_jungle || b == birch_forest || b == cherry_grove || b == dappled_forest || b == flower_forest || b == forest || b == meadow || b == pale_garden || b == savanna || b == jungle_edge || b == swamp || b == taiga || b == wooded_mountains || b == wooded_badlands_plateau || b == tall_birch_forest || b == giant_tree_taiga || b == giant_spruce_taiga || b == snowy_taiga; }
+int bed_camp(int x, int z) {
+    x &= ~15; z &= ~15; uint64_t r = chunkGenerateRnd(G.seed, x >> 4, z >> 4); int rot = nextInt(&r, 4), k = nextInt(&r, 10), w = k == 3 || k == 8 ? 6 : 8;   /* 천막 순서 1, 10, 2, 3, …: 3번과 8번만 폭 6 */
+    int ox = rot & 1 ? 8 : w, oz = rot & 1 ? w : 8, cx = x + (rot == 1 || rot == 2 ? 1 - ox : 0) + ox / 2, cz = z + (rot >= 2 ? 1 - oz : 0) + oz / 2;   /* 가운데 = 작은 쪽 끝 + 크기의 절반 (자바는 반 칸을 버리지만 베드락은 올림) */
+    if (!bedCampOK(getBiomeAt(&G, 4, cx >> 2, 320 >> 2, cz >> 2)) && !bedCampOK(getBiomeAt(&G, 4, cx >> 2, surfaceY(cx, cz) >> 2, cz >> 2))) return -1;   /* 정확한 땅 높이는 느려서 먼저 거름 */
+    int y = wg_height(cx, cz); outBuf[0] = y;
+    uint32_t ok; switch (getBiomeAt(&G, 4, cx >> 2, y >> 2, cz >> 2)) {
+    case bamboo_jungle: return 0; case birch_forest: return 1; case cherry_grove: return 2; case dappled_forest: return 3; case flower_forest: return 4; case forest: return 5; case meadow: return 6;
+    case pale_garden: return 10; case savanna: return 11; case jungle_edge: return 13; case swamp: return 14; case taiga: return 15; case wooded_mountains: return 16; case wooded_badlands_plateau: return 17;
+    case tall_birch_forest: ok = 1u << 1 | 1u << 7; break; case giant_tree_taiga: ok = 1u << 8 | 1u << 15; break; case giant_spruce_taiga: ok = 1u << 8 | 1u << 9 | 1u << 15; break; case snowy_taiga: ok = 1u << 12 | 1u << 15; break;
+    default: return -1; }
+    int l[18]; for (int i = 0; i < 18; i++) l[i] = i;
+    r = chunkGenerateRnd(G.seed, x >> 4, z >> 4);
+    for (int n = 18; n > 0; n--) { int i = nextInt(&r, n), t = l[i]; if (ok >> t & 1) return t; for (; i < n - 1; i++) l[i] = l[i + 1]; }
+    return -1;
+}
 /* 자바 1.18 이상 마을 종류: 게임처럼 청크 난수로 5종의 순서를 뽑고, 종류마다 그 중심 조각 가운데의 실제 땅 높이 바이옴을 봄.
    처음 맞는 종류가 그 마을 (26.4.1 서버의 구조물 생성 코드와 대조, 2026-12-22). 반환: 0 평원 1 사막 2 사바나 3 타이가 4 설원, 없으면 -1 */
 static int javaVillage(int x, int z, StructureVariant *out) {
@@ -443,7 +462,9 @@ static int javaVillage(int x, int z, StructureVariant *out) {
     }
     lseed = G.seed; lmc = G.mc; lx = x; lz = z; lres = res; return res;
 }
+static int jpNew(void); static int javaPortal(int x, int z);   /* java_portal.h */
 static int viableAt(int st, int x, int z) {
+    if (st == Ruined_Portal && jpNew()) return javaPortal(x, z) >= 0;
     if (G_ED && st == Ancient_City) return sampleBiomeNoiseYB(&G.bn, (x >> 4) * 4, -27, (z >> 4) * 4) == deep_dark;   /* 베드락 고대 도시: 청크 모서리 쿼트, 블록 Y -27 깊이 (실측 231곳 일치) */
     if (G_ED && (st == Treasure || st == Shipwreck || st == Monument)) return bedrockOceanOK(st, x >> 4, z >> 4);   /* 베드락: 예비 땅 높이에서 둘레 바이옴 검사 */
     if (G_ED && bedExact && (st == Desert_Pyramid || st == Jungle_Temple || st == Swamp_Hut || st == Igloo || st == Mansion || st == Outpost || st == Ocean_Ruin)) return bedrockLandOK(st, x >> 4, z >> 4);
@@ -461,13 +482,8 @@ static int viableAt(int st, int x, int z) {
            버려진 캠프는 회전에 따라 시작 지점 또는 한 칸(4블록) 서쪽/북쪽 */
         if (G.mc < (st == Trail_Ruins ? MC_1_20 : MC_26_3)) return 0;
         if (!G_ED) { int id = javaStartBiome(st, x, z); return id >= 0 && isViableFeatureBiome(G.mc, st, id); }
-        int qx = x >> 2, qz = z >> 2;
-        if (st == Abandoned_Camp) {
-            StructureVariant sv; memset(&sv, 0, sizeof sv); getVariant(&sv, st, G.mc, G.seed, x, z, -1);
-            if (sv.rotation == 1) qx -= 1; else if (sv.rotation == 3) qz -= 1;
-        }
-        int by = 320;
-        if (G_ED && st == Abandoned_Camp) by = surfaceY(qx * 4, qz * 4);   /* 베드락: 시작 조각을 땅에 붙인 높이에서 바이옴 (높은 곳 바이옴과 다를 수 있음) */
+        if (st == Abandoned_Camp) return bed_camp(x, z) >= 0;
+        int qx = x >> 2, qz = z >> 2, by = 320;
         int id = getBiomeAt(&G, 4, qx, by >> 2, qz);
         if (id < 0 || !isViableFeatureBiome(G.mc, st, id)) return 0;
         return isViableStructureTerrain(st, &G, x, z);
@@ -606,6 +622,7 @@ static int mineshaftBiome(int cx, int cz, int *mesa) {
     *mesa = (b == badlands || b == eroded_badlands || b == wooded_badlands);
     return 1;
 }
+static int oceanFloorWG(int x, int z);
 static int surfaceY(int x, int z) {
     if (curDim == DIM_END) return getEndSurfaceHeight(G.mc, G.seed, x, z);
     if (G.mc < MC_1_18) return 64;   /* 1.18 전 지형은 계산하지 않음 (바이옴 확인용 높이만) */
@@ -628,7 +645,7 @@ static int mineshaftYOffset(int n, int mesa) {
         return j - maxY;
     }
     if (mesa) {
-        int cy = (minY + maxY) / 2, h = surfaceY((minX + maxX) / 2, (minZ + maxZ) / 2);
+        int cy = minY + (maxY - minY + 1) / 2, h = oceanFloorWG(minX + (maxX - minX + 1) / 2, minZ + (maxZ - minZ + 1) / 2);   /* 물이면 63 이하라 결과가 같음 */
         int l = h <= 63 ? 63 : 63 + nextInt(&rng, h - 63 + 1);
         return l - cy;
     }
@@ -774,6 +791,7 @@ static void bmsWorld(const BMS *p, int x, int z, int *wx, int *wz) {
 }
 /* 자바: 폐광을 옮긴 뒤의 높이(50 + dy)에서 바이옴이 깊은 어둠이면 생기지 않음 (26.4.1 서버 코드로 대조, 2026-12-22) */
 static int mineDeep(int cx, int cz, int dy) { return G.mc >= MC_1_19 && getBiomeAt(&G, 4, (cx * 16 + 8) >> 2, (50 + dy) >> 2, (cz * 16) >> 2) == deep_dark; }
+static int jmSpiders(int cx, int cz, const StructureSaltConfig *s); extern int g_jmX[], g_jmY[], g_jmZ[];
 static void doMineshafts(int spiders) {
     if (G_ED) {   /* 베드락: 바이옴 검사 없음. 동굴 거미 스포너는 거미 통로의 첫 칸(통로 방향으로 ±1칸 오차) */
         int pad = spiders ? 112 : 0;
@@ -827,6 +845,10 @@ static void doMineshafts(int spiders) {
         } else {
             StructureSaltConfig ss; int b = getBiomeAt(&G, 4, (cx * 16 + 8) >> 2, 50 >> 2, (cz * 16) >> 2);
             if (!getStructureSaltConfig(Mineshaft, G.mc, b, &ss)) continue;
+            if (G.mc >= MC_1_18) {   /* 지형까지 넣은 계산 (java_mine.h) */
+                int k0 = jmSpiders(cx, cz, &ss); for (int i = 0; i < k0; i++) emit(g_jmX[i], g_jmY[i], g_jmZ[i], 0);
+                continue;
+            }
             g_spiderN = 0;
             int np = getMineshaftLoot(pieces, 1024, ss, G.mc, G.seed, cx, cz);
             int dy = mineshaftYOffset(np, mesa);
@@ -1413,6 +1435,7 @@ static int bedShipFlag(int x, int z) {
     int beach = b2 >= 0 && b2 < 27 && ((67207168 >> b2) & 1);   /* 15 버섯 들판 해안, 16 해변, 26 눈 덮인 해변 */
     BMT m; bedChunkMT(&m, x >> 4, z >> 4);
     uint32_t o0 = bmtNext(&m), o1 = bmtNext(&m), o2 = bmtNext(&m);
+    if (beach) { o1 = o2; o2 = bmtNext(&m); }   /* 해변에 걸친 배는 난수를 하나 먼저 쓰고 종류를 고름 (월드 47척 모두 일치) */
     return BED_SHIP_TO_JAVA[o1 % (beach ? 14u : 20u)] | (beach ? 32 : 0) | (int)((o0 & 3) << 6) | (int)((o2 % 9) << 8);
 }
 /* 폐허가 된 차원문: ((모양 << 8) | 거대 32 | 땅속 16 | 환경) + 256 */
@@ -1622,7 +1645,7 @@ int structs_rect(int st, int x0, int z0, int x1, int z1, int max) {
             if (G_ED && (st == Ruined_Portal || st == Ruined_Portal_N)) flag = bedPortalFlag(st, p.x, p.z);
             else if (st == Ruined_Portal || st == Ruined_Portal_N) {
                 /* 종류: 하위 4비트 환경(0 보통 1 사막 2 정글 3 늪 4 산 5 바다 6 네더), 16 땅속, 32 거대, 8비트부터 모양 번호 */
-                int bid = st == Ruined_Portal_N ? nether_wastes : getBiomeAt(&G, 4, p.x >> 2, surfaceY(p.x, p.z) >> 2, p.z >> 2);
+                int bid = st == Ruined_Portal_N ? nether_wastes : jpNew() ? javaPortal(p.x, p.z) : getBiomeAt(&G, 4, p.x >> 2, surfaceY(p.x, p.z) >> 2, p.z >> 2);
                 StructureVariant sv; getVariant(&sv, st, G.mc, G.seed, p.x, p.z, bid);
                 int env = sv.biome == desert ? 1 : sv.biome == jungle ? 2 : sv.biome == swamp ? 3 : sv.biome == mountains ? 4 : sv.biome == ocean ? 5 : st == Ruined_Portal_N ? 6 : 0;
                 flag = env | (sv.underground ? 16 : 0) | (sv.giant ? 32 : 0) | (sv.start << 8);
@@ -2139,12 +2162,13 @@ static void stampMineshafts(int x0, int z0) {
         }
     }
 }
+static int c3Raw = 0;   /* 1이면 폐광 자리를 파 두지 않은 땅 (폐광을 놓기 전). 바꿀 때마다 c3x를 비울 것 */
 static void ensureCarve3D(int x0, int z0) {
     static int c3ed = -1;
     if (c3x == x0 && c3z == z0 && c3seed == G.seed && c3ed == G_ED) return;
     c3ed = G_ED;
     g_carveBedrock = G_ED; carve_tile_into(G.seed, G.mc, x0, z0, 256, NOSLICE, carve3D);
-    if (G_ED) stampMineshaftsBedrock(x0, z0); else stampMineshafts(x0, z0);
+    if (G_ED) stampMineshaftsBedrock(x0, z0); else if (!c3Raw) stampMineshafts(x0, z0);
     c3x = x0; c3z = z0; c3seed = G.seed;
 }
 static inline int carved3(int x, int y, int z) {
@@ -2484,34 +2508,6 @@ void set_lava_min(int v) { LAVA_MIN = v; }
 int *feat_ptr(void) { return featBuf; }
 static void femit(int x, int y, int z, int flag) { if (featN < 2048) { featBuf[featN * 4] = x; featBuf[featN * 4 + 1] = y; featBuf[featN * 4 + 2] = z; featBuf[featN * 4 + 3] = flag; featN++; } }
 
-/* MonsterRoomFeature 한 번 시도. 성공하면 게임과 같은 순서로 난수를 소비하고 몹 종류(0 스켈레톤, 1·2 좀비, 3 거미)를 돌려줌 */
-static int tryDungeon(Xoroshiro *xr, int x, int y, int z, int *openOut) {
-    int j = xNextIntJ(xr, 2) + 2, i1 = xNextIntJ(xr, 2) + 2;
-    int k = -j - 1, l = j + 1, j1 = -i1 - 1, k1 = i1 + 1, open = 0;
-    for (int dx = k; dx <= l; dx++) for (int dy = -1; dy <= 4; dy++) for (int dz = j1; dz <= k1; dz++) {
-        int b = blockAt(x + dx, y + dy, z + dz);
-        if (dy == -1 && b != B_SOLID) return -1;
-        if (dy == 4 && b != B_SOLID) return -1;
-        if ((dx == k || dx == l || dz == j1 || dz == k1) && dy == 0 && b == B_AIR && blockAt(x + dx, y + 1, z + dz) == B_AIR) open++;
-    }
-    if (open < 1 || open > 5) return -1;
-    /* 방 만들기: 바닥 줄(y-1)에서 그 아래가 단단하면 이끼 낀 조약돌 여부로 난수 1개 */
-    for (int dx = k; dx <= l; dx++) for (int dz = j1; dz <= k1; dz++)
-        if (blockAt(x + dx, y - 2, z + dz) == B_SOLID) xNextIntJ(xr, 4);
-    /* 상자 2개 × 3번 시도: 벽 하나에만 붙은 빈칸이면 상자 */
-    for (int c = 0; c < 2; c++) for (int t = 0; t < 3; t++) {
-        int px = x + xNextIntJ(xr, j * 2 + 1) - j, pz = z + xNextIntJ(xr, i1 * 2 + 1) - i1, n = 0;
-        int ddx[4] = {1, -1, 0, 0}, ddz[4] = {0, 0, 1, -1};
-        for (int d = 0; d < 4; d++) {
-            int nx = px + ddx[d], nz = pz + ddz[d];
-            int wall = nx - x == k || nx - x == l || nz - z == j1 || nz - z == k1;
-            if (wall && blockAt(nx, y, nz) == B_SOLID) n++;
-        }
-        if (n == 1) { xNextLongJ(xr); break; }
-    }
-    *openOut = open;
-    return xNextIntJ(xr, 4);
-}
 /* 베드락 던전: 자바 tryDungeon과 같은 검사, 난수만 MT (다음값 % n) */
 
 /* 베드락 용암 호수 (던전 앞에서 1/8 확률로 시도): 난수 소비를 똑같이 맞추려고 모양·검사·테두리까지 따라 함 */
@@ -2582,6 +2578,7 @@ static int tryDungeonB(BMT *m, int x, int y, int z, int *openOut) {
     for (int dx = -j; dx <= j; dx++) for (int dz = -i1; dz <= i1; dz++) for (int dy = 0; dy <= 3; dy++) c3set(c3x, c3z, x + dx, y + dy, z + dz);   /* 방 안은 공기가 됨 (다음 던전 판정에 영향) */
     return (int)(bmtNext(m) % 4);
 }
+#include "java_dungeon.h"
 static int lakeShapeOK(Xoroshiro *xr, int ox, int oy, int oz, int lava) {
     if (oy <= -64 + 4) return 0;
     oy -= 4;
@@ -2664,16 +2661,7 @@ int features_tile(int tx, int tz) { if (G.mc < MC_1_18) { return 0; }  /* 1.18 �
             if (lakeShapeOK(&xr, x - 8, y, z - 8, 1)) femit(x, y, z, 3);
         }
         /* 던전 (UNDERGROUND_STRUCTURES 단계: 화석 2개 다음 2번, 3번) */
-        for (int deep = 0; deep < 2; deep++) {
-            xSetSeed(&xr, pop + 30000 + 2 + deep);
-            int cnt = deep ? 4 : 10;
-            for (int a = 0; a < cnt; a++) {
-                int x = cx * 16 + xNextIntJ(&xr, 16), z = cz * 16 + xNextIntJ(&xr, 16);
-                int y = deep ? -58 + xNextIntJ(&xr, 58) : xNextIntJ(&xr, 320);
-                int open = 0, mob = tryDungeon(&xr, x, y, z, &open);
-                if (mob >= 0) femit(x, y, z, 1 | (mob << 4) | (open << 8));
-            }
-        }
+        jdChunk(cx, cz, 0);
     }
     /* 용암에 잠긴 동굴: Y -56 높이를 8칸 간격으로 훑어, 이어진 동굴 공간마다 표시 하나 */
     {
@@ -2838,13 +2826,18 @@ static Piece lootPieces[1100];
 static void lootPut(const char *s) { int n = (int)strlen(s); if (lootLen + n + 1 >= (int)sizeof lootBuf) return; memcpy(lootBuf + lootLen, s, n); lootLen += n; lootBuf[lootLen] = 0; }
 static int lootBiomeOv = -1;
 void loot_biome(int b) { lootBiomeOv = b; }
+/* java_chests.h: 자바 1.18 이상 상자의 자리·높이·씨앗 (정의는 폐허 차원문 틀 뒤) */
+#define JCY_NONE (-9999)
+static int jcY[1100][4]; static uint8_t jcU[1100][4];
+static void jcFix(int st, int x, int z, const StructureVariant *sv, const StructureSaltConfig *s, int n); static int jcBiome(int st, int x, int z, int biome);
 char *loot_struct(int st, int x, int z, int maxChests) {
     lootLen = 0; lootBuf[0] = 0;
     int biome = getBiomeAt(&G, 4, x >> 2, 320 >> 2, z >> 2);
     if (curDim == 0) biome = getBiomeAt(&G, 4, x >> 2, surfaceY(x, z) >> 2, z >> 2);
-    if (lootBiomeOv >= 0) biome = lootBiomeOv;
+    if (lootBiomeOv >= 0) biome = lootBiomeOv; else biome = jcBiome(st, x, z, biome);
     StructureSaltConfig ssc; if (!getStructureSaltConfig(st, G.mc, biome, &ssc)) return lootBuf;
     StructureVariant sv; memset(&sv, 0, sizeof sv); getVariant(&sv, st, G.mc, G.seed, x, z, biome);
+    if (st == Ruined_Portal && !G_ED && G.mc >= MC_1_18) getStructureSaltConfig(st, G.mc, sv.biome, &ssc);   /* 종류(바다·산악 등)마다 난수 번호가 다름 */
     int n = getStructurePieces(lootPieces, 1100, st, ssc, &sv, G.mc, G.seed, x, z);
     /* 엔드 도시: 한 청크에 여러 조각의 상자가 있을 때를 고려해서 다시 계산.
        청크마다 난수 하나를 이어 쓰고, 조각 순서대로 (그 청크 안 상자 수만큼 건너뛰고 → 상자 수만큼 뽑기) */
@@ -2905,6 +2898,7 @@ char *loot_struct(int st, int x, int z, int maxChests) {
             }
         }
     }
+    jcFix(st, x, z, &sv, &ssc, n);   /* 자바 1.18 이상: 자리·높이·씨앗을 게임 순서로 (java_chests.h) */
     char line[256]; int chests = 0;
     for (int i = 0; i < n && chests < maxChests; i++) {
         Piece *p = &lootPieces[i];
@@ -2914,7 +2908,9 @@ char *loot_struct(int st, int x, int z, int maxChests) {
             if (!init_loot_table_name(&ctx, p->lootTables[c], G.mc) || !ctx) continue;
             set_loot_seed(ctx, p->lootSeeds[c]);
             generate_loot(ctx);
-            snprintf(line, sizeof line, "C|%s|%d|%d|%lld|%d|%s|%d\n", p->lootTables[c], p->chestPoses[c].x, p->chestPoses[c].z, (long long)p->lootSeeds[c], p->rot, p->name ? p->name : "", c); lootPut(line);
+            snprintf(line, sizeof line, "C|%s|%d|%d|%lld|%s|%s|%d", p->lootTables[c], p->chestPoses[c].x, p->chestPoses[c].z, (long long)p->lootSeeds[c], jcU[i][c] ? "u" : "", p->name ? p->name : "", c); lootPut(line);
+            if (jcY[i][c] != JCY_NONE) { snprintf(line, sizeof line, "|%d", jcY[i][c]); lootPut(line); }
+            lootPut("\n");
             for (int k = 0; k < ctx->generated_item_count; k++) {
                 ItemStack *it = &ctx->generated_items[k];
                 const char *nm = get_item_name(ctx, it->item);
@@ -3064,6 +3060,7 @@ static int oceanFloorWG(int x, int z) {
     noCarve = 0;
     return d + 1;
 }
+static int rp18Block(int x, int y, int z);
 static int fossilBiomeOK(int b) { return b == desert || b == swamp || b == 184; }
 /* 화석: 자바(장식 씨앗 + 30000, 위 0~319 / 아래 -64~-8, 1/64) · 베드락(청크 MT). 깃발 = 모양(0~7) | 아래면 8 | 회전<<4 */
 static void doFossils(void) {
@@ -3116,16 +3113,24 @@ static void doFossils(void) {
                 int x = (cx << 4) | xNextIntJ(&xr, 16);
                 int z = (cz << 4) | xNextIntJ(&xr, 16);
                 int y = lower ? (xNextIntJ(&xr, 57) | -64) : xNextIntJ(&xr, 320);
-                int b = getBiomeAt(&G, 4, x >> 2, y >> 2, z >> 2);
+                int b = G.mc >= MC_1_18 ? getBiomeAt(&G, 1, x, y, z) : getBiomeAt(&G, 4, x >> 2, y >> 2, z >> 2);   /* 장식은 흐트러뜨린 블록 단위 바이옴을 봄 */
                 if (!fossilBiomeOK(b)) continue;
                 if (x < rx0_ || x > rx1_ || z < rz0_ || z > rz1_) continue;
                 int rot = (int)(xNextLong(&xr) >> 62);
                 int shape = (int)(xNextLong(&xr) >> 61);
-                int mn = y, hh[9] = { oceanFloorWG(x - 5, z - 5), oceanFloorWG(x, z - 5), oceanFloorWG(x + 5, z - 5), oceanFloorWG(x - 5, z), oceanFloorWG(x, z), oceanFloorWG(x + 5, z), oceanFloorWG(x - 5, z + 5), oceanFloorWG(x, z + 5), oceanFloorWG(x + 5, z + 5) };
-                for (int t = 0; t < 9; t++) if (hh[t] < mn) mn = hh[t];
+                /* 화석이 덮는 넓이에서 가장 낮은 땅 (맨 위 단단한 칸 + 1) */
+                static const int SZ[8][3] = {{3,3,13},{5,4,13},{7,4,13},{9,5,13},{6,5,7},{7,5,5},{5,4,5},{4,4,4}};
+                int sx = SZ[shape][rot & 1 ? 2 : 0], sz = SZ[shape][rot & 1 ? 0 : 2], X0 = x - sx / 2, Z0 = z - sz / 2, mn = y;
+                for (int i = 0; i < sx; i++) for (int k = 0; k < sz; k++) { int h = oceanFloorWG(X0 + i, Z0 + k); if (h < mn) mn = h; }
                 int a = xNextIntJ(&xr, 10);
                 if (rcnt >= rmax) continue;
                 int yy = mn - a - 15; if (yy < -54) yy = -54;
+                if (G.mc >= MC_1_18) {   /* 여덟 모서리 중 5개 이상이 비면(공기·물·용암) 안 놓음 */
+                    /* 동굴 파기 없이 먼저 세어 거르고(빠름), 남은 것만 파기까지 계산 */
+                    ensureTN(); int e = 0; for (int k = 0; k < 8; k++) e += rp18Block(X0 + (k & 1 ? sx - 1 : 0), yy + (k & 2 ? SZ[shape][1] - 1 : 0), Z0 + (k & 4 ? sz - 1 : 0)) != 2;
+                    if (e <= 4) { e = 0; for (int k = 0; k < 8; k++) e += bmsBlockC(X0 + (k & 1 ? sx - 1 : 0), yy + (k & 2 ? SZ[shape][1] - 1 : 0), Z0 + (k & 4 ? sz - 1 : 0)) != B_SOLID; }
+                    if (e > 4) continue;
+                }
                 rectBuf[rcnt*4] = x; rectBuf[rcnt*4+1] = yy; rectBuf[rcnt*4+2] = z; rectBuf[rcnt*4+3] = (lower << 3) | shape | (rot << 4); rcnt++;
             }
         }
@@ -3490,10 +3495,13 @@ static int rpFrameBest(const int *T, signed char good[24][24], signed char risk[
     outBuf[103] = best; outBuf[104] = bc; outBuf[105] = ngood; outBuf[108] = b0; outBuf[109] = b1; outBuf[110] = b2; outBuf[111] = b3; outBuf[113] = br;
     return best;
 }
+int rp_frame(int px, int pz);
+#include "java_portal.h"
 int rp_frame(int px, int pz) {
     if (!((G.mc >= MC_1_16_1 && G.mc < MC_1_17) || G.mc >= MC_1_18)) return -1;
     if (rpNew()) ensureTN(); else rpInitNoise();
-    int biome = rpNew() ? getBiomeAt(&G, 4, px >> 2, surfaceY(px, pz) >> 2, pz >> 2) : getBiomeAt(&G, 4, (px >> 2) + 2, 0, (pz >> 2) + 2);
+    int biome = rpNew() ? jpTypeOv >= 0 ? jpTypeOv : jpNew() ? javaPortal(px, pz) : getBiomeAt(&G, 4, px >> 2, surfaceY(px, pz) >> 2, pz >> 2) : getBiomeAt(&G, 4, (px >> 2) + 2, 0, (pz >> 2) + 2);
+    if (biome < 0) return -1;
     StructureVariant sv; if (!getVariant(&sv, Ruined_Portal, G.mc, G.seed, px, pz, biome)) return -1;
     uint64_t rng = chunkGenerateRnd(G.seed, px >> 4, pz >> 4);
     int vp = 0, tp = sv.biome;   /* 0 지표 1 땅속 2 산속 3 반쯤 묻힘 4 물 밑 */
@@ -3552,6 +3560,7 @@ int rp_frame(int px, int pz) {
     }
     return rpFrameBest(T, good, risk, ngood);
 }
+#include "java_chests.h"
 /* 확인용: (x,z) 블록 기둥의 1.16 지표 높이 (WORLD_SURFACE_WG) */
 int rp_height(int x, int z) { if (rpNew()) { ensureTN(); return rp18Base(x, z, 0); } if (G.mc < MC_1_16_1 || G.mc >= MC_1_17) return -1; rpInitNoise(); return rpBaseHeight(x, z, 0); }
 /* 고른 버전에 그 바이옴이 생기는지 */
@@ -3630,6 +3639,12 @@ static int bopTop(int x, int z, int ocean) {   /* 맨 위 단단한 칸(바다�
     return y;
 }
 static void bopTile(int x, int z) { ensureCarve3D(floorDiv(x, 256) * 256, floorDiv(z, 256) * 256); cornerReset(floorDiv(x, 256) * 64, floorDiv(z, 256) * 64); }
+/* 바다 바닥(물을 뺀 맨 위 단단한 칸 + 1). carve 0이면 동굴이 파낸 곳을 무시 */
+int floor_at(int x, int z, int carve) {
+    ensureTN(); int nc = noCarve, ba = bActive, cb = g_carveBedrock; bActive = 0; g_carveBedrock = 1; if (carve) bopTile(x, z);
+    int y = wg_height(x, z) - 1; noCarve = !carve; while (y > -64 && blockAt(x, y, z) != B_SOLID) y--;
+    noCarve = nc; bActive = ba; g_carveBedrock = cb; return y + 1;
+}
 #include "bedportal.h"
 /* 자연 블록 가운데 난수를 쓰는 것은 돌뿐이라 겉흙과 심층암을 어림으로 가려냄 (월드 3개에서 센 값)
  *  월드 5개의 기둥 1,500개: 바다 바닥은 1칸(언 바다 0칸), 그 밖은 대개 3~4칸, 사막·해변은 사암까지 20칸쯤, 돌 해안·눈 비탈은 0칸. 심층암은 y 0 이하 모두, 1~7은 섞임(아래일수록 많음) */

@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 
+extern int g_netherRaw;
 static inline float peaksAndValleys(float weirdness) {
     return -(fabsf(fabsf(weirdness) - 0.6666667F) - 0.33333334F) * 3.0F;
 }
@@ -615,6 +616,7 @@ void sampleOWNoiseColumnOld(TerrainNoise *params, int cellX, int cellZ, int colY
 void sampleNoiseColumn(TerrainNoise *params, int cellX, int cellZ, int colYMin, int colYMax, double column[]) {
     switch (params->g.dim) {
     case DIM_NETHER:
+        g_netherRaw = params->g.mc >= MC_1_18;
         sampleNetherNoiseColumn(&params->base3dNoise, cellX, cellZ, colYMin, colYMax, column);
         return;
     case DIM_END:
@@ -762,6 +764,9 @@ double sampleNetherFinalDensity(BlendedNoise* base3dNoise, int x, int y, int z) 
     return sample; 
 }
 
+/* 1.18 이상: 게임은 칸 사이를 채운 다음에 압축(squeeze)함. 압축한 값을 채우면 바닥이 가끔 1칸 어긋남.
+   부호만 쓰므로 압축은 생략 (26.4.1 서버의 네더 화석과 대조, 2026-12-23). 1.17 이하는 대조하지 않아 예전 계산 그대로 */
+int g_netherRaw = 1;
 void sampleNetherNoiseColumn(BlendedNoise* base3dNoise, int cellX, int cellZ, int colYMin, int colYMax, double column[]) {
     const int minY = 0;
     const int cellWidth = 1 << 2;
@@ -771,7 +776,7 @@ void sampleNetherNoiseColumn(BlendedNoise* base3dNoise, int cellX, int cellZ, in
     for (int i = colYMin; i <= colYMax; ++i) {
         int idx = i - colYMin;
         int y = minY + i * cellHeight;
-        double finalDensity = sampleNetherFinalDensity(base3dNoise, x, y, z);
+        double finalDensity = g_netherRaw ? slideNetherLike(sampleBase3dNoise(base3dNoise, x, y, z), 0, 128, y) : sampleNetherFinalDensity(base3dNoise, x, y, z);
         column[idx] = finalDensity;
     }
 }

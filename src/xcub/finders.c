@@ -1960,6 +1960,13 @@ int isViableStructurePos(int structureType, Generator *g, int x, int z, uint32_t
             if (g->mc >= MC_1_19_2)
                 sampleY = 33 >> 2; // nether biomes don't actually vary in Y
         }
+        else if (g->mc >= MC_1_18 && structureType == Nether_Fossil)
+        {   // 화석이 놓일 바로 그 칸의 바이옴 (26.4.1 서버와 대조, 2026-12-23)
+            StructureVariant sv;
+            getVariant(&sv, Nether_Fossil, g->mc, g->seed, chunkX*16, chunkZ*16, -1);
+            sampleX = (chunkX*16 + sv.x) >> 2;
+            sampleZ = (chunkZ*16 + sv.z) >> 2;
+        }
         else
         {
             sampleX = (chunkX * 4) + 2;
@@ -2435,6 +2442,7 @@ int isViableNetherFossilTerrain(int cx, int cz, StructureVariant *sv, BlendedNoi
     const int colYMax = 16;
     const int colCount = colYMax - colYMin + 1;
 
+    extern int g_netherRaw; g_netherRaw = mc >= MC_1_18;
     double ds00[colCount];
     double ds01[colCount];
     double ds10[colCount];

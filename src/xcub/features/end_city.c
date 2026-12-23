@@ -187,7 +187,7 @@ int genBridge(EndCityPieceEnv *env, Piece *current, int depth)
     {
         int x = -8 + nextInt(env->rng, 8);
         int z = -70 + nextInt(env->rng, 10);
-        base = addEndCityPiece(env, base, rot, x, y, z, END_SHIP);
+        addEndCityPiece(env, base, rot, x, y, z, END_SHIP);   /* 다음 다리 끝은 배가 아니라 다리에 이어짐 (게임과 같게, 2026-12-23) */
         *env->ship = 1;
     }
     else
