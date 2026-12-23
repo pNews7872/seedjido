@@ -265,8 +265,12 @@ body.mapfull .mapstage { position: fixed; inset: 0; z-index: 60; height: auto; m
 .pop .coord:hover { background: var(--psoft2); border-color: var(--dmaind, #7bc47f); }
 .pop .coord .sep { color: var(--pmut); } .pop .coord .cpi { color: var(--pmut); font-size: 11px; margin-left: 2px; }
 .pop .cobox { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
+.pop .cobox .ctp, .pop .cobox.tp .cxyz { display: none; } .pop .cobox.tp .ctp { display: inline; } .pop .cxyz { display: inline-flex; gap: 6px; }
+.pop .tpb svg { display: block; margin: auto; transition: transform .35s; } .pop .tpb[aria-pressed="true"] svg { transform: rotate(180deg); }
+.pop .tpb[aria-pressed="true"] { background: var(--dmaind, var(--accent)); border-color: transparent; color: #fff; }
+@media (prefers-reduced-motion: reduce) { .pop .tpb svg { transition: none; } }
 .pop .tpb { flex: none; width: 28px; height: 28px; margin: 2px 0 4px; padding: 0; border: 1px solid var(--pline); border-radius: 7px; background: var(--psoft); color: var(--pfg); font: 700 14px ui-monospace, Menlo, monospace; cursor: pointer; transition: background .15s, border-color .15s; }
-.pop .tpb:hover { background: var(--psoft2); border-color: var(--dmaind, #7bc47f); } .pop .tpb.ok { border-color: #49b265; color: var(--pok); } .pop .tpb.fail { border-color: #d9534a; }
+.pop .tpb[aria-pressed="false"]:hover { background: var(--psoft2); border-color: var(--dmaind, #7bc47f); }
 .pop .coord.ok { border-color: #49b265; color: var(--pok); } .pop .ynote { display: block; font-size: 11.5px; }
 .pop .x { position: absolute; top: 4px; right: 6px; background: none; border: 0; color: var(--pmut); font-size: 16px; cursor: pointer; padding: 2px 4px; }
 .pop .co { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; line-height: 1.6; }

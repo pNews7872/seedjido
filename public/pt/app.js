@@ -1810,7 +1810,7 @@ function drawMap() {
   }
   if (mapState.pin && mapState.pin.d === mapState.dim) {   // 누른 지점 / 이동한 지점 표시
     const px = (mapState.pin.x + 0.5 - v.x0) / b, py = (mapState.pin.z + 0.5 - v.z0) / b;
-    drawTack(bctx, px, py, mapState.pin.t);
+    drawTack(bctx, px, py, mapState.pin.t, 1.2, true);
   }
   const nice = [16, 32, 64, 128, 256, 512, 1000, 2000, 5000, 10000, 20000, 50000]; let len = nice[0];
   for (const n of nice) if (n / b <= 140) len = n;
@@ -2822,15 +2822,17 @@ function foldNotes(pop) {
   hd.appendChild(q);
 }
 /* 좌표 한 줄: 누르면 복사 */
-function tpCmd(t) { const a = t.split(" "); return "/tp @s " + (a.length === 2 ? [a[0], "~", a[1]] : a).join(" "); }   // X Z만 있으면 높이는 지금 높이 그대로
-function coordBtn(parts, copyTxt) { return `<span class="cobox"><button type="button" class="coord" data-copy="${copyTxt}" title="Clique para copiar">${parts.join('<span class="sep">·</span>')}<span class="cpi" aria-hidden="true">⧉</span></button><button type="button" class="tpb" data-copy="${tpCmd(copyTxt)}" title="Copiar como comando /tp" aria-label="Copiar como comando /tp">/</button></span>`; }
+let coordTp = false; try { coordTp = localStorage.getItem("coordTp") === "1"; } catch (e) {}   // 좌표 칸을 /tp 명령어로 보여 줄지 (모든 창이 같이 쓰고 기억)
+function tpCmd(t) { const a = t.split(" "); return "/tp " + (a.length === 2 ? [a[0], "~", a[1]] : a).join(" "); }   // X Z만 있으면 높이는 지금 높이 그대로
+function coordBtn(parts, copyTxt) { return `<span class="cobox${coordTp ? " tp" : ""}"><button type="button" class="coord" data-copy="${copyTxt}" title="Clique para copiar"><span class="cxyz">${parts.join('<span class="sep">·</span>')}</span><span class="ctp">${tpCmd(copyTxt)}</span><span class="cpi" aria-hidden="true">⧉</span></button><button type="button" class="tpb" aria-pressed="${coordTp}" title="Alternar entre coordenadas e comando /tp" aria-label="Alternar entre coordenadas e comando /tp"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13.3 7A5.4 5.4 0 0 0 3.7 4.7L2.5 6M2.5 2.9V6h3.1M2.7 9a5.4 5.4 0 0 0 9.6 2.3L13.5 10M13.5 13.1V10h-3.1"/></svg></button></span>`; }
 async function copyText(txt) {
   try { await navigator.clipboard.writeText(txt); return true; } catch (e) {
     try { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok; } catch (e2) { return false; } }
 }
 function wireCoord(pop) {
-  for (const b of pop.querySelectorAll(".coord")) b.onclick = async () => { const ok = await copyText(b.dataset.copy); b.classList.add(ok ? "ok" : "fail"); const old = b.dataset.lbl || (b.dataset.lbl = b.innerHTML); b.innerHTML = ok ? "Copiado ✓" : b.dataset.copy; setTimeout(() => { b.classList.remove("ok", "fail"); b.innerHTML = old; }, 1200); };
-  for (const b of pop.querySelectorAll(".tpb")) b.onclick = async () => { const ok = await copyText(b.dataset.copy); b.classList.add(ok ? "ok" : "fail"); b.textContent = ok ? "✓" : "!"; if (!ok) b.title = b.dataset.copy; setTimeout(() => { b.classList.remove("ok", "fail"); b.textContent = "/"; }, 1200); };
+  for (const b of pop.querySelectorAll(".coord")) b.onclick = async () => { const txt = coordTp ? tpCmd(b.dataset.copy) : b.dataset.copy, ok = await copyText(txt); b.classList.add(ok ? "ok" : "fail"); const old = b.dataset.lbl || (b.dataset.lbl = b.innerHTML); b.innerHTML = ok ? "Copiado ✓" : txt; setTimeout(() => { b.classList.remove("ok", "fail"); b.innerHTML = old; }, 1200); };
+  for (const b of pop.querySelectorAll(".tpb")) b.onclick = () => { coordTp = !coordTp; try { localStorage.setItem("coordTp", coordTp ? "1" : "0"); } catch (e) {}
+    for (const c of pop.querySelectorAll(".cobox")) { c.classList.toggle("tp", coordTp); c.querySelector(".tpb").setAttribute("aria-pressed", String(coordTp)); } };
 }
 /* 정보 창 위치: 위쪽(제목줄)을 끌어 옮기면 그 자리를 기억 (지도 크기 비율로). 제목줄을 두 번 누르면 기본 위치로 */
 let POPPOS = null; try { POPPOS = JSON.parse(localStorage.getItem("popPos") || "null"); } catch (e) {}
@@ -3463,12 +3465,12 @@ async function openPlan(st, x, z) {
           <details class="psec phelp"><summary>Ajuda</summary><p><span class="phc">Clique em um ponto de baú para ver o conteúdo. </span>Ligue “Contorno das peças” e clique em uma peça para ver suas informações. O norte (-Z) fica para cima.</p><p>“Vista completa” é uma vista aérea de cima. Só os bastiões são cortados à parte, em uma altura em que baús, lava e blocos de ouro aparecem bem para cada tipo. Escolher uma camada no controle desliga a “Vista completa” e corta todas as peças nessa mesma altura.</p><p>Escolher uma camada remove os blocos acima dessa altura. Blocos quebrados aleatoriamente e decorações como árvores ficam de fora.</p><p>Terreno em volta: para estruturas subterrâneas, um corte na altura escolhida (pedra, cavernas, água, lava); para vilas, o chão visto de cima. O terreno que a estrutura escava ou preenche (a adaptação de terreno do jogo) está incluído.</p><p>Onde as estruturas se sobrepõem, a de cima fica translúcida para mostrar a de baixo.</p></details>
         </div></div>`;
     document.body.appendChild(box);
-    box.querySelector(".px").onclick = () => { box.classList.remove("on"); PLAN.on = false; };
+    box.querySelector(".px").onclick = () => { box.classList.remove("on"); PLAN.on = false; planJobStop(); };
     box.querySelectorAll(".pz").forEach(b => b.onclick = () => { PLAN.s *= +b.dataset.z; drawPlan(); });
     box.querySelector(".pfit").onclick = () => { PLAN.s = 0; PLAN.cx = PLAN.box[0] + PLAN.ext[0] / 2; PLAN.cz = PLAN.box[1] + PLAN.ext[1] / 2; drawPlan(); };
     box.querySelector(".pdx").onclick = () => planDetail(null);
     box.querySelector(".pgrp").onchange = e => { const all = PLAN.allMembers || []; PLAN.showSet = new Set(e.target.checked ? all.map((m, i) => i) : [0]); try { localStorage.setItem("planGrp", e.target.checked ? "1" : "0"); } catch (x) {} planDetail(null); planSetup(); };
-    box.querySelector(".py").oninput = () => { box.querySelector(".pall").checked = false; drawPlan(); };
+    let pyRaf = 0; box.querySelector(".py").oninput = () => { box.querySelector(".pall").checked = false; if (!pyRaf) pyRaf = requestAnimationFrame(() => { pyRaf = 0; drawPlan(); }); };   // 막대를 빨리 끌어도 화면 한 번에 한 번만 그림
     box.querySelector(".pall").onchange = drawPlan; box.querySelector(".pol").onchange = () => { drawPlan(); planLegend(); }; box.querySelector(".pic").checked = localStorage.getItem("planIcon") === "1"; box.querySelector(".plb").checked = localStorage.getItem("planLbl") !== "0"; box.querySelector(".plb").onchange = e => { try { localStorage.setItem("planLbl", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pter").checked = localStorage.getItem("planTerr") === "1"; box.querySelector(".pter").onchange = e => { try { localStorage.setItem("planTerr", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pic").onchange = e => { try { localStorage.setItem("planIcon", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); };
     const cv = box.querySelector("canvas"), pts = new Map();
     let drag = null, moved = false, pinch = 0;
@@ -3533,7 +3535,7 @@ function planSetup() {
   PLAN.tops = PLAN.topsBy[st] || null;
   for (const p of full) if (p.el.t !== "f") { x0 = Math.min(x0, p.bb[0]); x1 = Math.max(x1, p.bb[3]); z0 = Math.min(z0, p.bb[2]); z1 = Math.max(z1, p.bb[5]); }
   const MG = 32; x0 -= MG; z0 -= MG; x1 += MG; z1 += MG;   // 주변 지형용 여유
-  PLAN.all = full.filter(p => p.el.t !== "f"); PLAN.full = full; PLAN.members = members; PLAN.box = [x0, z0]; PLAN.terr = {}; PLAN.surf = null;
+  PLAN.all = full.filter(p => p.el.t !== "f"); PLAN.full = full; PLAN.members = members; PLAN.box = [x0, z0]; planJobStop();
   Object.assign(PLAN, { st, pcs, chests: chests.map(c => { let y = c.y !== undefined ? +c.y : 0;
     if (c.y === undefined && all[c._m]) { const q = all[c._m].pcs.filter(q => c.x >= q.bb[0] && c.x <= q.bb[3] && c.z >= q.bb[2] && c.z <= q.bb[5]).sort((a, b) => (a.bb[3] - a.bb[0]) * (a.bb[5] - a.bb[2]) - (b.bb[3] - b.bb[0]) * (b.bb[5] - b.bb[2]))[0]; if (q) y = q.bb[1] + (all[c._m].st === 15 ? 0 : 1); }   // 폐광 수레 상자 높이는 통로 바닥, 지하 요새는 바닥 위
     return { ...c, y }; }), cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, s: 0, sel: -1, hov: -1, selPiece: null, ext: [x1 - x0 + 1, z1 - z0 + 1] });
@@ -3748,34 +3750,65 @@ function biomeGround(id) {
 }
 // 게임처럼 구조물이 주변 땅을 다듬은 결과를 반영 (마을 beard_thin, 고대 도시 beard_box, 시련의 회당 encapsulate)
 // gld = 조각 바닥에서 땅 높이까지. 단단한 조각은 모두 시작 조각의 땅 높이를 따르므로 0이나 음수일 수 있음 (|| 1로 쓰면 안 됨)
-function planBeard(on) {
-  if (!on || mapState.dim !== 0) { hoverEx.beard_set(0, 0, 0, 0, 0); return; }
+function planBeard() {
   const TY = { 5: 2, 13: 3, 25: 4 }, rig = [], jn = [];
   for (const m of PLAN.allMembers) { if (!TY[m.st]) continue; const g0 = m.pcs[0].bb[1] + 1;
     for (const p of m.pcs) {
       const soft = p.el.pr === "t" || (ED && m.st === 5 && (p.el.t === "f" || /streets|terminators/.test(p.el.l || "")));   // 땅을 따라가는 길은 땅을 다듬지 않음
       if (!soft) rig.push(...p.bb, p.gld ?? (m.st === 13 ? g0 - p.bb[1] : 1), TY[m.st]);
       for (const j of p.jn || []) jn.push(...j); } }
-  const a = hoverEx.malloc(rig.length * 4 + 4), b = hoverEx.malloc(jn.length * 4 + 4);
-  new Int32Array(hoverEx.memory.buffer, a, rig.length).set(rig); new Int32Array(hoverEx.memory.buffer, b, jn.length).set(jn);
-  hoverEx.beard_set(a, rig.length / 8, b, jn.length / 3, 0); hoverEx.free(a); hoverEx.free(b);
+  return [rig, jn];
 }
-function planTerrain() {
+// 평면도 주변 지형 계산은 따로 도는 일꾼이 맡음 (화면이 멈추지 않게). 엔진은 256칸 타일을 옮길 때마다 동굴을 다시 계산하므로,
+// 높이마다 부르지 않고 타일 하나에서 필요한 높이를 모두 계산한 뒤 다음 타일로 넘어감
+function planWorker() {
+  onmessage = async ev => {
+    const d = ev.data, w = wasiImports(), ex = w.bind((await WebAssembly.instantiate(d.module, w.imp)).exports), [x0, z0] = d.box, [W, H] = d.ext, N = W * H;
+    ex.set_mcv(d.mcv); ex.set_ed(d.ed); ex.set_seed_dim(d.lo, d.hi, ex.mc_wd(), 0);
+    const put = v => { const p = ex.malloc(v.length * 4 + 4); new Int32Array(ex.memory.buffer, p, v.length).set(v); return p; };
+    ex.beard_set(put(d.rig), d.rig.length / 8, put(d.jn), d.jn.length / 3, 0);
+    const tiles = []; for (let tz = Math.floor(z0 / 256) * 256; tz < z0 + H; tz += 256) for (let tx = Math.floor(x0 / 256) * 256; tx < x0 + W; tx += 256)
+      tiles.push([Math.max(tx, x0), Math.max(tz, z0), Math.min(tx + 256, x0 + W), Math.min(tz + 256, z0 + H)]);
+    if (d.vil) {   // 마을: 땅 높이. 협곡·동굴 입구로 뚫린 곳은 바닥까지 내려감. kind: 0 땅, 1 물, 2 용암, 3 파인 바닥
+      const hp = ex.malloc(N * 2), wp = ex.malloc(N), q = ex.malloc(4); ex.surf_area(x0, z0, W, H, hp, wp);
+      const hy = new Int16Array(ex.memory.buffer, hp, N).slice(), kind = new Uint8Array(ex.memory.buffer, wp, N).slice(), deep = new Uint8Array(N), id = new Int16Array(N).fill(-1);
+      const at = (x, y, z) => { ex.slice_area(x, z, 1, 1, y, q); return new Uint8Array(ex.memory.buffer, q, 1)[0]; };   // 0 땅, 1 공기, 2 물, 3 용암
+      for (const [ax, az, bx, bz] of tiles) for (let z = az; z < bz; z++) for (let x = ax; x < bx; x++) { const k = (z - z0) * W + x - x0;
+        if (!kind[k]) { const top = hy[k]; let y = top - 1, v = at(x, y, z); while (v === 1 && y > -60) v = at(x, --y, z);
+          if (y < top - 1) { hy[k] = y + 1; kind[k] = v === 2 ? 1 : v === 3 ? 2 : 3; } }
+        if (kind[k] === 1 && !((x - x0) & 1) && !((z - z0) & 1)) { let n = 1; while (n < 14 && at(x, hy[k] - 1 - n, z) === 2) n++; deep[k] = n; } }   // 물 깊이는 두 칸마다
+      for (let k = 0; k < N; k++) if (!kind[k]) id[k] = ex.biome_at(x0 + k % W, z0 + (k / W | 0), hy[k]);
+      postMessage({ hy, kind, deep, id }, [hy.buffer, kind.buffer, deep.buffer, id.buffer]);
+    } else {   // 땅속 구조물: 높이마다 한 장씩. 지금 보는 높이에 필요한 것부터 보내고, 막대로 고를 수 있는 나머지를 이어서 계산
+      const p = ex.malloc(256 * 256), seen = new Set();
+      for (const [hi, lo] of d.runs) { const L = {}; for (let y = hi; y >= lo; y--) if (!seen.has(y)) { seen.add(y); L[y] = new Uint8Array(N); }
+        for (const [ax, az, bx, bz] of tiles) { const w1 = bx - ax, h1 = bz - az;
+          for (const y in L) { ex.slice_area(ax, az, w1, h1, +y, p); const s = new Uint8Array(ex.memory.buffer, p, w1 * h1), o = L[y]; for (let j = 0; j < h1; j++) o.set(s.subarray(j * w1, j * w1 + w1), (az - z0 + j) * W + ax - x0); } }
+        postMessage({ layers: L }, Object.values(L).map(v => v.buffer)); }
+    }
+  };
+}
+let planWorkURL = "";
+function planJobStop() { if (PLAN.job) PLAN.job.terminate(); PLAN.job = PLAN.vol = PLAN.ground = PLAN.terrLast = null; PLAN.terrWait = false; PLAN.terr = {}; PLAN.surf = null; }
+function planJob() {
+  const P = PLAN, [rig, jn] = planBeard(), yr = $("planBox").querySelector(".py"), y = planFloor() === null ? P.repY : planFloor(), low = v => Math.max(-64, v - SLICE_DEEP);
+  if (!planWorkURL) planWorkURL = URL.createObjectURL(new Blob([wasiImports + "\n(" + planWorker + ")();"], { type: "text/javascript" }));
+  const w = P.job = new Worker(planWorkURL), end = () => { w.terminate(); P.terrWait = false; if (P.on) drawPlan(); }; P.vol = {};
+  const runs = P.st === 5 ? [] : [[y, low(y)], [Math.max(+yr.max, P.repY), low(Math.min(+yr.min, P.repY))]]; let left = runs.length;
+  w.onerror = () => { if (P.job === w) end(); };
+  w.onmessage = e => { if (P.job !== w) return; if (e.data.layers) { Object.assign(P.vol, e.data.layers); left--; } else { P.ground = e.data; left = 0; } if (left <= 0) end(); else if (P.on) drawPlan(); };
+  w.postMessage({ module: wasmModule, mcv: MCV, ed: ED, lo: mapState.lo, hi: mapState.hi, rig, jn, box: P.box, ext: P.ext, vil: P.st === 5, runs });
+}
+const SLICE_DEEP = 9;   // 동굴 바닥을 찾아 내려가는 칸 수
+function planTerrain() {   // 아직 계산 중이면 직전에 그린 지형을 그대로 보여 주고, 끝나면 일꾼이 다시 그리게 함
   const P = PLAN; if (P.st0 === 27 || mapState.dim !== 0) return null;   // 지하 요새는 높이를 정확히 몰라서 지형 단면을 그리지 않음
-  const y = planFloor() === null ? P.repY : planFloor(), old = P.st === 5 ? P.surf : P.terr[y];
-  if (old) return old;
-  hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
-  planBeard(true);
-  try { return P.st === 5 ? (P.surf = planSurface()) : (P.terr[y] = planSlice(y)); } finally { planBeard(false); }
+  if (!P.job) { P.terrWait = true; planJob(); }
+  if (P.st === 5) { if (!P.surf && P.ground) P.surf = planSurface(P.ground); return P.surf; }
+  const y = planFloor() === null ? P.repY : planFloor();
+  if (!P.terr[y] && P.vol[y] && P.vol[Math.max(-64, y - SLICE_DEEP)]) P.terr[y] = planSlice(y);
+  P.terrWait = !P.terr[y];
+  return P.terr[y] ? (P.terrLast = P.terr[y]) : P.terrLast;
 }
-// 범위 안의 칸을 엔진의 256칸 타일 순서로 돎 (타일을 오가면 동굴을 다시 계산해서 느려짐)
-function planCells(fn) {
-  const W = PLAN.ext[0], H = PLAN.ext[1], [x0, z0] = PLAN.box;
-  for (let tz = Math.floor(z0 / 256) * 256; tz < z0 + H; tz += 256) for (let tx = Math.floor(x0 / 256) * 256; tx < x0 + W; tx += 256)
-    for (let z = Math.max(tz, z0); z < Math.min(tz + 256, z0 + H); z++) for (let x = Math.max(tx, x0); x < Math.min(tx + 256, x0 + W); x++) fn(x, z, (z - z0) * W + x - x0);
-}
-// 한 칸이 무엇인지: 0 땅, 1 공기, 2 물, 3 용암
-function planBlockAt() { const q = hoverEx.malloc(4), at = (x, y, z) => { hoverEx.slice_area(x, z, 1, 1, y, q); return new Uint8Array(hoverEx.memory.buffer, q, 1)[0]; }; at.end = () => hoverEx.free(q); return at; }
 const cellNoise = (x, z) => { let h = Math.imul(x, 374761393) ^ Math.imul(z, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) & 255) / 255 - 0.5; };   // 칸마다 정해진 -0.5~0.5
 function planPaint(col) {   // col(x, z, k) → [r, g, b]
   const W = PLAN.ext[0], H = PLAN.ext[1], cv = document.createElement("canvas"); cv.width = W; cv.height = H;
@@ -3793,21 +3826,9 @@ function boxBlur(a, W, H, r) {   // 가로·세로로 한 번씩 평균 (가장�
   return s;
 }
 // 마을: 땅을 위에서 본 모습. 협곡·동굴 입구로 뚫린 곳은 그 바닥까지 내려가서 그림
-function planSurface() {
-  const W = PLAN.ext[0], H = PLAN.ext[1], [x0, z0] = PLAN.box;
-  const hp = hoverEx.malloc(W * H * 2), wp = hoverEx.malloc(W * H);
-  hoverEx.surf_area(x0, z0, W, H, hp, wp);
-  const hy = new Int16Array(hoverEx.memory.buffer, hp, W * H).slice(), kind = new Uint8Array(hoverEx.memory.buffer, wp, W * H).slice();   // kind: 0 땅, 1 물, 2 용암, 3 파인 바닥
-  hoverEx.free(hp); hoverEx.free(wp);
-  const deep = new Uint8Array(W * H), at = planBlockAt(), bio = {}, id = new Int16Array(W * H).fill(-1);
-  planCells((x, z, k) => {
-    if (!kind[k]) { const top = hy[k]; let y = top - 1, v = at(x, y, z);
-      while (v === 1 && y > -60) v = at(x, --y, z);
-      if (y < top - 1) { hy[k] = y + 1; kind[k] = v === 2 ? 1 : v === 3 ? 2 : 3; } }
-    if (kind[k] === 1 && !((x - x0) & 1) && !((z - z0) & 1)) { let n = 1; while (n < 14 && at(x, hy[k] - 1 - n, z) === 2) n++; deep[k] = n; }   // 물 깊이는 두 칸마다
-  });
-  at.end();
-  for (let k = 0; k < W * H; k++) if (kind[k] === 0) { const b = hoverEx.biome_at(x0 + k % W, z0 + (k / W | 0), hy[k]); id[k] = b; if (!bio[b]) bio[b] = biomeGround(b); }
+function planSurface({ hy, kind, deep, id }) {
+  const W = PLAN.ext[0], H = PLAN.ext[1], [x0, z0] = PLAN.box, bio = {};
+  for (const b of new Set(id)) if (b >= 0) bio[b] = biomeGround(b);
   PLAN.surfY = hy;
   const sm = boxBlur(hy, W, H, 2), wide = boxBlur(hy, W, H, 9);
   let lo = 1e9, hi = -1e9; for (const v of hy) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
@@ -3825,12 +3846,8 @@ function planSurface() {
 }
 // 땅속 구조물: 높이 y에서 가로로 자른 모습. 동굴은 아래로 보이는 바닥까지 깊이에 따라 어둡게
 function planSlice(y) {
-  const W = PLAN.ext[0], H = PLAN.ext[1], [x0, z0] = PLAN.box, bp = hoverEx.malloc(W * H);
-  hoverEx.slice_area(x0, z0, W, H, y, bp);
-  const u = new Uint8Array(hoverEx.memory.buffer, bp, W * H).slice(); hoverEx.free(bp);
-  const dep = new Uint8Array(W * H), low = new Uint8Array(W * H).fill(1), at = planBlockAt(), MAX = 9;
-  planCells((x, z, k) => { if (u[k] !== 1) return; let n = 1, v = 1; while (n <= MAX && y - n >= -64 && (v = at(x, y - n, z)) === 1) n++; dep[k] = n; low[k] = v; });
-  at.end();
+  const W = PLAN.ext[0], H = PLAN.ext[1], [x0, z0] = PLAN.box, V = PLAN.vol, u = V[y], dep = new Uint8Array(W * H), low = new Uint8Array(W * H).fill(1), MAX = SLICE_DEEP;
+  for (let k = 0; k < W * H; k++) if (u[k] === 1) { let n = 1, v = 1; while (n <= MAX && y - n >= -64 && (v = V[y - n][k]) === 1) n++; dep[k] = n; low[k] = v; }
   const t = Math.max(0, Math.min(1, y / 8)), rock = [62 + 42 * t, 58 + 40 * t, 58 + 34 * t], WA = [52, 104, 196], LA = [216, 96, 32];   // 심층암 → 돌
   return planPaint((x, z, k) => {
     const wx = x0 + x, wz = z0 + z, nz = cellNoise(wx, wz), L = x > 0 ? u[k - 1] : u[k], R = x < W - 1 ? u[k + 1] : u[k], U = z > 0 ? u[k - W] : u[k], D = z < H - 1 ? u[k + W] : u[k];
@@ -3880,6 +3897,7 @@ function drawPlan() {
     let t = null; try { t = planTerrain(); } catch (e) {}
     if (t) { g.imageSmoothingEnabled = false; g.drawImage(t, sx(PLAN.box[0]), sz(PLAN.box[1]), PLAN.ext[0] * PLAN.s, PLAN.ext[1] * PLAN.s); }
     if (PLAN.st !== 5 && PLAN.st0 !== 27 && mapState.dim === 0) $("planBox").querySelector(".pyv").textContent = "Corte do terreno Y " + (fy === null ? PLAN.repY : fy);
+    if (PLAN.terrWait) { const v = $("planBox").querySelector(".pyv"); v.textContent += (v.textContent ? " · " : "") + "Calculando…"; }
   }
   for (const p of [...PLAN.pcs].filter(p => p._st === 27 || p._st === 18).sort((a, b) => a.bb[1] - b.bb[1])) {   // 지하 요새·네더 요새: 블록 그림이 없어서 방 종류별 색 칸
     const a = sx(p.bb[0]), b2 = sz(p.bb[2]), ww = (p.bb[3] - p.bb[0] + 1) * PLAN.s, hh = (p.bb[5] - p.bb[2] + 1) * PLAN.s;
@@ -4125,7 +4143,7 @@ function edNote(st, hit) {
 let popHit = null;
 function closePop() { const had = popHit && (popHit.st >= 0 || popHit.st === -2); $("pop").style.display = "none"; $("pop").classList.remove("small"); popHit = null; if (had) scheduleDraw(); }   // 설명만 닫음: 빨간 점은 새 자리를 누르거나 시드·차원을 바꿀 때까지 남김
 // 압정: 바늘 끝이 정확히 누른 칸을 찌르고, 머리는 오른쪽 위로 비스듬히. 꽂힐 때 위에서 톡 떨어지는 모션
-function drawTack(g, px, py, t0, s = 1) {
+function drawTack(g, px, py, t0, s = 1, edge = false) {   // edge: 배경색에 묻히지 않게 흰 테두리와 그 바깥의 얇은 검은 선
   let k = 1; if (t0) { k = Math.min(1, (performance.now() - t0) / 260); if (k < 1) requestAnimationFrame(() => scheduleDraw()); }
   const e = 1 - Math.pow(1 - k, 3), lift = (1 - e) * 14, bounce = k < 1 ? Math.sin(e * Math.PI) * 0.06 : 0;
   g.save(); g.translate(px, py); g.scale(s, s);
@@ -4133,6 +4151,9 @@ function drawTack(g, px, py, t0, s = 1) {
   g.save(); g.globalAlpha = 0.28 * (0.4 + 0.6 * e); g.fillStyle = "#000"; g.filter = "blur(1.5px)";
   g.beginPath(); g.ellipse(7 + lift * 0.3, 2, 6.5, 2.6, -0.35, 0, Math.PI * 2); g.fill(); g.restore();
   g.rotate(0.45); g.translate(0, -lift); g.scale(1 + bounce, 1 - bounce);
+  if (edge) { g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -8.5); g.rect(-3.3, -16.5, 6.6, 6.8);
+    for (const [y, rx, ry] of [[-9.2, 6.2, 2.2], [-9.9, 6.2, 2.2], [-16.6, 5.4, 2.1], [-17.4, 5.4, 2.1]]) { g.moveTo(rx, y); g.ellipse(0, y, rx, ry, 0, 0, Math.PI * 2); }
+    g.lineCap = g.lineJoin = "round"; g.strokeStyle = "#14181a"; g.lineWidth = 5.2; g.stroke(); g.strokeStyle = "#fff"; g.lineWidth = 3.6; g.stroke(); }
   // 바늘
   g.lineCap = "round"; g.strokeStyle = "#c9ced3"; g.lineWidth = 1.6; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -8.5); g.stroke();
   g.strokeStyle = "rgba(0,0,0,.35)"; g.lineWidth = 0.6; g.beginPath(); g.moveTo(0.6, -1); g.lineTo(0.6, -8.5); g.stroke();
@@ -4222,17 +4243,17 @@ const endPointer = (e) => {
   if (wasTap) {
     const r = big.getBoundingClientRect(); const px = e.clientX - r.left, py = e.clientY - r.top;
     const hit = findHit(px, py), memo = (mapState.memoHits || []).find(h => px >= h.x0 && px <= h.x1 && py >= h.y0 && py <= h.y1);
-    const mouse = e.pointerType === "mouse", right = mouse && e.button === 2;
-    if (right) { popWasOpen = false; closePop(); showInfoAt(px, py, false);   // 마우스 오른쪽: 압정 꽂기
+    const mouse = e.pointerType === "mouse", icon = hit && hit.st !== undefined;
+    if (mouse && e.button !== 2 && !icon && !memo) { popWasOpen = false; closePop(); showInfoAt(px, py, false);   // 마우스 왼쪽, 빈 곳: 압정 꽂기 (아이콘·메모지는 아래에서 정보 열기)
       if (mapState.loaded && !v3.on) { const v = viewRect(); openPointPop(Math.floor(v.x0 + px * mapState.bpp), Math.floor(v.z0 + py * mapState.bpp), px, py); } return; }
     if (memo && !(hit && hit.st !== undefined)) { popWasOpen = false; $("tip").style.display = "none"; openMemoPop(memo.i, px, py); return; }   // 메모지: 정보·이름 고치기
-    if (popWasOpen) { popWasOpen = false; if (!(hit && hit.st !== undefined)) { closePop(); return; } }   // 설명 창이 떠 있었으면 빈 곳은 닫기만, 다른 구조물은 그 설명으로 바꿈
+    if (popWasOpen) { popWasOpen = false; if (!icon) { closePop(); if (mouse) clearPin(); return; } }   // 설명 창이 떠 있었으면 빈 곳은 닫기만, 다른 구조물은 그 설명으로 바꿈
     if (!mouse && hit && hit.st !== undefined) {   // 손가락: 아이콘이 붙어 있으면 근처 아이콘 목록에서 고르기
       const seen = new Set(), near = [];
       for (const h of mapState.hits || []) { if (h.st === undefined || Math.hypot(h.px - px, h.py - py) > h.r + 8) continue; const k = h.st + ":" + h.x + ":" + h.z; if (seen.has(k)) continue; seen.add(k); near.push(h); }
       if (near.length > 1) { near.sort((a, b) => Math.hypot(a.px - px, a.py - py) - Math.hypot(b.px - px, b.py - py)); $("tip").style.display = "none"; openPickPop(near, px, py); return; } }
     if (hit && hit.st !== undefined) { $("tip").style.display = "none"; openPop(hit, px, py); }
-    else if (mouse) { closePop(); }   // 마우스 왼쪽 빈 곳: 지도 옮기기만 (압정은 오른쪽 클릭)
+    else if (mouse) { closePop(); clearPin(); }   // 마우스 오른쪽, 빈 곳: 창과 압정 치우기
     else {
       closePop(); showInfoAt(px, py, e.pointerType !== "mouse");
       if (mapState.loaded && !v3.on) { const v = viewRect(); openPointPop(Math.floor(v.x0 + px * mapState.bpp), Math.floor(v.z0 + py * mapState.bpp), px, py); }
@@ -4291,8 +4312,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.42.0";
+const SITE_VER = "1.42.1";
 const CHANGELOG = [
+  ["1.42.1", "2026-12-23", ["Corrigido o travamento das plantas ao ajustar a altura (o terreno em volta agora é calculado antes, em segundo plano)", "Cliques do mapa alterados: clique esquerdo em um espaço vazio para colocar um alfinete, clique direito para fechar a janela (estruturas e bilhetes abrem com os dois botões)", "O botão ao lado das coordenadas agora as troca por um comando /tp (clique nele para copiar; a escolha fica guardada)", "O alfinete do mapa agora tem contorno branco e é maior, para aparecer bem sobre qualquer cor de bioma"]],
   ["1.42.0", "2026-12-23", ["Adicionado o conteúdo dos baús de Acampamentos Abandonados, Pirâmides da Selva e Naufrágios no Bedrock 26.71 (dos baús abertos em um servidor, todos os 155 de acampamentos e 58 de pirâmides conferem, e 147 de 152 de naufrágios)", "Corrigido: Naufrágios encalhados na praia mostravam o tipo errado no Bedrock (todos os 47 navios conferem)", "Corrigido: em casos raros faltava um Acampamento Abandonado no mapa do Bedrock", "Adicionados os três tipos de baú do Bedrock ao guia de baús e ao registro de precisão", "Adicionado o conteúdo dos baús de masmorra no Java 26.4 (1.409 de 1.422 baús das masmorras encontradas em 8 mundos conferem)", "Corrigido: algumas masmorras do Java mostravam a criatura errada no gerador (899 de 906 conferem)", "Adicionados os baús de masmorra do Java ao guia de baús e ao registro de precisão", "Corrigidos a posição e o conteúdo dos baús de Fortalezas do Nether, Fortalezas, Pirâmides do Deserto e Portais em Ruínas no Java 26.4 (comparado com o servidor oficial em 10 seeds novas: todos os 980 de Fortalezas do Nether, 16 de Pirâmides do Deserto e 761 de portais conferem)", "Os baús das Fortalezas no Java agora mostram a altura, e os que podem estar errados por se sobrepor a uma mina ou parecido são marcados (todos os 315 baús em mundos 26.4 conferem em posição, 295 em conteúdo)", "Corrigidos alguns encantamentos de livros e equipamentos nos baús do Java 26.4", "Corrigido: em casos raros faltava parte de uma Cidade do End no Java (todos os 803 baús em 10 seeds novas conferem)", "Corrigido: o mapa do Java mostrava Portais em Ruínas que não existem", "Melhorada a precisão dos baús de Postos Avançados de Saqueadores e Naufrágios no Java", "Melhoria da precisão dos baús em carrinho das minas no Java: agora com cavernas, água e minas sobrepostas (254 → 321 de 331 baús conferem em 7 mundos da 26.4)", "Correção da posição dos fósseis do Nether no Java (todos os 4.352 de 6 seeds novas conferem)", "Correção da posição dos fósseis da superfície no Java (todos os 53 de 8 mundos da 26.4 conferem)", "Melhoria da precisão dos geradores de aranha de caverna e da altura das minas dos ermos no Java", "Adicionados botões para mostrar ou ocultar baús, barris, vasos e ejetores nas plantas", "Adicionadas as coordenadas e a altura sob o mouse nas plantas", "O guia de cores das plantas agora usa contornos e só aparece com o contorno das peças ativado", "Corrigido o problema em que corredores, cruzamentos e salas de recompensa das câmaras de provação apareciam todos com a cor das salas", "Melhorada a precisão do terreno em volta nas plantas: ravinas e entradas de cavernas perto das vilas e o solo moldado pelas estruturas (conferem 164.561 de 164.639 blocos em 7 vilas de uma seed nova do Java 26.4)", "Melhorada a precisão do terreno em volta das vilas e cidades ancestrais no Bedrock 26.71", "Adicionados sombreamento das encostas, profundidade da água e chão das cavernas ao terreno em volta", "Adicionado um botão para copiar as coordenadas como comando /tp na janela de informações do mapa", "Melhorado o painel de ligação ao jogo e corrigido o problema em que alguns botões continuavam visíveis no Bedrock", "O ícone do Fóssil agora é o mesmo do Fóssil do Nether", "Aumentada a largura da descrição abaixo do título e da introdução"]],
   ["1.41.0", "2026-12-23", ["Adicionado o conteúdo dos baús dos portais em ruínas no Bedrock 26.71 (conferem 350 de 359 na Superfície e 55 de 59 no Nether)", "Adicionada a altura dos portais em ruínas no Bedrock 26.71 (conferem 349 de 359 na Superfície e os 59 do Nether)", "Adicionada a quantidade de obsidiana que falta para acender um portal em ruínas no Bedrock 26.71, também como condição de speedrun (conferem 59 de 73 em 2 seeds novas; 49 de 54 sem os 19 marcados como aproximados)", "Descoberto como o Bedrock molda o chão e as cavernas do Nether, e incluído no registro de precisão", "Corrigido: portais em ruínas da Superfície no Bedrock mostravam altura e quantidade de obsidiana calculadas do jeito do Java"]],
   ["1.40.0", "2026-12-23", ["Adicionadas as plantas dos bastiões em ruínas do Bedrock 26.71 (as 5.731 peças de 88 bastiões de 2 seeds conferem)", "Adicionado o conteúdo dos baús dos bastiões em ruínas no Bedrock 26.71 (os 663 baús conferem em posição, e os 663 esvaziados conferem também em conteúdo)", "Adicionados os bastiões em ruínas do Bedrock ao guia de saque e ao registro de precisão"]],
