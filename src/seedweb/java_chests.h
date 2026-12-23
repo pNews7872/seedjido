@@ -7,7 +7,7 @@ static void jcSeed(RandomSource *r, const StructureSaltConfig *s, int cx, int cz
 }
 static int jcBlock(int x, int y, int z) {
     if (!jcBase) return bmsBlockC(x, y, z);
-    ensureTN(); int tx = fdiv(x, 256) * 256, tz = fdiv(z, 256) * 256; if (ccx0 != tx / 4 - 1 || ccz0 != tz / 4 - 1) cornerReset(tx / 4, tz / 4);
+    ensureTN(); int tx = fdiv(x, 256) * 256, tz = fdiv(z, 256) * 256; if (ccx0 != tx / 4 - CCB || ccz0 != tz / 4 - CCB) cornerReset(tx / 4, tz / 4);
     int nc = noCarve; noCarve = 1; int b = blockAt(x, y, z); noCarve = nc; return b;
 }
 /* 구조물 조각을 다 만든 뒤 위아래로 옮기는 양 */

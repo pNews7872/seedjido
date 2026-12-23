@@ -12,3 +12,5 @@ bed_camp
 floor_at
 feat_win
 java_camp
+seed_lo
+seed_hi

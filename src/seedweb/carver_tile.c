@@ -209,6 +209,12 @@ static uint32_t cmtNext(CMT *m) {
     if (m->i >= 624) { for (int k = 0; k < 624; k++) { uint32_t y = (m->s[k] & 0x80000000u) | (m->s[(k + 1) % 624] & 0x7fffffffu); m->s[k] = m->s[(k + 397) % 624] ^ (y >> 1) ^ ((y & 1) ? 0x9908b0dfu : 0); } m->i = 0; }
     uint32_t y = m->s[m->i++]; y ^= y >> 11; y ^= (y << 7) & 0x9d2c5680u; y ^= (y << 15) & 0xefc60000u; y ^= y >> 18; return y;
 }
+/* MT의 처음 n개(200개까지)만: 씨앗 배열을 397 + n칸만 채우면 됨. 대부분 첫 값 몇 개로 탈락하는 자리에서 전체를 만드는 것보다 몇 배 빠름 */
+void mtPeek(uint32_t seed, int n, uint32_t *out) {
+    uint32_t s[600]; s[0] = seed; for (int i = 1; i < 398 + n; i++) s[i] = 1812433253u * (s[i - 1] ^ (s[i - 1] >> 30)) + (uint32_t)i;
+    for (int k = 0; k < n; k++) { uint32_t y = (s[k] & 0x80000000u) | (s[k + 1] & 0x7fffffffu); y = s[k + 397] ^ (y >> 1) ^ ((y & 1) ? 0x9908b0dfu : 0);
+        y ^= y >> 11; y ^= (y << 7) & 0x9d2c5680u; y ^= (y << 15) & 0xefc60000u; out[k] = y ^ (y >> 18); }
+}
 static inline int cmtInt(CMT *m, int n) { return n <= 0 ? 0 : (int)(cmtNext(m) % (uint32_t)n); }
 static inline float cmtF(CMT *m) { return (float)((double)cmtNext(m) * 2.3283064365386963e-10); }
 #define PI32 3.14159265f
@@ -356,7 +362,9 @@ static void bedrock_carve_tile(uint64_t seed64, int x0, int z0, int size) {
     for (int v = 0; v < 2; v++) {
         bcvHeight = HT[v];
         for (int sx = tcx0 - 8; sx <= tcx1 + 8; sx++) for (int sz = tcz0 - 8; sz <= tcz1 + 8; sz++) {
-            bnN = 0; CMT *m = malloc(sizeof(CMT)); cmtSeed(m, seed ^ (uint32_t)(a * sx + b * sz));
+            uint32_t cs0 = seed ^ (uint32_t)(a * sx + b * sz), pk[4]; mtPeek(cs0, 4, pk);
+            if (pk[2] % (pk[1] % (pk[0] % 40 + 1) + 1) == 0 || pk[3] % (uint32_t)SK[v]) continue;   /* bCaveStart의 첫 검사와 같음 */
+            bnN = 0; CMT *m = malloc(sizeof(CMT)); cmtSeed(m, cs0);
             bCaveStart(m, sx, sz, SK[v], HT[v]); free(m);
             for (int i = 0; i < bnN; i++) {
                 const BNode *n = &bnodes[i];
@@ -377,7 +385,7 @@ static void bedrock_carve_tile(uint64_t seed64, int x0, int z0, int size) {
     /* 협곡: 대상 청크마다 주변 출발 청크를 처음부터 다시 걸음 */
     /* 협곡이 시작하는 청크(100곳 중 1곳)는 한 번만 골라 둠. 대상 청크마다 다시 고르면 256칸 구역 하나에 7만 번 */
     int gw = tcx1 - tcx0 + 17, gh = tcz1 - tcz0 + 17; uint8_t *cs = malloc((size_t)gw * gh);
-    for (int i = 0; i < gw; i++) for (int j = 0; j < gh; j++) { CMT q; cmtSeed(&q, seed ^ (uint32_t)(a * (tcx0 - 8 + i) + b * (tcz0 - 8 + j))); cs[i * gh + j] = cmtInt(&q, 100) == 0; }
+    for (int i = 0; i < gw; i++) for (int j = 0; j < gh; j++) { uint32_t k; mtPeek(seed ^ (uint32_t)(a * (tcx0 - 8 + i) + b * (tcz0 - 8 + j)), 1, &k); cs[i * gh + j] = k % 100 == 0; }
     for (int cx = tcx0; cx <= tcx1; cx++) for (int cz = tcz0; cz <= tcz1; cz++) {
         float cX = (float)((16 * cx) | 8), cZ = (float)((16 * cz) | 8);
         for (int sx = cx - 8; sx <= cx + 8; sx++) for (int sz = cz - 8; sz <= cz + 8; sz++) {

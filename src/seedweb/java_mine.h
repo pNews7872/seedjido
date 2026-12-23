@@ -1,7 +1,8 @@
 /* 자바 1.18 이상 폐광의 수레 상자: 게임의 배치 코드(MineshaftPieces)를 청크마다 그대로 흉내 냄 (26.4.1). 2026-12-23
  * 게임은 조각을 놓을 때 그 청크 안의 블록만 보므로, 청크 하나씩 땅(동굴·물 포함)을 읽고 조각을 순서대로 놓으면서 난수를 셈.
  * 넣지 않은 것: 먼저 놓이는 용암 호수·자수정 정동, 종류가 다른(일반↔악지) 폐광끼리 겹친 곳, 방의 입구 */
-enum { JM_NONE, JM_AIR, JM_WATER, JM_LAVA, JM_FULL, JM_PLANK, JM_WOOD, JM_FENCE, JM_CHAIN, JM_THIN };   /* THIN = 레일·거미줄·횃불·생성기 */
+enum { JM_NONE, JM_AIR, JM_WATER, JM_LAVA, JM_FULL, JM_PLANK, JM_WOOD, JM_FENCE, JM_CHAIN, JM_THIN, JM_WEB };   /* THIN = 레일·횃불·생성기, WEB = 거미줄 (던전 판정에서는 단단한 칸) */
+static int jmTileMode = 0;   /* 1이면 지금 잡힌 타일(둘레 포함)의 땅을 바로 씀 (던전용) */
 static int jmOnlySpider, g_jmN, g_jmN0; int g_jmX[256], g_jmY[256], g_jmZ[256];
 static uint8_t jmB[384][16][16];
 #ifdef JM_DEBUG
@@ -13,7 +14,7 @@ __attribute__((export_name("jm_watch"))) uint8_t *jm_watch(int x,int z){jmWX=x;j
 static int jmGet(int x, int y, int z) {   /* 청크 밖이면 공기 */
     if ((x >> 4) != jmX || (z >> 4) != jmZ || y < -63 || y > 319) return JM_AIR;
     uint8_t *b = &jmB[y + 64][z & 15][x & 15];
-    if (!*b) { int t = bmsBlockC(x, y, z); *b = t == B_AIR ? JM_AIR : t == B_WATER ? JM_WATER : t == B_LAVA ? JM_LAVA : JM_FULL; }
+    if (!*b) { int t = jmTileMode ? jdBase(x, y, z) : bmsBlockC(x, y, z); *b = t == B_AIR ? JM_AIR : t == B_WATER ? JM_WATER : t == B_LAVA ? JM_LAVA : JM_FULL; }
     return *b;
 }
 static void jmPut(int x, int y, int z, int v) {   /* placeBlock: 폐광의 나무는 덮지 않음 */
@@ -25,7 +26,7 @@ static int jmSturdy(int b) { return b == JM_FULL || b == JM_PLANK || b == JM_WOO
 static int jmIn(int x, int z) { return (x >> 4) == jmX && (z >> 4) == jmZ; }
 static int jmInterior(int x, int y, int z) {   /* 한 칸 위가 땅(바다 바닥 기준)보다 아래인지 */
     if (!jmIn(x, z) || y + 1 < -63 || y + 1 > 319) return 0;
-    int *h = &jmH[z & 15][x & 15]; if (*h == -9999) *h = oceanFloorWG(x, z);
+    int *h = &jmH[z & 15][x & 15]; if (*h == -9999) *h = jmTileMode && (fdiv(x, 256) * 256 != c3x || fdiv(z, 256) * 256 != c3z) ? surfaceY(x, z) : oceanFloorWG(x, z);
     return y + 1 < *h;
 }
 static int jmBad(const Piece *p) {   /* isInInvalidLocation: 가운데가 깊은 어둠이거나, 청크 안에서 1칸 넓힌 상자의 겉면에 물·용암 */
@@ -71,7 +72,7 @@ static void jmCorridor(Piece *p, int i, RandomSource *r) {
     for (int y = 0; y <= 1; y++) for (int x = 0; x <= 2; x++) for (int z = 0; z <= len; z++) jmS(x, y, z, JM_AIR);
     for (int x = 0; x <= 2; x++) for (int z = 0; z <= len; z++) if (!(absNextFloat(r) > 0.8f)) jmS(x, 2, z, JM_AIR);
     if (spider) for (int y = 0; y <= 1; y++) for (int x = 0; x <= 2; x++) for (int z = 0; z <= len; z++) {
-        if (absNextFloat(r) > 0.6f) continue; int a, b, c; jmW(x, y, z, &a, &b, &c); if (jmInterior(a, b, c)) jmS(x, y, z, JM_THIN); }
+        if (absNextFloat(r) > 0.6f) continue; int a, b, c; jmW(x, y, z, &a, &b, &c); if (jmInterior(a, b, c)) jmS(x, y, z, JM_WEB); }
     for (int s = 0; s < ns; s++) { int z = 2 + s * 5;
         /* 버팀목: 위 세 칸 중 하나라도 비었으면(청크 밖 포함) 없음 */
         if (jmG(0, 3, z) != JM_AIR && jmG(1, 3, z) != JM_AIR && jmG(2, 3, z) != JM_AIR) {
@@ -84,7 +85,7 @@ static void jmCorridor(Piece *p, int i, RandomSource *r) {
         for (int k = 0; k < 8; k++) { int a, b, c; jmW(WX[k], 2, z + WZ[k], &a, &b, &c); if (!jmInterior(a, b, c)) continue;
             if (absNextFloat(r) < (k < 4 ? 0.1f : 0.05f)) { int n = 0; static const int D[6][3] = {{0,-1,0},{0,1,0},{0,0,-1},{0,0,1},{-1,0,0},{1,0,0}};
                 for (int d = 0; d < 6; d++) if (jmIn(a + D[d][0], c + D[d][2]) && jmSturdy(jmGet(a + D[d][0], b + D[d][1], c + D[d][2]))) n++;
-                if (n >= 2) jmPut(a, b, c, JM_THIN); } }
+                if (n >= 2) jmPut(a, b, c, JM_WEB); } }
         if (absNextInt(r, 100) == 0) jmChest(p, i, r, z - 1, 2);
         if (absNextInt(r, 100) == 0) jmChest(p, i, r, z + 1, 0);
         if (spider && !(p->additionalData & 4)) { int a, b, c; jmW(1, 0, z - 1 + absNextInt(r, 3), &a, &b, &c);
@@ -129,7 +130,9 @@ static void jmPlace(JmS *t, int main, RandomSource *r) {
         }
     }
 }
+static int jdTX = 1 << 30, jdTZ;
 static void jcMine(int x, int z, const StructureSaltConfig *s, int n) {
+    jdTX = 1 << 30;   /* 던전용 폐광 목록을 덮어쓰므로 비움 */
     int mesa = 0, scx = x >> 4, scz = z >> 4; if (!n || !mineshaftBiome(scx, scz, &mesa)) return;
     jmLoad(&jmL[0], scx, scz, lootPieces, 1024); jmLN = 1; g_jmN = 0;
     JmS *A = &jmL[0];
@@ -139,7 +142,7 @@ static void jcMine(int x, int z, const StructureSaltConfig *s, int n) {
         jmLoad(&jmL[jmLN], cx, cz, jmPool[jmLN - 1], 512); JmS *t = &jmL[jmLN];
         if (t->x1 >> 4 < A->x0 >> 4 || t->x0 >> 4 > A->x1 >> 4 || t->z1 >> 4 < A->z0 >> 4 || t->z0 >> 4 > A->z1 >> 4) continue; jmLN++; }
     int x0 = A->x0 >> 4, z0 = A->z0 >> 4, x1 = A->x1 >> 4, z1 = A->z1 >> 4;
-    c3Raw = 1; c3x = 1 << 30;
+    c3Raw = 1; c3dirty = 1;
     for (int tz = z0 >> 4; tz <= z1 >> 4; tz++) for (int tx = x0 >> 4; tx <= x1 >> 4; tx++)   /* 지형 캐시가 256칸 단위라 그 순서로 */
     for (int cz = tz * 16; cz < tz * 16 + 16; cz++) for (int cx = tx * 16; cx < tx * 16 + 16; cx++) {
         if (cx < x0 || cx > x1 || cz < z0 || cz > z1) continue;
@@ -172,7 +175,7 @@ static void jcMine(int x, int z, const StructureSaltConfig *s, int n) {
         if (cx == jmWX && cz == jmWZ) memcpy(jmDbg, jmB, sizeof jmB);
 #endif
     }
-    c3Raw = 0; c3x = 1 << 30;
+    c3Raw = 0; c3dirty = 1;
 }
 #ifdef JM_DEBUG
 __attribute__((export_name("jm_sp"))) int jm_sp(int i,int k){return i<0?g_jmN:k==0?g_jmX[i]:k==1?g_jmY[i]:g_jmZ[i];}
@@ -183,4 +186,57 @@ static int jmSpiders(int cx, int cz, const StructureSaltConfig *s) {
     for (int i = 0; i < np && i < 1024; i++) if (pieces[i].type == MS_CORRIDOR && (pieces[i].additionalData >> 1 & 1) && pieces[i].bb1.x >= rx0_ && pieces[i].bb0.x <= rx1_ && pieces[i].bb1.z >= rz0_ && pieces[i].bb0.z <= rz1_) any = 1;
     if (!any || !mineshaftBiome(cx, cz, &mesa) || mineDeep(cx, cz, mineshaftYOffset(np, mesa))) return 0;
     jmOnlySpider = 1; g_jmN = 0; jcMine(cx * 16, cz * 16, s, 1); jmOnlySpider = 0; return g_jmN;
+}
+/* ===== 던전용: 폐광이 놓인 뒤의 블록 =====
+ * 타일 둘레의 폐광을 한 번 불러 두고, 물어본 청크만 게임처럼 지어서 칸마다 2비트(0 그대로, 1 단단함, 2 공기, 3 그 밖)로 기억 */
+#define JD_SLOT 96
+static uint8_t jdSnap[JD_SLOT][384 * 256 / 4]; static int jdKey[JD_SLOT][2], jdNext; static short jdSlot[18 * 18]; static uint64_t jdSeedT;
+static uint8_t jdMesa[JM_MAXS];
+static void jdTileInit(int x0, int z0) {
+    static int mc = -1; if (jdTX == x0 && jdTZ == z0 && jdSeedT == G.seed && mc == G.mc) return; mc = G.mc;
+    jdTX = x0; jdTZ = z0; jdSeedT = G.seed; jdNext = 0; jmLN = 0;
+    for (int i = 0; i < 18 * 18; i++) jdSlot[i] = -2; for (int i = 0; i < JD_SLOT; i++) jdKey[i][0] = -1;
+    static Pos ms[1200]; int n = getMineshafts(G.mc, G.seed, (x0 >> 4) - 9, (z0 >> 4) - 9, (x0 >> 4) + 24, (z0 >> 4) + 24, ms, 1200); if (n > 1200) n = 1200;
+    for (int k = 0; k < n && jmLN < JM_MAXS - 1; k++) { int cx = ms[k].x >> 4, cz = ms[k].z >> 4, mesa = 0; if (!mineshaftBiome(cx, cz, &mesa)) continue;
+        JmS *t = &jmL[jmLN]; jmLoad(t, cx, cz, jmPool[jmLN], 512); if (mineDeep(cx, cz, t->dy)) continue;
+        if (t->x1 < x0 - 16 || t->x0 > x0 + 271 || t->z1 < z0 - 16 || t->z0 > z0 + 271) continue; jdMesa[jmLN++] = mesa; }
+    if (ccx0 != x0 / 4 - CCB || ccz0 != z0 / 4 - CCB) cornerReset(x0 / 4, z0 / 4);   /* 악지 폐광의 높이를 재느라 다른 타일로 옮겨 갔으면 되돌림 (안 하면 20배 느림) */
+}
+static int jdMine(int x, int y, int z) {   /* 0 폐광과 상관없음, 아니면 B_* + 1 */
+    if (!jmLN || y < -63 || y > 319) return 0;
+    int cx = x >> 4, cz = z >> 4, i = cx - (jdTX >> 4) + 1, k = cz - (jdTZ >> 4) + 1; if (i < 0 || k < 0 || i > 17 || k > 17) return 0;
+    short *sl = &jdSlot[k * 18 + i]; if (*sl == -1) return 0;
+    if (*sl == -2) {
+        int any = 0; for (int q = 0; q < jmLN && !any; q++) for (int p = 0; p < jmL[q].np; p++) if (jmTouch(&jmL[q].p[p], cx, cz)) { any = 1; break; }
+        if (!any) { *sl = -1; return 0; }
+        int e = jdNext; jdNext = (jdNext + 1) % JD_SLOT; if (jdKey[e][0] >= 0) jdSlot[jdKey[e][0]] = -2; jdKey[e][0] = k * 18 + i; *sl = e;
+        jmTileMode = 1; jmX = cx; jmZ = cz; memset(jmB, 0, sizeof jmB); for (int q = 0; q < 256; q++) jmH[q >> 4][q & 15] = -9999;
+        for (int mesa = 0; mesa < 2; mesa++) {
+            int slot[32], cnt = 0; memset(slot, -1, sizeof slot);
+            for (int dx = -8; dx <= 8; dx++) for (int dz = -8; dz <= 8; dz++) for (int q = 0; q < jmLN; q++) { JmS *t = &jmL[q];
+                if (jdMesa[q] != mesa || t->cx != cx + dx || t->cz != cz + dz || t->x1 >> 4 < cx || t->x0 >> 4 > cx || t->z1 >> 4 < cz || t->z0 >> 4 > cz) continue;
+                uint32_t h = jmHash((uint64_t)(uint32_t)t->cx | (uint64_t)(uint32_t)t->cz << 32) & 31; while (slot[h] >= 0) h = (h + 1) & 31; slot[h] = q; cnt++;
+                for (int p = 0; p < t->np; p++) t->p[p].additionalData &= ~4; }
+            if (!cnt) continue;
+            StructureSaltConfig ss; if (!getStructureSaltConfig(Mineshaft, G.mc, mesa ? badlands : plains, &ss)) continue;
+            RandomSource r; jcSeed(&r, &ss, cx, cz); for (int q = 31; q >= 0; q--) if (slot[q] >= 0) jmPlace(&jmL[slot[q]], 0, &r);
+        }
+        jmTileMode = 0; memset(jdSnap[e], 0, sizeof jdSnap[e]); const uint8_t *b = &jmB[0][0][0];
+        for (int q = 0; q < 384 * 256; q++) if (b[q]) { int v = b[q] == JM_AIR ? 2 : b[q] == JM_WATER || b[q] == JM_LAVA || b[q] == JM_THIN ? 3 : 1; jdSnap[e][q >> 2] |= v << (q & 3) * 2; }
+    }
+    int q = (y + 64) * 256 + (z & 15) * 16 + (x & 15), v = jdSnap[*sl][q >> 2] >> (q & 3) * 2 & 3;
+    return v == 0 ? 0 : v == 1 ? B_SOLID + 1 : v == 2 ? B_AIR + 1 : B_WATER + 1;
+}
+/* 지하 요새 둘레는 땅을 만들 때 메워짐 (terrain_adaptation bury) → 던전의 뚫린 칸이 줄어듦. 타일 근처의 요새만 */
+static void jdBury(int x0, int z0) {
+    static int rig[2048 * 8], lx = 1 << 30, lz, lmc, nr; static uint64_t ls; Pos P[8]; int N = 0;
+    if (lx == x0 && lz == z0 && lmc == G.mc && ls == G.seed) { jdBuryOn = nr > 0; if (nr) beard_set(rig, nr, rig, 0, 1); return; }
+    lx = x0; lz = z0; lmc = G.mc; ls = G.seed; nr = 0; jdBuryOn = 0; if (G.mc < MC_1_19_4) return;   /* 그 전 버전은 요새마다 난수가 이어져 있어 하나만 따로 찾을 수 없음 */
+    /* 정확한 자리는 느려서(하나에 약 50ms), 어림한 자리가 타일 근처인 것만 찾음 (바이옴에 맞춰 최대 112칸 움직임) */
+    StrongholdIter sh; initFirstStronghold(&sh, G.mc, G.seed);
+    for (int i = 0; i < 128 && N < 8; i++) { StrongholdIter t = sh; int m = nextStronghold(&sh, 0); if (sh.pos.x > x0 - 288 && sh.pos.x < x0 + 544 && sh.pos.z > z0 - 288 && sh.pos.z < z0 + 544) { nextStronghold(&t, &G); P[N++] = t.pos; } if (!m) break; }
+    for (int i = 0; i < N; i++) { if (P[i].x < x0 - 160 || P[i].x > x0 + 416 || P[i].z < z0 - 160 || P[i].z > z0 + 416) continue;
+        int np = getStrongholdPieces(pieces, 1024, G.mc, G.seed, P[i].x >> 4, P[i].z >> 4), dy = jshDY(np); if (dy == NOY) continue;
+        for (int k = 0; k < np && nr < 2048; k++) { Piece *p = &pieces[k]; int *q = rig + 8 * nr++; q[0] = p->bb0.x; q[1] = p->bb0.y + dy; q[2] = p->bb0.z; q[3] = p->bb1.x; q[4] = p->bb1.y + dy; q[5] = p->bb1.z; q[6] = 0; q[7] = 1; } }
+    if (nr) { beard_set(rig, nr, rig, 0, 1); jdBuryOn = 1; }
 }

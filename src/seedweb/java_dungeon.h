@@ -1,24 +1,33 @@
 /* 자바 던전 (MonsterRoomFeature): 상자 자리·상자 씨앗·몹 종류까지 게임과 같은 순서로 계산. 26.4.1 서버 코드와 월드로 확인 (2026-12-23)
+ * 먼저 놓이는 용암 호수·정동·폐광은 그 청크의 것만 봄 (옆 청크는 어느 쪽이 먼저 만들어졌는지 시드로 알 수 없음. 정동은 옆 청크 것도 보는 편이 더 맞음)
  * seedwasm3.c 안에서 tryDungeonB 다음에 포함됨 (blockAt, features_tile의 난수 순서를 같이 씀) */
 static int jdBox[32][6], jdBoxN = 0;                       /* 같은 청크에서 먼저 생긴 던전의 방: 안은 공기 */
 static int jdChest[8][3], jdChestN = 0; static uint64_t jdSeed[8];
+static void jdLakes(int cx, int cz, int em); static void jdBury(int x0, int z0); static void jdTileInit(int x0, int z0); static int jdMine(int x, int y, int z);   /* java_mine.h */
+static int jdBuryOn;
+static int jdCX, jdCZ;
+/* 같은 청크에서 던전보다 먼저 놓이는 것: 용암 호수(LAKES), 자수정 정동(LOCAL_MODIFICATIONS), 폐광 */
+static int jdLakeN, jdLakeO[2][3]; static uint8_t jdLakeC[2][2048]; static JGeo jdGeo[4]; static int jdGeoN;
+static void jdLakeAdd(int x, int y, int z) { if (jdLakeN < 2) { int *o = jdLakeO[jdLakeN]; o[0] = x; o[1] = y; o[2] = z; memcpy(jdLakeC[jdLakeN++], lakeCells, 2048); } }
+static int jdBase(int x, int y, int z) {
+    for (int i = 0; i < jdGeoN; i++) { int v = jgAt(&jdGeo[i], x, y, z); if (v) return v == 1 ? B_SOLID : B_AIR; }
+    for (int i = 0; i < jdLakeN; i++) { int a = x - jdLakeO[i][0], b = y - jdLakeO[i][1], c = z - jdLakeO[i][2]; if (a >= 0 && a < 16 && c >= 0 && c < 16 && b >= 0 && b < 8 && jdLakeC[i][(a * 16 + c) * 8 + b]) return b >= 4 ? B_AIR : B_LAVA; }
+    return blockAt(x, y, z);
+}
 static int jdBlock(int x, int y, int z) {
     for (int i = 0; i < jdBoxN; i++) { const int *b = jdBox[i]; if (x >= b[0] && x <= b[3] && y >= b[1] && y <= b[4] && z >= b[2] && z <= b[5]) return B_AIR; }
-    return blockAt(x, y, z);
+    if ((x >> 4) == jdCX && (z >> 4) == jdCZ) { int m = jdMine(x, y, z); if (m) return m - 1; }
+    return jdBase(x, y, z);
 }
 /* 한 번 시도. 실패 -1, 성공하면 몹 종류(0 스켈레톤, 1·2 좀비, 3 거미). 상자는 jdChest·jdSeed에 */
 static int tryDungeonJ(Xoroshiro *xr, int x, int y, int z, int *openOut) {
     int j = xNextIntJ(xr, 2) + 2, i1 = xNextIntJ(xr, 2) + 2;
     int k = -j - 1, l = j + 1, j1 = -i1 - 1, k1 = i1 + 1, open = 0;
-    for (int dx = k; dx <= l; dx++) for (int dy = -1; dy <= 4; dy++) for (int dz = j1; dz <= k1; dz++) {
-        if (dy > 0 && dy < 4) continue;
-        int edge = dx == k || dx == l || dz == j1 || dz == k1;
-        if (dy == 0 && !edge) continue;
-        int b = jdBlock(x + dx, y + dy, z + dz);
-        if (dy != 0) { if (b != B_SOLID) return -1; continue; }
-        if (b == B_AIR && jdBlock(x + dx, y + 1, z + dz) == B_AIR) open++;
-    }
-    if (open < 1 || open > 5) return -1;
+    /* 가장자리의 뚫린 칸부터 셈: 게임과 차례는 달라도 난수를 안 써서 결과가 같고 빨리 탈락함 */
+    for (int dx = k; dx <= l; dx++) for (int dz = j1; dz <= k1; dz += (dx == k || dx == l) ? 1 : k1 - j1)
+        if (jdBlock(x + dx, y, z + dz) == B_AIR && jdBlock(x + dx, y + 1, z + dz) == B_AIR && ++open > 5) return -1;
+    if (open < 1) return -1;
+    for (int dx = k; dx <= l; dx++) for (int dz = j1; dz <= k1; dz++) if (jdBlock(x + dx, y - 1, z + dz) != B_SOLID || jdBlock(x + dx, y + 4, z + dz) != B_SOLID) return -1;
     /* 바닥: 그 아래가 단단한 칸마다 이끼 낀 조약돌 난수 1개 */
     for (int dx = k; dx <= l; dx++) for (int dz = j1; dz <= k1; dz++) if (jdBlock(x + dx, y - 2, z + dz) == B_SOLID) xNextIntJ(xr, 4);
     /* 상자 2개 × 3번: 빈칸이고 네 옆 가운데 단단한 칸이 딱 하나. 먼저 놓인 상자도 단단한 칸으로 셈 */
@@ -42,7 +51,8 @@ static int tryDungeonJ(Xoroshiro *xr, int x, int y, int z, int *openOut) {
 }
 /* 청크 하나의 던전. want가 있으면 그 자리의 던전에서 멈추고 1 (상자는 jdChest에), 없으면 모두 femit */
 static int jdChunk(int cx, int cz, const int *want) {
-    uint64_t pop = getPopulationSeed(G.mc, G.seed, cx * 16, cz * 16); jdBoxN = 0;
+    uint64_t pop = getPopulationSeed(G.mc, G.seed, cx * 16, cz * 16); jdBoxN = 0; jdCX = cx; jdCZ = cz;
+    jgNoise(); jdGeoN = 0; { for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) if (jdGeoN < 4 && jgFind(cx + a, cz + b, &jdGeo[jdGeoN])) jdGeoN++; }
     for (int deep = 0; deep < 2; deep++) {
         Xoroshiro xr; xSetSeed(&xr, pop + 30000 + 2 + deep);
         for (int a = 0, cnt = deep ? 4 : 10; a < cnt; a++) {
@@ -59,8 +69,8 @@ static int jdChunk(int cx, int cz, const int *want) {
 __attribute__((export_name("java_dchests"))) int java_dchests(int x, int z) {
     if (G_ED || G.mc < MC_1_18) return -1;
     ensureTN(); int tx = fdiv(x, 256) * 256, tz = fdiv(z, 256) * 256, w[2] = { x, z };
-    ensureCarve3D(tx, tz); cornerReset(tx / 4, tz / 4);
-    if (!jdChunk(fdiv(x, 16), fdiv(z, 16), w)) return -1;
+    c3Raw = 1; if (ensureCarve3D(tx, tz) || ccx0 != tx / 4 - CCB || ccz0 != tz / 4 - CCB) cornerReset(tx / 4, tz / 4); jdTileInit(tx, tz); jdBury(tx, tz);
+    jdLakes(fdiv(x, 16), fdiv(z, 16), 0); int ok = jdChunk(fdiv(x, 16), fdiv(z, 16), w); c3Raw = 0; c3dirty = 1; if (jdBuryOn) { int z0_ = 0; beard_set(&z0_, 0, &z0_, 0, 0); } if (!ok) return -1;
     for (int i = 0; i < jdChestN; i++) { int *o = outBuf + i * 5; o[0] = jdChest[i][0]; o[1] = jdChest[i][1]; o[2] = jdChest[i][2]; o[3] = (int)(uint32_t)jdSeed[i]; o[4] = (int)(jdSeed[i] >> 32); }
     return jdChestN;
 }
