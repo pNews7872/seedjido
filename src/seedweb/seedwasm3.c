@@ -1781,10 +1781,12 @@ static int *gen_end(int scale, int x, int z, int sx, int sz) {
     }
     return endBuf;
 }
-#define SURF_Y 256   /* 이 높이를 물으면 '땅 위에서 보이는 바이옴'이라는 뜻 (베드락 오버월드) */
+#define SURF_Y 256   /* 이 높이를 물으면 '땅 위에서 보이는 바이옴'이라는 뜻 (오버월드, 1.18부터) */
 static int bedJitOn(void);
 static int blockBiome(int x, int y, int z);
 static void bedSurfArea(int scale, int x, int z, int sx, int sz, int *out);
+static void javaSurfArea(int x, int z, int sx, int sz, int *out);
+static int javaSurfOn(void) { return !G_ED && curDim == DIM_OVERWORLD && G.mc >= MC_1_18; }
 int *gen_area(int scale, int x, int z, int sx, int sz, int y) {
     if (curDim == DIM_END) return gen_end(scale, x, z, sx, sz);
     Range r = {scale, x, z, sx, sz, y, 1};
@@ -1797,6 +1799,11 @@ int *gen_area(int scale, int x, int z, int sx, int sz, int y) {
         for (int j = 0; j < sz; j++) for (int i = 0; i < sx; i++)
             areaCache[(long)j * sx + i] = blockBiome((x + i) * scale + o, y * scale + o, (z + j) * scale + o);
         return areaCache;
+    }
+    if (javaSurfOn() && scale == 1 && y == SURF_Y) {   /* 축척 4부터는 4칸 단위 바이옴이라 흔들림이 없음 */
+        long nb = (long)sx * sz; if (nb > areaCap) { free(areaCache); areaCache = (int*)malloc(nb * sizeof(int)); areaCap = nb; }
+        if (!areaCache) return 0;
+        javaSurfArea(x, z, sx, sz, areaCache); return areaCache;
     }
     size_t need = getMinCacheSize(&G, scale, sx, 1, sz);
     if ((long)need > areaCap) { free(areaCache); areaCache = (int*)malloc(need * sizeof(int)); areaCap = (long)need; }
@@ -1999,6 +2006,7 @@ static int layerBiome(int x, int y, int z) {
 /* 화면에 보이는 블록 바이옴 (지도 축척 1과 같은 값). 엔드와 옛 베드락·베드락 네더는 쿼트(4칸) 단위 그대로 */
 int biome_at(int x, int z, int y) {
     if (bedJitOn()) { if (y == SURF_Y) { int b; bedSurfArea(1, x, z, 1, 1, &b); return b; } return blockBiome(x, y, z); }
+    if (y == SURF_Y && javaSurfOn()) { int b; javaSurfArea(x, z, 1, 1, &b); return b; }
     if (G_ED && curDim == DIM_NETHER) return bedrockNetherBlock(G.seed, x, z);
     if (!G_ED && curDim != DIM_END) {
         if (G.mc >= MC_1_18 || (curDim == DIM_NETHER && G.mc >= MC_1_16_1)) return blockBiome(x, y, z);
@@ -3384,10 +3392,12 @@ int sampleColumnBiome(const BiomeNoise *bn, const int64_t np[6], int64_t depth);
 #define SBD_N 4096   /* 밀도 기둥 (4칸 간격) */
 typedef struct { int gx, gz, ok, y0; double off; int64_t np[6]; short b[42]; } SBCol;
 typedef struct { int qx, qz, ok; CellP p; uint64_t has, hasF; float v[49], f[49][5]; } SBDen;   /* v 지형만(땅이 있을 칸을 찾는 데), f 동굴까지 (주 밀도, 국수 동굴 4성분) */
-static SBCol sbc[SBC_N]; static SBDen sbd[SBD_N]; static uint64_t sbSeed; static int sbMc = -1;
+static SBCol sbc[SBC_N]; static SBDen sbd[SBD_N]; static uint64_t sbSeed; static int sbMc = -1, sbEd = -1;
+#define JVC_N 8192
+typedef struct { int x, y, z, ok, o[3]; } JVC; static JVC jvc[JVC_N];   /* 자바: 격자점 흔들림 */
 static void sbCheck(void) {
-    if (sbMc == G.mc && sbSeed == G.seed) return;
-    for (int i = 0; i < SBC_N; i++) sbc[i].ok = 0; for (int i = 0; i < SBD_N; i++) sbd[i].ok = 0; sbMc = G.mc; sbSeed = G.seed;
+    if (sbMc == G.mc && sbSeed == G.seed && sbEd == G_ED) return;
+    for (int i = 0; i < SBC_N; i++) sbc[i].ok = 0; for (int i = 0; i < SBD_N; i++) sbd[i].ok = 0; sbMc = G.mc; sbSeed = G.seed; sbEd = G_ED; for (int i = 0; i < JVC_N; i++) jvc[i].ok = 0;
 }
 static inline SBCol *sbCol(int gx, int gz) {
     SBCol *c = &sbc[(gz & 63) * 64 + (gx & 63)];
@@ -3487,6 +3497,62 @@ static void bedSurfArea(int scale, int x0, int z0, int sx, int sz, int *out) {
             ensureTN(); sbTop(cx >> 2, cz >> 2, mx, need, tp);
             for (int i = 0; i < 16; i++) if (need >> i & 1) { int x = cx + (i & 3), z = cz + (i >> 2); out[((z - bz0) / scale) * sx + (x - bx0) / scale] = sbPick(c, gx, gz, x, tp[i], z, jt, &jh); }
         }
+    }
+}
+
+/* 자바 (1.18부터): 규칙은 같고 격자가 4칸(가운데가 2칸 밀림), 흔들림은 voronoiAccess3D의 정수 계산. 땅 높이는 밀도 기둥(4칸)마다 모아서 구함 */
+void voronoiCellAt(uint64_t sha, int a, int b, int c, int o[3]);
+typedef struct { int qx, qz, ok, y0; double off; int64_t np[6]; short b[82]; } JBCol;
+#define JBC_N 16384
+static JBCol jbc[JBC_N]; static uint64_t jbSeed; static int jbMc = -1;
+static inline JBCol *jbCol(int qx, int qz) {
+    JBCol *c = &jbc[(qz & 127) * 128 + (qx & 127)];
+    if (!c->ok || c->qx != qx || c->qz != qz) {
+        c->qx = qx; c->qz = qz; c->ok = 1; sampleColumnClimate(&G.bn, qx, qz, c->np, &c->off);
+        c->y0 = (int)(columnDepth(&G.bn, c->off, 0) * 0.0128); for (int i = 0; i < 82; i++) c->b[i] = -1;
+    }
+    return c;
+}
+static inline int jbBiome(JBCol *c, int qy) {
+    int64_t d = columnDepth(&G.bn, c->off, qy); int i = d <= 0 ? 81 : qy < 0 ? 0 : qy > 80 ? 80 : qy;
+    if (c->b[i] < 0) c->b[i] = (short)sampleColumnBiome(&G.bn, c->np, d);
+    return c->b[i];
+}
+static inline const int *jvAt(int x, int y, int z) {
+    uint32_t h = ((uint32_t)x * 0x9E3779B1u) ^ ((uint32_t)y * 0x85EBCA77u) ^ ((uint32_t)z * 0xC2B2AE3Du); h ^= h >> 15; JVC *c = &jvc[h & (JVC_N - 1)];
+    if (!c->ok || c->x != x || c->y != y || c->z != z) { c->x = x; c->y = y; c->z = z; c->ok = 1; voronoiCellAt(G.sha, x, y, z, c->o); }
+    return c->o;
+}
+static int jbPick(int x, int y, int z) {   /* voronoiAccess3D와 같은 계산 */
+    x -= 2; y -= 2; z -= 2; int px = x >> 2, py = y >> 2, pz = z >> 2, dx = (x & 3) * 10240, dy = (y & 3) * 10240, dz = (z & 3) * 10240, bi = 0; uint64_t best = (uint64_t)-1;
+    for (int i = 0; i < 8; i++) {
+        int bx = i >> 2, by = i >> 1 & 1, bz = i & 1; const int *o = jvAt(px + bx, py + by, pz + bz);
+        int64_t rx = o[0] + dx - 40960 * bx, ry = o[1] + dy - 40960 * by, rz = o[2] + dz - 40960 * bz; uint64_t d = (uint64_t)(rx * rx) + (uint64_t)(ry * ry) + (uint64_t)(rz * rz);
+        if (d < best) { best = d; bi = i; }
+    }
+    return jbBiome(jbCol(px + (bi >> 2), pz + (bi & 1)), py + (bi >> 1 & 1));
+}
+static void javaSurfArea(int x0, int z0, int sx, int sz, int *out) {
+    sbCheck(); if (jbMc != G.mc || jbSeed != G.seed) { for (int i = 0; i < JBC_N; i++) jbc[i].ok = 0; jbMc = G.mc; jbSeed = G.seed; }
+    int x1 = x0 + sx - 1, z1 = z0 + sz - 1;
+    for (int i = 0; i < sx * sz; i++) out[i] = -1;
+    for (int qz = (z0 - 2) >> 2; qz <= (z1 - 2) >> 2; qz++) for (int qx = (x0 - 2) >> 2; qx <= (x1 - 2) >> 2; qx++) {
+        JBCol *c[4] = { jbCol(qx, qz), jbCol(qx + 1, qz), jbCol(qx, qz + 1), jbCol(qx + 1, qz + 1) };
+        int lo = c[0]->y0, mx = lo; for (int n = 1; n < 4; n++) { if (c[n]->y0 < lo) lo = c[n]->y0; if (c[n]->y0 > mx) mx = c[n]->y0; }
+        int g0 = (lo - 40) >> 2, g1 = (mx >> 2) + 2; if (g0 < 15) g0 = 15; if (g1 < g0 + 1) g1 = g0 + 1;
+        int b = jbBiome(c[0], g1), same = 1;
+        for (int g = g1; g >= g0 && same; g--) for (int n = 0; n < 4; n++) if (jbBiome(c[n], g) != b) { same = 0; break; }
+        if (!same) continue;
+        for (int z = qz * 4 + 2 > z0 ? qz * 4 + 2 : z0; z <= z1 && z < qz * 4 + 6; z++) for (int x = qx * 4 + 2 > x0 ? qx * 4 + 2 : x0; x <= x1 && x < qx * 4 + 6; x++) out[(z - z0) * sx + x - x0] = b;
+    }
+    for (int cz = z0 >> 2; cz <= z1 >> 2; cz++) for (int cx = x0 >> 2; cx <= x1 >> 2; cx++) {
+        unsigned need = 0; short tp[16]; int *p;
+        #define JBF(body) for (int i = 0; i < 16; i++) { int x = cx * 4 + (i & 3), z = cz * 4 + (i >> 2); if (x < x0 || x > x1 || z < z0 || z > z1) continue; p = &out[(z - z0) * sx + x - x0]; body }
+        JBF( if (*p < 0) need |= 1u << i; )
+        if (!need) continue;
+        ensureTN(); sbTop(cx, cz, jbCol(cx, cz)->y0, need, tp);
+        JBF( if (need >> i & 1) *p = jbPick(x, tp[i], z); )
+        #undef JBF
     }
 }
 

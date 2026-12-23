@@ -2134,6 +2134,8 @@ uint64_t getVoronoiSHA(uint64_t seed)
     return BSWAP32(a0) | ((uint64_t)BSWAP32(a1) << 32);
 }
 
+void voronoiCellAt(uint64_t sha, int a, int b, int c, int o[3]) { getVoronoiCell(sha, a, b, c, &o[0], &o[1], &o[2]); }   /* 격자점 하나의 흔들림 (지도 바이옴에서 기억해 두고 씀) */
+
 void voronoiAccess3D(uint64_t sha, int x, int y, int z, int *x4, int *y4, int *z4)
 {
     x -= 2;

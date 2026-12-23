@@ -1244,9 +1244,20 @@ int sampleBiomeNoise(const BiomeNoise *bn, int64_t *np, int x, int y, int z,
 }
 
 /* 기둥 하나의 기후 (x,z는 쿼트). 높이에 따라 바뀌는 것은 깊이뿐이라, 여러 높이의 바이옴을 볼 때 한 번만 구함.
- * np[4]는 비워 두고 off를 돌려줌 → sampleColumnBiome(높이 y는 쿼트). sampleBiomeNoise와 값이 같아야 함 (26.4 자바 방식은 안 됨) */
+ * np[4]는 비워 두고 off를 돌려줌 → sampleColumnBiome(높이 y는 쿼트). sampleBiomeNoise와 값이 같아야 함 */
 void sampleColumnClimate(const BiomeNoise *bn, int x, int z, int64_t np[6], double *off)
 {
+    if (bn->mc >= MC_26_4 && !g_bed264)
+    {   /* 26.4 자바: float 계산 (f264Climate와 같은 식) */
+        double qx = x, qz = z;
+        qx += f264Noise(&bn->climate[NP_SHIFT], x, 0, z) * 4.0F; qz += f264Noise(&bn->climate[NP_SHIFT], z, x, 0) * 4.0F;
+        float t = f264Noise(&bn->climate[NP_TEMPERATURE], qx, 0, qz), h = f264Noise(&bn->climate[NP_HUMIDITY], qx, 0, qz);
+        float c = f264Noise(&bn->climate[NP_CONTINENTALNESS], qx, 0, qz), e = f264Noise(&bn->climate[NP_EROSION], qx, 0, qz), w = f264Noise(&bn->climate[NP_WEIRDNESS], qx, 0, qz);
+        float pr[] = { c, e, (fabsf(fabsf(w) - 0.6666667F) - 0.33333334F) * -3.0F, w };
+        *off = f264Spline(bn->sp, pr);
+        np[0] = (int64_t)(t * 10000.0F); np[1] = (int64_t)(h * 10000.0F); np[2] = (int64_t)(c * 10000.0F); np[3] = (int64_t)(e * 10000.0F); np[4] = 0; np[5] = (int64_t)(w * 10000.0F);
+        return;
+    }
     double px = x, pz = z;
     px += sampleDoublePerlin(&bn->climate[NP_SHIFT], x, 0, z) * 4.0;
     pz += sampleDoublePerlin(&bn->climate[NP_SHIFT], z, x, 0) * 4.0;
@@ -1261,6 +1272,12 @@ void sampleColumnClimate(const BiomeNoise *bn, int x, int z, int64_t np[6], doub
 }
 int64_t columnDepth(const BiomeNoise *bn, double off, int y)
 {
+    if (bn->mc >= MC_26_4 && !g_bed264)
+    {
+        int yb = y * 4; yb = yb < -64 ? -64 : yb > 320 ? 320 : yb;
+        float f = (1.5F + (float)(yb + 64) * -0.0078125F) + ((float)off + -0.50375F);
+        return (int64_t)(f * 10000.0F);
+    }
     float d = 1.0 - (y * 4) / 128.0 - 83.0/160.0 + off;
     return (int64_t)(10000.0F*d + (g_bed264 && bn->mc >= MC_26_4 ? 0.1F : 0.0F));
 }
