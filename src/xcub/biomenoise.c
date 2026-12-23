@@ -1243,6 +1243,33 @@ int sampleBiomeNoise(const BiomeNoise *bn, int64_t *np, int x, int y, int z,
     return id;
 }
 
+/* 기둥 하나의 기후 (x,z는 쿼트). 높이에 따라 바뀌는 것은 깊이뿐이라, 여러 높이의 바이옴을 볼 때 한 번만 구함.
+ * np[4]는 비워 두고 off를 돌려줌 → sampleColumnBiome(높이 y는 쿼트). sampleBiomeNoise와 값이 같아야 함 (26.4 자바 방식은 안 됨) */
+void sampleColumnClimate(const BiomeNoise *bn, int x, int z, int64_t np[6], double *off)
+{
+    double px = x, pz = z;
+    px += sampleDoublePerlin(&bn->climate[NP_SHIFT], x, 0, z) * 4.0;
+    pz += sampleDoublePerlin(&bn->climate[NP_SHIFT], z, x, 0) * 4.0;
+    float c = sampleDoublePerlin(&bn->climate[NP_CONTINENTALNESS], px, 0, pz);
+    float e = sampleDoublePerlin(&bn->climate[NP_EROSION], px, 0, pz);
+    float w = sampleDoublePerlin(&bn->climate[NP_WEIRDNESS], px, 0, pz);
+    float np_param[] = { c, e, peaksAndValleys(w), w };
+    *off = getSpline(bn->sp, np_param) + 0.015F;
+    float t = sampleDoublePerlin(&bn->climate[NP_TEMPERATURE], px, 0, pz);
+    float h = sampleDoublePerlin(&bn->climate[NP_HUMIDITY], px, 0, pz);
+    np[0] = (int64_t)(10000.0F*t); np[1] = (int64_t)(10000.0F*h); np[2] = (int64_t)(10000.0F*c); np[3] = (int64_t)(10000.0F*e); np[4] = 0; np[5] = (int64_t)(10000.0F*w);
+}
+int64_t columnDepth(const BiomeNoise *bn, double off, int y)
+{
+    float d = 1.0 - (y * 4) / 128.0 - 83.0/160.0 + off;
+    return (int64_t)(10000.0F*d + (g_bed264 && bn->mc >= MC_26_4 ? 0.1F : 0.0F));
+}
+int sampleColumnBiome(const BiomeNoise *bn, const int64_t np[6], int64_t depth)
+{
+    int64_t q[6] = { np[0], np[1], np[2], np[3], depth, np[5] };
+    return climateToBiome(bn->mc, (const uint64_t*)q, NULL);
+}
+
 /* 베드락 구조물 바이옴 검사용: x,z는 쿼트, 깊이는 블록 y 그대로 (yb) */
 int sampleBiomeNoiseYB(const BiomeNoise *bn, int x, int yb, int z)
 {

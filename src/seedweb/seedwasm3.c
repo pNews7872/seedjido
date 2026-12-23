@@ -1781,8 +1781,10 @@ static int *gen_end(int scale, int x, int z, int sx, int sz) {
     }
     return endBuf;
 }
+#define SURF_Y 256   /* 이 높이를 물으면 '땅 위에서 보이는 바이옴'이라는 뜻 (베드락 오버월드) */
 static int bedJitOn(void);
 static int blockBiome(int x, int y, int z);
+static void bedSurfArea(int scale, int x, int z, int sx, int sz, int *out);
 int *gen_area(int scale, int x, int z, int sx, int sz, int y) {
     if (curDim == DIM_END) return gen_end(scale, x, z, sx, sz);
     Range r = {scale, x, z, sx, sz, y, 1};
@@ -1790,6 +1792,7 @@ int *gen_area(int scale, int x, int z, int sx, int sz, int y) {
         long need = (long)sx * sz;
         if (need > areaCap) { free(areaCache); areaCache = (int*)malloc(need * sizeof(int)); areaCap = need; }
         if (!areaCache) return 0;
+        if (y * scale == SURF_Y) { bedSurfArea(scale, x, z, sx, sz, areaCache); return areaCache; }   /* 지도: 땅 높이의 바이옴 */
         int o = scale == 4 ? 2 : 0;
         for (int j = 0; j < sz; j++) for (int i = 0; i < sx; i++)
             areaCache[(long)j * sx + i] = blockBiome((x + i) * scale + o, y * scale + o, (z + j) * scale + o);
@@ -1995,7 +1998,7 @@ static int layerBiome(int x, int y, int z) {
 }
 /* 화면에 보이는 블록 바이옴 (지도 축척 1과 같은 값). 엔드와 옛 베드락·베드락 네더는 쿼트(4칸) 단위 그대로 */
 int biome_at(int x, int z, int y) {
-    if (bedJitOn()) return blockBiome(x, y, z);
+    if (bedJitOn()) { if (y == SURF_Y) { int b; bedSurfArea(1, x, z, 1, 1, &b); return b; } return blockBiome(x, y, z); }
     if (G_ED && curDim == DIM_NETHER) return bedrockNetherBlock(G.seed, x, z);
     if (!G_ED && curDim != DIM_END) {
         if (G.mc >= MC_1_18 || (curDim == DIM_NETHER && G.mc >= MC_1_16_1)) return blockBiome(x, y, z);
@@ -3369,6 +3372,123 @@ int bed_dchests(int x, int z) {
     return dchN;
 }
 int dbg_fin(int x, int y, int z) { wg_height(x, z); noCarve = 1; blockAt(x, y, z); noCarve = 0; return (int)(lastFin * 1e6); }
+
+/* ---------- 베드락 지도 바이옴: 땅 높이(물이면 수면 62)의 블록 바이옴 ----------
+ * 바이옴 경계는 높이마다 흔들림이 달라서 한 높이로만 그리면 경계가 몇 칸씩 어긋남 (2026-12-24, 월드 3개 335,360칸 대조).
+ * 8칸 격자의 네 기둥이 볼 만한 높이에서 모두 같으면 높이를 안 구하고, 섞인 칸만 지형 밀도로 땅 높이를 구함.
+ * 기둥의 기후는 한 번만 구하고(높이는 깊이만 바꿈), 밀도는 지형만으로 자리를 찾은 뒤 땅 표면 칸만 동굴까지 봄 */
+void sampleColumnClimate(const BiomeNoise *bn, int x, int z, int64_t np[6], double *off);
+int64_t columnDepth(const BiomeNoise *bn, double off, int y);
+int sampleColumnBiome(const BiomeNoise *bn, const int64_t np[6], int64_t depth);
+#define SBC_N 4096   /* 바이옴 기둥 (8칸 간격) */
+#define SBD_N 4096   /* 밀도 기둥 (4칸 간격) */
+typedef struct { int gx, gz, ok, y0; double off; int64_t np[6]; short b[42]; } SBCol;
+typedef struct { int qx, qz, ok; CellP p; uint64_t has, hasF; float v[49], f[49][5]; } SBDen;   /* v 지형만(땅이 있을 칸을 찾는 데), f 동굴까지 (주 밀도, 국수 동굴 4성분) */
+static SBCol sbc[SBC_N]; static SBDen sbd[SBD_N]; static uint64_t sbSeed; static int sbMc = -1;
+static void sbCheck(void) {
+    if (sbMc == G.mc && sbSeed == G.seed) return;
+    for (int i = 0; i < SBC_N; i++) sbc[i].ok = 0; for (int i = 0; i < SBD_N; i++) sbd[i].ok = 0; sbMc = G.mc; sbSeed = G.seed;
+}
+static inline SBCol *sbCol(int gx, int gz) {
+    SBCol *c = &sbc[(gz & 63) * 64 + (gx & 63)];
+    if (!c->ok || c->gx != gx || c->gz != gz) {
+        c->gx = gx; c->gz = gz; c->ok = 1; sampleColumnClimate(&G.bn, gx * 2, gz * 2, c->np, &c->off);
+        c->y0 = (int)(128.0 * (c->off + 1.0 - 83.0 / 160.0)); for (int i = 0; i < 42; i++) c->b[i] = -1;   /* y0: 깊이가 0이 되는 높이 = 땅 높이 어림 */
+    }
+    return c;
+}
+static inline int sbBiome(SBCol *c, int gy) {   /* 깊이 0보다 위는 어디나 같은 바이옴 (표의 깊이 값이 0, 0.2~, 1, 1.1뿐) */
+    int64_t d = columnDepth(&G.bn, c->off, gy * 2); int i = d <= 0 || gy > 40 ? 41 : gy; if (i == 41 && d > 0) return sampleColumnBiome(&G.bn, c->np, d);
+    if (c->b[i] < 0) c->b[i] = (short)sampleColumnBiome(&G.bn, c->np, d);
+    return c->b[i];
+}
+static inline SBDen *sbDen(int qx, int qz) {
+    SBDen *c = &sbd[(qz & 63) * 64 + (qx & 63)];
+    if (!c->ok || c->qx != qx || c->qz != qz) { c->qx = qx; c->qz = qz; c->ok = 1; c->has = c->hasF = 0; c->p = cellParams(qx, qz); }
+    return c;
+}
+static inline float sbVal(SBDen *c, int cy) {
+    if (!(c->has >> cy & 1)) {
+        int x = c->qx * 4, z = c->qz * 4, y = -64 + cy * 8;
+        c->v[cy] = (float)cvSlide(sampleSlopedCheese(&TN, x, y, z, c->p.depth, c->p.factor, c->p.jagged), y); c->has |= 1ULL << cy;
+    }
+    return c->v[cy];
+}
+static inline const float *sbFull(SBDen *c, int cy) {
+    if (!(c->hasF >> cy & 1)) { float o[6]; cornerDensFull(c->qx, c->qz, cy, &c->p, o); float *f = c->f[cy]; f[0] = o[0]; f[1] = o[2]; f[2] = o[3]; f[3] = o[4]; f[4] = o[5]; c->hasF |= 1ULL << cy; }
+    return c->f[cy];
+}
+/* 4칸 기둥(qx, qz)의 16블록 가운데 mask에 든 것의 땅 맨 위 블록 y (62보다 낮으면 62) */
+static void sbTop(int qx, int qz, int y0, unsigned mask, short top[16]) {
+    SBDen *c[4]; for (int n = 0; n < 4; n++) c[n] = sbDen(qx + (n & 1), qz + (n >> 1));
+    int cy = (y0 + 32 + 64) >> 3; if (cy < 16) cy = 16; if (cy > 46) cy = 46;
+    #define SBANY(k) (sbVal(c[0], k) > 0 || sbVal(c[1], k) > 0 || sbVal(c[2], k) > 0 || sbVal(c[3], k) > 0)
+    while (cy < 47 && SBANY(cy + 1)) cy++;
+    for (int i = 0; i < 16; i++) top[i] = 62;
+    int hi = SBANY(cy + 1);
+    for (; cy >= 15 && mask; cy--) {
+        int lo = SBANY(cy), nf = 0; const float *F[8];
+        if (lo || hi) for (int i = 0; i < 16; i++) if (mask >> i & 1) {
+            float fx = (i & 3) * .25f, fz = (i >> 2) * .25f, a[5], b[5];
+            if (!nf) { nf = 1; for (int n = 0; n < 4; n++) { F[n] = sbFull(c[n], cy); F[n + 4] = sbFull(c[n], cy + 1); } }
+            for (int q = 0; q < 5; q++) {
+                a[q] = (F[0][q] + (F[1][q] - F[0][q]) * fx) * (1 - fz) + (F[2][q] + (F[3][q] - F[2][q]) * fx) * fz;
+                b[q] = (F[4][q] + (F[5][q] - F[4][q]) * fx) * (1 - fz) + (F[6][q] + (F[7][q] - F[6][q]) * fx) * fz;
+            }
+            for (int k = 7; k >= 0; k--) { float t = k * .125f;
+                #define SBV(q) (a[q] + (b[q] - a[q]) * t)
+                if (SBV(0) <= 0) continue;
+                float no = SBV(1); if (!(no >= -1000000.f && no < 0) && SBV(2) + 1.5f * fmaxf(fabsf(SBV(3)), fabsf(SBV(4))) <= 0) continue;   /* blockAt과 같은 식 */
+                int y = -64 + cy * 8 + k; top[i] = (short)(y > 62 ? y : 62); mask &= ~(1u << i); break;
+            }
+        }
+        hi = lo;
+    }
+}
+static int bedSurfHeight(int x, int z) { sbCheck(); ensureTN(); short t[16]; int i = (z & 3) * 4 + (x & 3); sbTop(x >> 2, z >> 2, sbCol(x >> 3, z >> 3)->y0, 1u << i, t); return t[i]; }
+int surf_y(int x, int z) { return bedSurfHeight(x, z); }
+#ifndef SB_R
+#define SB_R 24   /* 어림 땅 높이에서 위아래로 살펴볼 폭 */
+#define SB_S 2    /* 살펴보는 간격 */
+#endif
+/* bbPick과 같은 계산. 흔들림은 8칸 격자 칸마다 한 번만 구함 */
+static inline int sbPick(SBCol **c, int gx, int gz, int x, int y, int z, float jt[42][4][3], uint64_t *jh) {
+    int gy = y >> 3, bc = 0, bg = gy; float fx = (x & 7) * .125f, fy = (y & 7) * .125f, fz = (z & 7) * .125f, best = 3.4e38f;
+    for (int g = gy; g <= gy + 1; g++) if (!(*jh >> g & 1)) { *jh |= 1ULL << g; for (int m = 0; m < 4; m++) bedJitter((uint32_t)G.seed, gx + (m >> 1), g, gz + (m & 1), jt[g][m]); }
+    for (int d = 0; d < 8; d++) {
+        int n = (d >> 2) * 2 + (d & 1), g = gy + (d >> 1 & 1); const float *j = jt[g][n];
+        float ex = fx - (float)(d >> 2) + j[0], ey = fy - (float)(d >> 1 & 1) + j[1], ez = fz - (float)(d & 1) + j[2], dd = ex * ex + ey * ey + ez * ez;
+        if (dd < best) { best = dd; bc = n; bg = g; }
+    }
+    return sbBiome(c[bc], bg);
+}
+static void bedSurfArea(int scale, int x0, int z0, int sx, int sz, int *out) {
+    sbCheck(); int o = scale == 4 ? 2 : 0, bx0 = x0 * scale + o, bz0 = z0 * scale + o, bx1 = (x0 + sx - 1) * scale + o, bz1 = (z0 + sz - 1) * scale + o;
+    for (int gz = bz0 >> 3; gz <= bz1 >> 3; gz++) for (int gx = bx0 >> 3; gx <= bx1 >> 3; gx++) {
+        SBCol *c[4] = { sbCol(gx, gz), sbCol(gx, gz + 1), sbCol(gx + 1, gz), sbCol(gx + 1, gz + 1) };   /* dx*2 + dz */
+        int lo = c[0]->y0, mx = lo; for (int n = 1; n < 4; n++) { if (c[n]->y0 < lo) lo = c[n]->y0; if (c[n]->y0 > mx) mx = c[n]->y0; }
+        int g0 = (lo - 40) >> 3, g1 = (mx >> 3) + 1; if (g0 < 7) g0 = 7; if (g1 < g0 + 1) g1 = g0 + 1;
+        int b = sbBiome(c[0], g1), same = 1;
+        for (int g = g1; g >= g0 && same; g--) for (int n = 0; n < 4; n++) if (sbBiome(c[n], g) != b) { same = 0; break; }
+        int xa = gx * 8 > bx0 ? gx * 8 : bx0, za = gz * 8 > bz0 ? gz * 8 : bz0, xb = gx * 8 + 7 < bx1 ? gx * 8 + 7 : bx1, zb = gz * 8 + 7 < bz1 ? gz * 8 + 7 : bz1;
+        if (scale == 4) { xa = ((xa - 2 + 3) & ~3) + 2; za = ((za - 2 + 3) & ~3) + 2; }
+        if (same) { for (int z = za; z <= zb; z += scale) for (int x = xa; x <= xb; x += scale) out[((z - bz0) / scale) * sx + (x - bx0) / scale] = b; continue; }
+        float jt[42][4][3]; uint64_t jh = 0;
+        int ya = lo - SB_R > 62 ? lo - SB_R : 62, yb = mx + SB_R > 62 ? mx + SB_R : 62; if (yb > 319) yb = 319;   /* 땅이 있을 만한 높이 */
+        for (int q = 0; q < 4; q++) {   /* 4칸 기둥 네 개 */
+            int cx = gx * 8 + (q & 1) * 4, cz = gz * 8 + (q >> 1) * 4; unsigned need = 0; short tp[16];
+            for (int z = scale == 4 ? cz + 2 : cz > za ? cz : za; z <= zb && z < cz + 4; z += scale) for (int x = scale == 4 ? cx + 2 : cx > xa ? cx : xa; x <= xb && x < cx + 4; x += scale) {
+                if (x < xa || z < za) continue;
+                int v = scale == 4 || yb == ya, r = v ? sbPick(c, gx, gz, x, ya, z, jt, &jh) : 0;   /* 그 사이 어느 높이든 같은 바이옴이면 땅 높이가 필요 없음 (축척 1은 16블록이 밀도를 나눠 써서 바로 구하는 쪽이 빠름) */
+                for (int y = ya + SB_S; v && y < yb + SB_S; y += SB_S) if (sbPick(c, gx, gz, x, y < yb ? y : yb, z, jt, &jh) != r) v = 0;
+                if (v) out[((z - bz0) / scale) * sx + (x - bx0) / scale] = r; else need |= 1u << ((z & 3) * 4 + (x & 3));
+            }
+            if (!need) continue;
+            ensureTN(); sbTop(cx >> 2, cz >> 2, mx, need, tp);
+            for (int i = 0; i < 16; i++) if (need >> i & 1) { int x = cx + (i & 3), z = cz + (i >> 2); out[((z - bz0) / scale) * sx + (x - bx0) / scale] = sbPick(c, gx, gz, x, tp[i], z, jt, &jh); }
+        }
+    }
+}
 
 /* 평면도 주변 지형 1: 높이 y에서 가로로 자른 단면. out[칸] = 0 돌, 1 공기(동굴), 2 물, 3 용암. 256칸 타일 단위로 돌아서 동굴 계산을 아낌 */
 void slice_area(int x0, int z0, int w, int h, int y, unsigned char *out) { if (G.mc < MC_1_18) { return; }  /* 1.18 전 지형은 이 계산이 없음 */
