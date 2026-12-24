@@ -1,5 +1,6 @@
 /* 카버 동굴·협곡을 타일 단위로 한 번에 파기 (xpple/cubiomes carver.c를 바탕으로, 청크 대신 타일 경계를 쓰도록 바꿈)
- * 게임은 대상 청크마다 주변 ±8청크의 카버를 다시 돌리지만, 결과의 합집합은 출발 청크마다 한 번씩 끝까지 돌린 것과 같다. */
+ * 게임은 대상 청크마다 주변 ±8청크의 카버를 다시 돌리면서, 남은 걸음으로 그 청크에 못 닿는 걸음이 한 번이라도 나오면(canReach) 그 청크는 거기서 그만둠.
+ * 곧게 뻗은 굴은 끝 청크가 이 검사에 걸려 안 파임. 그래서 한 번만 걷되, 칸을 팔 때 그 청크가 앞의 걸음을 모두 통과했는지 봄 (reachC, 2026-12-24) */
 #include "../xcub/carver.h"
 #include "../xcub/rng.h"
 #include <math.h>
@@ -23,6 +24,19 @@ static int reachT(double x, double z, int bi, int bc, float w) {
     double h = bc - bi, i = w + 2.0F + 16.0F;
     return f * f + g * g - h * h <= i * i;
 }
+/* 굴 하나의 지나온 걸음. 갈라진 굴은 부모가 갈라질 때까지 살아 있던 청크만 이어받음 */
+typedef struct Walk { struct Walk *up; int n; float w; double x[256], z[256]; int rem[256]; int mk[32], mn[32]; uint8_t dead[32]; } Walk;
+static Walk *WK;   /* 지금 파는 굴. NULL이면 검사 없음 (방) */
+static void wkInit(Walk *k, Walk *up, float w) { k->up = up; k->n = 0; k->w = w; for (int i = 0; i < 32; i++) k->mk[i] = 1 << 30; }
+static int reachC(Walk *k, int cx, int cz) {
+    int id = (cx & 0x7fff) << 15 | (cz & 0x7fff), h = (cx * 5 + cz * 11) & 31;
+    if (k->mk[h] != id) { k->mk[h] = id; k->mn[h] = 0; k->dead[h] = k->up && !reachC(k->up, cx, cz); }
+    if (k->dead[h]) return 0;
+    double mx = cx * 16 + 8, mz = cz * 16 + 8, i = k->w + 2.0F + 16.0F;
+    for (int q = k->mn[h]; q < k->n; q++) { double f = k->x[q] - mx, g = k->z[q] - mz, b = k->rem[q]; if (f * f + g * g - b * b > i * i) { k->dead[h] = 1; return 0; } }
+    k->mn[h] = k->n; return 1;
+}
+static inline void wkStep(Walk *k, double x, double z, int rem) { if (k->n < 256) { k->x[k->n] = x; k->z[k->n] = z; k->rem[k->n++] = rem; } }
 typedef int (*SkipFn)(double, double, double, int, int, void *);
 static int skipCanyon(double rx, double ry, double rz, int y, int minY, void *wf) {
     return (rx * rx + rz * rz) * ((float *)wf)[y - minY - 1] + ry * ry / 6.0 >= 1.0;
@@ -39,11 +53,13 @@ static void ellipsoid(double x, double y, double z, double hr, double vr, int mi
     int minY = (int)floor(y - vr) - 1; if (minY < minYw + 1) minY = minYw + 1;
     int maxY = (int)floor(y + vr) + 1; if (maxY > minYw + hw - 1) maxY = minYw + hw - 1;
     if (SLICEY != NOSLICE && (SLICEY > maxY || SLICEY <= minY)) return;
+    int lc = 1 << 30, lok = 1;
     for (int ax = minX; ax <= maxX; ax++) {
         double rx = (ax + 0.5 - x) / hr;
         for (int az = minZ; az <= maxZ; az++) {
             double rz = (az + 0.5 - z) / hr;
             if (rx * rx + rz * rz >= 1.0) continue;
+            if (WK) { int c = (ax >> 4) * 65536 + (az >> 4); if (c != lc) { lc = c; lok = reachC(WK, ax >> 4, az >> 4); } if (!lok) continue; }
             int y0 = maxY, y1 = minY;
             if (SLICEY != NOSLICE) { y0 = SLICEY; y1 = SLICEY - 1; }
             for (int ay = y0; ay > y1; ay--) {
@@ -78,6 +94,7 @@ static void canyonInner(CanyonCarverConfig c, int mc, uint64_t *rnd, int ocx, in
     const int minYw = -64, hw = 384;
     float wf[384]; widthFactors(rnd, hw, wf, c);
     float f = 0, g = 0;
+    static Walk wk; wkInit(&wk, 0, th); WK = &wk;
     for (int bi = 0; bi < bc; bi++) {
         double hr = 1.5 + sin(bi * (float)CPI / bc) * th;
         double vr = hr * hvr;
@@ -89,16 +106,20 @@ static void canyonInner(CanyonCarverConfig c, int mc, uint64_t *rnd, int ocx, in
         float f1 = nextFloat(rnd), f2 = nextFloat(rnd), f3 = nextFloat(rnd); g += (f1 - f2) * f3 * 2.0F;
         float f4 = nextFloat(rnd), f5 = nextFloat(rnd), f6 = nextFloat(rnd); f += (f4 - f5) * f6 * 4.0F;
         if (nextInt(rnd, 4) == 0) continue;
-        if (!reachT(x, z, bi, bc, th)) return;
+        if (!reachT(x, z, bi, bc, th)) break;
+        wkStep(&wk, x, z, bc - bi);
         ellipsoid(x, y, z, hr, vr, minYw, hw, skipCanyon, wf);
     }
+    WK = 0;
     (void)mc;
 }
 /* ---- cave ---- */
-static void tunnel(CaveCarverConfig c, uint64_t seed, double x, double y, double z, double hrm, double vrm, float th, float yaw, float pitch, int bi0, int bc, double hvr, double floorLevel) {
+static Walk twk[4];   /* 갈라진 굴은 폭이 1 이하라 다시 갈라지지 않음: 깊이 2면 충분 */
+static void tunnel(CaveCarverConfig c, int dep, uint64_t seed, double x, double y, double z, double hrm, double vrm, float th, float yaw, float pitch, int bi0, int bc, double hvr, double floorLevel) {
     uint64_t rnd; setSeed(&rnd, seed);
     int i = nextInt(&rnd, bc / 2) + bc / 4;
     int bl = nextInt(&rnd, 6) == 0;
+    Walk *wk = &twk[dep]; wkInit(wk, dep ? &twk[dep - 1] : 0, th);
     float f = 0, g = 0;
     for (int j = bi0; j < bc; j++) {
         double d = 1.5 + sin((float)CPI * j / bc) * th, e = d * hvr;
@@ -109,14 +130,15 @@ static void tunnel(CaveCarverConfig c, uint64_t seed, double x, double y, double
         float f4 = nextFloat(&rnd), f5 = nextFloat(&rnd), f6 = nextFloat(&rnd); f += (f4 - f5) * f6 * 4.0F;
         if (j == i && th > 1.0F) {
             uint64_t s1 = nextLong(&rnd); float t1 = nextFloat(&rnd);
-            tunnel(c, s1, x, y, z, hrm, vrm, t1 * 0.5F + 0.5F, yaw - (float)(CPI / 2), pitch / 3.0F, j, bc, 1.0, floorLevel);
+            tunnel(c, dep + 1, s1, x, y, z, hrm, vrm, t1 * 0.5F + 0.5F, yaw - (float)(CPI / 2), pitch / 3.0F, j, bc, 1.0, floorLevel);
             uint64_t s2 = nextLong(&rnd); float t2 = nextFloat(&rnd);
-            tunnel(c, s2, x, y, z, hrm, vrm, t2 * 0.5F + 0.5F, yaw + (float)(CPI / 2), pitch / 3.0F, j, bc, 1.0, floorLevel);
+            tunnel(c, dep + 1, s2, x, y, z, hrm, vrm, t2 * 0.5F + 0.5F, yaw + (float)(CPI / 2), pitch / 3.0F, j, bc, 1.0, floorLevel);
             return;
         }
         if (nextInt(&rnd, 4) == 0) continue;
         if (!reachT(x, z, j, bc, th)) return;
-        ellipsoid(x, y, z, d * hrm, e * vrm, -64, 384, skipCave, &floorLevel);
+        wkStep(wk, x, z, bc - j); WK = wk;
+        ellipsoid(x, y, z, d * hrm, e * vrm, -64, 384, skipCave, &floorLevel); WK = 0;
     }
 }
 static void caveInner(CaveCarverConfig c, uint64_t *rnd, int cx, int cz) {
@@ -142,7 +164,7 @@ static void caveInner(CaveCarverConfig c, uint64_t *rnd, int cx, int cz) {
             float o = (nextFloat(rnd) - 0.5F) / 4.0F;
             float r = c.thickness(rnd);
             int s = range - nextInt(rnd, range / 4);
-            tunnel(c, nextLong(rnd), x, y, z, hrm, vrm, r, q, o, 0, s, c.tunnelYScale, fl);
+            tunnel(c, 0, nextLong(rnd), x, y, z, hrm, vrm, r, q, o, 0, s, c.tunnelYScale, fl);
         }
     }
 }
@@ -165,8 +187,9 @@ void carve_tile_into(uint64_t seed, int mc, int x0, int z0, int size, int sliceY
     }
 }
 
-/* 협곡 경로: (cx,cz) 청크에서 협곡이 시작하면 경로 위 6개 점(시작~끝)과 중심 높이를 out에 넣고 길이(단계 수)를 돌려줌 */
-int canyon_trace(uint64_t seed, int mc, int cx, int cz, int out[6][3], int *ymin, int *ymax) {
+/* 협곡 경로: (cx,cz) 청크에서 협곡이 시작하면 경로 위 6개 점(시작~끝)과 중심 높이를 out에 넣고 길이(단계 수)를 돌려줌. out[6]은 가운데 점.
+ * 게임은 4번에 한 번꼴로 걸음을 건너뛰고, 양 끝은 폭이 좁아 가운데 칸도 안 파일 때가 있음 → 가운데 칸이 실제로 파이는 걸음만 점으로 씀 (2026-12-24) */
+int canyon_trace(uint64_t seed, int mc, int cx, int cz, int out[7][3], int *ymin, int *ymax) {
     CanyonCarverConfig c; getCanyonCarverConfig(CANYON_CARVER, mc, &c);
     uint64_t rnd;
     if (!checkCanyonStart(seed, cx, cz, c, &rnd)) return 0;
@@ -181,7 +204,7 @@ int canyon_trace(uint64_t seed, int mc, int cx, int cz, int out[6][3], int *ymin
     uint64_t s2 = nextLong(&rnd); setSeed(&rnd, s2);
     float wf[384]; widthFactors(&rnd, 384, wf, c);
     float f = 0, g = 0;
-    int k = 0; *ymin = 999; *ymax = -999;
+    static int st[256][3]; static uint8_t good[256]; int ns = 0; static Walk wk; wkInit(&wk, 0, th); *ymin = 999; *ymax = -999;
     for (int bi = 0; bi < bc; bi++) {
         double hr = 1.5 + sin(bi * (float)CPI / bc) * th;
         double vr = hr * c.yScale;
@@ -194,7 +217,17 @@ int canyon_trace(uint64_t seed, int mc, int cx, int cz, int out[6][3], int *ymin
         float f4 = nextFloat(&rnd), f5 = nextFloat(&rnd), f6 = nextFloat(&rnd); f += (f4 - f5) * f6 * 4.0F;
         int skip = nextInt(&rnd, 4) == 0;
         if (!skip) { int lo = (int)floor(y - vr), hi = (int)floor(y + vr); if (lo < *ymin) *ymin = lo; if (hi > *ymax) *ymax = hi; }
-        while (k < 6 && bi >= (long)(bc - 1) * k / 5) { out[k][0] = (int)floor(x); out[k][1] = (int)floor(y); out[k][2] = (int)floor(z); k++; }
+if (!skip) wkStep(&wk, x, z, bc - bi);
+        if (ns < 256) {
+            int px = (int)floor(x), py = (int)floor(y), pz = (int)floor(z), n = 0; double rx = (px + 0.5 - x) / hr, rz = (pz + 0.5 - z) / hr;
+            if (!skip && rx * rx + rz * rz < 1) for (int ay = py + 1; ay <= py + 4; ay++) n += ay > -63 && ay < 319 && !skipCanyon(rx, (ay - 0.5 - y) / vr, rz, ay, -64, wf);
+            st[ns][0] = px; st[ns][1] = py; st[ns][2] = pz; good[ns++] = n >= 2 && reachC(&wk, px >> 4, pz >> 4);
+        }
+    }
+    for (int k = 0; k < 7; k++) {   /* 목표 걸음에서 가장 가까운, 실제로 파이는 걸음 */
+        int g = k == 6 ? (ns - 1) / 2 : (ns - 1) * k / 5, b = g;
+        for (int d = 0; d < ns; d++) { if (g + d < ns && good[g + d]) { b = g + d; break; } if (g - d >= 0 && good[g - d]) { b = g - d; break; } }
+        memcpy(out[k], st[b], sizeof out[k]);
     }
     return bc;
 }

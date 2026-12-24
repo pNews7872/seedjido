@@ -15,3 +15,5 @@ java_camp
 seed_lo
 seed_hi bed_nfossil
 surf_y
+relief_area
+shore_sea

@@ -1345,17 +1345,17 @@ static void doEndCity(int wantShip) {
     }
 }
 /* all instances of st inside rectangle; returns count of (x,y,z,flag) quads in rectBuf, -1 if too many regions */
-int canyon_trace(uint64_t seed, int mc, int cx, int cz, int out[6][3], int *ymin, int *ymax);
+int canyon_trace(uint64_t seed, int mc, int cx, int cz, int out[7][3], int *ymin, int *ymax);
 int bedrock_canyon_trace(uint64_t seed64, int cx, int cz, int out[6][3], int *ymin, int *ymax);
 /* 협곡: 시작 청크가 범위 안에 있는 것. 협곡마다 6개 점 (flag 하위 4비트 = 0 표시점(가운데), 1~6 경로 점; 표시점 flag>>4 = 길이, y = 가장 낮은 바닥) */
 static void doCanyons(void) {
     int c0 = rx0_ >> 4, c1 = rx1_ >> 4, d0 = rz0_ >> 4, d1 = rz1_ >> 4;
     for (int cx = c0; cx <= c1; cx++) for (int cz = d0; cz <= d1; cz++) {
         if (rcnt + 7 > rmax) return;
-        int p[6][3], lo, hi;
+        int p[7][3], lo, hi;
         int bc = G_ED ? bedrock_canyon_trace(G.seed, cx, cz, p, &lo, &hi) : canyon_trace(G.seed, G.mc, cx, cz, p, &lo, &hi);
         if (!bc) continue;
-        int mx = (p[2][0] + p[3][0]) / 2, mz = (p[2][2] + p[3][2]) / 2;
+        int mx = G_ED ? (p[2][0] + p[3][0]) / 2 : p[6][0], mz = G_ED ? (p[2][2] + p[3][2]) / 2 : p[6][2];
         int q[7][4] = {{mx, lo < -64 ? -64 : lo, mz, (bc << 4) | ((hi > 255 ? 255 : hi < -64 ? -64 : hi) + 64) << 16}};
         for (int k = 0; k < 6; k++) { q[k+1][0] = p[k][0]; q[k+1][1] = p[k][1]; q[k+1][2] = p[k][2]; q[k+1][3] = k + 1; }
         for (int k = 0; k < 7; k++) { rectBuf[rcnt*4] = q[k][0]; rectBuf[rcnt*4+1] = q[k][1]; rectBuf[rcnt*4+2] = q[k][2]; rectBuf[rcnt*4+3] = q[k][3]; rcnt++; }
@@ -2099,9 +2099,9 @@ static CellP cellParams(int cx, int cz) {
     sampleNoiseParameters(&TN.g.bn, cx, cz, np);
     p.depth = getSpline(TN.g.bn.sp, np) - 0.50375f;
     p.factor = getSpline(TN.factorSpline, np);
-    double j = sampleDoublePerlin(&TN.noises[OTP_JAGGED], cx * 4 * 1500.0, 0, cz * 4 * 1500.0);
-    j = j >= 0.0 ? j : j / 2.0;
-    p.jagged = j * getSpline(TN.jaggednessSpline, np);
+    double js = getSpline(TN.jaggednessSpline, np), j = 0;   /* 뾰족함이 0인 곳(대부분)은 무거운 잡음을 안 구함 */
+    if (js != 0) { j = sampleDoublePerlin(&TN.noises[OTP_JAGGED], cx * 4 * 1500.0, 0, cz * 4 * 1500.0); j = j >= 0.0 ? j : j / 2.0; }
+    p.jagged = j * js;
     return p;
 }
 /* density at a cell corner: *fin = final density (with caves), *terr = terrain without caves */
@@ -2298,9 +2298,11 @@ static int topY(int cx, int cz, const CellP *p, int from, int to, int useTerr) {
     }
     return -9999;
 }
+static int joEntrances(int cx0, int cz0);   /* java_open.h */
 int cave_entrances(int cx0, int cz0, int w, int h, int step) { if (G.mc < MC_1_18) { return 0; }  /* 1.18 전 지형은 이 계산이 없음 */
     ensureTN();
     int carveOn = step == 1 && w == 64 && h == 64;
+    if (!G_ED && carveOn) return joEntrances(cx0, cz0);
     if (carveOn) ensureCarve3D(cx0 * 4, cz0 * 4);
     for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
         int cx = cx0 + i * step, cz = cz0 + j * step;
@@ -2659,6 +2661,7 @@ static int tryDungeonB(BMT *m, int x, int y, int z, int *openOut) {
 static const uint8_t *lakeCells;   /* 바로 전 호수의 모양 (16×16×8) */
 #include "java_geode.h"
 #include "java_dungeon.h"
+#include "java_open.h"
 static int lakeShapeOK(Xoroshiro *xr, int ox, int oy, int oz, int lava) {
     if (oy <= -64 + 4) return 0;
     oy -= 4;
@@ -2705,15 +2708,14 @@ static void jdLakes(int cx, int cz, int em) {   /* 자바 용암 호수. 놓인 
                 if (blockAt(x, yy, z) != B_AIR) { found = yy - 5 >= -64; break; }
             }
             if (found) {
-                int surf = surfaceY(x, z);
-                if (yy <= surf - 5 && lakeShapeOK(&xr, x - 8, yy, z - 8, 1)) { if (em) femit(x, yy, z, 2); jdLakeAdd(x - 8, yy - 4, z - 8); } /* 호수 모양은 시작점 기준 -8칸부터 16칸 (월드 파일로 확인) */
+                /* 게임: y <= OCEAN_FLOOR_WG(맨 위 단단한 칸 + 1) - 5 */
+                if (yy <= joTop(x, z, 0) - 4 && lakeShapeOK(&xr, x - 8, yy, z - 8, 1)) { if (em) femit(x, yy, z, 2); jdLakeAdd(x - 8, yy - 4, z - 8); } /* 호수 모양은 시작점 기준 -8칸부터 16칸 (월드 파일로 확인) */
             }
         }
         xSetSeed(&xr, pop + 10000 + 1);
         if (xNextFloat(&xr) < 1.0f / 200) {
             int x = cx * 16 + xNextIntJ(&xr, 16), z = cz * 16 + xNextIntJ(&xr, 16);
-            int top = topSolid(x, z, surfaceY(x, z) + 24);
-            int y = top < 62 ? 63 : top + 1;
+            int y = joTop(x, z, 1) + 1;
             if (lakeShapeOK(&xr, x - 8, y, z - 8, 1)) { if (em) femit(x, y, z, 3); jdLakeAdd(x - 8, y - 4, z - 8); }
         }
 }
@@ -3532,8 +3534,9 @@ static int jbPick(int x, int y, int z) {   /* voronoiAccess3D와 같은 계산 *
     }
     return jbBiome(jbCol(px + (bi >> 2), pz + (bi & 1)), py + (bi >> 1 & 1));
 }
+static void jbCheck(void) { if (jbMc != G.mc || jbSeed != G.seed) { for (int i = 0; i < JBC_N; i++) jbc[i].ok = 0; jbMc = G.mc; jbSeed = G.seed; } }
 static void javaSurfArea(int x0, int z0, int sx, int sz, int *out) {
-    sbCheck(); if (jbMc != G.mc || jbSeed != G.seed) { for (int i = 0; i < JBC_N; i++) jbc[i].ok = 0; jbMc = G.mc; jbSeed = G.seed; }
+    sbCheck(); jbCheck();
     int x1 = x0 + sx - 1, z1 = z0 + sz - 1;
     for (int i = 0; i < sx * sz; i++) out[i] = -1;
     for (int qz = (z0 - 2) >> 2; qz <= (z1 - 2) >> 2; qz++) for (int qx = (x0 - 2) >> 2; qx <= (x1 - 2) >> 2; qx++) {
@@ -3554,6 +3557,105 @@ static void javaSurfArea(int x0, int z0, int sx, int sz, int *out) {
         JBF( if (need >> i & 1) *p = jbPick(x, tp[i], z); )
         #undef JBF
     }
+}
+
+/* ---------- 지형 보기용 땅 높이: 물 밑바닥까지, 소수점 있는 높이 (h의 정수 부분 = 맨 위 단단한 블록 y, 62보다 작으면 물) ----------
+ * 밀도가 0이 되는 자리를 칸 안에서 구해서, 블록 계단 없이 매끈하면서도 실제 땅과 같은 모양이 됨.
+ * step 1은 16블록이 밀도 기둥을 나눠 쓰고 땅 표면의 동굴 입구까지 봄. step 4의 배수는 밀도 기둥 바로 위라 보간 없이 기둥 하나로 끝나고 동굴은 안 봄 */
+#define RL_W 69
+static float rlBuf[RL_W * RL_W];
+static inline int rlStart(const SBDen *c, int up) { int cy = ((int)(128.0 * (c->p.depth + 1.5)) - 64 + up + 64) >> 3; return cy < 1 ? 1 : cy > 46 ? 46 : cy; }
+static float rlPoint(int qx, int qz) {
+    SBDen *c = sbDen(qx, qz); int cy = rlStart(c, 12);
+    while (cy < 47 && sbVal(c, cy + 1) > 0) cy++;
+    for (; cy >= 0; cy--) { float a = sbVal(c, cy); if (a > 0) { float b = sbVal(c, cy + 1); return -64 + cy * 8 + 8 * (b < 0 ? a / (a - b) : .999f); } }
+    return -64;
+}
+static void rlCell(int qx, int qz, unsigned mask, float top[16]) {
+    SBDen *c[4]; int cy = 1; for (int n = 0; n < 4; n++) { c[n] = sbDen(qx + (n & 1), qz + (n >> 1)); int t = rlStart(c[n], 40); if (t > cy) cy = t; }
+    while (cy < 47 && SBANY(cy + 1)) cy++;
+    for (int i = 0; i < 16; i++) top[i] = -64;
+    int hi = SBANY(cy + 1);
+    for (; cy >= 0 && mask; cy--) {
+        int lo = SBANY(cy);
+        if (lo || hi) { const float *F[8]; for (int n = 0; n < 4; n++) { F[n] = sbFull(c[n], cy); F[n + 4] = sbFull(c[n], cy + 1); }
+            for (int i = 0; i < 16; i++) if (mask >> i & 1) {
+                float fx = (i & 3) * .25f, fz = (i >> 2) * .25f, a[5], b[5];
+                for (int q = 0; q < 5; q++) {
+                    a[q] = (F[0][q] + (F[1][q] - F[0][q]) * fx) * (1 - fz) + (F[2][q] + (F[3][q] - F[2][q]) * fx) * fz;
+                    b[q] = (F[4][q] + (F[5][q] - F[4][q]) * fx) * (1 - fz) + (F[6][q] + (F[7][q] - F[6][q]) * fx) * fz;
+                }
+                for (int k = 7; k >= 0; k--) { float t = k * .125f;
+                    if (SBV(0) <= 0) continue;
+                    float no = SBV(1); if (!(no >= -1000000.f && no < 0) && SBV(2) + 1.5f * fmaxf(fabsf(SBV(3)), fabsf(SBV(4))) <= 0) continue;
+                    float r = a[0] > 0 && b[0] < 0 ? 8 * a[0] / (a[0] - b[0]) : k + .5f; if (!(r >= k && r < k + 1)) r = r < k ? k : k + .999f;
+                    top[i] = -64 + cy * 8 + r; mask &= ~(1u << i); break;
+                }
+            } }
+        hi = lo;
+    }
+}
+float *relief_area(int x0, int z0, int w, int h, int step) {
+    if (w * h > RL_W * RL_W || G.mc < MC_1_18 || curDim != DIM_OVERWORLD) return 0;
+    sbCheck(); ensureTN();
+    if (step > 1) {
+        #define RLP(i, j) rlPoint((x0 + (i) * step) >> 2, (z0 + (j) * step) >> 2)
+        if (!(w & 1) || !(h & 1)) { for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) rlBuf[j * w + i] = RLP(i, j); return rlBuf; }
+        /* 두 칸마다 구하고, 해안(높이 62를 넘나드는 곳)과 가파른 곳만 사이 칸까지 구함. 나머지는 이어서 채움 */
+        for (int j = 0; j < h; j += 2) for (int i = 0; i < w; i += 2) rlBuf[j * w + i] = RLP(i, j);
+        float steep = 6 + step * .5f;
+        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
+            if (!((i | j) & 1)) continue;
+            int i0 = i & ~1, j0 = j & ~1, i1 = i0 + 2 < w ? i0 + 2 : i0, j1 = j0 + 2 < h ? j0 + 2 : j0; if (!(i & 1)) i1 = i0; if (!(j & 1)) j1 = j0;
+            float a = rlBuf[j0 * w + i0], b = rlBuf[j0 * w + i1], c = rlBuf[j1 * w + i0], d = rlBuf[j1 * w + i1], lo = fminf(fminf(a, b), fminf(c, d)), hi = fmaxf(fmaxf(a, b), fmaxf(c, d));
+            rlBuf[j * w + i] = (lo < 63.5f && hi > 60.5f) || hi - lo > steep ? RLP(i, j) : (a + b + c + d) * .25f;
+        }
+        return rlBuf;
+    }
+    int x1 = x0 + w - 1, z1 = z0 + h - 1;
+    for (int qz = z0 >> 2; qz <= z1 >> 2; qz++) for (int qx = x0 >> 2; qx <= x1 >> 2; qx++) {
+        unsigned mask = 0; float t[16]; for (int i = 0; i < 16; i++) { int x = qx * 4 + (i & 3), z = qz * 4 + (i >> 2); if (x >= x0 && x <= x1 && z >= z0 && z <= z1) mask |= 1u << i; }
+        rlCell(qx, qz, mask, t);
+        /* 원래 땅은 수면보다 높은데 동굴·협곡이 파낸 곳: 물이 차는지는 대수층이 정함. 마른 곳은 높이에 1000을 더해 알려 줌 */
+        for (int i = 0; i < 16; i++) if ((mask >> i & 1) && t[i] < 62) {
+            float fx = (i & 3) * .25f, fz = (i >> 2) * .25f, v[2];
+            for (int k = 0; k < 2; k++) { float a = sbVal(sbDen(qx, qz), 15 + k), b = sbVal(sbDen(qx + 1, qz), 15 + k), c = sbVal(sbDen(qx, qz + 1), 15 + k), d = sbVal(sbDen(qx + 1, qz + 1), 15 + k); v[k] = (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz; }
+            if (v[0] + (v[1] - v[0]) * .75f <= 0) continue;
+            int x = qx * 4 + (i & 3), z = qz * 4 + (i >> 2), nc = noCarve, ba = bActive, tx = fdiv(x, 256) * 64, tz = fdiv(z, 256) * 64;
+            if (ccx0 != tx - CCB || ccz0 != tz - CCB) cornerReset(tx, tz);
+            noCarve = 1; bActive = 0; if (blockAt(x, 62, z) != B_WATER) t[i] += 1000; noCarve = nc; bActive = ba;
+        }
+        for (int i = 0; i < 16; i++) if (mask >> i & 1) rlBuf[(qz * 4 + (i >> 2) - z0) * w + qx * 4 + (i & 3) - x0] = t[i];
+    }
+    return rlBuf;
+}
+
+/* 물가(지상 바이옴인데 물인 칸)가 이어진 바다·강 바이옴. gen_area(64×64) → relief_area(둘레 2칸, 69×69) 바로 뒤에 부름 (두 결과가 남아 있는 버퍼를 씀).
+ * 물 칸을 따라 가장 가까운 바다·강에서 번져 옴. 타일 둘레 16칸은 4칸마다 어림. 이어진 데가 없으면 255(호수) */
+#define SH_W 96
+static uint8_t shOut[4096];
+static inline int shAqua(int b) { return b == 0 || b == 24 || (b >= 44 && b <= 50) || b == 7 || b == 10 || b == 11; }
+uint8_t *shore_sea(int x0, int z0, int step) {   /* 타일 왼쪽 위 블록 좌표 */
+    static uint8_t w[SH_W * SH_W], id[SH_W * SH_W]; static short qu[SH_W * SH_W]; int any = 0, n = 0;
+    if (!G_ED) jbCheck();
+    for (int j = 0; j < 64; j++) for (int i = 0; i < 64; i++) {
+        float h = rlBuf[(j + 2) * RL_W + i + 2]; int b = areaCache[j * 64 + i], k = (j + 16) * SH_W + i + 16, wet = h < 62;
+        w[k] = wet; id[k] = wet && shAqua(b) ? b : 255; if (wet && id[k] == 255) any = 1;
+    }
+    if (any) {
+        for (int j = 0; j < SH_W; j += 4) for (int i = 0; i < SH_W; i += 4) {
+            if (i >= 16 && i < 80 && j >= 16 && j < 80) continue;
+            int x = x0 + (i - 16 + 2) * step, z = z0 + (j - 16 + 2) * step, b = G_ED ? sbBiome(sbCol(x >> 3, z >> 3), 40) : jbBiome(jbCol(x >> 2, z >> 2), 80), wet = rlPoint(x >> 2, z >> 2) < 62;
+            for (int d = 0; d < 16; d++) { int k = (j + (d >> 2)) * SH_W + i + (d & 3); w[k] = wet; id[k] = wet && shAqua(b) ? b : 255; }
+        }
+        for (int k = 0; k < SH_W * SH_W; k++) if (id[k] != 255) qu[n++] = k;
+        for (int h = 0; h < n; h++) { int k = qu[h], x = k % SH_W, z = k / SH_W;
+            #define SHN(c, q) if ((c) && w[q] && id[q] == 255) { id[q] = id[k]; qu[n++] = q; }
+            SHN(x > 0, k - 1) SHN(x < SH_W - 1, k + 1) SHN(z > 0, k - SH_W) SHN(z < SH_W - 1, k + SH_W)
+        }
+    }
+    for (int j = 0; j < 64; j++) memcpy(shOut + j * 64, id + (j + 16) * SH_W + 16, 64);
+    return shOut;
 }
 
 /* 평면도 주변 지형 1: 높이 y에서 가로로 자른 단면. out[칸] = 0 돌, 1 공기(동굴), 2 물, 3 용암. 256칸 타일 단위로 돌아서 동굴 계산을 아낌 */
