@@ -1797,9 +1797,20 @@ function pump() {
       x0: glob ? -1e8 : job.tx * STILE, z0: glob ? -1e8 : job.tz * STILE, x1: glob ? 1e8 : job.tx * STILE + STILE - 1, z1: glob ? 1e8 : job.tz * STILE + STILE - 1 });
   }
 }
+/* 지도 칸 안쪽(테두리 제외)의 화면 픽셀 수. 캔버스의 픽셀 수와 보이는 크기가 1픽셀이라도 다르면 브라우저가 전체를 늘리거나 줄여서 도트가 뭉개짐 */
+function stagePx() {
+  const e = $("stage"), r = e.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  return { dpr, W: Math.max(1, Math.round((r.width - e.offsetWidth + e.clientWidth) * dpr)), H: Math.max(1, Math.round((r.height - e.offsetHeight + e.clientHeight) * dpr)) };
+}
+function fitCanvas(cv, q) { if (cv.width !== q.W) cv.width = q.W; if (cv.height !== q.H) cv.height = q.H; cv.style.width = q.W / q.dpr + "px"; cv.style.height = q.H / q.dpr + "px"; alignCanvas(cv); }
+/* 화면 배율이 125%, 150%처럼 정수가 아니면 지도 칸이 픽셀 중간에서 시작할 수 있음. 그만큼(1픽셀 미만) 옮겨서 픽셀에 딱 맞춤 */
+function alignCanvas(cv) {
+  const D = window.devicePixelRatio || 1; if (D > 2) return;
+  const r = cv.getBoundingClientRect(); if (!r.width) return;
+  for (const [k, v] of [["left", r.left], ["top", r.top]]) { const off = Math.round(v * D) / D - v; if (Math.abs(off) > 0.01) cv.style[k] = (parseFloat(cv.style[k]) || 0) + off + "px"; }
+}
 function resizeMap() {
-  const r = $("stage").getBoundingClientRect(); const dpr = Math.min(2, window.devicePixelRatio || 1);
-  big.width = Math.max(1, Math.round(r.width * dpr)); big.height = Math.max(1, Math.round(r.height * dpr)); big.dpr = dpr;
+  const q = stagePx(); fitCanvas(big, q); big.dpr = q.dpr;
   scheduleDraw(); if (typeof v3 !== "undefined" && v3.on) draw3D();
 }
 window.addEventListener("resize", () => { if (!$("viewMap").hidden) resizeMap(); });
@@ -1841,6 +1852,7 @@ function wantStructs(v) {
 }
 function drawMap() {
   if (!mapState.loaded) return;
+  if (window.devicePixelRatio % 1) alignCanvas(big);
   const dpr = big.dpr || 1; bctx.setTransform(dpr, 0, 0, dpr, 0, 0); bctx.imageSmoothingEnabled = false;
   const v = viewRect(); const b = mapState.bpp; const s = scaleFor(b); const tb = 64 * s;
   bctx.fillStyle = "#0b0f0d"; bctx.fillRect(0, 0, v.W, v.H);
@@ -2372,9 +2384,8 @@ function camMatrix(W, H) {
 }
 function draw3D() {
   if (!v3.on || !v3.gl) return;
-  const gl = v3.gl, cv = $("gl3d"), r = $("stage").getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
-  const W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
-  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; $("ov3d").width = W; $("ov3d").height = H; }
+  const gl = v3.gl, cv = $("gl3d"), q = stagePx(), dpr = q.dpr, W = q.W, H = q.H;
+  fitCanvas(cv, q); fitCanvas($("ov3d"), q);
   gl.viewport(0, 0, W, H); gl.clearColor(0.55, 0.72, 0.9, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   if (!v3.count && !v3.caveOn) return;
   const Mx = camMatrix(W, H); gl.uniformMatrix4fv(v3.loc.M, false, Mx);
@@ -4632,8 +4643,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.46.1";
+const SITE_VER = "1.46.2";
 const CHANGELOG = [
+  ["1.46.2", "2026-12-26", ["지도와 3D 화면이 전체적으로 조금 흐리게 보이던 문제 수정 (바이옴 경계, 격자선, 아이콘이 더 또렷하게 표시. 자바와 베드락 모두)"]],
   ["1.46.1", "2026-12-24", ["버려진 야영지를 누르면 어떤 야영지인지 표시 (벚나무 숲, 타이가 등 18종. 자바와 베드락 모두)", "버려진 야영지 아이콘을 게임 속 텐트 모양으로 변경"]],
   ["1.46.0", "2026-12-24", ["베드락 26.71 마을 상자 내용물의 정확도 개선 (게임이 집 둘레의 땅을 다듬는 것까지 계산. 월드 4개에서 계산한 상자 632개 중 630개 일치)", "베드락 26.71 마을에서 식물이 먼저 놓인 청크의 상자도 거의 모두 내용물 표시 (전에는 일부만. 선인장이나 열매 덤불 뒤의 상자는 '틀릴 수 있음' 표시)", "베드락 마을 평면도에서 집 둘레 땅의 정확도 개선 (월드 2개의 집 둘레 9만 칸에서 일치 약 91% → 98%)", "자바 1.18 이상 동굴 입구의 정확도 개선: 땅을 한 칸씩 계산해 실제로 없는 입구 제거 (26.4 월드 8개에서 표시한 246곳 중 실제 203곳 → 124곳 중 123곳, 월드의 입구 64곳 중 찾은 것 56곳 → 64곳)", "자바 1.18 이상에서 협곡과 동굴의 끝부분이 실제보다 길게 나오던 문제 수정 (협곡 경로 819곳 중 일치 786곳 → 820곳 중 818곳)", "자바 1.18 이상 지하 용암 호수의 땅 높이 조건 수정: 없는 호수가 나오거나 있는 호수가 빠지던 문제 해결 (표시한 197곳 중 실제 193곳 → 204곳 중 202곳)", "지형 보기와 3D를 실제 땅 높이로 개선: 해안선, 호수, 작은 섬, 바다 밑바닥까지 표시 (자바 26.4 월드 3개에서 높이가 정확히 같은 땅이 약 14% → 95% 이상. 1.18부터, 멀리 축소하면 어림 높이)", "지형 보기에서 마우스를 올리면 땅 높이와 물 깊이도 표시. 강이나 바다와 이어진 물가는 '강 물가 (숲 바이옴)'처럼 표시"]],
   ["1.45.2", "2026-12-24", ["자바 1.18 이상 지도의 바이옴 경계도 땅 위에서 보이는 그대로 표시 (26.4.1 월드 3개의 땅 위 218만 칸에서 일치 약 97.7% → 99.95%)"]],

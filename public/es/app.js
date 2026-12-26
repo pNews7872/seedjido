@@ -1797,9 +1797,20 @@ function pump() {
       x0: glob ? -1e8 : job.tx * STILE, z0: glob ? -1e8 : job.tz * STILE, x1: glob ? 1e8 : job.tx * STILE + STILE - 1, z1: glob ? 1e8 : job.tz * STILE + STILE - 1 });
   }
 }
+/* 지도 칸 안쪽(테두리 제외)의 화면 픽셀 수. 캔버스의 픽셀 수와 보이는 크기가 1픽셀이라도 다르면 브라우저가 전체를 늘리거나 줄여서 도트가 뭉개짐 */
+function stagePx() {
+  const e = $("stage"), r = e.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  return { dpr, W: Math.max(1, Math.round((r.width - e.offsetWidth + e.clientWidth) * dpr)), H: Math.max(1, Math.round((r.height - e.offsetHeight + e.clientHeight) * dpr)) };
+}
+function fitCanvas(cv, q) { if (cv.width !== q.W) cv.width = q.W; if (cv.height !== q.H) cv.height = q.H; cv.style.width = q.W / q.dpr + "px"; cv.style.height = q.H / q.dpr + "px"; alignCanvas(cv); }
+/* 화면 배율이 125%, 150%처럼 정수가 아니면 지도 칸이 픽셀 중간에서 시작할 수 있음. 그만큼(1픽셀 미만) 옮겨서 픽셀에 딱 맞춤 */
+function alignCanvas(cv) {
+  const D = window.devicePixelRatio || 1; if (D > 2) return;
+  const r = cv.getBoundingClientRect(); if (!r.width) return;
+  for (const [k, v] of [["left", r.left], ["top", r.top]]) { const off = Math.round(v * D) / D - v; if (Math.abs(off) > 0.01) cv.style[k] = (parseFloat(cv.style[k]) || 0) + off + "px"; }
+}
 function resizeMap() {
-  const r = $("stage").getBoundingClientRect(); const dpr = Math.min(2, window.devicePixelRatio || 1);
-  big.width = Math.max(1, Math.round(r.width * dpr)); big.height = Math.max(1, Math.round(r.height * dpr)); big.dpr = dpr;
+  const q = stagePx(); fitCanvas(big, q); big.dpr = q.dpr;
   scheduleDraw(); if (typeof v3 !== "undefined" && v3.on) draw3D();
 }
 window.addEventListener("resize", () => { if (!$("viewMap").hidden) resizeMap(); });
@@ -1841,6 +1852,7 @@ function wantStructs(v) {
 }
 function drawMap() {
   if (!mapState.loaded) return;
+  if (window.devicePixelRatio % 1) alignCanvas(big);
   const dpr = big.dpr || 1; bctx.setTransform(dpr, 0, 0, dpr, 0, 0); bctx.imageSmoothingEnabled = false;
   const v = viewRect(); const b = mapState.bpp; const s = scaleFor(b); const tb = 64 * s;
   bctx.fillStyle = "#0b0f0d"; bctx.fillRect(0, 0, v.W, v.H);
@@ -2372,9 +2384,8 @@ function camMatrix(W, H) {
 }
 function draw3D() {
   if (!v3.on || !v3.gl) return;
-  const gl = v3.gl, cv = $("gl3d"), r = $("stage").getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
-  const W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
-  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; $("ov3d").width = W; $("ov3d").height = H; }
+  const gl = v3.gl, cv = $("gl3d"), q = stagePx(), dpr = q.dpr, W = q.W, H = q.H;
+  fitCanvas(cv, q); fitCanvas($("ov3d"), q);
   gl.viewport(0, 0, W, H); gl.clearColor(0.55, 0.72, 0.9, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   if (!v3.count && !v3.caveOn) return;
   const Mx = camMatrix(W, H); gl.uniformMatrix4fv(v3.loc.M, false, Mx);
@@ -4632,8 +4643,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.46.1";
+const SITE_VER = "1.46.2";
 const CHANGELOG = [
+  ["1.46.2", "2026-12-26", ["Corregido: el mapa y la vista 3D se veían algo borrosos en general (los límites de los biomas, la cuadrícula y los iconos ahora se ven más nítidos, en Java y Bedrock)"]],
   ["1.46.1", "2026-12-24", ["Al pulsar un campamento abandonado ahora se muestra de qué tipo es (18 tipos, según el bioma, en Java y Bedrock)", "El icono del campamento abandonado ahora se parece a la tienda del juego"]],
   ["1.46.0", "2026-12-24", ["Contenido más preciso en los cofres de aldea de Bedrock 26.71: ahora se calcula también cómo el juego moldea el terreno alrededor de las casas (630 de los 632 cofres calculados coincidieron en 4 mundos)", "Aldeas de Bedrock 26.71: ahora se muestra el contenido de casi todos los cofres de chunks donde antes se colocó una planta (antes, solo algunos; los que van después de un cactus o de arbustos de bayas llevan la marca «puede estar mal»)", "Terreno más preciso alrededor de las casas en el plano de las aldeas de Bedrock (coincidencia en 90.000 bloques alrededor de casas de 2 mundos: cerca del 91 % → 98 %)", "Mejora de la precisión de las entradas de cueva en Java 1.18 y posteriores: el suelo se calcula ahora bloque a bloque y desaparecen las entradas inexistentes (en 8 mundos de 26.4 existían 203 de 246 mostradas → 123 de 124; entradas encontradas 56 → 64 de 64)", "Corregido: los extremos de barrancos y cuevas llegaban más lejos que en el juego en Java 1.18 y posteriores (puntos de los barrancos que coinciden: 786 de 819 → 818 de 820)", "Corregida la comprobación de la altura del suelo de los lagos de lava subterráneos en Java 1.18 y posteriores, que mostraba lagos inexistentes y omitía otros reales (existían 193 de 197 mostrados → 202 de 204)", "La vista Terreno y el 3D usan ahora la altura real del suelo: se ven costas, lagos, islas pequeñas y el fondo del mar (en 3 mundos de Java 26.4, el suelo con la altura exacta pasa de cerca del 14 % a más del 95 %; desde la 1.18, aproximada con el zoom muy alejado)", "En la vista Terreno, al pasar el ratón se muestra también la altura del suelo o la profundidad del agua; el agua unida a un río u océano aparece como «Río, orilla (bioma: Bosque)»"]],
   ["1.45.2", "2026-12-24", ["Los límites de los biomas en el mapa de Java 1.18 o posterior también se muestran como se ven en la superficie (coincidencia en 2,18 millones de bloques de superficie de 3 mundos de la 26.4.1: cerca del 97,7 % → 99,95 %)"]],

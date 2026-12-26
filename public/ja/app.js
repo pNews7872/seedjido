@@ -1797,9 +1797,20 @@ function pump() {
       x0: glob ? -1e8 : job.tx * STILE, z0: glob ? -1e8 : job.tz * STILE, x1: glob ? 1e8 : job.tx * STILE + STILE - 1, z1: glob ? 1e8 : job.tz * STILE + STILE - 1 });
   }
 }
+/* 지도 칸 안쪽(테두리 제외)의 화면 픽셀 수. 캔버스의 픽셀 수와 보이는 크기가 1픽셀이라도 다르면 브라우저가 전체를 늘리거나 줄여서 도트가 뭉개짐 */
+function stagePx() {
+  const e = $("stage"), r = e.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  return { dpr, W: Math.max(1, Math.round((r.width - e.offsetWidth + e.clientWidth) * dpr)), H: Math.max(1, Math.round((r.height - e.offsetHeight + e.clientHeight) * dpr)) };
+}
+function fitCanvas(cv, q) { if (cv.width !== q.W) cv.width = q.W; if (cv.height !== q.H) cv.height = q.H; cv.style.width = q.W / q.dpr + "px"; cv.style.height = q.H / q.dpr + "px"; alignCanvas(cv); }
+/* 화면 배율이 125%, 150%처럼 정수가 아니면 지도 칸이 픽셀 중간에서 시작할 수 있음. 그만큼(1픽셀 미만) 옮겨서 픽셀에 딱 맞춤 */
+function alignCanvas(cv) {
+  const D = window.devicePixelRatio || 1; if (D > 2) return;
+  const r = cv.getBoundingClientRect(); if (!r.width) return;
+  for (const [k, v] of [["left", r.left], ["top", r.top]]) { const off = Math.round(v * D) / D - v; if (Math.abs(off) > 0.01) cv.style[k] = (parseFloat(cv.style[k]) || 0) + off + "px"; }
+}
 function resizeMap() {
-  const r = $("stage").getBoundingClientRect(); const dpr = Math.min(2, window.devicePixelRatio || 1);
-  big.width = Math.max(1, Math.round(r.width * dpr)); big.height = Math.max(1, Math.round(r.height * dpr)); big.dpr = dpr;
+  const q = stagePx(); fitCanvas(big, q); big.dpr = q.dpr;
   scheduleDraw(); if (typeof v3 !== "undefined" && v3.on) draw3D();
 }
 window.addEventListener("resize", () => { if (!$("viewMap").hidden) resizeMap(); });
@@ -1841,6 +1852,7 @@ function wantStructs(v) {
 }
 function drawMap() {
   if (!mapState.loaded) return;
+  if (window.devicePixelRatio % 1) alignCanvas(big);
   const dpr = big.dpr || 1; bctx.setTransform(dpr, 0, 0, dpr, 0, 0); bctx.imageSmoothingEnabled = false;
   const v = viewRect(); const b = mapState.bpp; const s = scaleFor(b); const tb = 64 * s;
   bctx.fillStyle = "#0b0f0d"; bctx.fillRect(0, 0, v.W, v.H);
@@ -2372,9 +2384,8 @@ function camMatrix(W, H) {
 }
 function draw3D() {
   if (!v3.on || !v3.gl) return;
-  const gl = v3.gl, cv = $("gl3d"), r = $("stage").getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
-  const W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
-  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; $("ov3d").width = W; $("ov3d").height = H; }
+  const gl = v3.gl, cv = $("gl3d"), q = stagePx(), dpr = q.dpr, W = q.W, H = q.H;
+  fitCanvas(cv, q); fitCanvas($("ov3d"), q);
   gl.viewport(0, 0, W, H); gl.clearColor(0.55, 0.72, 0.9, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   if (!v3.count && !v3.caveOn) return;
   const Mx = camMatrix(W, H); gl.uniformMatrix4fv(v3.loc.M, false, Mx);
@@ -4632,8 +4643,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.46.1";
+const SITE_VER = "1.46.2";
 const CHANGELOG = [
+  ["1.46.2", "2026-12-26", ["地図と3D表示が全体的に少しぼやけて見える問題を修正（バイオームの境目、格子線、アイコンがよりくっきり表示。Java版と統合版の両方）"]],
   ["1.46.1", "2026-12-24", ["廃キャンプをクリックすると種類を表示（サクラの林、タイガなど18種類。Java版と統合版の両方）", "廃キャンプのアイコンをゲーム内のテントの形に変更"]],
   ["1.46.0", "2026-12-24", ["統合版26.71の村のチェストの中身の精度を改善（ゲームが家のまわりの地面をならす処理まで計算。ワールド4つで計算したチェスト632個中630個が一致）", "統合版26.71の村で、植物が先に置かれたチャンクのチェストもほぼすべて中身を表示（以前は一部だけ。サボテンやスイートベリーの後のチェストには「違うかもしれません」と表示）", "統合版の村の平面図で、家のまわりの地面の精度を改善（ワールド2つの家のまわり9万ブロックでの一致率 約91%→98%）", "Java版1.18以降の洞窟の入口の精度改善：地面を1ブロックずつ計算し、実在しない入口を除外（26.4のワールド8つで、表示した246か所のうち実在203か所→124か所のうち123か所、ワールドの入口64か所のうち発見56か所→64か所）", "Java版1.18以降で、峡谷と洞窟の端が実際より長く表示される問題を修正（峡谷の経路819か所のうち一致786か所→820か所のうち818か所）", "Java版1.18以降の地下の溶岩湖で、地面の高さの条件を修正：実在しない湖の表示や見落としを解消（表示した197か所のうち実在193か所→204か所のうち202か所）", "地形表示と3Dを実際の地面の高さに改善：海岸線、湖、小さな島、海底まで表示（Java版26.4のワールド3個で、高さが完全に一致する地面が約14%→95%以上。1.18から。大きく縮小したときはおおよその高さ）", "地形表示でマウスを合わせると地面の高さや水深も表示。川や海とつながった水辺は「川の水辺 (バイオーム: 森林)」のように表示"]],
   ["1.45.2", "2026-12-24", ["Java版1.18以降の地図でも、バイオームの境目を地表で見えるとおりに表示（26.4.1のワールド3つの地表218万ブロックでの一致率 約97.7%→99.95%）"]],
