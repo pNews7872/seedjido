@@ -255,10 +255,13 @@ function bedBeard(E, x0, z0) {
 }
 function featTile(E, tx, tz) { const on = ED && GEO_J; if (on) bedBeard(E, tx * 256, tz * 256); const n = E.features_tile(tx, tz); if (on) E.beard_set(0, 0, 0, 0, 0); return n; }
 function bedDch(E, x, z) { if (GEO_J) bedBeard(E, (x - 8) >> 8 << 8, (z - 8) >> 8 << 8); const n = E.bed_dchests(x, z); if (GEO_J) E.beard_set(0, 0, 0, 0, 0); return n; }
-const geoFiles = () => ED && verIn({ b: "26.71~" }) && jigFile(25) && jigFile(13) ? Promise.all([jigFile(25), jigFile(13)].map(q => fetch("../jigsaw/" + q + ".json").then(r => r.json()))).then(([tc, ac]) => ({ tc, ac })).catch(() => null) : Promise.resolve(null);
+// 자료 받기: 실패하면 알리고, 실패한 것은 기억하지 않아서 다음에 다시 받음
+const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + " " + r.status); return r.json(); });
+function keepOK(box, key, make) { if (!box[key]) { const p = box[key] = make(); p.catch(() => { if (box[key] === p) delete box[key]; }); } return box[key]; }
+const geoFiles = () => ED && verIn({ b: "26.71~" }) && jigFile(25) && jigFile(13) ? Promise.all([jigFile(25), jigFile(13)].map(q => getJSON("../jigsaw/" + q + ".json"))).then(([tc, ac]) => ({ tc, ac })).catch(() => undefined) : Promise.resolve(null);
 let geoP = null, geoV = -1;
-function geoLoad() { const v = VER.id; if (geoV !== v || !geoP) { geoV = v; geoP = geoFiles(); } return geoP.then(g => { if (VER.id === v) GEO_J = g; return g && { tc: g.tc, ac: g.ac }; }); }   // 일꾼에게는 자료만 보냄 (조립 함수는 못 보냄)
-const geoSend = w => geoLoad().then(g => w.postMessage({ type: "geo", ed: ED, g }));   // 일꾼에게 조각 자료 (정동을 계산하기 전에 이것부터 기다림)
+function geoLoad() { const v = VER.id; if (geoV !== v || !geoP) { geoV = v; const p = geoP = geoFiles(); p.then(g => { if (g === undefined && geoP === p) geoP = null; }); } return geoP.then(g => { if (VER.id === v) GEO_J = g; return g && { tc: g.tc, ac: g.ac }; }); }   // 일꾼에게는 자료만 보냄 (조립 함수는 못 보냄)
+const geoSend = w => { const v = VER.id; return geoLoad().then(g => { if (VER.id === v) w.postMessage({ type: "geo", ed: ED, g }); }); };   // 일꾼에게 조각 자료 (정동을 계산하기 전에 이것부터 기다림)
 // 베드락 고대 도시: 청크 모서리 쿼트에서 Y -27(깊이는 블록 높이 그대로) 바이옴이 깊은 어둠이어야 생김 (실제 월드 231곳 전부 일치)
 function srect(E, st, x0, z0, x1, z1, cap) {
   const n = E.structs_rect(st, x0, z0, x1, z1, cap); if (ED && st === 17 && n > 0 && GEO_J) return bedGeodeCut(E, x0, z0, x1, z1, n); if (!(ED && st === 13) || n <= 0) return n;
@@ -268,7 +271,7 @@ function srect(E, st, x0, z0, x1, z1, cap) {
 }
 // 자바 26.4: 바뀐 상자 표 2개(고대 도시, 이글루)만 작은 엔진 loot264.wasm으로 계산 (seed.wasm은 26.3 표 그대로)
 let J264 = false, l264Module = null, l264Ex = null, l264P = null;
-function l264Ready() { if (!l264P) l264P = (WebAssembly.compileStreaming ? WebAssembly.compileStreaming(fetch("../loot264.wasm")).catch(() => null) : Promise.resolve(null)).then(m => m || fetch("../loot264.wasm").then(r => r.arrayBuffer()).then(b => WebAssembly.compile(b))).then(async m => { l264Module = m; const w = wasiImports(); l264Ex = w.bind((await WebAssembly.instantiate(m, w.imp)).exports); }); return l264P; }
+function l264Ready() { if (!l264P) l264P = (WebAssembly.compileStreaming ? WebAssembly.compileStreaming(fetch("../loot264.wasm")).catch(() => null) : Promise.resolve(null)).then(m => m || fetch("../loot264.wasm").then(r => r.arrayBuffer()).then(b => WebAssembly.compile(b))).then(async m => { l264Module = m; const w = wasiImports(); l264Ex = w.bind((await WebAssembly.instantiate(m, w.imp)).exports); }).catch(e => { l264P = null; throw e; }); return l264P; }
 function l264Read(lx, q) { const u = new Uint8Array(lx.memory.buffer, q); let n = 0; while (u[n]) n++; return new TextDecoder().decode(u.slice(0, n)); }
 function l264Text(lx, table, lo, hi) { new Uint8Array(lx.memory.buffer, lx.name_ptr(), 128).set(new TextEncoder().encode(table + "\0")); return lx.has264() ? l264Read(lx, lx.loot_named(lo, hi)) : null; }
 // 계산 엔진은 seed.wasm 파일에서 불러옴: 받으면서 바로 번역(compileStreaming), 안 되는 환경이면 다 받은 뒤 번역
@@ -507,6 +510,7 @@ function reliefTile(a, s) {
 }
 const I32 = () => new Int32Array(ex.memory.buffer);
 let GEO_J = null, geoWait = null, geoGo = null;   // 베드락 정동이 회당·고대 도시와 겹치는지 볼 조각 자료
+self.addEventListener("unhandledrejection", e => setTimeout(() => { throw e.reason; }, 0));   // 계산하다 난 오류를 화면 쪽 onerror로
 onmessage = async (ev) => {
   const d = ev.data;
   if (d.type === "init") {
@@ -514,7 +518,7 @@ onmessage = async (ev) => {
     if (MCV) ex.set_mcv(MCV); ex.set_ed(ED); MC = ex.mc_wd(); postMessage({ type: "ready" });
   } else if (d.type === "geo") { GEO_J = d.ed === ED ? d.g : null; if (geoGo) geoGo(); }
   else if (d.type === "mcv") {   // 버전 바꾸기
-    MCV = d.v; ED = d.ed || 0; GEO_J = null; if (ED) geoWait = new Promise(r => geoGo = r); else geoWait = null; if (ex) { ex.set_mcv(d.v); ex.set_ed(ED); MC = d.v; }
+    MCV = d.v; ED = d.ed || 0; GEO_J = null; if (geoGo) geoGo(); if (ED) geoWait = new Promise(r => geoGo = r); else geoWait = null; if (ex) { ex.set_mcv(d.v); ex.set_ed(ED); MC = d.v; }
   } else if (d.type === "run") {
     cfg = d.cfg; cfg.dirN = BigInt(cfg.dir || 1); cursor = BigInt(cfg.start) + BigInt(d.index) * cfg.dirN;
     if (cfg.mcv) { ex.set_mcv(cfg.mcv); MC = cfg.mcv; } ex.set_ed(cfg.ed || 0); if (cfg.bloot) BED_LOOT = cfg.bloot; GEO_J = cfg.geo || null; ED = cfg.ed || 0;
@@ -661,6 +665,7 @@ onmessage = async (ev) => {
     postMessage({ type: "feat", req: d.req, tx: d.tx, tz: d.tz, out });
   } else if (d.type === "near2") {
     // 지도 전용 구조물: 중심에서 R 안의 사각형을 훑어 가장 가까운 것
+    if (geoWait && d.types.includes(17)) await geoWait;
     ex.set_seed_dim(d.lo, d.hi, MC, d.dim);
     const rows = [];
     for (const st of d.types) {
@@ -1162,7 +1167,7 @@ function selectTopResult() {
   const w = $("results").closest(".tablewrap"); if (w) { w.scrollTop = 0; w.scrollLeft = 0; }
 }
 // 찾은 시드 저장 (이 브라우저에 남음)
-function loadSaved() { try { return JSON.parse(localStorage.getItem("savedSeeds") || "[]"); } catch (e) { return []; } }
+function loadSaved() { try { const a = JSON.parse(localStorage.getItem("savedSeeds") || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function storeSaved(a) { try { localStorage.setItem("savedSeeds", JSON.stringify(a)); } catch (e) {} }
 function isSaved(seed) { return loadSaved().some(v => v.seed === String(seed)); }
 function renderSaved() {
@@ -1191,6 +1196,7 @@ $("results").addEventListener("click", (e) => {
 });
 /* 결과를 큰 지도로: 시드 찾기는 오버월드 조건이라 항상 오버월드로, 보기는 결과 창에서 고른 지도/지형 */
 async function openResultMap(r) {
+  if (r.cfg.ver !== undefined && r.cfg.ver !== VER.id) await setVersion(r.cfg.ver, false);
   $("mapSeed").value = r.seed; showTab("map");
   if (v3.on) set3D(false);
   if (mapState.dim !== 0) setDim(0);
@@ -1222,6 +1228,9 @@ var BIOME_EN = null;
 let pvJob = null;
 function drawPreview(r, keepView) {
   if (!r || !mainEx) return;
+  if (r.cfg.ver !== undefined && r.cfg.ver !== VER.id) {   // 찾은 뒤에 버전을 바꿨으면, 결과를 찾은 버전으로 되돌려서 보여 줌
+    if (!drawPreview.sw) { drawPreview.sw = true; setVersion(r.cfg.ver, true).finally(() => { drawPreview.sw = false; drawPreview(r, keepView); }); }
+    return; }
   if (!keepView || PV.r !== r) { PV.r = r; PV.cx = r.center[0]; PV.cz = r.center[1]; PV.span = r.cfg.R * 2.3; }
   const N = $("preview").width, M = Math.min(N, 200), cx = PV.cx, cz = PV.cz, span = PV.span, per = span / M;
   const job = { req: (pvJob ? pvJob.req : 0) + 1, r, cx, cz, span, M, ids: new Int32Array(M * M), left: 0 };
@@ -1305,10 +1314,40 @@ function paintPreview(job) {
   setSize(pvSize);
 }
 
+/* 순서대로 찾기: 일꾼마다 속도가 달라서, 개수를 채워도 뒤처진 일꾼이 앞쪽 시드를 아직 못 봤을 수 있음.
+ * 자리(off) = 시작 시드에서 몇 번째인지. front() 앞쪽은 모두 확인이 끝난 곳 */
+let seq = null;
+function seqNew(cfg, nW) {
+  const start = BigInt(cfg.start), dir = BigInt(cfg.dir);
+  const q = { mode: $("mode").value, done: new Array(nW).fill(0), pos: 0n, pend: Array.from({ length: nW }, () => []), next: null };
+  q.off = r => BigInt.asUintN(64, (BigInt(r.seed) - start) * dir);
+  q.seed = off => start + off * dir;
+  q.front = i => cfg.gpu ? (q.pend[i].length && q.pend[i][0] < q.pos ? q.pend[i][0] : q.pos) : BigInt(i) + BigInt(q.done[i]) * BigInt(nW);
+  q.frontAll = () => q.done.map((_, i) => q.front(i)).reduce((m, v) => v < m ? v : m);
+  q.last = () => results.map(q.off).sort((a, b) => a < b ? -1 : a > b ? 1 : 0)[target - 1];   // 앞에서부터 target번째 결과의 자리
+  return q;
+}
+/* 앞에서부터 target개가 확정됐으면 그것만 남기고 true */
+function seqFull(q) {
+  if (results.length < target) return false;
+  const last = q.last(); if (q.frontAll() <= last) return false;
+  results = results.filter(r => q.off(r) <= last); selIndex = -1; q.next = last + 1n;
+  $("found").textContent = fmt(results.length); renderTable();
+  return true;
+}
+let startBusy = false, searchId = 0;   // searchId: 검색 번호 (멈추거나 다시 찾으면 바뀜)
 async function start() {
+  if (running || startBusy) return;   // 준비 중에 또 눌러도 검색이 겹치지 않게
+  startBusy = true; $("go").disabled = true;
+  const st = { on: false }; let err = false;
+  try { await start0(st); } catch (e) { err = true; }
+  if (!st.on) { startBusy = false; $("go").disabled = false; if (err) setState(false, "Something went wrong while computing."); }
+  else if (err && running && st.id === searchId) stop("Something went wrong while computing.");
+}
+async function start0(st) {
   const sr = srConfig();
   if (!selected.length && !selS.length && !sr) { setState(false, "Choose at least one biome, structure or speedrun condition."); return; }
-  await ready;
+  await ready; const ver0 = VER;
   const cdefs = colDefs(selected, selS).concat(sr ? srCols(sr) : []);
   const bcols = cdefs.filter(c => c.kind === "b");
   const cfg = {
@@ -1317,45 +1356,51 @@ async function start() {
     R: Math.max(64, Math.min(5000, +$("radius").value || 500)), step: +$("step").value,
     cx: Math.round(+$("cx").value || 0), cz: Math.round(+$("cz").value || 0),
     spawn: $("center").value === "spawn" ? 1 : 0, fast: $("fast").checked ? 1500 : 0,
-    mode: $("mode").value === "random" ? "random" : "seq", dir: $("mode").value === "down" || $("mode").value === "big" ? -1 : 1, start: seedStart(), mcv: MCV, ed: ED, sr, bloot: ED ? BED_LOOT : null, jdun: !ED && can("loot", 201),
+    mode: $("mode").value === "random" ? "random" : "seq", dir: $("mode").value === "down" || $("mode").value === "big" ? -1 : 1, start: seedStart(), mcv: MCV, ed: ED, sr, ver: VER.id, bloot: ED ? BED_LOOT : null, jdun: !ED && can("loot", 201),
   };
   if (ED) cfg.geo = await geoLoad();
-  if (J264) { await l264Ready().catch(() => {}); cfg.l264 = l264Module; }   // 자바 26.4 상자 표 엔진을 일꾼에게도
+  if (J264) { await l264Ready(); cfg.l264 = l264Module; }   // 자바 26.4 상자 표 엔진을 일꾼에게도
   // 상자 아이템 조건이 있으면 조립식 구조물(고대 도시·시련의 회당·마을) 상자도 계산 (지금은 최신 버전 데이터만 있음)
   const needLoot = selS.some(id => id >= 300 && id < 320) || (sr && (sr.items.length || sr.rp));
   if (needLoot && !ED && verIn({ j: "26.3~" }) && typeof AC_DATA !== "undefined") {
     setState(true, "Downloading structure piece data…");
     const [tv, tt] = await Promise.all([jigsawData(jigFile(5)), jigsawData(jigFile(25))]);
     cfg.jig = { 13: AC_DATA, 25: tt.d, 5: tv.d }; if (jigFile("v5")) cfg.vox = await villageBlocks(); if (jigFile(26)) cfg.jig[26] = (await jigsawData(jigFile(26))).d;
-  } else if (needLoot && ED && can("loot", 13)) { const [a, t] = await Promise.all([fetch("../jigsaw/" + jigFile(13) + ".json").then(r => r.json()), jigsawData(jigFile(25))]), [v, c] = await Promise.all([jigsawData(jigFile(5)), jigsawData(jigFile(26))]); cfg.bjig = { 13: a, 25: t.d, 5: v.d, 26: c.d }; const L = selS.filter(id => id >= 300 && id < 320).map(id => LOOT_ITEMS[id - 300]).concat(sr ? sr.items.map(it => it.k) : []), Q = L.map(bedLootStructs), S = new Set(Q.flat());
+  } else if (needLoot && ED && can("loot", 13)) { const [a, t] = await Promise.all([getJSON("../jigsaw/" + jigFile(13) + ".json"), jigsawData(jigFile(25))]), [v, c] = await Promise.all([jigsawData(jigFile(5)), jigsawData(jigFile(26))]); cfg.bjig = { 13: a, 25: t.d, 5: v.d, 26: c.d }; const L = selS.filter(id => id >= 300 && id < 320).map(id => LOOT_ITEMS[id - 300]).concat(sr ? sr.items.map(it => it.k) : []), Q = L.map(bedLootStructs), S = new Set(Q.flat());
     cfg.bst = BED_LOOT_ST.map(q => q[0]).filter(st => S.has(st)); cfg.bdun = L.filter((_, i) => !Q[i].length); }
   else if (needLoot && !ED && jigFile(5)) {   // 1.16.1: 마을만 (그 버전 설계도)
     setState(true, "Downloading structure piece data…");
     cfg.jig = { 5: (await jigsawData(jigFile(5))).d };
   }
+  if (VER !== ver0) { setState(false, "Stopped."); return; }   // 준비하는 동안 버전을 바꿈
   target = Math.max(1, Math.min(200, +$("target").value || 10));
   const nW = Math.max(1, Math.min(32, +$("threads").value || 4)); cfg.stride = nW;
+  const sq = seq = cfg.mode === "random" ? null : seqNew(cfg, nW);
   results = []; selIndex = -1; checkedTotal = 0; t0 = performance.now();
   $("checked").textContent = "0"; $("found").textContent = "0"; $("rate").textContent = "0"; renderTable();
-  running = true; $("go").disabled = true; $("stop").disabled = false;
+  running = true; startBusy = false; st.on = true; const my = st.id = ++searchId; $("go").disabled = true; $("stop").disabled = false;
   setState(true, "Searching…");
   workers = [];
   window.__lastCfg = cfg; gpuRunId++;
-  const useG = gpuUsable(cfg) && await gpuInit() && GPUS.ok; cfg.gpu = !!useG; t0All = performance.now();
+  const useG = gpuUsable(cfg) && await gpuInit() && GPUS.ok; if (my !== searchId) return;   // 그래픽카드를 준비하는 동안 멈춤
+  cfg.gpu = !!useG; t0All = performance.now();
   if (useG) setState(true, "Searching… (using graphics card" + (GPUS.name ? ": " + GPUS.name : "") + ")");
   let readyN = 0;
   for (let i = 0; i < nW; i++) {
     const w = new Worker(workerURL); workers.push(w);
+    w.onerror = () => { if (running && my === searchId) stop("Something went wrong while computing."); };
     w.onmessage = (ev) => {
       const d = ev.data;
-      if (d.type === "ready") { w.postMessage({ type: "run", cfg, index: i }); if (cfg.gpu && ++readyN === nW) gpuRun(cfg, nW).catch(() => { GPUS.ok = false; if (running) stop("The graphics card ran into a problem and the search stopped. Turn off graphics card search and try again."); }); }
+      if (d.type === "ready") { w.postMessage({ type: "run", cfg, index: i }); if (cfg.gpu && ++readyN === nW) gpuRun(cfg, nW).catch(() => { if (my !== searchId) return; GPUS.ok = false; stop("The graphics card ran into a problem and the search stopped. Turn off graphics card search and try again."); }); }
       else if (d.type === "progress" && !cfg.gpu) {
+        if (sq) sq.done[i] += d.checked;
         checkedTotal += d.checked; $("checked").textContent = fmt(checkedTotal);
         $("rate").textContent = fmt(Math.round(checkedTotal / Math.max((performance.now() - t0) / 1000, .001)));
-      } else if (d.type === "hit" && running) {
+      } else if (d.type === "hit" && running && !(sq && results.length >= target && sq.off({ seed: seedStr(d.lo, d.hi) }) > sq.last())) {
         addResult(d.lo, d.hi, d.out, cfg, false, d.center, cdefs, d.sr);
-        if (results.length >= target) stop("Stopped after finding enough seeds.");
-      }
+        if (!sq && results.length >= target) stop("Stopped after finding enough seeds.");
+      } else if (d.type === "listdone" && sq) sq.pend[i].shift();
+      if (sq && running && seq === sq && d.type !== "ready" && seqFull(sq)) stop("Stopped after finding enough seeds.");
     };
     w.postMessage({ type: "init", module: wasmModule });
   }
@@ -1412,7 +1457,7 @@ function gpuPrep(cfg) {
   const rdBuf = dev.createBuffer({ size: (1 + CAP * 2) * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
   const all = [cBuf, mk(rng), mk(tree.slice(12)), mk(spl), mk(masks), outBuf, null, null, null, mk(box)];
   const bg = dev.createBindGroup({ layout: GPUS.pipe.getBindGroupLayout(0), entries: [0, 1, 2, 3, 4, 5, 9].map(i => ({ binding: i, resource: { buffer: all[i] } })) });
-  return { ex, dev, C, CAP, MCAP, cBuf, outBuf, rdBuf, bg };
+  return { ex, dev, C, CAP, MCAP, cBuf, outBuf, rdBuf, bg, free: () => [...all, rdBuf].forEach(b => b && b.destroy()) };
 }
 /* 시드 묶음 하나를 그래픽카드로 거름 → [통과 개수, lo0, hi0, lo1, hi1, …] */
 async function gpuScan(P, lo, hi, B) {
@@ -1433,7 +1478,7 @@ async function gpuRun(cfg, nW) {
   let B = GPUS.lastB || 512, cursor = BigInt(cfg.start); const pend = new Array(workers.length).fill(0), zero = new Uint32Array(1), rnd = new Uint32Array(2);
   workers.forEach((w, i) => w.addEventListener("message", ev => { if (ev.data.type === "listdone") pend[i]--; }));
   while (running && GPUS.ok && myRun === gpuRunId) {
-    let lo, hi;
+    let lo, hi; const at = cursor;
     if (cfg.mode === "random") { crypto.getRandomValues(rnd); lo = rnd[0]; hi = rnd[1]; }
     else if ((cfg.dir || 1) < 0) { const s = BigInt.asUintN(64, cursor - BigInt(B) + 1n); lo = Number(s & 0xffffffffn); hi = Number(s >> 32n); cursor -= BigInt(B); }   // 내려가기: 묶음 [cursor-B+1, cursor]
     else { const s = BigInt.asUintN(64, cursor); lo = Number(s & 0xffffffffn); hi = Number(s >> 32n); cursor += BigInt(B); }
@@ -1450,9 +1495,14 @@ async function gpuRun(cfg, nW) {
     // 통과한 시드를 CPU 일꾼에게 나눠 줌 (일꾼이 밀리면 잠깐 기다림)
     for (let k = 0; k < cnt; k += 16) {
       while (running && Math.min(...pend) > 8) await new Promise(res => setTimeout(res, 5));
+      if (!running || myRun !== gpuRunId) break;   // 기다리는 동안 멈춤
       let best = 0; for (let j = 1; j < pend.length; j++) if (pend[j] < pend[best]) best = j;
+      if (seq) seq.pend[best].push((at - BigInt(cfg.start)) * BigInt(cfg.dir));
       pend[best]++; workers[best].postMessage({ type: "list", seeds: r.slice(1 + k * 2, 1 + Math.min(cnt, k + 16) * 2) });
     }
+    if (!running || myRun !== gpuRunId) break;
+    if (seq) seq.pos = (cursor - BigInt(cfg.start)) * BigInt(cfg.dir);   // 이 묶음은 모두 일꾼에게 넘김
+    if (seq && seqFull(seq)) { stop("Stopped after finding enough seeds."); break; }
     checkedTotal += B; $("checked").textContent = fmt(checkedTotal);
     $("rate").textContent = fmt(Math.round(checkedTotal / Math.max((performance.now() - t0All) / 1000, .001)));
     setState(true, "Searching… (graphics card: " + GPUS.last + ")");
@@ -1460,17 +1510,17 @@ async function gpuRun(cfg, nW) {
     if (r[0] > CAP * 0.5) B = Math.max(64, Math.min(B, Math.floor(B * CAP * 0.5 / r[0] / 64) * 64));   // 통과가 많으면 다음 묶음을 줄여서 넘치지 않게
     await new Promise(res => setTimeout(res, 4));   // 묶음 사이에 그래픽카드를 잠깐 쉬게 해서 화면·입력이 버벅이지 않게
   }
+  P.free();
+  if (running && myRun === gpuRunId && !GPUS.ok) throw new Error("gpu lost");   // 그래픽카드가 끊김: 검색을 멈추고 알림
 }
 function stop(msg) {
-  running = false; workers.forEach(w => { w.postMessage({ type: "stop" }); w.terminate(); }); workers = [];
+  running = false; searchId++; workers.forEach(w => { w.postMessage({ type: "stop" }); w.terminate(); }); workers = [];
   if (typeof pump === "function" && mapWorkers.length) pump();   // 멈춘 지도 계산 다시
   $("go").disabled = false; $("stop").disabled = true;
   setState(false, msg || "Stopped.");
   selectTopResult();
-  if (results.length && ($("mode").value === "small" || $("mode").value === "down")) {   // 다음 검색은 이어서
-    const ss = results.map(r => BigInt(r.seed));
-    if ($("mode").value === "small") $("start").value = (ss.reduce((m, s) => s > m ? s : m, ss[0]) + 1n).toString();
-    else $("start").value = (ss.reduce((m, s) => s < m ? s : m, ss[0]) - 1n).toString();
+  if (results.length && seq && $("mode").value === seq.mode && seq.mode !== "big") {   // 다음 검색은 이어서
+    $("start").value = seq.seed(seq.next !== null ? seq.next : seq.frontAll()).toString();   // 확인이 끝난 곳 바로 다음부터 (건너뛰는 시드 없음)
   }
 }
 /* 시작 시드: 64비트 정수로 (음수 가능). 큰 숫자부터면 가장 큰 시드에서 */
@@ -1622,12 +1672,21 @@ function setVisited(key, on) {
 const mapState = { loaded: false, lo: 0, hi: 0, seed: "", cx: 0, cz: 0, bpp: 4, spawn: [0, 0], show: new Set([206, 207]), dim: 0, globals: {}, cave: false, caveY: 0, req: 0, tiles: new Map(), queue: [], inflight: 0, gen: 0, sc: new Map(), squeue: [], sinflight: 0, strongholds: null };
 const big = $("bigmap"), bctx = big.getContext("2d");
 let mapWorkers = [], mapReady, hoverEx = null;
+/* 지도 일꾼이 오류로 멈추면: 일꾼을 새로 만들고 보던 곳을 다시 계산 (계속 되풀이되지 않게 3번까지) */
+function mapCrash() {
+  if (mapCrash.busy || (mapCrash.n = (mapCrash.n || 0) + 1) > 3) return;
+  const was = mapState.loaded; mapCrash.busy = true; mapState.loaded = false;
+  mapWorkers.forEach(w => w.terminate()); mapWorkers = []; mapReady = null; pvJob = null;
+  mapState.inflight = mapState.sinflight = 0; mapState.queue = []; mapState.squeue = [];
+  ensureMapWorkers().then(() => { mapCrash.busy = false; if (!was) return;
+    mapState.initView = { d: mapState.dim, x: mapState.cx, z: mapState.cz, b: mapState.bpp }; return openMapSeed(mapState.seed); });
+}
 function ensureMapWorkers() {
   if (mapReady) return mapReady;
   mapReady = ready.then(async () => {
     { const w = wasiImports(); hoverEx = w.bind((await WebAssembly.instantiate(wasmModule, w.imp)).exports); hoverEx.set_mcv(MCV); hoverEx.set_ed(ED); }
     await Promise.all(Array.from({ length: Math.max(2, Math.min(matchMedia("(pointer: fine)").matches ? 12 : 6, (navigator.hardwareConcurrency || 4) - 1)) }, () => new Promise(res => {
-      const w = new Worker(workerURL); w.busy = 0;
+      const w = new Worker(workerURL); w.busy = 0; w.onerror = mapCrash;
       w.onmessage = (ev) => onMapMsg(w, ev.data, res);
       w.postMessage({ type: "init", module: wasmModule }); w.postMessage({ type: "mcv", v: MCV, ed: ED }); if (ED) geoSend(w); mapWorkers.push(w);
     })));
@@ -2083,7 +2142,7 @@ async function openMapSeed(text) {
   if (mapState.dim !== 0) hoverEx.set_seed_dim(lo, hi, hoverEx.mc_wd(), mapState.dim);
   const home = homeOf(mapState.dim); mapState.cx = home[0]; mapState.cz = home[1]; mapState.bpp = mapState.dim === 1 ? 8 : 4;
   { const iv = mapState.initView; mapState.initView = null;   // 새로고침 전에 보던 곳
-    if (iv && iv.d === mapState.dim) { if (Number.isFinite(iv.x) && Number.isFinite(iv.z)) { mapState.cx = iv.x; mapState.cz = iv.z; } if (iv.b > 0) mapState.bpp = clampB(iv.b); } }
+    if (iv && iv.d === mapState.dim) { if (Number.isFinite(iv.x) && Number.isFinite(iv.z)) { mapState.cx = clampXZ(iv.x); mapState.cz = clampXZ(iv.z); } if (iv.b > 0) mapState.bpp = clampB(iv.b); } }
   mapState.loaded = true;
   const isNum = /^-?\d+$/.test(String(text).trim());
   $("mapMsg").textContent = isNum ? "" : `Text seed "${String(text).trim()}" was converted to number seed ${mapState.seed}.`;
@@ -2313,6 +2372,7 @@ $("iconPx").addEventListener("input", (e) => { mapState.iconPx = +e.target.value
 $("caveYn").addEventListener("change", (e) => setCaveY(e.target.value, true));
 $("mapSeed").addEventListener("keydown", (e) => { if (e.key === "Enter") autoOpenSeed(true); });
 const clampB = x => Math.max(0.25, Math.min(512, x));
+const clampXZ = v => Math.max(-3e7, Math.min(3e7, v));   // 월드 끝(±3천만)까지만. 너무 큰 좌표는 지도 그리기가 끝나지 않음
 function zoomAt(f, px, py) {   // 정보 창은 확대·축소해도 그대로 둠
   const v = viewRect(); const wx = v.x0 + px * mapState.bpp, wz = v.z0 + py * mapState.bpp;
   const nb = clampB(mapState.bpp * f);
@@ -2476,7 +2536,7 @@ function buildSurf(d) {
   // 동굴 위에 덮을 반투명 지표 (4칸 단위)
   const N = d.n, M = N + 1, P = new Float32Array(M * M * 3), C = new Float32Array(M * M * 3), Nn = new Float32Array(M * M * 3);
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k = j * M + i; P[k * 3] = i - N / 2; P[k * 3 + 1] = (d.hs[k] - 64) / 4; P[k * 3 + 2] = j - N / 2; const c = hex3(tileColor(d.ids[k])); C.set(c, k * 3); Nn[k * 3 + 1] = 1; }
-  const I = M * M > 65535 ? new Uint32Array(N * N * 6) : new Uint16Array(N * N * 6); let t = 0; v3.itype = I instanceof Uint32Array;
+  const I = M * M > 65535 ? new Uint32Array(N * N * 6) : new Uint16Array(N * N * 6); let t = 0;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * M + i, b = a + 1, c = a + M, e = c + 1; I.set([a, c, b, b, c, e], t); t += 6; }
   const gl = v3.gl; v3.sb = v3.sb || { p: gl.createBuffer(), c: gl.createBuffer(), n: gl.createBuffer(), i: gl.createBuffer() };
   for (const [buf, arr] of [[v3.sb.p, P], [v3.sb.c, C], [v3.sb.n, Nn]]) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); }
@@ -2616,8 +2676,7 @@ function structY(hit) {
   if (st === 19) return { y: null, note: "Around 33" };
   if (st === 20) return { y, note: "Fossil bottom" };
   if (st === 213) return { y, note: "Approx., fossil bottom" };
-  if (st === 201) return '<br><span class="d">Bedrock dungeons: 96% of marked spots are real, and 91% of real dungeons are found (checked against 732 world dungeons on 26.71).</span>';
-  if (st === 207) return '<br><span class="d">Obsidian pillar positions and heights were checked against a Bedrock world.</span>';
+  if (st === 207) return { y, note: "" };
   if (st === 208) return { y: 75, note: "Fixed" };
   if (st === 209) return { y, note: "Approx." };
   if (st === 12 && ED && lootOK(12) && hoverEx) { hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), -1); return { y: hoverEx.bed_nportal(x, z), note: "Bottom of the portal" }; }
@@ -2776,6 +2835,7 @@ function bmSave(a) { try { localStorage.setItem("bm:" + mapState.seed, JSON.stri
 function goTo(x, z, d, name, bmi) {   // bmi: 저장한 곳 번호 → 이름 고치는 작은 창
   if (typeof linkHold === "function") linkHold();   // 게임 연동 따라가기를 잠시 멈춤
   if (d !== undefined && d !== mapState.dim) setDim(d);
+  x = clampXZ(x); z = clampXZ(z);
   mapState.cx = x; mapState.cz = z; mapState.bpp = Math.min(mapState.bpp, 2); closePop(); scheduleDraw();
   if (!v3.on) { const v = viewRect(); if (bmi !== undefined) openMemoPop(bmi, v.W / 2, v.H / 2); else openPointPop(x, z, v.W / 2, v.H / 2, name); }   // 이동한 곳(지도 가운데)의 좌표 창
 }
@@ -2795,7 +2855,7 @@ $("bmList").addEventListener("click", (e) => {
   const row = g || e.target.closest(".bmi");   // 줄 아무 데나 왼쪽 클릭 = 그곳으로 가서 이름 고치는 작은 창
   if (row) { const i = +(row.dataset.go ?? row.dataset.i), b = a[i]; if (b) goTo(b.x, b.z, b.d, b.n, i); }
 });
-$("goBtn").addEventListener("click", () => { const x = Math.round(+$("goX").value), z = Math.round(+$("goZ").value); if (!Number.isFinite(x) || !Number.isFinite(z) || $("goX").value === "" || $("goZ").value === "") return; goRecentAdd(x, z); goTo(x, z); });
+$("goBtn").addEventListener("click", () => { const x = clampXZ(Math.round(+$("goX").value)), z = clampXZ(Math.round(+$("goZ").value)); if (!Number.isFinite(x) || !Number.isFinite(z) || $("goX").value === "" || $("goZ").value === "") return; goRecentAdd(x, z); goTo(x, z); });
 /* 이동: 최근 좌표 기억 (최근 6개, 마지막 좌표는 칸에 미리 채움) */
 function goRecentLoad() { try { const a = JSON.parse(localStorage.getItem("goRecent") || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function goRecentAdd(x, z) { const a = goRecentLoad().filter(p => p[0] !== x || p[1] !== z); a.unshift([x, z]); try { localStorage.setItem("goRecent", JSON.stringify(a.slice(0, 6))); } catch (e) {} goRecentRender(); }
@@ -2894,7 +2954,8 @@ async function linkPoll() {
       const d = LINK_DIM[s.dim];
       const nt = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, d: d === undefined ? null : d, at: performance.now() };
       link.a = link.p ? { ...link.p, at: link.t ? link.t.at : nt.at } : nt; link.t = nt;
-      trailAdd(nt);
+      link.other = !!(s.seed && s.seed !== mapState.seed);   // 게임과 지도의 시드가 다르면 길을 남기지 않음
+      if (!link.other) trailAdd(nt);
       let h = `Connected · X ${Math.floor(s.x)}, Y ${Math.floor(s.y)}, Z ${Math.floor(s.z)}` + (d === undefined ? ` · ${String(s.dim).replace(/[<>&"]/g, "")}` : "");
       if (s.seed && mapState.seed && s.seed !== mapState.seed) h += ` · <button type="button" class="mini" id="linkSeed">Open game seed</button>`;
       if (typeof ED !== "undefined" && ED) h += " · A Bedrock version is selected right now";
@@ -2917,10 +2978,12 @@ document.querySelectorAll("#dimSeg button").forEach(b => b.addEventListener("cli
 const trail = { seed: "", d: { 0: [], "-1": [], 1: [] }, saveT: 0 };
 function trailLoad() {
   if (trail.seed === mapState.seed) return;
+  if (trail.saveT) trailWrite();   // 저장을 기다리던 길을 먼저 저장
   trail.seed = mapState.seed; trail.d = { 0: [], "-1": [], 1: [] };
   try { const o = JSON.parse(localStorage.getItem("trail:" + mapState.seed) || "null"); if (o) for (const k of [0, -1, 1]) if (Array.isArray(o[k])) trail.d[k] = o[k]; } catch (e) {}
 }
-function trailSave() { clearTimeout(trail.saveT); trail.saveT = setTimeout(() => { try { localStorage.setItem("trail:" + trail.seed, JSON.stringify(trail.d)); } catch (e) {} }, 3000); }
+function trailWrite() { clearTimeout(trail.saveT); trail.saveT = 0; try { localStorage.setItem("trail:" + trail.seed, JSON.stringify(trail.d)); } catch (e) {} }
+function trailSave() { clearTimeout(trail.saveT); trail.saveT = setTimeout(trailWrite, 3000); }
 function trailAdd(q) {
   if (q.d === null || !mapState.seed) return; trailLoad();
   const a = trail.d[q.d]; let last = null; for (let i = a.length - 1; i >= 0 && i >= a.length - 1; i--) last = a[i];
@@ -2953,7 +3016,7 @@ $("linkSave").addEventListener("click", () => {
   const v = viewRect(), b = mapState.bpp; if (!v3.on) openMemoPop(a.length - 1, (x - v.x0) / b, (z - v.z0) / b);   // 바로 이름을 고칠 수 있게
 });
 function drawLink(v, b) {
-  if (link.on) drawTrail(v, b, link.p);
+  if (link.on) drawTrail(v, b, link.other ? null : link.p);
   const p = link.p; if (!link.on || !p || p.d === null) return;
   let x = p.x, z = p.z, ghost = false;
   if (p.d !== mapState.dim) {
@@ -3228,8 +3291,8 @@ function bedACAssembler(D) {
   }
   return { assemble, center };
 }
-let bedACP = null;
-async function bedACPieces(x, z) { if (!bedACP) bedACP = fetch("../jigsaw/ancient_city_bedrock.json").then(r => r.json()).then(bedACAssembler); return (await bedACP).assemble(mapState.lo, mapState.hi, x >> 4, z >> 4); }
+const bedACP = {};
+async function bedACPieces(x, z) { return (await keepOK(bedACP, "p", () => getJSON("../jigsaw/ancient_city_bedrock.json").then(bedACAssembler))).assemble(mapState.lo, mapState.hi, x >> 4, z >> 4); }
 // 베드락 마을 조립 (서버 실험으로 찾은 규칙: 새 시드 3개의 마을 75곳 중 74곳, 집 1,053채 모두 일치)
 // D = { T: {이름: {s: 크기, j: [[x, y, z, 방향, 연결 종류, 풀]]}}, P: {풀: [[칸 수, 0=빈칸 | 1=식물 | 2=없는 조각 | 이름]]}, C: {종류: [중심 조각, ...]} }
 // 지역 MT(시드, 34청크 지역, 10387312) → 5번째 값으로 회전, 7번째 값으로 중심. 그 뒤 깊이 우선으로 이어 붙임. 겹침은 위에서 본 평면으로만 판정
@@ -3410,10 +3473,9 @@ function sureLoot(lines) {
   for (const l of lines) { if (l[0] === "C") { if (l.split("|")[5] === "b" && cur) { cur.b = []; } else out.push(cur = { h: l, a: [], b: null }); } else if (cur && l) (cur.b || cur.a).push(l); }
   return out.flatMap(c => { const s = c.b && new Set(c.b.map(id)); return [c.h, ...(s ? c.a.filter(l => s.has(id(l))) : c.a)]; });
 }
-let villageBlk = null; const villageBlocks = () => villageBlk || (villageBlk = fetch("jigsaw/" + jigFile("v5") + ".json").then(r => r.json()).catch(e => { villageBlk = null; throw e; }));
+let villageBlk = null; const villageBlocks = () => villageBlk || (villageBlk = getJSON("../jigsaw/" + jigFile("v5") + ".json").catch(e => { villageBlk = null; throw e; }));
 function jigsawData(name) {
-  if (!jigsawCache[name]) jigsawCache[name] = fetch("../jigsaw/" + name + ".json").then(r => r.json()).then(d => ({ d, asm: d.C ? bedVillageAssembler(d) : d.B ? bedBastionAssembler(d) : makeAssembler(d) }));
-  return jigsawCache[name];
+  return keepOK(jigsawCache, name, () => getJSON("../jigsaw/" + name + ".json").then(d => ({ d, asm: d.C ? bedVillageAssembler(d) : d.B ? bedBastionAssembler(d) : makeAssembler(d) })));
 }
 function jigsawLoot(st, D, x, z, rdq, vox) {
   const seed = BigInt.asIntN(64, (BigInt(mapState.hi >>> 0) << 32n) | BigInt(mapState.lo >>> 0));
@@ -3557,16 +3619,17 @@ async function lootChests(st, x, z) {
     if (st === 2 || st === 7) return !lootOK(st) ? [] : (st === 2 ? bedJungleRaw : bedShipRaw)(hoverEx, mapState.lo, mapState.hi, x, z).map(bedChestRaw);
     if (st === 201) await geoLoad();   // 회당·고대 도시 자료가 있어야 던전 둘레 땅이 맞음
     if (st !== 25 && st !== 13 && st !== 5 && st !== 19) return bedLootChests(st, x, z);
-    lastPieces = await planPieces(st, x, z); if (!lootOK(st)) return [];
-    if (st === 5) return bedVillageChests((await jigsawData(jigFile(5))).d, lastPieces, mapState.lo, hoverEx).map(bedChestRaw);
-    if (st === 19) return bedBastionChests((await jigsawData(jigFile(19))).d, lastPieces, mapState.lo).map(bedChest);
-    return st === 13 ? bedACLoot(lastPieces.ch) : bedTCChests((await jigsawData(jigFile(25))).d, lastPieces, mapState.lo, mapState.hi).map(bedChest);
+    const pcs = await planPieces(st, x, z), out = a => Object.assign(a, { pcs }); if (!lootOK(st)) return out([]);   // 조각은 결과에 붙여서 넘김 (다른 계산과 섞이지 않게)
+    if (st === 5) return out(bedVillageChests((await jigsawData(jigFile(5))).d, pcs, mapState.lo, hoverEx).map(bedChestRaw));
+    if (st === 19) return out(bedBastionChests((await jigsawData(jigFile(19))).d, pcs, mapState.lo).map(bedChest));
+    return out(st === 13 ? bedACLoot(pcs.ch) : bedTCChests((await jigsawData(jigFile(25))).d, pcs, mapState.lo, mapState.hi).map(bedChest));
   }
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
   const rdq = q => { const u = new Uint8Array(hoverEx.memory.buffer, q); let n = 0; while (u[n]) n++; return new TextDecoder().decode(u.slice(0, n)); };
   let txt;
+  lastPieces = null;
   if (st === 13) txt = ancientCityLoot(x, z, rdq);
-  else if ((st === 5 || st === 25 || st === 19 || st === 26) && jigFile(st)) { const d = await jigsawData(jigFile(st)), vox = st === 5 && jigFile("v5") ? await villageBlocks().catch(() => null) : null; hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); txt = jigsawLoot(st, d, x, z, rdq, vox); }
+  else if ((st === 5 || st === 25 || st === 19 || st === 26) && jigFile(st)) { const d = await jigsawData(jigFile(st)), vox = st === 5 && jigFile("v5") ? await villageBlocks().catch(() => null) : null; hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); lastPieces = null; txt = jigsawLoot(st, d, x, z, rdq, vox); }
   else if (st === 201) txt = javaDungeonLoot(x, z, rdq);
   else if (J264 && st === 4 && l264Ex) txt = l264Read(l264Ex, l264Ex.igloo(mapState.lo, mapState.hi, x, z));   // 이글루 26.4 표 (음반 Flurry)
   else txt = rdq(hoverEx.loot_struct(st === 121 ? 21 : st, x, z, 60));
@@ -3600,6 +3663,7 @@ async function lootChests(st, x, z) {
       a.big = true; a.x2 = b.x; a.z2 = b.z; if (b.u) a.u = true; if (b.t !== a.t) a.t2 = b.t;
       for (const [k, v] of b.items) a.items.set(k, (a.items.get(k) || 0) + v);
       chests.splice(j, 1); break; } }
+  chests.pcs = lastPieces;
   return chests;
 }
 const escH = t => t.replace(/[<&]/g, c => c === "<" ? "&lt;" : "&amp;");
@@ -3647,6 +3711,7 @@ async function lootHtml(st, x, z) {
 }
 // 평면도: 조립한 조각을 위에서 내려다본 배치도로 그리고, 상자를 누르면 내용물
 const PLAN = { on: false };
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };   // 저장소를 막아 둔 브라우저에서도 멈추지 않게
 // 평면도 방 이름 (자바·베드락 공용: 두 판 모두 같은 조각 이름을 씀)
 const PLAN_LABEL = { NeMT: "Blaze", SHPR: "End portal" };
 function planLabel(p) { const n = p.el && p.el.l || ""; if (PLAN_LABEL[n]) return PLAN_LABEL[n]; if (p._st === 21 && /ship/.test(n)) return "End ship"; return ""; }
@@ -3733,7 +3798,7 @@ function structPieces(st, x, z) {
 const NONJIG = new Set([27, 21, 18]);
 const NE_KO = { NeStart: "Bridge crossing (start)", NeBS: "Bridge", NeBCr: "Bridge crossing", NeRC: "Room on bridge", NeSR: "Bridge stairs room", NeCE: "Castle entrance", NeSC: "Castle corridor", NeSCSC: "Castle corridor crossing", NeCSR: "Nether wart room", NeCCS: "Castle corridor stairs", NeCTB: "Balcony corridor", NeSCLT: "Castle corridor left turn", NeSCRT: "Castle corridor right turn", NeMT: "Blaze spawner room", NeBEF: "Bridge end" };
 async function planGroup(st, x, z) {
-  const ch0 = await lootChests(st, x, z), p0 = NONJIG.has(st) ? structPieces(st, x, z) : (lastPieces || []);
+  const ch0 = await lootChests(st, x, z), p0 = NONJIG.has(st) ? structPieces(st, x, z) : (ch0.pcs || []);
   const ctr = pcs => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const p of pcs) { a = Math.min(a, p.bb[0]); b = Math.max(b, p.bb[3]); c = Math.min(c, p.bb[2]); d = Math.max(d, p.bb[5]); } return [a, b, c, d]; };
   const mk = (t, x, z, pcs, ch) => { const e = ctr(pcs); return { st: t, x, z, pcs, ch, zones: beardZones(pcs), env: e, cx: (e[0] + e[1]) / 2, cz: (e[2] + e[3]) / 2 }; };
   const members = [mk(st, x, z, p0, ch0)], seen = new Set([st + ":" + x + ":" + z]), tried = new Map();
@@ -3751,7 +3816,7 @@ async function planGroup(st, x, z) {
         const pcs = tried.get(key) || await planPieces(t, cx, cz); tried.set(key, pcs); if (!pcs.length) continue;   // 안 닿은 후보도 다른 구조물을 거쳐 이어질 수 있어서 다시 봄
         if (m.st === 15 ? !spaceMeet({ st: t, pcs }, m) : !zonesMeet(m.zones, beardZones(pcs))) continue;
         seen.add(key); const ch = await lootChests(t, cx, cz);
-        members.push(mk(t, cx, cz, lastPieces || pcs, ch));
+        members.push(mk(t, cx, cz, ch.pcs || pcs, ch));
       }
     }
     // 폐광: 공간이 닿으면
@@ -3792,7 +3857,7 @@ async function openPlan(st, x, z) {
     box.querySelector(".pdx").onclick = () => planDetail(null);
     box.querySelector(".pgrp").onchange = e => { const all = PLAN.allMembers || []; PLAN.showSet = new Set(e.target.checked ? all.map((m, i) => i) : [0]); try { localStorage.setItem("planGrp", e.target.checked ? "1" : "0"); } catch (x) {} planDetail(null); planSetup(); };
     let pyRaf = 0; box.querySelector(".py").oninput = () => { box.querySelector(".pall").checked = false; if (!pyRaf) pyRaf = requestAnimationFrame(() => { pyRaf = 0; drawPlan(); }); };   // 막대를 빨리 끌어도 화면 한 번에 한 번만 그림
-    box.querySelector(".pall").onchange = drawPlan; box.querySelector(".pol").onchange = () => { drawPlan(); planLegend(); }; box.querySelector(".pic").checked = localStorage.getItem("planIcon") === "1"; box.querySelector(".plb").checked = localStorage.getItem("planLbl") !== "0"; box.querySelector(".plb").onchange = e => { try { localStorage.setItem("planLbl", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pter").checked = localStorage.getItem("planTerr") === "1"; box.querySelector(".pter").onchange = e => { try { localStorage.setItem("planTerr", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pic").onchange = e => { try { localStorage.setItem("planIcon", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); };
+    box.querySelector(".pall").onchange = drawPlan; box.querySelector(".pol").onchange = () => { drawPlan(); planLegend(); }; box.querySelector(".pic").checked = lsGet("planIcon") === "1"; box.querySelector(".plb").checked = lsGet("planLbl") !== "0"; box.querySelector(".plb").onchange = e => { try { localStorage.setItem("planLbl", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pter").checked = lsGet("planTerr") === "1"; box.querySelector(".pter").onchange = e => { try { localStorage.setItem("planTerr", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pic").onchange = e => { try { localStorage.setItem("planIcon", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); };
     const cv = box.querySelector("canvas"), pts = new Map();
     let drag = null, moved = false, pinch = 0;
     let planMulti = false, pmid = null;
@@ -3814,6 +3879,7 @@ async function openPlan(st, x, z) {
     cv.addEventListener("contextmenu", e => e.preventDefault());
     window.addEventListener("resize", () => PLAN.on && drawPlan());
   }
+  const my = PLAN.req = (PLAN.req || 0) + 1, old = () => my !== PLAN.req || !PLAN.on, fail = () => { box.querySelector(".pc").textContent = "Something went wrong while computing."; };   // 그동안 닫거나 다른 평면도를 열었으면 버림
   box.classList.add("on"); PLAN.on = true;
   box.querySelector(".pt").textContent = (PLAN_NAME[st] || "") + " floor plan";
   PLAN.titleBase = PLAN_NAME[st] || "";
@@ -3821,7 +3887,9 @@ async function openPlan(st, x, z) {
   planDetail(null); box.querySelector(".pml").innerHTML = ""; box.querySelector(".lg").innerHTML = "";
   // 땅 다듬기 범위가 겹치는 구조물을 묶어서 함께 그림 (같은 종류·다른 종류 모두, 최대 6개)
   let members;
-  try { members = await planGroup(st, x, z); } catch (e) { box.querySelector(".pc").textContent = "Something went wrong while computing."; return; }
+  try { members = await planGroup(st, x, z); } catch (e) { if (!old()) fail(); return; }
+  if (old()) return;
+  if (!members[0].pcs.length) { fail(); return; }
   PLAN.allMembers = members; PLAN.st0 = st;
   { let sub = "";   // 구조물 세부 종류를 제목에 (예: 보루 잔해 - 다리)
     if (st === 19) sub = BASTION_KO[bastionType(members[0].pcs)] || "";
@@ -3830,13 +3898,17 @@ async function openPlan(st, x, z) {
     box.querySelector(".pt").textContent = (PLAN_NAME[st] || "") + (sub ? " - " + sub : "") + " floor plan"; }
   box.querySelector(".pter").parentNode.style.display = st === 27 || mapState.dim !== 0 ? "none" : "";   // 주변 지형은 오버월드만
   box.querySelector(".pgrpc").style.display = members.length > 1 ? "" : "none";
-  PLAN.showSet = new Set([0]); if (localStorage.getItem("planGrp") === "1") members.forEach((m, i) => PLAN.showSet.add(i));
-  PLAN.tsize = {}; PLAN.topsBy = {};
+  PLAN.showSet = new Set([0]); if (lsGet("planGrp") === "1") members.forEach((m, i) => PLAN.showSet.add(i));
+  const tsize = {}, topsBy = {};
+  try {
   for (const t of new Set(members.map(m => m.st))) {
     const tn = PLAN_TN[t]; if (!tn) continue;
-    Object.assign(PLAN.tsize, Object.fromEntries(Object.entries((t === 13 ? AC_DATA : (await jigsawData(planTN(t))).d).T).map(([k, v]) => [k, v.s])));
-    try { PLAN.topsBy[t] = await topsData(t === 5 && ED ? "village_bedrock" : tn); } catch (e) {}
+    Object.assign(tsize, Object.fromEntries(Object.entries((t === 13 ? AC_DATA : (await jigsawData(planTN(t))).d).T).map(([k, v]) => [k, v.s])));
+    try { topsBy[t] = await topsData(t === 5 && ED ? "village_bedrock" : tn); } catch (e) {}
   }
+  } catch (e) { if (!old()) fail(); return; }
+  if (old()) return;
+  PLAN.tsize = tsize; PLAN.topsBy = topsBy;
   planSetup();
   box.querySelector(".tip").textContent = `X ${x}, Z ${z}`;
 }
@@ -3930,14 +4002,13 @@ function blockColor(n) {
 function shadeHex(h, f) { const v = parseInt(h.slice(1), 16); return "#" + [16, 8, 0].map(k => Math.min(255, Math.round(((v >> k) & 255) * f)).toString(16).padStart(2, "0")).join(""); }
 const topsCache = {};
 function topsData(name) {
-  if (!topsCache[name]) topsCache[name] = fetch("../jigsaw/" + name + "_tops.json").then(r => r.json()).then(d => {
+  return keepOK(topsCache, name, () => getJSON("../jigsaw/" + name + "_tops.json").then(d => {
     const col = d.B.map(b => { const v = parseInt(blockColor(b).slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; }), T = {};
     return { col, names: d.B, get(t) {   // 템플릿 → Int16Array [x, y, z, 블록, ...]
       if (T[t]) return T[t]; const r = d.R[t], sz = (PLAN.tsize[t] || [1, 1, 1])[2], out = [];
       if (r) for (const c of r.split(";")) { const [k, v] = c.split(":"), xz = +k, a = v.split(","); for (let i = 0; i < a.length; i += 3) out.push(Math.floor(xz / sz), +a[i], xz % sz, +a[i + 1], +a[i + 2]); }
       return T[t] = Int16Array.from(out); } };   // [x, 맨 위 y, z, 블록, 아래로 이어진 칸 수] × n
-  });
-  return topsCache[name];
+  }));
 }
 // "자동" 층: 조각마다 상자·용암·금 블록 같은 볼거리가 가장 많이 보이는 높이에서 자름 (같으면 높은 쪽)
 const CUT_W = [[/^(chest|trapped_chest|barrel)$/, 40], [/spawner|vault/, 20], [/^gold_block$/, 5], [/gilded/, 3], [/^lava$/, 2], [/magma/, 1], [/decorated_pot/, 3]];
@@ -4084,6 +4155,7 @@ function planBeard() {
 // 평면도 주변 지형 계산은 따로 도는 일꾼이 맡음 (화면이 멈추지 않게). 엔진은 256칸 타일을 옮길 때마다 동굴을 다시 계산하므로,
 // 높이마다 부르지 않고 타일 하나에서 필요한 높이를 모두 계산한 뒤 다음 타일로 넘어감
 function planWorker() {
+  self.addEventListener("unhandledrejection", e => setTimeout(() => { throw e.reason; }, 0));
   onmessage = async ev => {
     const d = ev.data, w = wasiImports(), ex = w.bind((await WebAssembly.instantiate(d.module, w.imp)).exports), [x0, z0] = d.box, [W, H] = d.ext, N = W * H;
     ex.set_mcv(d.mcv); ex.set_ed(d.ed); ex.set_seed_dim(d.lo, d.hi, ex.mc_wd(), 0);
@@ -4540,8 +4612,9 @@ function openPop(hit, px, py) {
   if (lb) lb.onclick = async () => {   // 상자 내용물은 버튼 줄 아래에 펼침, 다시 누르면 접기
     const out = pop.querySelector(".lootout");
     if (out.innerHTML) { out.innerHTML = ""; lb.classList.remove("on"); placePop(pop, px, py); return; }
-    let h; lb.disabled = true; const t0 = lb.textContent; lb.textContent = "…";
+    let h; const h0 = popHit; lb.disabled = true; const t0 = lb.textContent; lb.textContent = "…";
     try { h = await lootHtml(st, x, z); } catch (e) { h = '<div class="loot"><span class="d">Something went wrong while computing.</span></div>'; }
+    if (popHit !== h0 || !out.isConnected) return;   // 계산하는 동안 창을 닫거나 다른 곳을 누름
     lb.disabled = false; lb.textContent = t0; lb.classList.add("on"); out.innerHTML = h; placePop(pop, px, py); };
   placePop(pop, px, py);
 }
@@ -4643,8 +4716,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.46.5";
+const SITE_VER = "1.46.6";
 const CHANGELOG = [
+  ["1.46.6", "2026-12-27", ["Fixed the seed finder skipping some matching seeds when searching in numerical order", "Fixed the page freezing when opening a share link with extremely large coordinates", "Fixed searching by chest item on Java 26.4 not working in the non-Korean versions of the site", "Fixed the seed finder continuing with the old version after changing the version mid-search", "Fixed the wrong structure appearing when floor plans were opened one after another", "Fixed data that failed to download once continuing to fail until the page was reloaded"]],
   ["1.46.5", "2026-12-27", ["Fixed amethyst geodes that do not exist being shown in Ice Caves in Bedrock 26.71 (in randomly chosen areas, 1,692 of 1,697 shown match; previously 1,694 of 1,732)", "Accuracy record: added new checks for Bedrock amethyst geodes, mineshafts and lava lakes"]],
   ["1.46.4", "2026-12-27", ["Improved accuracy of amethyst geodes in Java 1.18 and later (across 160 seeds on 26.4.1, the share of shown geodes that really exist went from 96.5% to 99.7%, and missed geodes from 148 to 9 of 8,905)", "Fixed End Gateways that do not exist being shown in Java 1.18 and later (34 of the 1,225 shown across 18 seeds removed), and added End Gateways that were missing", "Improved accuracy of desert wells in Java 1.18 and later (share of shown wells that really exist: 93.6% → 98.7%)", "Fixed igloos, desert pyramids, jungle temples, buried treasure and woodland mansions that do not exist being shown in Java 1.18 and later where a cave biome reaches the surface", "Accuracy record: added checks of more than 1,000 spots each for Java dungeons, geodes, wells, fossils, spawn points, End Gateways, stronghold chests and more"]],
   ["1.46.3", "2026-12-27", ["Fixed trial chambers that do not exist being shown in Bedrock 26.71 (spots starting in Sulfur Caves, Dappled Forest or Ice Caves are now left out; all 1,480 spots matched across 12 seeds)", "Fixed bastion remnants that do not exist being shown next to Basalt Deltas in Bedrock (all 1,080 spots matched across 8 new seeds)", "Accuracy record: added checks of more than 1,000 spots each for the locations of 7 Bedrock structures, dungeons and Nether fossils"]],
@@ -4785,7 +4859,8 @@ const VER_WORD = {"j": "Java", "b": "Bedrock", "latest": " (latest)", "run": " (
 const verOptText = V => VER_WORD[V.ed] + " " + V.n + (V.tag ? VER_WORD[V.tag] : "");
 $("mcVer").innerHTML = ["j", "b"].map(e => `<optgroup label="${VER_WORD[e]}">` + VERS.filter(V => V.ed === e).map(V => `<option value="${V.id}">${verOptText(V)}</option>`).join("") + "</optgroup>").join("");
 async function setVersion(idx, reopen) {
-  await ready; VER = VERS.find(V => V.id === idx) || VERS.find(V => V.id === VER_DEFAULT); MCV_IDX = VER.id; ED = VER.ed === "b" ? 1 : 0; J264 = !!VER.l264; MCV = mainEx.mc_const(VER.mc); BED_LOOT = bedTables();
+  await ready; if (running && idx !== VER.id) stop();   // 찾던 버전과 화면의 버전이 달라지지 않게
+  VER = VERS.find(V => V.id === idx) || VERS.find(V => V.id === VER_DEFAULT); MCV_IDX = VER.id; ED = VER.ed === "b" ? 1 : 0; J264 = !!VER.l264; MCV = mainEx.mc_const(VER.mc); BED_LOOT = bedTables();
   if (J264) l264Ready().catch(() => {});
   try { localStorage.setItem("mcVer", MCV_IDX); } catch (e) {}
   $("mcVer").value = MCV_IDX; $("verText").textContent = ED ? VER_WORD.bl + VER.n + (VER.tag ? VER_WORD[VER.tag] : "") : VER_WORD.jl + VER.n;

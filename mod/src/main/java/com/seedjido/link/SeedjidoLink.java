@@ -9,7 +9,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.BufferedReader;
-import java.io.InputStreamReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.StringReader;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -17,6 +19,10 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Seed Map Link: a tiny HTTP server on 127.0.0.1 that tells seedjido.com
@@ -39,16 +45,27 @@ public class SeedjidoLink implements ClientModInitializer {
 		t.start();
 	}
 
+	// At most 8 requests at once and 32 waiting; anything beyond that is dropped.
+	static final ThreadPoolExecutor POOL = new ThreadPoolExecutor(8, 8, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(32), r -> {
+		Thread h = new Thread(r, "seedjido-link-req");
+		h.setDaemon(true);
+		return h;
+	});
+	static final int MAX_HEAD = 32 * 1024;
+
 	static void serve() {
+		POOL.allowCoreThreadTimeOut(true);
 		try (ServerSocket ss = new ServerSocket()) {
 			ss.setReuseAddress(true);
 			ss.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), PORT));
 			LOG.info("Seed Map Link listening on http://127.0.0.1:{}", PORT);
 			while (true) {
 				Socket s = ss.accept();
-				Thread h = new Thread(() -> handle(s), "seedjido-link-req");
-				h.setDaemon(true);
-				h.start();
+				try {
+					POOL.execute(() -> handle(s));
+				} catch (RejectedExecutionException e) {
+					s.close();
+				}
 			}
 		} catch (Exception e) {
 			LOG.warn("Seed Map Link could not start on port {}: {}", PORT, e.toString());
@@ -60,21 +77,49 @@ public class SeedjidoLink implements ClientModInitializer {
 		String o = origin.toLowerCase(Locale.ROOT);
 		return o.equals("https://seedjido.com") || o.equals("https://www.seedjido.com")
 			|| o.startsWith("http://localhost:") || o.equals("http://localhost")
-			|| o.startsWith("http://127.0.0.1:") || o.equals("http://127.0.0.1")
-			|| o.endsWith(".claudeusercontent.com");
+			|| o.startsWith("http://127.0.0.1:") || o.equals("http://127.0.0.1");
+	}
+
+	// Another site can point its own domain at 127.0.0.1 (DNS rebinding); then Host is that domain, not ours.
+	static boolean allowedHost(String host) {
+		if (host == null) return false;
+		String h = host.toLowerCase(Locale.ROOT);
+		return h.equals("127.0.0.1:" + PORT) || h.equals("localhost:" + PORT);
+	}
+
+	// Reads the request head (up to the blank line). Null if it is too long, too slow or cut off.
+	static String readHead(InputStream in) throws IOException {
+		byte[] b = new byte[MAX_HEAD];
+		int n = 0;
+		long end = System.nanoTime() + 5_000_000_000L;
+		while (n < b.length && System.nanoTime() < end) {
+			int r = in.read(b, n, b.length - n);
+			if (r < 0) return null;
+			int from = Math.max(0, n - 3);
+			n += r;
+			for (int i = from; i + 3 < n; i++)
+				if (b[i] == '\r' && b[i + 1] == '\n' && b[i + 2] == '\r' && b[i + 3] == '\n') return new String(b, 0, i + 2, StandardCharsets.ISO_8859_1);
+		}
+		return null;
 	}
 
 	static void handle(Socket s) {
 		try (s) {
 			s.setSoTimeout(3000);
-			BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.ISO_8859_1));
+			String text = readHead(s.getInputStream());
+			if (text == null) return;
+			BufferedReader in = new BufferedReader(new StringReader(text));
 			String first = in.readLine();
 			if (first == null) return;
 			String origin = null;
+			String host = null;
 			String line;
 			while ((line = in.readLine()) != null && !line.isEmpty()) {
 				int c = line.indexOf(':');
-				if (c > 0 && line.substring(0, c).trim().equalsIgnoreCase("origin")) origin = line.substring(c + 1).trim();
+				if (c <= 0) continue;
+				String name = line.substring(0, c).trim();
+				if (name.equalsIgnoreCase("origin")) origin = line.substring(c + 1).trim();
+				else if (name.equalsIgnoreCase("host")) host = line.substring(c + 1).trim();
 			}
 			String[] parts = first.split(" ");
 			String method = parts.length > 0 ? parts[0] : "";
@@ -85,7 +130,8 @@ public class SeedjidoLink implements ClientModInitializer {
 			StringBuilder head = new StringBuilder();
 			String body = "";
 			String status;
-			if (!allowed(origin)) {
+			boolean ok = allowedHost(host) && allowed(origin);
+			if (!ok) {
 				status = "403 Forbidden";
 			} else if (method.equals("OPTIONS")) {
 				status = "204 No Content";
@@ -96,7 +142,7 @@ public class SeedjidoLink implements ClientModInitializer {
 			} else {
 				status = "404 Not Found";
 			}
-			if (origin != null && allowed(origin)) {
+			if (origin != null && ok) {
 				head.append("Access-Control-Allow-Origin: ").append(origin).append("\r\n");
 				head.append("Vary: Origin\r\n");
 				head.append("Access-Control-Allow-Methods: GET, OPTIONS\r\n");
