@@ -3292,7 +3292,9 @@ static void doGeodes(void) {
                 BMT m; bmtSeed(&m, ((m0 << 6) + (m0 >> 2) + 333503801u) ^ m0);
                 for (int k = 0; k < 2611; k++) bmtNext(&m);
                 int nc = noCarve; noCarve = 1;
-                for (int k = 0; k < 3; k++) { for (int a = 0; a < 3; a++) P[k][a] = 4 + (int)(bmtNext(&m) % 3u); bmtNext(&m); hard[k] = blockAt(x + P[k][0], y + P[k][1], z + P[k][2]) == B_SOLID; bad += !hard[k]; }
+                for (int k = 0; k < 3; k++) { for (int a = 0; a < 3; a++) P[k][a] = 4 + (int)(bmtNext(&m) % 3u); bmtNext(&m); hard[k] = blockAt(x + P[k][0], y + P[k][1], z + P[k][2]) == B_SOLID;
+                    if (hard[k] && G.mc >= MC_26_3 && biome_at(x + P[k][0], z + P[k][2], y + P[k][1]) == ice_caves && iceBand(x + P[k][0], y + P[k][1], z + P[k][2])) hard[k] = 0;   /* 얼음 동굴의 언 얼음 띠. 얼음은 정동에게 빈칸과 같고, 띠 노이즈는 자바와 같음 (26.71 월드: 표시 1,697곳 중 1,692곳) */
+                    bad += !hard[k]; }
                 noCarve = nc;
                 if (bad < 2 && !(G.mc >= MC_26_3 && bedGeodeInMine(x, y, z))) {
                     int cb = g_carveBedrock; g_carveBedrock = 1; carve_tile_into(G.seed, G.mc, x, z, 16, NOSLICE, cm); g_carveBedrock = cb;

@@ -4643,8 +4643,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.46.4";
+const SITE_VER = "1.46.5";
 const CHANGELOG = [
+  ["1.46.5", "2026-12-27", ["Fixed amethyst geodes that do not exist being shown in Ice Caves in Bedrock 26.71 (in randomly chosen areas, 1,692 of 1,697 shown match; previously 1,694 of 1,732)", "Accuracy record: added new checks for Bedrock amethyst geodes, mineshafts and lava lakes"]],
   ["1.46.4", "2026-12-27", ["Improved accuracy of amethyst geodes in Java 1.18 and later (across 160 seeds on 26.4.1, the share of shown geodes that really exist went from 96.5% to 99.7%, and missed geodes from 148 to 9 of 8,905)", "Fixed End Gateways that do not exist being shown in Java 1.18 and later (34 of the 1,225 shown across 18 seeds removed), and added End Gateways that were missing", "Improved accuracy of desert wells in Java 1.18 and later (share of shown wells that really exist: 93.6% → 98.7%)", "Fixed igloos, desert pyramids, jungle temples, buried treasure and woodland mansions that do not exist being shown in Java 1.18 and later where a cave biome reaches the surface", "Accuracy record: added checks of more than 1,000 spots each for Java dungeons, geodes, wells, fossils, spawn points, End Gateways, stronghold chests and more"]],
   ["1.46.3", "2026-12-27", ["Fixed trial chambers that do not exist being shown in Bedrock 26.71 (spots starting in Sulfur Caves, Dappled Forest or Ice Caves are now left out; all 1,480 spots matched across 12 seeds)", "Fixed bastion remnants that do not exist being shown next to Basalt Deltas in Bedrock (all 1,080 spots matched across 8 new seeds)", "Accuracy record: added checks of more than 1,000 spots each for the locations of 7 Bedrock structures, dungeons and Nether fossils"]],
   ["1.46.2", "2026-12-26", ["Fixed the map and 3D view looking slightly blurry all over (biome borders, grid lines and icons are now sharper, in Java and Bedrock)"]],
