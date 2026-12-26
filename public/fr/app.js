@@ -171,6 +171,65 @@ for (const s of [...STRUCTS, { id: "spawn" }, { id: "201_0" }, { id: "201_1" }, 
 for (const s of SEARCH_STRUCTS) if (s.loot) { const src = s.iconOf || 14; ICONS[s.id] = ICONS[src]; ICON_URL[s.id] = ICON_URL[src]; }
 ICON_URL[209] = ICON_URL[22]; ICONS[209] = ICONS[22];
 { const i = 320 + SUB_SEARCH.findIndex(it => it.f === "basement"); ICONS[i] = iglooIcon(1); ICON_URL[i] = ICON_URL["4_b"]; }   // 시드 찾기 "이글루 (지하실 있음)"도 같은 아이콘   // 관문이 이어지는 곳은 엔드 관문 아이콘
+/* 25칸 아이콘 (너비 25 + 흰 테두리 = 27칸, 기본 크기에서 한 칸이 1px). 높이는 자유: 세로로 긴 것은 밑동을 좌표에 맞춤(_tall). 줄은 가운데 정렬, "_"는 뚫린 구멍 */
+function icon25(key, rows, pal, tall) {
+  const H = rows.length, g = rows.map(r => { const p = ".".repeat((25 - r.length) >> 1); return p + r + p; });
+  const cv = document.createElement("canvas"); cv.width = 25; cv.height = H; const c = cv.getContext("2d");
+  g.forEach((r, y) => [...r].forEach((ch, x) => { if (pal[ch]) { c.fillStyle = pal[ch]; c.fillRect(x, y, 1, 1); } }));
+  const mv = document.createElement("canvas"); mv.width = 27; mv.height = H + 2; const m = mv.getContext("2d");
+  const on = (x, y) => y >= 0 && y < H && x >= 0 && x < 25 && g[y][x] !== ".";
+  m.fillStyle = "rgba(255,255,255,0.72)";
+  for (let y = -1; y <= H; y++) for (let x = -1; x <= 25; x++) { if (on(x, y)) continue; let n = false; for (let dy = -1; dy <= 1 && !n; dy++) for (let dx = -1; dx <= 1; dx++) if (on(x + dx, y + dy)) { n = true; break; } if (n) m.fillRect(x + 1, y + 1, 1, 1); }
+  m.drawImage(cv, 1, 1); mv._core = cv; mv._tall = !!tall; ICONS[key] = mv; ICON_URL[key] = cv.toDataURL();
+}
+/* 엔드 흑요석 기둥: 반지름(2~5)마다 굵기와 높이가 다름, 게임 비율. spc = 철 창살 */
+{ const pal = {"0":"#1b1429","1":"#2c2142","2":"#453268","3":"#0f0b18","C":"#c98fd0","G":"#4a4a4e","I":"#6b6872","c":"#f6dcf3","g":"#6f6f73","i":"#a9a7b0","k":"#17181b","p":"#d6409f","q":"#ff9bd8"}, G = {"sp_2":["k","kck","kcqck","kcpqpCk","kcpCk","kCk","k","GgGgG","kkkkkkk","k22222k","k10003k","k10003k","k10113k","k10003k","k11103k","k10003k","k10003k","k11103k","k10003k","k11103k","k10003k","k11103k","k10003k","k12103k","k10003k","k11103k","k10003k","k12103k","k10003k","k10003k","kkkkkkk"],"sp_3":["k","kck","kcqck","kcpqpCk","kcpCk","kCk","k","GgGgG","kkkkkkkkk","k2222222k","k1000003k","k1110003k","k1000003k","k1110003k","k1000003k","k1000003k","k1110003k","k1000003k","k1001103k","k1000003k","k1001103k","k1000003k","k1011003k","k1000003k","k1210003k","k1000003k","k1000113k","k1000003k","k1000213k","k1000003k","k1021003k","k1000003k","k1011003k","k1000003k","k1110003k","k1000003k","k1000113k","k1000003k","k1210003k","k1000003k","k1000003k","kkkkkkkkk"],"sp_4":["k","kck","kcqck","kcpqpCk","kcpCk","kCk","k","GgGgG","kkkkkkkkkkk","k222222222k","k100000003k","k100000003k","k121000113k","k100000003k","k121000113k","k100000003k","k100011003k","k100000003k","k100021003k","k100000003k","k111001103k","k100000003k","k111001103k","k100000003k","k100000113k","k101100003k","k100000113k","k100000003k","k102100213k","k100000003k","k100000003k","k100021003k","k100000003k","k102100113k","k100000003k","k101100113k","k100000003k","k100011003k","k100000003k","k121000213k","k100000003k","k102100113k","k100000003k","k100110003k","k100000003k","k100001103k","k111000003k","k100000003k","k111001103k","k100000003k","k100000003k","kkkkkkkkkkk"],"sp_5":["k","kck","kcqck","kcpqpCk","kcpCk","kCk","k","GgGgG","kkkkkkkkkkkkk","k22222222222k","k10000000003k","k10021000003k","k10000001103k","k12100000003k","k10000000113k","k10001100003k","k10000000113k","k10000000003k","k10110011003k","k10000000003k","k11100000003k","k10000210003k","k11100000003k","k10000000003k","k10000001103k","k10110000003k","k10000000113k","k12100000003k","k10000001103k","k10000000003k","k12100001103k","k10000000003k","k10001100213k","k10000000003k","k11100210003k","k10000000003k","k10000000113k","k10110000003k","k10000000213k","k10000000003k","k10021000003k","k10000002103k","k12100000003k","k10000000003k","k11100001103k","k10000000003k","k11100000003k","k10000000113k","k10000000003k","k10110001103k","k10000000003k","k10011000213k","k10000000003k","k11100000213k","k10000000003k","k10011000003k","k10000000113k","k10000000003k","kkkkkkkkkkkkk"],"spc_2":["kkkkkkkkkkk","kiiiiiiiiik","ki.i.k.i.ik","ki.ikcki.ik","ki.icpci.ik","kikipqpikik","ki.icpCi.ik","ki.ikCki.ik","ki.i.k.i.ik","kIIIIIIIIIk","kkkkkkkkk","k2222222k","k1000003k","k1210003k","k1000003k","k1110003k","k1000003k","k1001103k","k1000003k","k1110003k","k1000003k","k1011003k","k1000003k","k1001103k","k1000003k","k1011003k","k1000003k","k1000003k","k1210003k","k1000003k","k1000003k","kkkkkkkkk"]};
+  for (const k in G) icon25(k, G[k], pal, true); }
+{ icon25("isle", ["........k.......k........",".......kpk.....kpk.......","......kpqpk...kpqpk......",".......kpk.....kpk.......","......kkkkk...kkkkk......","......kʿʿʿk...kʿʿʿk......","..k...kˀʿʿk...kˀʿʿk...k..",".kpk..kʿʿʿk...kʿʿʿk..kpk.","kpqpk.kʿʿˀk...kʿʿˀk.kpqpk",".kpk..kʿʿʿk...kʿʿʿk..kpk.","kkkkk.kʿˀʿk...kʿˀʿk.kkkkk","kʿʿʿk.kʿʿʿk.k.kʿʿʿk.kʿʿʿk","kˀʿʿk.kʿʿʿk.ɦ.kʿʿʿk.kˀʿʿk","kʿʿʿk.kkkkk.ɦ.kkkkk.kʿʿʿk","kʿʿˀk....kkkɦkkk....kʿʿˀk","kʿʿʿk..kkɦɦɦɦɦɦɦkk..kʿʿʿk","kʿˀʿk.kɦɦgTgɦgGgɦɦk.kʿˀʿk","kʿʿʿkkɦɦTgggɦggwgɦɦkkʿʿʿk","kˀʿʿkkɦɦggGgggTgGɦɦkkˀʿʿk","kʿʿʿkkEɦɦgggTgggɦɦEkkʿʿʿk","kʿʿʿk.kEEɦɦɦɦɦɦɦEEk.kʿʿʿk","kkkkk..kkEEEEEEEkk..kkkkk",".........kkkkkkk.........",".........................","........................."], {"E":"#47474b","G":"#17595f","T":"#4fd6c6","g":"#041113","k":"#17181b","p":"#e055b0","q":"#ffd3f0","w":"#d8fff8","ɦ":"#5c5c5c","ʿ":"#15101f","ˀ":"#2a1f3d"}); ICON_URL[207] = ICON_URL.isle; ICONS[207] = ICONS.isle; }   // 엔드 중앙 섬: 축소했을 때와 버튼에 쓰는 묶음 아이콘
+/* 동굴 입구: 땅을 세로로 자른 모양. 열쇠 200_{입구}{동공}{입구 물}{동공 물}_{타입}, 크기 0작음 1중간 2큼 */
+function caveRows(e, c, we, wc, k) {
+  const EW = [3, 7, 15], CW = [9, 15, 21], CH = [5, 9, 14], TOP = 8, w = CW[c], h = CH[c], lim = [99, 5, 3, 2, 1];
+  const T = [null, ["ˠ", "ˡ"], ["ˣ", "ˢ"], ["D", "E"], ["U", "V"], ["I", "J"]][k];
+  const g = Array.from({ length: 25 }, () => Array(25).fill(".")), hole = new Map(), has = (x, y) => hole.has(y * 25 + x);
+  for (let y = 0; y < 25; y++) { const cut = y < 5 ? [5, 3, 2, 1, 1][y] : 0; for (let x = cut; x < 25 - cut; x++) g[y][x] = y === 0 || y === 24 || x === cut || x === 24 - cut || (y < 5 && (x < lim[y] || x > 24 - lim[y])) ? "k" : y === 1 && x % 2 ? "ϓ" : y <= 2 ? "ϒ" : y <= 4 ? "ϔ" : (x * 5 + y * 7) % 17 ? "ϣ" : "Ϥ"; }
+  const w0 = EW[e], w1 = Math.min(EW[e], w - 4);
+  for (let y = 0; y < TOP; y++) { const t = (w0 + (w1 - w0) * y / (TOP - 1)) / 2 - .5, f = Math.floor(t), r = t - f > .5 || (t - f === .5 && f % 2) ? f + 1 : f; for (let x = 12 - r; x <= 12 + r; x++) hole.set(y * 25 + x, "s"); }
+  for (let j = 0; j < h; j++) { const d = Math.min(j, h - 1 - j), cut = c < 2 ? [2, 1, 0][Math.min(d, 2)] : [4, 2, 1, 1, 0][Math.min(d, 4)]; for (let x = 12 - (w >> 1) + cut; x < 13 + (w >> 1) - cut; x++) hole.set((TOP + j) * 25 + x, "c"); }
+  const lvl = TOP + Math.floor(h * 2 / 5);
+  for (const [q, p] of hole) { const x = q % 25, y = q / 25 | 0; g[y][x] = y === 0 ? "." : p === "s" ? (we ? (y === 1 ? "w" : "W") : "x") : wc && (we || y >= lvl) ? (!we && y === lvl ? "w" : "W") : we && !wc && y === TOP + h - 1 ? "W" : "x"; }
+  if (!k) return g.map(r => r.join(""));
+  const [a, b] = T, C = [...hole].filter(v => v[1] === "c").map(v => [v[0] % 25, v[0] / 25 | 0]), top = {}, bot = {}, n = [1, 3, 5][c];
+  for (const [x, y] of C) { top[x] = Math.min(top[x] ?? 99, y); bot[x] = Math.max(bot[x] ?? 0, y);
+    for (let dy = -1; dy < 2; dy++) for (let dx = -1; dx < 2; dx++) { const X = x + dx, Y = y + dy; if (!has(X, Y) && X > 0 && X < 24 && Y > 4 && Y < 24) g[Y][X] = (k === 3 || (X + Y) % 4) ? a : b; } }
+  const mod = (v, m) => ((v % m) + m) % m;
+  for (const s in top) { const x = +s, i = x - 12, t = top[x], u = bot[x]; let L = 0;
+    if (!has(x, t - 1)) { L = k === 1 ? (mod(i, 4) === 2 ? n : mod(i, 2) ? Math.max(0, n - 2) : 0) : k === 2 ? (mod(i, 3) ? 0 : n) : k === 5 ? (mod(i, 3) ? 0 : Math.max(1, n - 1)) : k === 4 ? (mod(i, 4) ? 0 : Math.max(1, n >> 1)) : 0;
+      for (let j = 0; j < L; j++) g[t + j][x] = k === 2 && j === L - 1 ? "O" : a; }
+    L = k === 1 ? (mod(i, 4) ? 0 : Math.max(1, n - 1)) : k === 4 ? (mod(i, 4) === 2 ? Math.max(1, n - 1) : mod(i, 2)) : k === 5 ? +(mod(i, 5) === 2) : 0;
+    for (let j = 0; j < L; j++) g[u - j][x] = a;
+    if (k === 3 && [-9, -7, -3, 0, 2, 6, 9].includes(i)) g[u + 1][x] = b;
+    if (k === 3 && [-8, -4, 3, 8].includes(i) && c) g[t - 1][x] = has(x, t - 1) ? "x" : b; }
+  return g.map(r => r.join(""));
+}
+const CAVE_PAL = Object.assign(Object.fromEntries([..."kxϓϒϔϣϤˠˡˢˣ"].map(c => [c, PIX_PAL[c]])), { w: "#6f9cf2", W: "#2f62d8", D: "#0d3b45", E: "#29dfeb", U: "#e3cf3f", V: "#b39a24", I: "#b9defa", J: "#8dbdf0", O: "#f3a02c" });
+/* 동굴 입구 flag: 깊이 8비트, 칸 수(4×4칸) <<8 12비트, 타입 <<20 3비트, 동공 크기 <<23 2비트, 입구 잠김 <<25, 동공 물 <<26, 동공을 계산했는지 <<27.
+ * 동공 값이 없는 버전은 예전 16칸 아이콘(얼음 그림이 없어서 일반 동굴로) */
+const caveCalc = flag => (flag >> 27) & 1;
+function caveIcon(flag) {
+  const e = caveTier(flag), k = Math.min(5, (flag >> 20) & 7);
+  if (!caveCalc(flag)) return ICONS[`200_${e}_${k}`] || ICONS[`200_${e}_0`];
+  const c = Math.min(2, (flag >> 23) & 3), a = (flag >> 25) & 1, b = (flag >> 26) & 1, key = `200c${e}${c}${a}${b}_${k}`;
+  if (!ICONS[key]) icon25(key, caveRows(e, c, a, b, k), CAVE_PAL);
+  return ICONS[key];
+}
+/* 아이콘 크기 설정값은 그림 25칸의 크기. 지도에는 테두리까지(27칸) 정수 픽셀로 그림 */
+const ICON_DEF = 25, iconS = v => Math.round(v * 27 / 25);
+/* 출구 차원문(ep 열림+드래곤 알, epc 틀만), 흑요석 발판, 엔드 관문(기존 몸통 도트 그대로, 빛기둥만 길게: 고치지 말 것). 관문 버튼 그림은 기존 16칸 그대로 */
+{ const pal = {"+":"#2e8b8b","-":"#1a1a20","E":"#47474b","G":"#17595f","T":"#4fd6c6","U":"#9a5fe0","g":"#041113","k":"#17181b","u":"#4a1d78","w":"#d8fff8","x":"#0d0d12","ɦ":"#5c5c5c","ʿ":"#15101f","ˀ":"#2a1f3d","Χ":"#232323","Ψ":"#3a3a3a","Ω":"#161616","ϐ":"#b06ce0","ϑ":"#e7c6ff"}, G = {"ep":[".........................",".........................",".........................",".........................","............u............","...........UuU...........","...........uUu...........","...........ɦɦɦ...........","...........ɦɦɦ...........","...........ɦɦɦ...........","...........ɦɦɦ...........","...........ɦɦɦ...........","........kkkɦɦɦkkk........",".....kkkɦɦɦɦɦɦɦɦɦkkk.....","..kkkɦɦɦgTgɦɦɦgGgɦɦɦkkk..",".kɦɦɦgTggGgɦɦɦgggwggɦɦɦk.",".kɦɦɦgggTggɦɦɦgTgggGɦɦɦk.",".kɦɦɦGgggGggTggggTggɦɦɦk.",".kEEEɦɦɦggwggggGgɦɦɦEEEk.",".kEEEEEEɦɦɦɦɦɦɦɦɦEEEEEEk.","..kkkEEEEEEEEEEEEEEEkkk..",".....kkkEEEEEEEEEkkk.....","........kkkkkkkkk........",".........................","........................."],"epc":[".........................",".........................",".........................",".........................",".........................",".........................","...........kkk...........","...........ɦɦɦ...........","...........ɦɦɦ...........","...........ɦɦɦ...........","...........ɦɦɦ...........","...........ɦɦɦ...........","........kkkɦɦɦkkk........",".....kkkɦɦɦɦɦɦɦɦɦkkk.....","..kkkɦɦɦxxxɦɦɦxxxɦɦɦkkk..",".kɦɦɦxxxxxxɦɦɦxxxxxxɦɦɦk.",".kɦɦɦxxxxxxɦɦɦxxxxxxɦɦɦk.",".kɦɦɦxxxxxxxxxxxxxxxɦɦɦk.",".kEEEɦɦɦxxxxxxxxxɦɦɦEEEk.",".kEEEEEEɦɦɦɦɦɦɦɦɦEEEEEEk.","..kkkEEEEEEEEEEEEEEEkkk..",".....kkkEEEEEEEEEkkk.....","........kkkkkkkkk........",".........................","........................."],"op":[".........................",".........................",".........................",".........................","....kkkkkkkkkkkkkkkkk....","....kʿˀʿʿˀʿʿˀʿˀʿʿˀʿʿk....","....kʿʿʿˀʿʿʿʿʿʿʿˀʿʿʿk....","....kˀʿʿʿʿˀʿʿˀʿʿʿʿˀʿk....","....kʿʿˀʿʿʿʿˀʿʿˀʿʿʿʿk....","....kʿʿʿʿˀʿʿʿʿʿʿʿˀʿʿk....","....kˀʿʿʿʿʿˀʿˀʿʿʿʿʿˀk....","....kʿʿˀʿʿʿʿʿʿʿˀʿʿʿʿk....","....kʿˀʿʿˀʿʿˀʿˀʿʿˀʿʿk....","....kʿʿʿˀʿʿʿʿʿʿʿˀʿʿʿk....","....kˀʿʿʿʿˀʿʿˀʿʿʿʿˀʿk....","....kʿʿˀʿʿʿʿˀʿʿˀʿʿʿʿk....","....kʿʿʿʿˀʿʿʿʿʿʿʿˀʿʿk....","....kˀʿʿʿʿʿˀʿˀʿʿʿʿʿˀk....","....kʿʿˀʿʿʿʿʿʿʿˀʿʿʿʿk....","....kʿˀʿʿˀʿʿˀʿˀʿʿˀʿʿk....","....kkkkkkkkkkkkkkkkk....",".........................",".........................",".........................","........................."],"22":["............ϐϑ...........","............ϐϑ...........","............ϐϑ...........","............ϐϑ...........","............ϐϑ...........","............ϐϑ...........","............ϐϑ...........","...........kϐϑk..........",".........kkΧΨΧΩkk........","........kΨΧΩΧΨΧΩΨk.......","........kΧΩΨΧΩΨΧΩk.......",".........kkk--kkk........","...........k-+k..........","...........k+-k..........",".........kkk--kkk........","........kΩΧΨΩΧΨΩΧk.......","........kΨΩΧΨΩΧΨΩk.......",".........kkΧΨΩΧkk........","...........kϐϑk..........","............ϐϑ...........","............ϐϑ...........","............ϐϑ...........","............ϐϑ...........","............ϐϑ...........","............ϐϑ...........","............ϐϑ..........."]}, u = ICON_URL[22];
+  for (const k in G) icon25(k, G[k], pal); for (const k of [208, 209]) ICONS[k] = ICONS[22]; for (const k of [22, 208, 209]) ICON_URL[k] = u; }
+const spikeIcon = (r, cage) => ICONS[(cage ? "spc_" : "sp_") + r] || ICONS[cage ? "spc_2" : "sp_" + Math.max(2, Math.min(5, r))];
+/* 마우스에서 아이콘까지의 거리: 세로로 긴 아이콘은 기둥 전체에서 잼 */
+const hitD = (h, px, py) => Math.hypot(h.px - px, h.tall ? Math.max(h.py - h.tall + h.r - py, 0, py - h.py) : h.py - py);
 /* 종류별 아이콘: 기본 그림의 일부 색만 바꿔서 만듦 (처음 쓸 때 한 번) */
 function iconVariant(key, baseId, pal, extra) {
   if (ICONS[key]) return ICONS[key];
@@ -678,7 +737,9 @@ onmessage = async (ev) => {
     postMessage({ type: "near2", req: d.req, rows });
   }
 };
-function entrTile(tx, tz) {
+function entrTile(tx, tz, lite) {
+    ex.cave_lite(lite ? 1 : 0); const cn = ex.cave_full(tx, tz);   // 입구와 동공을 엔진이 한 번에 (cave_full.h). 아직 안 되는 에디션·버전은 -1이라 아래의 예전 방식으로
+    if (cn >= 0) { const o = new Int32Array(ex.memory.buffer, ex.cave_full_ptr(), cn * 8), r = []; for (let i = 0; i < cn; i++) r.push(o[i * 8], o[i * 8 + 1], o[i * 8 + 2], o[i * 8 + 3]); return r; }
     ex.cave_entrances(tx * 64, tz * 64, 64, 64, 1);
     const a = new Int32Array(ex.memory.buffer, ex.cave_ptr(), 4096).slice();
     const seen = new Uint8Array(4096), out = [];
@@ -889,8 +950,8 @@ function extNear(st, lo, hi, cx, cz, R) {
   if (st >= 300) return lootNear(lo, hi, cx, cz, R, cfg.lootItems[st - 300]);
   if (st === 200) {   // 큰 동굴 입구만
     ex.set_seed_dim(lo, hi, MC, 0);
-    return nearTiles(cx, cz, R, (tx, tz) => { const o = entrTile(tx, tz), r = [];
-      for (let i = 0; i < o.length; i += 4) { const f = o[i + 3], dep = f & 255, n = (f >> 8) & 4095; if (n >= 20 || dep >= 45) r.push([o[i], o[i + 2]]); } return r; });
+    return nearTiles(cx, cz, R, (tx, tz) => { const o = entrTile(tx, tz, 1), r = [];
+      for (let i = 0; i < o.length; i += 4) { if (((o[i + 3] >> 8) & 4095) >= 40) r.push([o[i], o[i + 2]]); } return r; });
   }
   return null;
 }
@@ -1999,8 +2060,8 @@ function drawMap() {
       if (px < -20 || py < -20 || px > v.W + 20 || py > v.H + 20) return;
       const vis = visited.has(`${st}:${x}:${z}`);
       const im = st === 201 ? ICONS["201_" + ([0, 1, 1, 3][(flag >> 4) & 3])] : st === 210 ? ICONS[MOB_ICON[flag] || 210]
-        : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 5 ? villageIcon(flag) : st === 4 ? iglooIcon(flag) : st === 200 ? ICONS[`200_${caveTier(flag)}_${(flag >> 20) & 7}`] : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
-      { const S = size * 18 / 16; bctx.globalAlpha = vis ? 0.35 : 1; bctx.drawImage(im, Math.round(px - S / 2), Math.round(py - S / 2), S, S); bctx.globalAlpha = 1; }
+        : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 5 ? villageIcon(flag) : st === 4 ? iglooIcon(flag) : st === 200 ? caveIcon(flag) : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
+      { const S = iconS(size), H = Math.round(S * im.height / im.width); bctx.globalAlpha = vis ? 0.35 : 1; bctx.drawImage(im, Math.round(px - S / 2), Math.round(py - H / 2), S, H); bctx.globalAlpha = 1; }
       mapState.hits.push({ px, py, r: size / 2 + 2, label: `${name} (${ix}, ${iz})${vis ? " · visité" : ""}`, st, x, y, z, flag, img: im });
     };
     if (st >= 210 && st <= 212) {
@@ -2058,7 +2119,7 @@ function drawMap() {
   $("caveHint").textContent = caveOn() && s > 16 ? "Zoomez davantage pour voir la coupe des grottes (jusqu’à 1:16)." : "";
   // spawn
   if (mapState.dim === 0 && mapState.show.has(206)) {
-    const spx = (mapState.spawn[0] - v.x0) / b, spy = (mapState.spawn[1] - v.z0) / b, S = iconPx * 18 / 16;
+    const spx = (mapState.spawn[0] - v.x0) / b, spy = (mapState.spawn[1] - v.z0) / b, S = iconS(iconPx);
     bctx.drawImage(ICONS.spawn, Math.round(spx - S / 2), Math.round(spy - S / 2), S, S);
     mapState.hits.push({ px: spx, py: spy, r: S / 2, label: `Apparition (${mapState.spawn[0]}, ${mapState.spawn[1]})`, st: 206, x: mapState.spawn[0], z: mapState.spawn[1], img: ICONS.spawn });
   }
@@ -2075,8 +2136,9 @@ function drawMap() {
     for (let z = Math.ceil(v.z0 / st) * st; z <= v.z1; z += st) { const p = (z - v.z0) / b; if (p < 30 || p > v.H - 46) continue; lab(String(z), 4, p, "left"); }
     // 원점 표시
     if (ox > -20 && oz > -20 && ox < v.W + 20 && oz < v.H + 20) {
-      bctx.beginPath(); bctx.arc(ox, oz, 3, 0, Math.PI * 2); bctx.fillStyle = "#fff"; bctx.fill(); bctx.lineWidth = 1.5; bctx.strokeStyle = "#111"; bctx.stroke();
-      lab("0, 0", ox + 7, oz + 11, "left");
+      const endMid = mapState.dim === 1 && mapState.show.has(207) && mapState.endc;   // 엔드 중앙 섬 아이콘이 원점에 있으면 점은 빼고 글자는 아이콘 아래로
+      if (!endMid) { bctx.beginPath(); bctx.arc(ox, oz, 3, 0, Math.PI * 2); bctx.fillStyle = "#fff"; bctx.fill(); bctx.lineWidth = 1.5; bctx.strokeStyle = "#111"; bctx.stroke(); }
+      if (endMid) lab("0, 0", ox, oz + iconS(iconPx) / 2 + 10, "center"); else lab("0, 0", ox + 7, oz + 11, "left");
     }
     bctx.restore();
   }
@@ -2365,8 +2427,9 @@ function setViewMode(vm) {
   if (v3.on) set3D(false); else scheduleDraw();
 }
 // 아이콘 크기: 모든 아이콘 같은 크기, 브라우저에 기억
-mapState.iconPx = 24; try { const v = +localStorage.getItem("iconPx"); if (v >= 12 && v <= 48) mapState.iconPx = v; } catch (e) {}
-function iconPxLabel() { $("iconPxN").textContent = mapState.iconPx; $("iconPxD").innerHTML = mapState.iconPx === 24 ? '<span class="dtag">Par défaut</span>' : '<button type="button" class="dtag dbtn" id="iconPxReset">Rétablir par défaut</button>'; const r = $("iconPxReset"); if (r) r.onclick = ev => { ev.preventDefault(); $("iconPx").value = 24; $("iconPx").dispatchEvent(new Event("input")); }; }
+// 저장된 값은 13~49의 홀수. 예전 값(짝수·소수)은 가까운 홀수로, 예전 기본값 24 근처의 소수는 기본값으로
+mapState.iconPx = ICON_DEF; try { const v = +localStorage.getItem("iconPx"); if (v >= 12 && v <= 49 && Number.isInteger(v)) mapState.iconPx = v % 2 ? v : v + 1; else if (v) localStorage.removeItem("iconPx"); } catch (e) {}
+function iconPxLabel() { $("iconPxN").textContent = mapState.iconPx; $("iconPxD").innerHTML = mapState.iconPx === ICON_DEF ? '<span class="dtag">Par défaut</span>' : '<button type="button" class="dtag dbtn" id="iconPxReset">Rétablir par défaut</button>'; const r = $("iconPxReset"); if (r) r.onclick = ev => { ev.preventDefault(); $("iconPx").value = ICON_DEF; $("iconPx").dispatchEvent(new Event("input")); }; }
 $("iconPx").value = mapState.iconPx; iconPxLabel();
 $("iconPx").addEventListener("input", (e) => { mapState.iconPx = +e.target.value; iconPxLabel(); try { localStorage.setItem("iconPx", mapState.iconPx); } catch (er) {} scheduleDraw(); });
 $("caveYn").addEventListener("change", (e) => setCaveY(e.target.value, true));
@@ -2470,7 +2533,7 @@ function draw3D() {
     if (cw <= 0) continue; pts.push([(cx / cw * 0.5 + 0.5) * W, (1 - (cy / cw * 0.5 + 0.5)) * H, cw, h]);
   }
   pts.sort((a, b) => b[2] - a[2]);
-  for (const [px, py, , h] of pts) { const im = h.img || ICONS[h.st]; if (im) o.drawImage(im, px - S / 2, py - S, S * 18 / 16, S * 18 / 16); }
+  for (const [px, py, , h] of pts) { const im = h.img || ICONS[h.st]; if (im && im._tall) { const w = S * 27 / 25, t = w * im.height / im.width; o.drawImage(im, px - w / 2, py - t, w, t); } else if (im) o.drawImage(im, px - S / 2, py - S, S * 27 / 25, S * 27 / 25); }
 }
 function req3D() {
   if (!mapWorkers.length) return;
@@ -2634,7 +2697,7 @@ big.addEventListener("pointermove", (e) => {
 });
 function findHit(px, py) {
   let best = null, bd = 1e9;
-  for (const h of mapState.hits || []) { const d = Math.hypot(h.px - px, h.py - py); if (d <= h.r && d <= bd) { bd = d; best = h; } }
+  for (const h of mapState.hits || []) { const d = hitD(h, px, py); if (d <= h.r && d <= bd) { bd = d; best = h; } }
   return best;
 }
 // 구조물 높이: 계산된 값이 있으면 그 값, 고정 높이가 있는 건 그 값, 나머지는 지표면 근사
@@ -2697,15 +2760,16 @@ function structY(hit) {
 }
 const UNDER = { 175: "Cavernes luxuriantes", 174: "Cavernes de spéléothèmes", 183: "Abîmes", 187: "Cavernes de soufre", 189: "Cavernes de glace" };
 const CAVE_KIND = ["Grotte normale", "Cavernes de spéléothèmes", "Cavernes luxuriantes", "Abîmes", "Cavernes de soufre", "Cavernes de glace"];
-// 입구 크기: 0 작음, 1 중간, 2 큼 (넓이 칸 수 n은 4×4칸 단위, 깊이 dep)
-function caveTier(flag) { const dep = flag & 255, n = (flag >> 8) & 4095; return n >= 20 || dep >= 45 ? 2 : n >= 8 || dep >= 30 ? 1 : 0; }
+// 입구 크기: 0 작음, 1 중간, 2 큼 (넓이만 봄. 칸 수 n은 4×4칸 단위)
+const CAV_SIZE = ["petite cavité", "cavité moyenne", "grande cavité"], CAV_WATER = ["Sans eau", "Eau dans la cavité", "Seule l’entrée est inondée", "Entrée et cavité inondées"];
+function caveTier(flag) { const n = (flag >> 8) & 4095; return n >= 40 ? 2 : n >= 10 ? 1 : 0; }   // 160칸², 640칸²
 function entrTxt(hit) {
   if (hit.st !== 200) return "";
   const dep = hit.flag & 255, n = (hit.flag >> 8) & 4095, kind = (hit.flag >> 20) & 7;
   const found = [];
   if (hoverEx) for (let y = hit.y - 8; y >= -60; y -= 4) { const b = hoverEx.biome_at(hit.x, hit.z, y); if (UNDER[b] && !found.some(f => f.b === b)) found.push({ b, y }); }
   const under = found.length ? found.map(f => `${UNDER[f.b]}(Y ${f.y}et au-dessus)`).join(", ") : "Grotte normale";
-  return `<br><span class="d">${["Petite", "Moyenne", "Grande"][caveTier(hit.flag)]} entrée · ${CAVE_KIND[kind]}</span><br><span class="d">Profondeur  ${dep} blocs ou plus · surface d’environ ${n * 16} blocs²</span><br><span class="d">En dessous : ${under}</span><br><button type="button" class="cv" data-y="${hit.y - dep}">Voir la coupe à cette profondeur</button>`;
+  return `<br><span class="d">${["Petite", "Moyenne", "Grande"][caveTier(hit.flag)]} entrée${caveCalc(hit.flag) ? " · " + CAV_SIZE[Math.min(2, (hit.flag >> 23) & 3)] : ""} · ${CAVE_KIND[kind]}</span><br>${caveCalc(hit.flag) ? `<span class="d">${CAV_WATER[((hit.flag >> 25) & 1) * 2 + ((hit.flag >> 26) & 1)]}</span><br>` : ""}<span class="d">Profondeur  ${dep} blocs ou plus · surface d’environ ${n * 16} blocs²</span><br><span class="d">En dessous : ${under}</span><br><button type="button" class="cv" data-y="${hit.y - dep}">Voir la coupe à cette profondeur</button>`;
 }
 const MOB_NAME = ["Squelette", "Zombie", "Zombie", "Araignée"];
 const MOB_ICON = { zombie: "201_1", husk: "201_1", drowned: "201_1", skeleton: "201_0", stray: "201_0", spider: "201_3", cave_spider: 100, silverfish: 101, blaze: 102 };
@@ -2759,6 +2823,7 @@ function featTxt(hit) {
   const st0 = subTxt(hit); if (st0) return st0;
   if (hit.st === 207) {
     const k = hit.flag >> 12;
+    if (k === 4) return `<br><span class="d keep">Les 10 piliers d’obsidienne, le portail de sortie et la plateforme d’obsidienne se trouvent ici. Zoomez pour les voir un par un.</span>`;
     if (k === 2) return `<br><span class="d">Le portail de sortie qui s’ouvre à la mort du dragon. Il forme une cuvette de bedrock, avec l’œuf de dragon sur le pilier central.</span><br><span class="d">La hauteur est approximative, d’après la surface centrale.</span>`;
     if (k === 3) return `<br><span class="d">La plateforme d’obsidienne 5×5 où vous arrivez la première fois dans l’End (Y 48, même endroit pour toute graine). L’espace au-dessus est dégagé à chaque entrée.</span>`;
     return `<br><span class="d">Pilier d’obsidienne · sommet Y  ${hit.y} · rayon ${hit.flag >> 4}${hit.flag & 1 ? " · le cristal du sommet est en cage (impossible à toucher à l’arc)" : ""}</span><br><span class="d">Un cristal de l’End se trouve au sommet.</span>${J(`<br><span class="conf sure">Presque certain</span><br><span class="d">Les 10 correspondaient à un vrai End, hauteurs et cages comprises.</span>`)}`;
@@ -2798,8 +2863,8 @@ function featTxt(hit) {
   return "";
 }
 function drawEndCenter(v, b, iconPx) {
-  const E = mapState.endc, S = iconPx * 18 / 16, X = x => (x - v.x0) / b, Z = z => (z - v.z0) / b;
-  const icon = (img, x, z, hit) => { const px = X(x), py = Z(z); if (px < -S || py < -S || px > v.W + S || py > v.H + S) return; bctx.drawImage(img, Math.round(px - S / 2), Math.round(py - S / 2), S, S); mapState.hits.push(Object.assign({ px, py, r: S / 2, img, x, z }, hit)); };
+  const E = mapState.endc, S = iconS(iconPx), X = x => (x - v.x0) / b, Z = z => (z - v.z0) / b;
+  const icon = (img, x, z, hit) => { const px = X(x), py = Z(z), H = S * img.height / img.width, tall = img._tall ? H : 0; if (px < -S || py < -S || px > v.W + S || py > v.H + H) return; bctx.drawImage(img, Math.round(px - S / 2), Math.round(tall ? py - H : py - H / 2), S, H); mapState.hits.push(Object.assign({ px, py, r: S / 2, img, x, z, tall }, hit)); };
   if (mapState.show.has(208)) {
     // 드래곤을 잡을 때마다 생기는 관문(1~20번)과 이어지는 바깥 관문
     bctx.save(); bctx.setLineDash([6, 5]); bctx.lineWidth = 1.5; bctx.strokeStyle = "rgba(200,170,255,.75)";
@@ -2812,9 +2877,12 @@ function drawEndCenter(v, b, iconPx) {
       if (b <= 2) { bctx.font = "bold 11px sans-serif"; bctx.fillStyle = "#fff"; bctx.strokeStyle = "#000"; bctx.lineWidth = 3; bctx.textAlign = "center"; const t = String(i + 1); bctx.strokeText(t, X(g[0]), Z(g[1]) - S / 2 - 2); bctx.fillText(t, X(g[0]), Z(g[1]) - S / 2 - 2); }
     });
   }
-  if (mapState.show.has(207)) {
-    for (const sp of E.spikes) icon(sp[4] ? ICONS.spc : ICONS.sp, sp[0], sp[1], { st: 207, y: sp[3], flag: (sp[2] << 4) | (sp[4] ? 1 : 0), label: `Hauteur du pilier d’obsidienne ${sp[3]}${sp[4] ? " · en cage" : ""}` });
-    icon(ICONS.ep, 0, 0, { st: 207, y: E.portalY, flag: 2 << 12, label: "Portail de sortie (0, 0)" });
+  if (mapState.show.has(207) && b * iconPx / ICON_DEF > 0.9) {   // 많이 축소하면 섬 전체를 아이콘 하나로
+    icon(ICONS.isle, 0, 0, { st: 207, y: E.portalY, flag: 4 << 12, label: "Île centrale" });
+  } else if (mapState.show.has(207)) {
+    const mid = E.spikes.slice().sort((p, q) => p[1] - q[1]);   // 북쪽부터 그려서 남쪽 기둥이 앞에 오게
+    for (const sp of mid) icon(spikeIcon(sp[2], sp[4]), sp[0], sp[1], { st: 207, y: sp[3], flag: (sp[2] << 4) | (sp[4] ? 1 : 0), label: `Hauteur du pilier d’obsidienne ${sp[3]}${sp[4] ? " · en cage" : ""}` });
+    icon(mapState.show.has(208) ? ICONS.ep : ICONS.epc, 0, 0, { st: 207, y: E.portalY, flag: 2 << 12, label: "Portail de sortie (0, 0)" });
     icon(ICONS.op, 100, 0, { st: 207, y: 48, flag: 3 << 12, label: "Plateforme d’obsidienne (100, 0)" });
   }
 }
@@ -2879,13 +2947,13 @@ function wireBm(pop, x, z) {
 const SEL_COL = "#ffd23f";   // 정보 창을 연 아이콘 테두리 (노랑)
 function drawBigIcon(h, col) {   // 아이콘을 조금 키우고 모양을 따라 col 색 테두리
   if (!h || !h.img) return;
-  const S = Math.round(Math.max(h.r * 2, 14) * 1.35), x = Math.round(h.px - S / 2), y = Math.round(h.py - S / 2);
+  const S = Math.round(Math.max(h.r * 2, 14) * 1.35), H = Math.round(S * h.img.height / h.img.width), x = Math.round(h.px - S / 2), y = Math.round(h.tall ? h.py - H : h.py - H / 2);
   const W = h.img._wh || (h.img._wh = {}), key = col + S; let sil = W[key];
-  if (!sil) { sil = document.createElement("canvas"); sil.width = sil.height = S; const g = sil.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(h.img, 0, 0, S, S); g.globalCompositeOperation = "source-in"; g.fillStyle = col; g.fillRect(0, 0, S, S); W[key] = sil; }
+  if (!sil) { sil = document.createElement("canvas"); sil.width = S; sil.height = H; const g = sil.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(h.img, 0, 0, S, H); g.globalCompositeOperation = "source-in"; g.fillStyle = col; g.fillRect(0, 0, S, H); W[key] = sil; }
   bctx.save(); bctx.imageSmoothingEnabled = false;
   for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [-2, -2], [2, -2], [-2, 2], [2, 2]]) bctx.drawImage(sil, x + dx, y + dy);
   bctx.drawImage(sil, x, y);   // 원래 반투명 흰 테두리 자리도 같은 색으로
-  if (h.img._core) { const u = S / 18; bctx.drawImage(h.img._core, x + u, y + u, S - 2 * u, S - 2 * u); } else bctx.drawImage(h.img, x, y, S, S);
+  if (h.img._core) { const u = S / h.img.width; bctx.drawImage(h.img._core, x + u, y + u, S - 2 * u, H - 2 * u); } else bctx.drawImage(h.img, x, y, S, H);
   bctx.restore();
 }
 function drawSelRing() {   // 정보 창을 연 아이콘: 마우스를 올렸을 때처럼 키운 채로, 테두리만 노랑
@@ -3416,11 +3484,11 @@ function villageFix(E, lo, hi, D, V, pcs, salt, desert) {
     bp = E.malloc((rig.length + jn.length) * 4 + 192); const h = new Int32Array(E.memory.buffer, bp + 192, rig.length + jn.length); h.set(rig); h.set(jn, rig.length);
     E.beard_set(bp + 192, rig.length / 8, bp + 192 + rig.length * 4, jn.length / 3, 0); };
   const ground = (x, z) => { const u = x >> 3, w = z >> 3, k = u * 67108864 + w; let v = col.get(k);   // 8×8칸씩 물어야 빠름
-    if (!v) { if (!bp) beard(); E.surf_area(u * 8, w * 8, 8, 8, bp, bp + 128); const h = new Int16Array(E.memory.buffer, bp, 64), q = new Uint8Array(E.memory.buffer, bp + 128, 64); v = []; for (let i = 0; i < 64; i++) v.push([h[i], q[i]]); col.set(k, v); }
+    if (!v) { if (!bp) beard(); E.vil_area(u * 8, w * 8, bp, bp + 128); const h = new Int16Array(E.memory.buffer, bp, 64), q = new Uint8Array(E.memory.buffer, bp + 128, 64); v = []; for (let i = 0; i < 64; i++) v.push([h[i], q[i]]); col.set(k, v); }
     return v[(z & 7) * 8 + (x & 7)]; };
   const run = (cx, cz, nb) => {
     const X0 = cx * 16, Z0 = cz * 16, vox = new Map(), key = (x, y, z) => ((y + 64) * 128 + z - Z0 + 48) * 128 + x - X0 + 48, inC = (x, z) => x >> 4 === cx && z >> 4 === cz, res = {};
-    const get = (x, y, z) => { const v = vox.get(key(x, y, z)); if (v !== undefined) return v; const [t, w] = ground(x, z); return y >= t ? 0 : w && y === t - 1 ? 4 : desert ? (y >= t - 3 ? 8 : 1) : y >= t - 4 ? 7 : 1; };
+    const get = (x, y, z) => { const v = vox.get(key(x, y, z)); if (v !== undefined) return v; const [t, w] = ground(x, z); return y >= t ? 0 : w === 1 && y === t - 1 ? 4 : w === 3 ? 1 : desert || w === 2 ? (y >= t - 3 ? 8 : 1) : y >= t - 4 ? 7 : 1; };
     const put = (x, y, z, v) => vox.set(key(x, y, z), v), base = vRng(seed), a0 = base.long() | 1n, b0 = base.long() | 1n;
     const R = vRng((BigInt.asUintN(64, (BigInt(X0) * a0 + BigInt(Z0) * b0) ^ seed) + BigInt(salt)) & M);
     const open = b => b === 0 || b === 4 || b === 5, soil = (x, y, z) => { const b = get(x, y, z); return b === 7 || b === 9; }, tri = m => { const q = R.int(m + 1); return q - R.int(m + 1); };
@@ -3455,7 +3523,7 @@ function villageFix(E, lo, hi, D, V, pcs, salt, desert) {
         for (const [a, b, c, o] of at) { row(a, b - 1, c, 2 + o, corner); row(a, b, c, 1 + o, (p, q) => (p > 1 || q > 1) && p !== 0 && q !== 0); } } };
     const build = (p, el, ok) => { const T = V[el.l]; if (!T) return; const [sx, sy, sz, s] = T;
       for (let y = 0, q = 0; y < sy; y++) for (let z = 0; z < sz; z++) for (let x = 0; x < sx; x++, q++) { let v = +s[q]; if (!v) continue; const [a, b] = rot(x, z, p.rot), wx = p.pos[0] + a, wz = p.pos[2] + b; if (!ok(wx, wz)) continue;
-        let wy = p.pos[1] + y; if (el.pr === "t") { const [t, w] = ground(wx, wz); if (w && wy < t) v = v === 3 ? 1 : v === 7 ? 4 : v; else if (v === 3 && lose && spot(wx, wy, wz) < lose) v = 7; wy = t - 1 + y; } put(wx, wy, wz, v); } };   // 길은 땅을 따라감. 물 위에서는 판자·물, 땅 위에서는 일부가 잔디로 바뀜 (street_* 규칙)
+        let wy = p.pos[1] + y; if (el.pr === "t") { const [t, w] = ground(wx, wz); if (w === 1 && wy < t) v = v === 3 ? 1 : v === 7 ? 4 : v; else if (v === 3 && lose && spot(wx, wy, wz) < lose) v = 7; wy = t - 1 + y; } put(wx, wy, wz, v); } };   // 길은 땅을 따라감. 물 위에서는 판자·물, 땅 위에서는 일부가 잔디로 바뀜 (street_* 규칙)
     const hit = (p, m) => p.bb[3] >= X0 - m && p.bb[0] <= X0 + 15 + m && p.bb[5] >= Z0 - m && p.bb[2] <= Z0 + 15 + m;
     if (nb) for (const p of pcs) if (hit(p, 10)) for (const el of list(p.el, [])) if (el.t === "s") build(p, el, (x, z) => !inC(x, z) && x >= X0 - 10 && x < X0 + 26 && z >= Z0 - 10 && z < Z0 + 26);
     for (const p of pcs) if (hit(p, 0)) for (const el of list(p.el, [])) {
@@ -4632,7 +4700,7 @@ function showInfoAt(px, py, withTip) {
   $("cursorInfo").textContent = `X ${fmt(wx)}, Z ${fmt(wz)} · tronçon ${Math.floor(wx / 16)}, ${Math.floor(wz / 16)}${groundText(wx, wz, id, bname)}`; $("cursorInfo").dataset.last = "";
   const tip = $("tip"); const hit = withTip && findHit(px, py);
   { // 아이콘 가까이 가면 테두리 강조 (조금 넉넉하게)
-    let nh = null, bd = 1e9; if (withTip) for (const h of mapState.hits || []) { const d = Math.hypot(h.px - px, h.py - py); if (d <= h.r + 6 && d < bd) { bd = d; nh = h; } }
+    let nh = null, bd = 1e9; if (withTip) for (const h of mapState.hits || []) { const d = hitD(h, px, py); if (d <= h.r + 6 && d < bd) { bd = d; nh = h; } }
     const k = nh ? nh.st + ":" + nh.x + ":" + nh.z : null;
     if (k !== mapState.hovKey) { mapState.hovKey = k; scheduleDraw(); }
     const mh = withTip && !nh ? (mapState.memoHits || []).find(h => px >= h.x0 && px <= h.x1 && py >= h.y0 && py <= h.y1) : null, mk = mh ? mh.i : null;
@@ -4654,7 +4722,7 @@ const endPointer = (e) => {
     if (popWasOpen) { popWasOpen = false; if (!icon) { closePop(); if (mouse) clearPin(); return; } }   // 설명 창이 떠 있었으면 빈 곳은 닫기만, 다른 구조물은 그 설명으로 바꿈
     if (!mouse && hit && hit.st !== undefined) {   // 손가락: 아이콘이 붙어 있으면 근처 아이콘 목록에서 고르기
       const seen = new Set(), near = [];
-      for (const h of mapState.hits || []) { if (h.st === undefined || Math.hypot(h.px - px, h.py - py) > h.r + 8) continue; const k = h.st + ":" + h.x + ":" + h.z; if (seen.has(k)) continue; seen.add(k); near.push(h); }
+      for (const h of mapState.hits || []) { if (h.st === undefined || hitD(h, px, py) > h.r + 8) continue; const k = h.st + ":" + h.x + ":" + h.z; if (seen.has(k)) continue; seen.add(k); near.push(h); }
       if (near.length > 1) { near.sort((a, b) => Math.hypot(a.px - px, a.py - py) - Math.hypot(b.px - px, b.py - py)); $("tip").style.display = "none"; openPickPop(near, px, py); return; } }
     if (hit && hit.st !== undefined) { $("tip").style.display = "none"; openPop(hit, px, py); }
     else if (mouse) { closePop(); clearPin(); }   // 마우스 오른쪽, 빈 곳: 창과 압정 치우기
@@ -4716,8 +4784,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.46.6";
+const SITE_VER = "1.47.0";
 const CHANGELOG = [
+  ["1.47.0", "2026-12-27", ["Les icônes d’entrée de grotte montrent désormais une coupe du sous-sol (taille de l’entrée, taille de la cavité, inondation et type de grotte séparément)", "Ajout des entrées de grotte inondées pour Java et Bedrock, et correction des entrées situées en bordure de zone de la carte qui étaient divisées ou coupées", "La taille de l’entrée dépend uniquement de la surface (moyenne dès 160 blocs², grande dès 640 ; aussi pour les grandes entrées dans la recherche de graines)", "Icônes des piliers d’obsidienne, du portail de sortie, des portails de l’End et de la plateforme d’obsidienne modifiées pour correspondre à leur forme dans le jeu", "Le portail de sortie est affiché ouvert lorsque les portails du dragon sont activés", "L’île centrale de l’End est affichée comme une seule icône en dézoomant", "Taille par défaut des icônes modifiée", "Correction des positions reliées des portails du dragon, fausses ou absentes sur Java 1.18 et plus (2 395 sur 2 400 concordent dans 120 graines, contre 2 147 avant)", "Contenu des coffres des villages et des forts de Java amélioré (villages 98,4 % → 98,9 %, forts 97,4 % → 97,6 %)", "Correction de fossiles inexistants ou affichés à une mauvaise hauteur sur Bedrock (768 sur 814 affichés concordent, 798 des 807 fossiles réels sont affichés)", "Correction de puits du désert inexistants affichés sur Bedrock, par exemple sous l’eau ou au-dessus de grottes (part des puits affichés qui existent : 73 % → 97 %)", "Correction : la carte ne se dessinait pas entièrement si une entrée de cavernes de glace était visible", "Relevé de précision : ajout de nouvelles vérifications des fossiles, puits du désert, lacs de lave et mines abandonnées de Bedrock"]],
   ["1.46.6", "2026-12-27", ["Correction : la recherche dans l'ordre numérique sautait certaines graines correspondantes", "Correction : la page se figeait à l'ouverture d'un lien partagé avec des coordonnées beaucoup trop grandes", "Correction : la recherche par objet de coffre sur Java 26.4 ne fonctionnait pas dans les versions non coréennes", "Correction : après un changement de version en cours de recherche, l'ancienne version restait utilisée", "Correction : l'ouverture de plusieurs plans à la suite affichait une autre structure", "Correction : après un échec de téléchargement, les données restaient indisponibles jusqu'au rechargement de la page"]],
   ["1.46.5", "2026-12-27", ["Correction de géodes d’améthyste inexistantes affichées dans les Cavernes de glace sur Bedrock 26.71 (dans des zones choisies au hasard, 1 692 sur 1 697 affichées concordent, contre 1 694 sur 1 732 avant)", "Relevé de précision : ajout de nouvelles vérifications des géodes d’améthyste, mines abandonnées et lacs de lave de Bedrock"]],
   ["1.46.4", "2026-12-27", ["Géodes d’améthyste plus précises en Java 1.18 et versions ultérieures (sur 160 graines en 26.4.1, la part des géodes affichées qui existent vraiment passe de 96,5% à 99,7%, et les géodes manquées de 148 à 9 sur 8 905)", "Correction : en Java 1.18 et versions ultérieures, des passerelles de l’End inexistantes étaient affichées (34 des 1 225 affichées sur 18 graines retirées) ; ajout de passerelles de l’End manquantes", "Puits du désert plus précis en Java 1.18 et versions ultérieures (part des puits affichés qui existent vraiment : 93,6% → 98,7%)", "Correction : en Java 1.18 et versions ultérieures, des igloos, temples du désert, temples de la jungle, trésors enfouis et manoirs des bois inexistants étaient affichés là où un biome de grotte atteint la surface", "Précision : ajout de vérifications de plus de 1 000 endroits chacune pour les donjons, géodes, puits, fossiles, points d’apparition, passerelles de l’End, coffres des forts et autres en Java"]],

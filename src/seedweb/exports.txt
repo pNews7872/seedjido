@@ -16,4 +16,4 @@ seed_lo
 seed_hi bed_nfossil
 surf_y
 relief_area
-shore_sea
+shore_sea vil_area

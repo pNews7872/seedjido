@@ -1503,6 +1503,7 @@ static void bedNetherFossils(void) {   /* 상자의 최소 모서리를 냄. 지
             emit(x, o[3], z, 0);
         }
 }
+static int bedWellY(int x, int z); static int geodeCheck;
 static void bedDesertWells(void) {
     int cx0 = rx0_ >> 4, cz0 = rz0_ >> 4, cx1 = rx1_ >> 4, cz1 = rz1_ >> 4;
     if ((int64_t)(cz1 - cz0 + 1) * (cx1 - cx0 + 1) >= 200001) { rcnt = -1; return; }
@@ -1517,6 +1518,7 @@ static void bedDesertWells(void) {
             int x = (int)(bmtNext(&m) & 15) | (cx << 4);
             int y = surfaceY(x, z);
             if (getBiomeAt(&G, 4, x >> 2, y >> 2, z >> 2) != desert) continue;
+            if (geodeCheck && G.mc >= MC_1_18 && (y = bedWellY(x, z)) < -64) continue;
             emit(x, y, z, 0);
         }
 }
@@ -2050,6 +2052,7 @@ int mc_const(int i) {
 int height_at(int x, int z) { return surfaceY(x, z); }
 /* 엔드 중앙 섬: 흑요석 기둥 10개 (x,z,반지름,꼭대기 높이,철창) + 출구 포털 높이 + 드래곤 처치 관문 20개(순서대로 x,z,연결된 바깥 x,z) */
 static int endBuf2[10 * 5 + 1 + 20 * 4 + 20];
+#include "java_gateway.h"
 int *end_center(void) {
     uint64_t r; setSeed(&r, G.seed); long long l = (long long)(nextLong(&r) & 65535LL);
     int list[10]; for (int i = 0; i < 10; i++) list[i] = i;
@@ -2067,6 +2070,7 @@ int *end_center(void) {
     if (G_ED) bedrockGateways(G.seed, src);   /* 베드락 관문 순서·위치 */
     static SurfaceNoise sn; initSurfaceNoise(&sn, DIM_END, G.seed);
     for (int i = 0; i < 20; i++) {
+        if (!G_ED && G.mc >= MC_1_18) { int o[3], *q = &endBuf2[51 + i * 4]; javaLinkedGateway(&sn, src[i], o); q[0] = src[i].x; q[1] = src[i].z; q[2] = o[0]; q[3] = o[2]; endBuf2[131 + i] = o[1]; continue; }
         Pos d = getLinkedGatewayPos(&G.en, &sn, G.seed, src[i]);
         int *o = &endBuf2[51 + i * 4]; o[0] = src[i].x; o[1] = src[i].z; o[2] = d.x; o[3] = d.z;
         /* 바깥 관문 높이: 연결 지점 둘레 16칸 안에서 가장 높은 블록 + 10 (게임 규칙) */
@@ -2092,7 +2096,9 @@ float *heights_area(int x4, int z4, int w, int h, int step) {
 static TerrainNoise TN; static uint64_t tnSeed = 0; static int tnInit = 0;
 int rp_height(int x, int z);
 static int tnMc = -1;
-#define CCB 5   /* 모서리 캐시 둘레 여유(4칸 단위): 타일 밖 16칸(C3M)까지 */
+static int tMarg = 16;           /* 타일 둘레 여유(칸): 보통 16, 동굴 입구의 동공(cave_full.h)만 32. tileMargin으로만 바꾸기 */
+#define TM_MAX 32
+#define CCB (tMarg / 4 + 1)   /* 모서리 캐시 둘레 여유(4칸 단위): 타일 밖 C3M칸까지 */
 static int ccx0, ccz0;   /* 지형 모서리 캐시 위치 (아래에서 정의). 시드·버전이 바뀌면 무효로 */
 static void ensureTN(void) {
     if (tnInit && tnSeed == G.seed && tnMc == G.mc) return;
@@ -2151,9 +2157,10 @@ extern int g_carveBedrock;
 int bedrock_canyon_trace(uint64_t seed64, int cx, int cz, int out[6][3], int *ymin, int *ymax);
 #define NOSLICE (-99999)
 static uint8_t carve2D[(1024 * 1024) / 8];
-#define C3M 16   /* 타일 둘레 여유. 전에는 없어서 256칸 경계 너머의 동굴을 못 봤음 */
+#define C3M tMarg   /* 타일 둘레 여유. 전에는 없어서 256칸 경계 너머의 동굴을 못 봤음 */
 #define C3W (256 + 2 * C3M)
-static uint8_t carve3D[(C3W * C3W * 384) / 8];
+#define C3MAXW (256 + 2 * TM_MAX)
+static uint8_t carve3D[(C3MAXW * C3MAXW * 384) / 8];
 static int c3x = 1 << 30, c3z = 1 << 30; static uint64_t c3seed = 0; static int c3dirty = 0;   /* 던전 방·용암 호수를 파 넣은 땅: 다음에 쓸 때 처음부터 다시 (안 그러면 두 번째 계산부터 몹·상자가 달라짐) */
 static inline void c3set(int x0, int z0, int x, int y, int z) {
     if (x < x0 - C3M || x >= x0 + 256 + C3M || z < z0 - C3M || z >= z0 + 256 + C3M || y < -64 || y > 319) return;
@@ -2162,7 +2169,7 @@ static inline void c3set(int x0, int z0, int x, int y, int z) {
 enum { B_SOLID, B_AIR, B_WATER, B_LAVA };
 static int fdiv(int a, int b);
 /* 구조물이 공기를 직접 놓은 자리(베드락 폐광)와 던전 방·호수: 지하수와 상관없이 공기 */
-static uint8_t air3D[(C3W * C3W * 384) / 8]; static int airOn = 0;
+static uint8_t air3D[(C3MAXW * C3MAXW * 384) / 8]; static int airOn = 0;
 static inline long c3idx(int x, int y, int z) { return ((long)(y + 64) * C3W + (z - c3z + C3M)) * C3W + (x - c3x + C3M); }
 static inline int c3in(int x, int y, int z) { return x >= c3x - C3M && x < c3x + 256 + C3M && z >= c3z - C3M && z < c3z + 256 + C3M && y >= -64 && y <= 319; }
 static inline void airset(int x, int y, int z) { if (!c3in(x, y, z)) return; long i = c3idx(x, y, z); air3D[i >> 3] |= (uint8_t)(1 << (i & 7)); }
@@ -2182,7 +2189,7 @@ static int bmpLiquid(const BMP *p, int ax, int az) {
     #undef LQ
     return 0;
 }
-static BMP bmL[8192]; static int bmLN = 0; static uint8_t bmDone[18][18];   /* 타일 둘레의 폐광 조각, 이미 놓은 청크 */
+static BMP bmL[8192]; static int bmLN = 0; static uint8_t bmDone[16 + TM_MAX / 8][16 + TM_MAX / 8];   /* 타일 둘레의 폐광 조각, 이미 놓은 청크 */
 static void stampMineshaftsBedrock(int x0, int z0) {   /* 조각만 모아 두고, 실제로 놓는 것은 그 청크를 볼 때 (물 검사가 느려서) */
     bmLN = 0; memset(bmDone, 0, sizeof bmDone);
     for (int cx = (x0 >> 4) - 8; cx <= ((x0 + 255) >> 4) + 8; cx++) for (int cz = (z0 >> 4) - 8; cz <= ((z0 + 255) >> 4) + 8; cz++) {
@@ -2250,6 +2257,7 @@ static void stampMineshafts(int x0, int z0) {
         }
     }
 }
+static void tileMargin(int m) { if (m != tMarg) { tMarg = m; c3x = 1 << 30; ccx0 = ccz0 = -2000000000; } }   /* 여유가 바뀌면 잡아 둔 땅과 모서리를 버림 */
 static int c3Raw = 0, c3isRaw = 0;   /* c3Raw 1이면 폐광 자리를 파 두지 않은 땅(폐광을 놓기 전)을 달라는 뜻, c3isRaw는 지금 잡힌 땅. 바꿀 때마다 c3dirty = 1 */
 static int ensureCarve3D(int x0, int z0) {   /* 새로 팠으면 1 */
     static int c3ed = -1; static uint32_t c3bh = 0;
@@ -2354,9 +2362,10 @@ int cave_entrances(int cx0, int cz0, int w, int h, int step) { if (G.mc < MC_1_1
 static int fdiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 #define CW (64 + 2 * CCB)
 #define CH 49
-static float cVal[CW * CW * CH][6];
-static uint8_t cHas[CW * CW * CH];
-static CellP cPar[CW * CW]; static uint8_t cParHas[CW * CW];
+#define CWMAX (64 + 2 * (TM_MAX / 4 + 1))
+static float cVal[CWMAX * CWMAX * CH][6];
+static uint8_t cHas[CWMAX * CWMAX * CH];
+static CellP cPar[CWMAX * CWMAX]; static uint8_t cParHas[CWMAX * CWMAX];
 static int ccx0, ccz0;
 static void cornerReset(int cx0, int cz0) { ensureAQ(); aqReset(); ccx0 = cx0 - CCB; ccz0 = cz0 - CCB; memset(cHas, 0, sizeof cHas); memset(cParHas, 0, sizeof cParHas); }
 static const float *corner(int cx, int cy, int cz) {
@@ -3174,6 +3183,16 @@ static int oceanFloorWG(int x, int z) {
     return d + 1;
 }
 static int rp18Block(int x, int y, int z);
+/* 베드락 장식용: 청크 하나만 파 보고(256칸 구역을 통째로 파면 80배 느림) 그 뒤의 블록을 봄 */
+static uint8_t bccM[16 * 16 * 384 / 8]; static int bccX, bccZ;
+static void bccCarve(int cx, int cz) { bccX = cx * 16; bccZ = cz * 16; int cb = g_carveBedrock; g_carveBedrock = 1; carve_tile_into(G.seed, G.mc, bccX, bccZ, 16, NOSLICE, bccM); g_carveBedrock = cb; }
+static int bccBlock(int x, int y, int z) {   /* noCarve = 1 인 상태에서 부름 */
+    int b = blockAt(x, y, z); if (b != B_SOLID) return b;
+    int i = ((y + 64) * 16 + (z - bccZ)) * 16 + (x - bccX); if (!(bccM[i >> 3] >> (i & 7) & 1)) return b;
+    if (y <= -56) return B_LAVA; if (!AQUIFER_ON) return B_AIR;
+    int a = aquiferSubstance(x, y, z, 0.0); return a < 0 ? B_SOLID : a == 1 ? B_WATER : a == 2 ? B_LAVA : B_AIR;
+}
+static int bccFloor(int x, int z) { int y = oceanFloorWG(x, z) - 1; noCarve = 1; while (y > -64 && bccBlock(x, y, z) != B_SOLID) y--; noCarve = 0; return y + 1; }
 static int fossilBiomeOK(int b) { return b == desert || b == swamp || b == 184; }
 /* 화석: 자바(장식 씨앗 + 30000, 위 0~319 / 아래 -64~-8, 1/64) · 베드락(청크 MT). 깃발 = 모양(0~7) | 아래면 8 | 회전<<4 */
 static void doFossils(void) {
@@ -3194,9 +3213,10 @@ static void doFossils(void) {
                     if (r0 & 63) continue;
                     int ca, y;
                     if (pass == 1) { ca = (int)(bmtNext(&m) % 56u) - 64; y = ca; }
+                    else if (G.mc >= MC_1_18) y = ca = (int)(bmtNext(&m) % 320u);   /* 시작 높이. 땅속에서 시작하면 그 높이가 기준 (자바와 같음. 26.71 월드 8개로 확인) */
                     else { ca = 1000; y = surfaceY(cx << 4, cz << 4); }
                     int b = getBiomeAt(&G, 4, cx << 2, y >> 2, cz << 2);
-                    if (!fossilBiomeOK(b)) continue;
+                    if (!fossilBiomeOK(b) || (pass == 0 && b == 184 && G.mc >= MC_1_18)) continue;   /* 맹그로브 늪에는 아래쪽 화석만 (위쪽 180여 곳 모두 없음) */
                     BMT q; bmtSeed(&q, u);
                     uint32_t a0 = bmtNext(&q), a1 = bmtNext(&q), a2 = bmtNext(&q), a3 = bmtNext(&q), a4 = bmtNext(&q);
                     int ea = a1 & 7, fa = a0 & 1;
@@ -3204,13 +3224,22 @@ static void doFossils(void) {
                     int h = fa ? k : jj; k = fa ? jj : k;
                     int c = (int)(a3 % (uint32_t)(16 - h)) + (cz << 4), z = c + h / 2;
                     int ux = (int)(a2 % (uint32_t)(16 - k)) + (cx << 4), x = ux + k / 2;
+                    if (x < rx0_ || x > rx1_ || z < rz0_ || z > rz1_ || rcnt >= rmax) continue;
+                    if (G.mc >= MC_1_18) { ensureTN(); bccCarve(cx, cz); }
                     if (pass == 0) {
-                        int v[5] = { oceanFloorWG(ux, c), oceanFloorWG(ux + k - 1, c), oceanFloorWG(ux, c + h - 1), oceanFloorWG(ux + k - 1, c + h - 1), oceanFloorWG(x, z) };
+                        #define FLR(a, b) (G.mc >= MC_1_18 ? bccFloor(a, b) : oceanFloorWG(a, b))
+                        int v[5] = { FLR(ux, c), FLR(ux + k - 1, c), FLR(ux, c + h - 1), FLR(ux + k - 1, c + h - 1), FLR(x, z) };
+                        #undef FLR
                         for (int t = 0; t < 5; t++) if (v[t] < ca) ca = v[t];
                     }
                     int r = (int)(a4 % 10u);
                     int yy = ca - r - 15; if (yy < -54) yy = -54;
-                    if (x < rx0_ || x > rx1_ || z < rz0_ || z > rz1_ || rcnt >= rmax) continue;
+                    if (G.mc >= MC_1_18) {   /* 모서리 8칸 중 5칸 이상이 빈칸·물이면 안 생김 */
+                        static const int FH[8] = {3, 4, 4, 5, 5, 5, 4, 4}; int e = 0, tx = fdiv(ux, 256) * 64, tz = fdiv(c, 256) * 64;
+                        if (ccx0 != tx - CCB || ccz0 != tz - CCB) cornerReset(tx, tz);
+                        noCarve = 1; for (int t = 0; t < 8; t++) e += bccBlock(ux + (t & 1 ? k - 1 : 0), yy + (t & 2 ? FH[ea] - 1 : 0), c + (t & 4 ? h - 1 : 0)) != B_SOLID; noCarve = 0;
+                        if (e > 4) continue;
+                    }
                     rectBuf[rcnt*4] = x; rectBuf[rcnt*4+1] = yy; rectBuf[rcnt*4+2] = z; rectBuf[rcnt*4+3] = ((fa << 4) & 48) | (pass ? 8 : 0) | ea; rcnt++;
                 }
             }
@@ -3709,6 +3738,22 @@ void surf_area(int x0, int z0, int w, int h, short *hy, unsigned char *wt) { if 
         noCarve = 0;
     }
 }
+/* 자바 마을 상자용: 한 청크 안의 8x8칸. surf_area에 동굴·협곡이 판 자리와 겉 블록을 더함. wt: 0 흙·잔디 1 물 2 모래 3 돌. 2026-12-27
+ * 마을 안 장식(짚더미, 나무)이 쓰는 난수 개수가 땅에 따라 달라서 필요함 */
+void vil_area(int x0, int z0, short *hy, unsigned char *wt) {
+    if (G.mc < MC_1_18 || G_ED) { surf_area(x0, z0, 8, 8, hy, wt); return; }
+    static uint8_t cm[16 * 16 * 384 / 8]; static int vx = 1 << 30, vz; static uint64_t vs; static int vm; int X = x0 & ~15, Z = z0 & ~15;
+    surf_area(x0, z0, 8, 8, hy, wt);
+    if (vx != X || vz != Z || vs != G.seed || vm != G.mc) { carve_tile_into(G.seed, G.mc, X, Z, 16, NOSLICE, cm); vx = X; vz = Z; vs = G.seed; vm = G.mc; }
+    #define CM(x, y, z) (cm[(((y) + 64) * 256 + ((z) - Z) * 16 + (x) - X) >> 3] >> ((x) - X & 7) & 1)
+    int nc = noCarve; noCarve = 1;
+    for (int k = 0; k < 64; k++) { int x = x0 + (k & 7), z = z0 + (k >> 3), t = hy[k], y = t - 1; if (wt[k]) { wt[k] = 1; continue; }
+        while (y > -56) { int b = blockAt(x, y, z); if (b == B_SOLID && CM(x, y, z)) { int a = aquiferSubstance(x, y, z, 0.0); b = a < 0 ? B_SOLID : a == 1 ? B_WATER : a == 2 ? B_LAVA : B_AIR; } if (b != B_AIR) { wt[k] = b == B_WATER; break; } y--; }
+        hy[k] = (short)(y + 1); if (wt[k]) continue;
+        int id = blockBiome(x, y, z); if (t - 1 - y > jsDepth(x, z)) wt[k] = 3; else if (id == beach || id == snowy_beach || id == desert) wt[k] = 2; else if (id == stone_shore) wt[k] = 3; }
+    noCarve = nc;
+    #undef CM
+}
 /* 평면도용: 범위 안 폐광들의 조각 상자. 반환 int 배열: [폐광 수, (x, z, 조각 수, (종류, x0,y0,z0,x1,y1,z1)×n)×폐광 수] */
 static int mbBuf[200000];
 int *mine_boxes(int x0, int z0, int x1, int z1) {
@@ -4050,6 +4095,14 @@ static int bopTop(int x, int z, int ocean) {   /* 맨 위 단단한 칸(바다�
     for (; y > -64; y--) { int b = blockAt(x, y, z); if (ocean ? b == B_SOLID : b != B_AIR) break; }
     return y;
 }
+static void bopTile(int x, int z);
+/* 베드락 사막 우물의 높이. 동굴이 판 뒤의 맨 위가 물 밖의 모래이고, 그 아래 5x5칸에 두 칸 깊이로 빈 곳이 없을 때만. 없으면 -99 (26.71 월드 8개, 우물 자리 976곳으로 확인) */
+static int bedWellY(int x, int z) {
+    ensureTN(); int h = wg_height(x, z) - 1, nc = noCarve, ba = bActive, cb = g_carveBedrock, ok; bActive = 0; g_carveBedrock = 1; bopTile(x, z); noCarve = 0;
+    int t = joTop(x, z, 1); ok = blockAt(x, t, z) == B_SOLID && h - t <= jsDepth(x, z) && biome_at(x, z, t) == desert;
+    for (int a = -2; a <= 2 && ok; a++) for (int b = -2; b <= 2 && ok; b++) ok = blockAt(x + a, t - 1, z + b) != B_AIR || blockAt(x + a, t - 2, z + b) != B_AIR;
+    noCarve = nc; bActive = ba; g_carveBedrock = cb; return ok ? t : -99;
+}
 static void bopTile(int x, int z) { ensureCarve3D(floorDiv(x, 256) * 256, floorDiv(z, 256) * 256); cornerReset(floorDiv(x, 256) * 64, floorDiv(z, 256) * 64); }
 /* 바다 바닥(물을 뺀 맨 위 단단한 칸 + 1). carve 0이면 동굴이 파낸 곳을 무시 */
 int floor_at(int x, int z, int carve) {
@@ -4148,3 +4201,4 @@ int bed_oportal(int px, int pz) {
 /* 확인용: 마지막 bed_oportal의 흑요석 결과 (설계 좌표 x*18*17 + y*17 + z) */
 signed char *bed_pc(void) { return &bpC[0][0][0]; }
 uint8_t *bed_pg(void) { return &bpG[0][0][0]; }
+#include "cave_full.h"

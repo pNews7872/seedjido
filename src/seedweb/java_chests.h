@@ -41,6 +41,7 @@ static void jcPrep(int cx, int cz) {
 }
 static int jcSolid(int x, int y, int z) {   /* 벽을 놓을 때 공기가 아니면 1 */
     int b = jdBlock(x, y, z) != B_AIR;
+    if (!b) for (int i = 0; i < jdGeoN; i++) if (jdGeo[i].cx == jdCX && jdGeo[i].cz == jdCZ && jgBud(&jdGeo[i], x, y, z)) return 1;   /* 자수정 싹 */
     if (jcTch) return b;
     for (int i = 0; i < jcDN; i++) { const int *q = jcDB[i]; if (x >= q[0] && x <= q[3] && y >= q[1] && y <= q[4] && z >= q[2] && z <= q[5] && b) { jcTch = 1; return b; } }
     for (int i = 0; i < jdGeoN; i++) if (jdGeo[i].cx != jdCX || jdGeo[i].cz != jdCZ) { int v = jgAt(&jdGeo[i], x, y, z); if (v && (v == 1) != (blockAt(x, y, z) != B_AIR)) { jcTch = 1; return b; } }
