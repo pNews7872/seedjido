@@ -10,6 +10,17 @@ static void jgNoise(void) {   /* NormalNoise(-4, [1]) : 월드 시드의 옛 난
 }
 static double jgN(int x, int y, int z) { const double f = 1.0 / 16, g = 1.0181268882175227 / 16;
     return (samplePerlin(&jgA, x * f, y * f, z * f, 0, 0) + samplePerlin(&jgB, x * g, y * g, z * g, 0, 0)) * (1.0 / 6 / 0.2); }
+/* 얼음 동굴(26.4): 돌이 노이즈 구간에 따라 언 얼음과 방해석 띠로 바뀜 (ice_cave_bands). 언 얼음은 정동이 못 놓이는 칸 (geode_invalid_blocks).
+ * 26.4.1 서버로 만든 정동 자리 9,500곳으로 확인 (2026-12-27) */
+static int jgIce(int x, int y, int z) {
+    if (blockBiome(x, y, z) != 189) return 0;
+    static uint64_t sd; static int on = 0; static DoublePerlinNoise dn; static PerlinNoise oc[6];
+    if (!on || sd != G.seed) { Xoroshiro r, q; xSetSeed(&r, G.seed); uint64_t lo = xNextLong(&r), hi = xNextLong(&r); static const double am[3] = {1, 0, 1};
+        q.lo = lo ^ 0xfa3babf18692a6afULL; q.hi = hi ^ 0xb5b0686c77d94eb5ULL; xDoublePerlinInit(&dn, &q, oc, am, -4, 3, -1); sd = G.seed; on = 1; }
+    double v = sampleDoublePerlin(&dn, x, y, z); return (v > -0.5 && v < 0.2) || (v > 0.3 && v < 0.5);
+}
+/* 정동 껍질 점이 못 놓이는 칸인지: 공기, 물, 용암, 언 얼음 */
+static int jgBad(int x, int y, int z) { return blockAt(x, y, z) != B_SOLID || jgIce(x, y, z); }
 /* 그 청크에서 시작하는 정동. 없으면 0 */
 static int jgFind(int cx, int cz, JGeo *g) {
     Xoroshiro xr; xSetSeed(&xr, getPopulationSeed(G.mc, G.seed, cx * 16, cz * 16) + 20002);
@@ -20,7 +31,7 @@ static int jgFind(int cx, int cz, JGeo *g) {
     g->air = 1 / sqrt(1.7); g->in = 1 / sqrt(2.2 + a); g->mid = 1 / sqrt(3.2 + a); g->out = 1 / sqrt(4.2 + a);
     g->csz = 1 / sqrt(2.0 + xNextDoubleJ(&xr) / 2 + (n > 3 ? a : 0)); g->crack = xNextFloat(&xr) < 0.95f;
     for (int k = 0; k < n; k++) { int *p = g->p[k]; p[0] = g->x + 4 + xNextIntJ(&xr, 3); p[1] = g->y + 4 + xNextIntJ(&xr, 3); p[2] = g->z + 4 + xNextIntJ(&xr, 3);
-        if (blockAt(p[0], p[1], p[2]) != B_SOLID && ++bad > 1) return 0; p[3] = 1 + xNextIntJ(&xr, 2); }
+        if (jgBad(p[0], p[1], p[2]) && ++bad > 1) return 0; p[3] = 1 + xNextIntJ(&xr, 2); }
     if (g->crack) { int k = xNextIntJ(&xr, 4), o = n * 2 + 1; static const int H[3] = { 7, 5, 1 };
         for (int i = 0; i < 3; i++) { g->c[i][0] = g->x + (k == 0 || k == 2 ? o : 0); g->c[i][1] = g->y + H[i]; g->c[i][2] = g->z + (k == 1 || k == 2 ? o : 0); } }
     return 1;

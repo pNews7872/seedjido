@@ -4643,8 +4643,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.46.3";
+const SITE_VER = "1.46.4";
 const CHANGELOG = [
+  ["1.46.4", "2026-12-27", ["Geodos de ametista mais precisos no Java 1.18 e posteriores (em 160 seeds na 26.4.1, a proporção de geodos mostrados que existem de verdade foi de 96,5% para 99,7%, e os que faltavam, de 148 para 9 de 8.905)", "Corrigido: no Java 1.18 e posteriores eram mostradas passagens do End que não existem (removidas 34 das 1.225 mostradas em 18 seeds); adicionadas passagens do End que faltavam", "Poços do deserto mais precisos no Java 1.18 e posteriores (proporção de poços mostrados que existem de verdade: 93,6% → 98,7%)", "Corrigido: no Java 1.18 e posteriores eram mostrados iglus, templos do deserto, templos da selva, tesouros enterrados e mansões da floresta que não existem onde um bioma de caverna chega à superfície", "Registro de precisão: adicionadas verificações de mais de 1.000 lugares cada para masmorras, geodos, poços, fósseis, pontos de spawn, passagens do End, baús das fortalezas e mais no Java"]],
   ["1.46.3", "2026-12-27", ["Corrigido: o Bedrock 26.71 mostrava câmaras de provação que não existem (locais que começam em Cavernas de enxofre, Floresta salpicada ou Cavernas de gelo foram excluídos; os 1.480 locais de 12 seeds conferem)", "Corrigido: o Bedrock mostrava, ao lado de deltas de basalto, bastiões em ruínas que não existem (os 1.080 locais de 8 seeds novas conferem)", "Registro de precisão: adicionadas verificações de mais de 1.000 locais de cada tipo para 7 estruturas, masmorras e fósseis do Nether do Bedrock"]],
   ["1.46.2", "2026-12-26", ["Corrigido: o mapa e a visão 3D pareciam um pouco borrados no geral (os limites dos biomas, a grade e os ícones agora estão mais nítidos, no Java e no Bedrock)"]],
   ["1.46.1", "2026-12-24", ["Ao clicar em um acampamento abandonado, agora aparece o tipo dele (18 tipos, conforme o bioma, no Java e no Bedrock)", "O ícone do acampamento abandonado agora se parece com a barraca do jogo"]],

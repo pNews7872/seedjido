@@ -4643,8 +4643,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.46.3";
+const SITE_VER = "1.46.4";
 const CHANGELOG = [
+  ["1.46.4", "2026-12-27", ["Amethystgeoden in Java 1.18 und neuer genauer (bei 160 Seeds auf 26.4.1 stieg der Anteil der gezeigten Geoden, die es wirklich gibt, von 96,5% auf 99,7%; übersehene Geoden 148 → 9 von 8.905)", "Behoben: In Java 1.18 und neuer wurden Endtransitportale gezeigt, die es nicht gibt (34 der 1.225 bei 18 Seeds gezeigten entfernt); fehlende Endtransitportale ergänzt", "Wüstenbrunnen in Java 1.18 und neuer genauer (Anteil der gezeigten Brunnen, die es wirklich gibt: 93,6% → 98,7%)", "Behoben: In Java 1.18 und neuer wurden Iglus, Wüstentempel, Dschungeltempel, vergrabene Schätze und Waldanwesen gezeigt, die es nicht gibt, wo ein Höhlenbiom bis an die Oberfläche reicht", "Genauigkeit: Vergleiche mit jeweils mehr als 1.000 Stellen für Verliese, Geoden, Brunnen, Fossilien, Spawnpunkte, Endtransitportale, Festungstruhen und mehr in Java ergänzt"]],
   ["1.46.3", "2026-12-27", ["Behoben: In Bedrock 26.71 wurden Prüfungskammern angezeigt, die es nicht gibt (Stellen, die in Schwefelhöhlen, Rotlaubwald oder Eishöhlen beginnen, entfallen; alle 1.480 Stellen in 12 Seeds stimmten)", "Behoben: In Bedrock wurden neben Basaltdeltas Bastionsruinen angezeigt, die es nicht gibt (alle 1.080 Stellen in 8 neuen Seeds stimmten)", "Genauigkeitsprotokoll: Prüfungen mit jeweils mehr als 1.000 Stellen für die Standorte von 7 Strukturen, Verliese und Netherfossilien in Bedrock ergänzt"]],
   ["1.46.2", "2026-12-26", ["Karte und 3D-Ansicht wirkten insgesamt leicht unscharf: behoben (Biomgrenzen, Gitterlinien und Symbole sind jetzt schärfer, in Java und Bedrock)"]],
   ["1.46.1", "2026-12-24", ["Beim Anklicken eines verlassenen Lagers wird jetzt seine Art angezeigt (18 Arten, z. B. Kirschberghain oder Taiga, in Java und Bedrock)", "Das Symbol für verlassene Lager sieht jetzt aus wie das Zelt im Spiel"]],

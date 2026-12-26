@@ -24,12 +24,23 @@ static Pos javaSpawn(void) {
     Pos p = {bx + 8, bz + 8}; return p;
 }
 /* 우물: 맨 위가 모래이고, 그 아래 5×5×2칸에 빈칸이 없을 때만 */
+/* 동굴·협곡이 판 자리까지 보기. 256칸 구역 하나에 약 0.1초라 후보가 있을 때만 부름 */
+static void jsTile(int x, int z) { int tx = fdiv(x, 256) * 256, tz = fdiv(z, 256) * 256; c3Raw = 1; ensureCarve3D(tx, tz); if (ccx0 != tx / 4 - CCB || ccz0 != tz / 4 - CCB) cornerReset(tx / 4, tz / 4); }
+static void jsEnd(void) { c3Raw = 0; c3dirty = 1; }
+/* 땅 겉에 깔리는 모래 두께(게임 getSurfaceDepth): 지표 노이즈(minecraft:surface) * 2.75 + 3 + 0~0.25 */
+static int jsDepth(int x, int z) {
+    static uint64_t ls, lo, hi; static int on = 0; static DoublePerlinNoise dn; static PerlinNoise oc[8];
+    if (!on || ls != G.seed) { Xoroshiro r, q; xSetSeed(&r, G.seed); lo = xNextLong(&r); hi = xNextLong(&r); static const double am[3] = {1, 1, 1}; q.lo = lo ^ 0x4b3097bbe1a7e1acULL; q.hi = hi ^ 0xf49561571ec10de8ULL; xDoublePerlinInit(&dn, &q, oc, am, -6, 3, -1); ls = G.seed; on = 1; }
+    int64_t s = (int64_t)(int32_t)((uint32_t)x * 3129871u) ^ (int64_t)z * 116129781LL; s = (int64_t)((uint64_t)s * (uint64_t)s * 42317861ULL + (uint64_t)s * 11ULL) >> 16;
+    Xoroshiro q; q.lo = (uint64_t)s ^ lo; q.hi = hi; double u = (double)(xNextLong(&q) >> 11) * 0x1.0p-53;
+    return (int)(sampleDoublePerlin(&dn, x, 0, z) * 2.75 + 3.0 + u * 0.25);
+}
+/* 사막 우물 (desert_well.json): 동굴이 판 뒤의 맨 위가 모래이고, 그 아래 5x5x2칸에 빈칸이 없어야 함. 26.4.1 월드 3개로 확인 (2026-12-26) */
 static int javaWellOK(int x, int z) {
-    int h = jsLand(x, z), ok = h != -999; if (!ok) return 0;
-    if (getBiomeAt(&G, 4, x >> 2, (h - 1) >> 2, z >> 2) != desert) return 0;
-    noCarve = 1;
-    for (int a = -2; a <= 2 && ok; a++) for (int b = -2; b <= 2 && ok; b++) for (int y = h - 3; y <= h - 2 && ok; y++) ok = blockAt(x + a, y, z + b) != B_AIR;
-    noCarve = 0; return ok;
+    int h = wg_height(x, z) - 1, ok; if (getBiomeAt(&G, 4, x >> 2, h >> 2, z >> 2) != desert && blockBiome(x, h, z) != desert) return 0;
+    jsTile(x, z); int t = joTop(x, z, 1); ok = blockAt(x, t, z) == B_SOLID && h - t <= jsDepth(x, z);
+    for (int a = -2; a <= 2 && ok; a++) for (int b = -2; b <= 2 && ok; b++) for (int y = t - 2; y <= t - 1 && ok; y++) ok = blockAt(x + a, y, z + b) != B_AIR;
+    jsEnd(); return ok && blockBiome(x, t, z) == desert;
 }
 /* 엔드 관문: 땅 위 3~9칸. 높이는 자리를 뽑은 난수를 이어서 뽑음 */
 static int javaGatewayY(int x, int z) {

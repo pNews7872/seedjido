@@ -4643,8 +4643,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.46.3";
+const SITE_VER = "1.46.4";
 const CHANGELOG = [
+  ["1.46.4", "2026-12-27", ["Mayor precisión de las geodas de amatista en Java 1.18 y posteriores (en 160 semillas de 26.4.1, la proporción de geodas mostradas que existen de verdad pasó de 96,5% a 99,7%, y las que faltaban, de 148 a 9 de 8.905)", "Corregido: en Java 1.18 y posteriores se mostraban nexos del End que no existen (eliminados 34 de los 1.225 mostrados en 18 semillas); añadidos nexos del End que faltaban", "Mayor precisión de los pozos del desierto en Java 1.18 y posteriores (proporción de pozos mostrados que existen de verdad: 93,6% → 98,7%)", "Corregido: en Java 1.18 y posteriores se mostraban iglús, templos del desierto, templos de la jungla, tesoros enterrados y mansiones del bosque que no existen donde un bioma de cueva llega a la superficie", "Registro de precisión: añadidas comprobaciones de más de 1.000 lugares cada una para mazmorras, geodas, pozos, fósiles, puntos de aparición, nexos del End, cofres de fortalezas y más en Java"]],
   ["1.46.3", "2026-12-27", ["Corregido: en Bedrock 26.71 se mostraban cámaras de desafío que no existen (se excluyen los lugares que empiezan en Cuevas de azufre, Bosque moteado o Cuevas heladas; coincidieron los 1.480 lugares de 12 semillas)", "Corregido: en Bedrock se mostraban junto a los deltas de basalto bastiones en ruinas que no existen (coincidieron los 1.080 lugares de 8 semillas nuevas)", "Registro de precisión: añadidas comprobaciones de más de 1.000 lugares de cada tipo para la ubicación de 7 estructuras, las mazmorras y los fósiles del Nether de Bedrock"]],
   ["1.46.2", "2026-12-26", ["Corregido: el mapa y la vista 3D se veían algo borrosos en general (los límites de los biomas, la cuadrícula y los iconos ahora se ven más nítidos, en Java y Bedrock)"]],
   ["1.46.1", "2026-12-24", ["Al pulsar un campamento abandonado ahora se muestra de qué tipo es (18 tipos, según el bioma, en Java y Bedrock)", "El icono del campamento abandonado ahora se parece a la tienda del juego"]],

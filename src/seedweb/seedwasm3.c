@@ -474,6 +474,12 @@ static int javaVillage(int x, int z, StructureVariant *out) {
     lseed = G.seed; lmc = G.mc; lx = x; lz = z; lres = res; return res;
 }
 static int jpNew(void); static int javaPortal(int x, int z);   /* java_portal.h */
+int wg_height(int x, int z);
+/* 자바 1.18+: 게임은 구조물이 놓일 높이에서 바이옴을 봄. 동굴 바이옴이 땅 위까지 올라온 자리에는 안 생김 (26.4.1 생성 코드, 시드 215개로 확인) */
+static int javaTopCave(int x, int z) {
+    x = (x >> 4) * 16 + 8; z = (z >> 4) * 16 + 8; int id = getBiomeAt(&G, 4, x >> 2, (wg_height(x, z) - 1) >> 2, z >> 2);
+    return id == dripstone_caves || id == lush_caves || id == deep_dark || id == 187 || id == 189;   /* 187 유황 동굴, 189 얼음 동굴 */
+}
 static int viableAt(int st, int x, int z) {
     if (st == Ruined_Portal && jpNew()) return javaPortal(x, z) >= 0;
     if (G_ED && st == Ancient_City) return sampleBiomeNoiseYB(&G.bn, (x >> 4) * 4, -27, (z >> 4) * 4) == deep_dark;   /* 베드락 고대 도시: 청크 모서리 쿼트, 블록 Y -27 깊이 (실측 231곳 일치) */
@@ -501,7 +507,8 @@ static int viableAt(int st, int x, int z) {
     }
     if (!G_ED && G.mc >= MC_1_18 && st == Village) return javaVillage(x, z, 0) >= 0;
     if (!isViableStructurePos(st, &G, x, z, 0)) return 0;
-    if (!G_ED && G.mc >= MC_1_18 && (st == Desert_Pyramid || st == Jungle_Temple || st == Mansion)) return javaTerrainOK(st, x, z);
+    if (!G_ED && G.mc >= MC_1_18 && (st == Desert_Pyramid || st == Jungle_Temple || st == Mansion)) return javaTerrainOK(st, x, z) && !javaTopCave(x, z);
+    if (!G_ED && G.mc >= MC_1_18 && (st == Igloo || st == Treasure) && javaTopCave(x, z)) return 0;
     if (!isViableStructureTerrain(st, &G, x, z)) return 0;
     return 1;
 }
@@ -1598,7 +1605,7 @@ int dbg_endgw(int x0, int z0, int x1, int z1) {
 }
 static void doFossils(void);
 static void doGeodes(void);
-static int javaWellOK(int x, int z); static int javaGatewayY(int x, int z);   /* java_spawn.h */
+static int blockBiome(int x, int y, int z); static int javaWellOK(int x, int z); static int javaGatewayY(int x, int z);   /* java_spawn.h */
 int structs_rect(int st, int x0, int z0, int x1, int z1, int max) {
     rcnt = 0; rmax = max > 4096 ? 4096 : max; rx0_ = x0; rz0_ = z0; rx1_ = x1; rz1_ = z1;
     switch (st) {
@@ -1664,10 +1671,15 @@ int structs_rect(int st, int x0, int z0, int x1, int z1, int max) {
             Pos p;
             if (!getStructurePos(st, G.mc, G.seed, rx, rz, &p)) continue;
             if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1) continue;
-            if (!viableAt(st, p.x, p.z)) continue;
-            int y = NOY, flag = 0;
+            int jgw = st == End_Gateway && !G_ED && G.mc >= MC_1_18, y = NOY, flag = 0;
+            if (jgw) {   /* 게임: 땅이 없으면 안 생기고, 놓을 칸의 바이옴(칸 단위 흔들림 포함)이 엔드 고원이어야 함. 26.4.1 서버의 1,225곳으로 확인 (2026-12-27) */
+                if ((int64_t)p.x * p.x + (int64_t)p.z * p.z < 1000 * 1000) continue;
+                int hl = 0; for (int k = 0; k < 4 && !hl; k++) hl = getBiomeAt(&G, 4, (p.x + (k & 1 ? 4 : -4)) >> 2, 0, (p.z + (k & 2 ? 4 : -4)) >> 2) == end_highlands;   /* 빠르게 거르기 */
+                if (!hl || surfaceY(p.x, p.z) <= 0) continue;
+                y = javaGatewayY(p.x, p.z); if (blockBiome(p.x, y, p.z) != end_highlands) continue;
+            } else if (!viableAt(st, p.x, p.z)) continue;
             if (st == Desert_Well && G.mc >= MC_1_18 && !javaWellOK(p.x, p.z)) continue;
-            if (st == End_Gateway) y = G.mc >= MC_1_18 ? javaGatewayY(p.x, p.z) : surfaceY(p.x, p.z);
+            if (st == End_Gateway && !jgw) y = surfaceY(p.x, p.z);
             if (st == Bastion) { if (G_ED) flag = bedBastionFlag(p.x, p.z); else { StructureVariant sv; getVariant(&sv, Bastion, G.mc, G.seed, p.x, p.z, -1); flag = sv.start; } } /* 0 주거 1 호글린 2 보물 3 다리 */
             if (st == Village || st == Igloo || st == Shipwreck) flag = subtypeFlag(st, p.x, p.z);
             if (G_ED && (st == Ruined_Portal || st == Ruined_Portal_N)) flag = bedPortalFlag(st, p.x, p.z);
@@ -3308,16 +3320,16 @@ static void doGeodes(void) {
                     if (ox < rx0_ || ox > rx1_ || oz < rz0_ || oz > rz1_) continue;
                     if (geodeCheck) {
                         ensureTN(); int ttx = fdiv(x, 256) * 256, ttz = fdiv(z, 256) * 256;
-                        if (c3x != ttx || c3z != ttz || c3seed != G.seed || c3dirty) { ensureCarve3D(ttx, ttz); cornerReset(ttx / 4, ttz / 4); }
+                        c3Raw = 1; ensureCarve3D(ttx, ttz); if (ccx0 != ttx / 4 - CCB || ccz0 != ttz / 4 - CCB) cornerReset(ttx / 4, ttz / 4);   /* 폐광은 정동보다 나중에 생기므로 빼고 봄 */
                         int nc = noCarve, ba = bActive; noCarve = 0; bActive = 0;
                         int pts = xNextIntJ(&xr, 2) + 3, bad = 0, fail = 0;
-                        xNextLong(&xr); xNextLong(&xr);   /* 균열 크기 nextDouble, 균열 여부 nextFloat (GeodeFeature) */
+                        xNextLong(&xr); xNextLong(&xr); xNextLong(&xr);   /* 균열 크기 nextDouble(난수 2번), 균열 여부 nextFloat(1번) (GeodeFeature) */
                         for (int k = 0; k < pts; k++) {
                             int dx = xNextIntJ(&xr, 3), dy = xNextIntJ(&xr, 3), dz = xNextIntJ(&xr, 3);
-                            if (blockAt(x + 4 + dx, b - 54 + dy, z + 4 + dz) != B_SOLID) { if (bad >= 1) { fail = 1; break; } bad++; }
+                            if (jgBad(x + 4 + dx, b - 54 + dy, z + 4 + dz)) { if (bad >= 1) { fail = 1; break; } bad++; }
                             xNextIntJ(&xr, 2);
                         }
-                        noCarve = nc; bActive = ba;
+                        noCarve = nc; bActive = ba; c3Raw = 0; c3dirty = 1;
                         if (fail) continue;
                     }
                     emit(ox, b - 53, oz, 0);
