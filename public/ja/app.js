@@ -2347,7 +2347,7 @@ renderMapChips();
 function syncDungeon() { if ([401, 402, 403].some(id => mapState.show.has(id))) mapState.show.add(201); else mapState.show.delete(201); }
 function saveShow() { try { localStorage.setItem("showSet2", JSON.stringify([...mapState.show])); } catch (e) {} }
 try { const t = localStorage.getItem("showSet2"); if (t) { const a = JSON.parse(t); if (Array.isArray(a)) { mapState.show = new Set(a.filter(Number.isFinite)); if (mapState.show.has(201) && ![401, 402, 403].some(id => mapState.show.has(id))) for (const id of [401, 402, 403]) mapState.show.add(id); renderMapChips(); } } } catch (e) {}
-$("mAll").addEventListener("click", () => { for (const st of STRUCTS) if (st.dim === mapState.dim || st.anyDim) mapState.show.add(st.id); syncDungeon(); saveShow(); renderMapChips(); scheduleDraw(); });
+$("mAll").addEventListener("click", () => { for (const st of STRUCTS) if ((st.dim === mapState.dim || st.anyDim) && verOK(st.id)) mapState.show.add(st.id); syncDungeon(); saveShow(); renderMapChips(); scheduleDraw(); });
 $("mNone").addEventListener("click", () => { for (const st of STRUCTS) if (st.dim === mapState.dim || st.anyDim) mapState.show.delete(st.id); syncDungeon(); saveShow(); renderMapChips(); scheduleDraw(); });
 // 시드를 입력하면 잠깐(0.5초) 멈춘 뒤 자동으로 지도를 다시 계산. 엔터는 바로
 var seedTimer = 0, lastSeedText = null;
@@ -4857,8 +4857,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.2";
+const SITE_VER = "1.47.3";
 const CHANGELOG = [
+  ["1.47.3", "2026-12-27", ["1.8.9、1.12.2、1.16.1で「すべて選択」を押すと構造物がほとんど表示されない問題と、計算に対応していないダンジョンのボタンが表示される問題を修正"]],
   ["1.47.2", "2026-12-27", ["放棄されたキャンプのアイコンを新しくし、テントの柱を実際の木の種類（9種類）の色で表示", "放棄されたキャンプに隠された酸化した銅のチェストや酸化した銅のランタンがある場合、アイコンに表示", "難破船のアイコンを20種類に分けて表示（逆さ、横倒し、マスト付き、前半分・後ろ半分、劣化）", "化石のアイコンを16種類に分けて表示（背骨4種と頭蓋骨4種、石炭またはダイヤモンドの鉱石）"]],
   ["1.47.1", "2026-12-27", ["統合版26.71の荒廃したポータルのチェストの中身と高さの精度を改善：近くの村が整えた地面と建物も計算（8ワールドの1,077個で、中身の一致997個→1,036個、高さ977個→1,041個）", "統合版の荒廃したポータルで、地形によって中身が変わる可能性があるチェストに「違うかもしれません」と表示し、シード検索から除外", "統合版26.71で溶岩湖をクリックすると、隣のチャンクの木に遮られて存在しない可能性がある場所かどうかを表示（このような場所は80か所中61か所、それ以外は830か所中811か所が実在）", "統合版のアメジストジオード、ダンジョン、ネザーの化石の説明文を最新の照合結果に更新"]],
   ["1.47.0", "2026-12-27", ["洞窟の入口のアイコンを地下の断面図に変更（入口の大きさ、空洞の大きさ、水没、洞窟の種類を別々に表示）", "Java版と統合版の両方で水没した洞窟の入口を追加し、地図の区画の境目にある入口が分かれたり途切れたりする問題を修正", "入口の大きさを広さだけで区分するように変更（160ブロック²以上は中、640ブロック²以上は大。シード検索の大きな洞窟の入口にも適用）", "ジ・エンドの黒曜石の柱、出口ポータル、エンドゲートウェイ、黒曜石の足場のアイコンをゲーム内の形に合わせて変更", "ドラゴンのゲートウェイを表示すると、出口ポータルを開いた状態で表示", "地図を縮小すると、ジ・エンドの中央の島を1つのアイコンで表示", "アイコンの大きさの初期値を変更", "Java版1.18以降で、ドラゴンのゲートウェイのつながる位置が違ったり表示されなかったりする問題を修正（シード120個の2,400か所中2,395か所一致、以前は2,147か所）", "Java版の村と要塞のチェストの中身の精度を改善（村 98.4% → 98.9%、要塞 97.4% → 97.6%）", "統合版で、実際にはない化石が表示されたり高さが違ったりする問題を修正（表示した814か所中768か所一致、実際の化石807か所中798か所を表示）", "統合版で、水中や洞窟の上など実際にはない場所に砂漠の井戸が表示される問題を修正（表示した場所のうち実在する割合 73% → 97%）", "氷の洞窟の入口があると地図が最後まで描画されない問題を修正", "予測精度の記録に、統合版の化石、砂漠の井戸、溶岩湖、廃坑を新たに照合した結果を追加"]],

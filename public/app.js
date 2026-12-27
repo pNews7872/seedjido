@@ -2347,7 +2347,7 @@ renderMapChips();
 function syncDungeon() { if ([401, 402, 403].some(id => mapState.show.has(id))) mapState.show.add(201); else mapState.show.delete(201); }
 function saveShow() { try { localStorage.setItem("showSet2", JSON.stringify([...mapState.show])); } catch (e) {} }
 try { const t = localStorage.getItem("showSet2"); if (t) { const a = JSON.parse(t); if (Array.isArray(a)) { mapState.show = new Set(a.filter(Number.isFinite)); if (mapState.show.has(201) && ![401, 402, 403].some(id => mapState.show.has(id))) for (const id of [401, 402, 403]) mapState.show.add(id); renderMapChips(); } } } catch (e) {}
-$("mAll").addEventListener("click", () => { for (const st of STRUCTS) if (st.dim === mapState.dim || st.anyDim) mapState.show.add(st.id); syncDungeon(); saveShow(); renderMapChips(); scheduleDraw(); });
+$("mAll").addEventListener("click", () => { for (const st of STRUCTS) if ((st.dim === mapState.dim || st.anyDim) && verOK(st.id)) mapState.show.add(st.id); syncDungeon(); saveShow(); renderMapChips(); scheduleDraw(); });
 $("mNone").addEventListener("click", () => { for (const st of STRUCTS) if (st.dim === mapState.dim || st.anyDim) mapState.show.delete(st.id); syncDungeon(); saveShow(); renderMapChips(); scheduleDraw(); });
 // 시드를 입력하면 잠깐(0.5초) 멈춘 뒤 자동으로 지도를 다시 계산. 엔터는 바로
 var seedTimer = 0, lastSeedText = null;
@@ -4857,8 +4857,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.2";
+const SITE_VER = "1.47.3";
 const CHANGELOG = [
+  ["1.47.3", "2026-12-27", ["1.8.9, 1.12.2, 1.16.1에서 모두 선택을 누르면 구조물이 거의 표시되지 않던 문제와, 이 버전에서 계산하지 않는 던전 버튼이 보이던 문제 수정"]],
   ["1.47.2", "2026-12-27", ["버려진 야영지 아이콘을 새로 그리고, 천막 기둥 색을 실제 나무 종류(9가지)에 맞게 표시", "버려진 야영지에 숨겨진 녹슨 구리 상자나 녹슨 구리 랜턴이 있으면 아이콘에 표시", "난파선 아이콘을 20종으로 나눠 표시 (뒤집힘·옆으로 누움·돛대, 앞쪽·뒤쪽 반, 낡음)", "화석 아이콘을 16종으로 나눠 표시 (척추·해골 각 4가지, 석탄·다이아몬드 광석)"]],
   ["1.47.1", "2026-12-27", ["베드락 26.71 폐허가 된 차원문의 상자 내용물과 높이 정확도 개선: 가까운 마을이 다듬은 땅과 건물까지 계산 (월드 8개의 1,077개에서 내용물 일치 997개 → 1,036개, 높이 977개 → 1,041개)", "베드락 폐허가 된 차원문의 상자 중 땅 모양 때문에 내용물이 달라질 수 있는 상자에 '틀릴 수 있음' 표시, 시드 찾기에서는 제외", "베드락 26.71 용암 호수를 누르면 옆 청크의 나무에 막혀 없을 수 있는 자리인지 표시 (이런 자리는 80곳 중 61곳, 나머지는 830곳 중 811곳이 실제로 있음)", "베드락 자수정 정동, 던전, 네더 화석의 안내 문구를 최근 대조 결과로 수정"]],
   ["1.47.0", "2026-12-27", ["동굴 입구 아이콘을 땅속 단면 모양으로 변경 (입구 크기, 동공 크기, 침수, 동굴 종류를 따로 표시)", "자바와 베드락 모두 물에 잠긴 동굴 입구 추가, 지도 구역 경계에 걸친 입구가 둘로 나뉘거나 잘리던 문제 수정", "입구 크기를 넓이로만 구분하도록 변경 (160칸² 이상 중간, 640칸² 이상 큼. 시드 찾기의 큰 동굴 입구에도 적용)", "엔드의 흑요석 기둥, 출구 차원문, 엔드 관문, 흑요석 발판 아이콘을 게임 모양에 맞게 변경", "드래곤 관문을 켜면 출구 차원문을 열린 모습으로 표시", "지도를 축소하면 엔드 중앙 섬을 아이콘 하나로 표시", "아이콘 크기 기본값 변경", "자바 1.18 이상 드래곤 관문의 연결 위치가 틀리거나 표시되지 않던 문제 수정 (시드 120개의 2,400곳 중 2,395곳 일치, 이전 2,147곳)", "자바 마을 상자와 지하 요새 상자 내용물의 정확도 개선 (마을 98.4% → 98.9%, 지하 요새 97.4% → 97.6%)", "베드락에서 실제로 없는 화석이 표시되거나 높이가 다르게 나오던 문제 수정 (표시한 814곳 중 768곳 일치, 실제 화석 807곳 중 798곳 표시)", "베드락에서 물속이나 동굴 위처럼 실제로 없는 자리에 사막 우물이 표시되던 문제 수정 (표시한 곳 중 실제로 있는 비율 73% → 97%)", "얼음 동굴 입구가 있으면 지도가 끝까지 그려지지 않던 문제 수정", "예측 정확도 기록에 베드락 화석, 사막 우물, 용암 호수, 폐광을 새로 대조한 결과 추가"]],
