@@ -1706,7 +1706,7 @@ int structs_rect(int st, int x0, int z0, int x1, int z1, int max) {
             if (st == Desert_Well && G.mc >= MC_1_18 && !javaWellOK(p.x, p.z)) continue;
             if (st == End_Gateway && !jgw) y = surfaceY(p.x, p.z);
             if (st == Bastion) { if (G_ED) flag = bedBastionFlag(p.x, p.z); else { StructureVariant sv; getVariant(&sv, Bastion, G.mc, G.seed, p.x, p.z, -1); flag = sv.start; } } /* 0 주거 1 호글린 2 보물 3 다리 */
-            if (st == Village || st == Igloo || st == Shipwreck) flag = subtypeFlag(st, p.x, p.z);
+            if (st == Village || st == Igloo || st == Shipwreck || st == Ocean_Ruin) flag = subtypeFlag(st, p.x, p.z);
             if (G_ED && (st == Ruined_Portal || st == Ruined_Portal_N)) flag = bedPortalFlag(st, p.x, p.z);
             else if (st == Ruined_Portal || st == Ruined_Portal_N) {
                 /* 종류: 하위 4비트 환경(0 보통 1 사막 2 정글 3 늪 4 산 5 바다 6 네더), 16 땅속, 32 거대, 8비트부터 모양 번호 */
@@ -3147,9 +3147,19 @@ char *dbg_chunkseeds(int bx, int bz, int st, int k) {
  *  마을: 하위 3비트 종류(0 평원 1 사막 2 사바나 3 타이가 4 설원) | 8 버려진 마을
  *  이글루: 1 지하실 있음
  *  난파선: 하위 5비트 모양 번호(아래 목록) | 32 해변
+ *  바다 폐허: 1 따뜻한 바다 | 2 큰 것 | 4 크기를 모름(베드락)
  */
 static const char *SHIP_NAMES[20] = {"shipwreck/with_mast","shipwreck/upsidedown_full","shipwreck/upsidedown_fronthalf","shipwreck/upsidedown_backhalf","shipwreck/sideways_full","shipwreck/sideways_fronthalf","shipwreck/sideways_backhalf","shipwreck/rightsideup_full","shipwreck/rightsideup_fronthalf","shipwreck/rightsideup_backhalf","shipwreck/with_mast_degraded","shipwreck/upsidedown_full_degraded","shipwreck/upsidedown_fronthalf_degraded","shipwreck/upsidedown_backhalf_degraded","shipwreck/sideways_full_degraded","shipwreck/sideways_fronthalf_degraded","shipwreck/sideways_backhalf_degraded","shipwreck/rightsideup_full_degraded","shipwreck/rightsideup_fronthalf_degraded","shipwreck/rightsideup_backhalf_degraded"};
+/* 바다 폐허: 1 따뜻한 바다(사암) | 2 큰 것 | 4 크기를 모름(베드락). 자바는 청크 난수에서 방향을 뽑은 다음 값이 0.3 이하면 큰 것 (OceanRuinPieces.addPieces) */
+static int ruinFlag(int x, int z) {
+    x = (x & ~15) + 8; z = (z & ~15) + 8;
+    int b = getBiomeAt(&G, 4, x >> 2, (G_ED ? 48 : surfaceY(x, z)) >> 2, z >> 2), f = b == lukewarm_ocean || b == deep_lukewarm_ocean || b == warm_ocean || b == deep_warm_ocean;
+    if (G_ED) return f | 4;
+    uint64_t r = chunkGenerateRnd(G.seed, x >> 4, z >> 4); nextInt(&r, 4);
+    return f | (nextFloat(&r) <= 0.3f ? 2 : 0);
+}
 int subtypeFlag(int st, int x, int z) {
+    if (st == Ocean_Ruin) return ruinFlag(x, z);
     if (G_ED) return st == Village ? bedVillageFlag(x, z) : st == Igloo ? bedIglooFlag(x, z) : st == Shipwreck ? bedShipFlag(x, z) : 0;
     if (st == Village && G.mc >= MC_1_18) { StructureVariant v; int t = javaVillage(x, z, &v); if (t >= 0) return t | (v.abandoned ? 8 : 0); }
     int bid = getBiomeAt(&G, 4, x >> 2, surfaceY(x, z) >> 2, z >> 2);
