@@ -421,6 +421,8 @@ int xOctaveInit(OctaveNoise *noise, Xoroshiro *xr, PerlinNoise *octaves,
         {0xb4a24d7a84e7677b, 0x023ff9668e89b5c4}, // md5 "octave_-2"
         {0xdffa22b534c5f608, 0xb9b67517d3665ca9}, // md5 "octave_-1"
         {0xd50708086cef4d7c, 0x6e1651ecc7f43309}, // md5 "octave_0"
+        {0x0398cb4009cd6fdb, 0x01dc5b7dc977a2ec}, // md5 "octave_1" (시드지도: 악지 기둥 노이즈가 씀)
+        {0x0a9d53a6dff6fad5, 0xacffe3b50ba7676e}, // md5 "octave_2"
     };
     static const double lacuna_ini[] = { // -omin = 3..16
         1, .5, .25, 1./8, 1./16, 1./32, 1./64, 1./128, 1./256, 1./512, 1./1024,

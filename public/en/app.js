@@ -403,17 +403,258 @@ function bedOP(E, lo, hi, x, z) {
   E.beard_set(m, rg.length / 8, m, 0, 0); E.bed_oportal_roof(m + rg.length * 4, rf.length / 4);
   const y = E.bed_oportal(x, z); E.beard_set(0, 0, 0, 0, 0); E.bed_oportal_roof(0, 0); E.free(m); return y;
 }
-function featTile(E, tx, tz) { const on = ED && GEO_J; if (on) bedBeard(E, tx * 256, tz * 256); const n = E.features_tile(tx, tz); if (on) E.beard_set(0, 0, 0, 0, 0); return n; }
+/* 자바 26.4: 시련의 회당·고대 도시·마을이 바꾼 땅과 회당 블록을 엔진에 알려 줌. 던전, 정동, 거미, 상자, 우물, 화석, 동굴 입구, 스폰이 이 땅을 봄
+ * GEO_J = { tc: 회당, ac: 고대 도시, vl: 마을 조각 자료, land: { tv: 회당 칸, tp: 이미 있는 상자·생성기를 남기는 회당 조각, tk: 던전이 못 지우는 회당 칸(상자 등), vv: 사막 마을 칸, tr: 나무 } } */
+function javaPcs(E, st, x, z) {
+  const J = GEO_J, C = J.C || (J.C = new Map()), lo = E.seed_lo() >>> 0, hi = E.seed_hi() >>> 0, key = lo + ":" + hi + ":" + st + ":" + x + ":" + z; let o = C.get(key); if (o) return o;
+  if (!J.t) { J.t = makeAssembler(J.tc); J.a = makeAssembler(J.ac); J.v = makeAssembler(J.vl); J.ti = Object.fromEntries(Object.keys(J.tc.T).map((n, i) => [n, i])); J.vi = Object.fromEntries(Object.keys(J.land.vv).map((n, i) => [n, i])); }
+  const s = BigInt.asIntN(64, (BigInt(hi) << 32n) | BigInt(lo)), cx = x >> 4, cz = z >> 4, ty = st === 5 ? ["plains", "desert", "savanna", "taiga", "snowy"][E.subtype_flag(5, x, z) & 7] || "plains" : "";
+  const P = (st === 5 ? J.v(s, cx, cz, { startPool: "village/" + ty + "/town_centers", y: 0, heightFn: (a, b) => E.wg_height(a, b), projectStart: true, maxDepth: 6, maxDist: 80, hack: true })
+    : st === 25 ? J.t(s, cx, cz, { startPool: "trial_chambers/chamber/end", yMin: -40, yMax: -20, maxDepth: 20, maxDist: 116, pad: [10, 10], aliases: J.tc.A })
+    : J.a(s, cx, cz, { startPool: "ancient_city/city_center", startJigsaw: "minecraft:city_anchor", y: -27, maxDepth: 7, maxDist: 116 })) || [];
+  const g0 = P.length ? P[0].bb[1] + 1 : 0; o = { b: [1e9, 1e9, 1e9, -1e9, -1e9, -1e9], rig: [], jn: [], pc: [], vil: [], kp: [] };
+  for (const p of P) { for (let q = 0; q < 3; q++) { o.b[q] = Math.min(o.b[q], p.bb[q]); o.b[q + 3] = Math.max(o.b[q + 3], p.bb[q + 3]); }
+    if (!(st === 5 && p.el.pr === "t")) o.rig.push(...p.bb, p.gld ?? (st === 13 ? g0 - p.bb[1] : 1), st === 13 ? 3 : st === 5 ? 2 : 4); for (const j of p.jn || []) o.jn.push(...j);
+    if (st === 25 && p.el.t === "s") for (const k of J.land.tk[p.el.l] || []) { const [a, , b] = J.tc.T[p.el.l].s, u = k % a, w = (k / a | 0) % b, q = [[u, w], [-w, u], [-u, -w], [w, -u]][p.rot]; o.kp.push(p.pos[0] + q[0], p.pos[1] + (k / (a * b) | 0), p.pos[2] + q[1]); }
+    if (st === 25 && p.el.t === "s") o.pc.push(J.ti[p.el.l], ...p.pos, p.rot, ...p.bb); if (ty === "desert" && p.el.t === "s" && J.vi[p.el.l] !== undefined) o.vil.push(J.vi[p.el.l], ...p.pos, p.rot, ...p.bb, p.el.pr === "t" ? 1 : 0); }
+  if (C.size > 1000) C.clear(); C.set(key, o); return o;
+}
+function javaBeard(E, x0, z0, w) {   // 한 변 w칸 구역의 둘레까지. 같은 구역을 다시 부르면 건너뜀
+  const J = GEO_J, M = J.M || (J.M = new WeakMap()), key = [E.seed_lo(), E.seed_hi(), x0, z0, w].join(); let m = M.get(E); if (m && m.key === key) return;
+  if (!m) { m = { n: 0, p: 0 }; M.set(E, m); const up = (T, V, set, pro) => { const N = Object.keys(V), B = N.map(n => Uint8Array.from(atob(V[n]), c => c.charCodeAt(0))), t = E.malloc(N.length * 16 + 4), v = E.malloc(B.reduce((a, b) => a + b.length, 0) + 4); let o = 0; N.forEach((n, i) => { new Int32Array(E.memory.buffer, t + i * 16, 4).set([...T[n].s, pro && pro.includes(n) ? o | 1 << 30 : o]); new Uint8Array(E.memory.buffer, v + o, B[i].length).set(B[i]); o += B[i].length; }); set(t, v); };
+    up(J.tc.T, Object.fromEntries(Object.keys(J.tc.T).map(n => [n, J.land.tv[n] || ""])), E.jb_tpl, J.land.tp); up(J.vl.T, J.land.vv, E.jv_tpl); }
+  const rig = [], jn = [], pc = [], vil = [], kp = [];
+  for (const [st, r] of [[25, 160], [13, 190], [5, 160]]) {
+    const k = E.structs_rect(st, x0 - r, z0 - r, x0 + w + r, z0 + w + r, 256), a = k > 0 ? new Int32Array(E.memory.buffer, E.rect_ptr(), k * 4).slice() : [];
+    for (let i = 0; i < a.length; i += 4) { const o = javaPcs(E, st, a[i], a[i + 2]), b = o.b; if (b[0] - 28 > x0 + w || b[3] + 28 < x0 || b[2] - 28 > z0 + w || b[5] + 28 < z0) continue; for (const [A, B] of [[rig, o.rig], [jn, o.jn], [pc, o.pc], [vil, o.vil], [kp, o.kp]]) for (const v of B) A.push(v); } }
+  const L = rig.length + jn.length + pc.length + vil.length + kp.length + 4; if (m.n < L) { if (m.p) E.free(m.p); m.n = L + 4096; m.p = E.malloc(m.n * 4); }
+  const h = new Int32Array(E.memory.buffer, m.p, L); let o = 0; const at = [rig, jn, pc, vil, kp].map(A => { h.set(A, o); o += A.length; return m.p + (o - A.length) * 4; });
+  E.jb_set(at[0], rig.length / 8, at[1], jn.length / 3, at[2], pc.length / 11); E.jb_keep(at[4], kp.length / 3); E.jv_set(at[3], vil.length / 12); m.key = key;
+}
+function javaRect(E, st, x0, z0, x1, z1, cap) {   // 우물·정동·거미·화석: 512칸씩 나눠 땅을 알려 주고 계산
+  const out = [], S = 512, few = n => { E.well_cand(1); const k = E.structs_rect(16, ...n, 1); E.well_cand(0); return k < 1; }; for (let a = Math.floor(x0 / S); a <= Math.floor(x1 / S); a++) for (let b = Math.floor(z0 / S); b <= Math.floor(z1 / S); b++) { const q = [Math.max(x0, a * S), Math.max(z0, b * S), Math.min(x1, a * S + S - 1), Math.min(z1, b * S + S - 1)]; if (st === 16 && few(q)) continue;   // 사막이 없으면 건너뜀
+    javaBeard(E, a * S, b * S, S); const n = E.structs_rect(st, ...q, 4096); if (n < 0) return n; for (const v of new Int32Array(E.memory.buffer, E.rect_ptr(), n * 4)) out.push(v); }
+  const m = Math.min(out.length / 4, cap, 4096); new Int32Array(E.memory.buffer, E.rect_ptr(), m * 4).set(out.slice(0, m * 4)); return m;
+}
+const javaLand = E => !ED && GEO_J && GEO_J.land && E.jb_set;
+function javaNear(E, st, x, z) { if (javaLand(E) && (st === 15 || st === 27 || st === 201)) javaBeard(E, st === 201 ? x >> 8 << 8 : x - 200, st === 201 ? z >> 8 << 8 : z - 200, st === 201 ? 256 : 400); }   // 상자를 계산하기 전에
+// 스폰: 마을이 고른 땅과 물 위로 뻗은 나뭇잎까지. 결과는 spawn_xz와 같은 자리에 (공식 서버 1,200곳 대조)
+function javaSpawnFix(E) {
+  if (!javaLand(E)) return; const o = E.out_ptr() >> 2, get = () => { const m = new Int32Array(E.memory.buffer); return [m[o + 80], m[o + 81]]; };
+  E.spawn_xz(); let p = get(); javaBeard(E, p[0] >> 8 << 8, p[1] >> 8 << 8, 256); E.spawn_est(); const e = get(); E.spawn_xz(); p = get();
+  const T = javaTrees(E, GEO_J.land.tr, vRng, BigInt.asUintN(64, (BigInt(E.seed_hi() >>> 0) << 32n) | BigInt(E.seed_lo() >>> 0))); try { p = T.spawn(p[0], p[1], e[0] >> 4 << 4, e[1] >> 4 << 4); } finally { T.free(); } new Int32Array(E.memory.buffer).set(p, o + 80);
+}
+/* 자바 26.4의 나무 (TreeFeature, FallenTreeFeature, 거대 버섯). 물 위로 뻗은 나뭇잎이 있으면 스폰이 그 위로 잡혀서 필요함.
+ * 26.4.1 서버 코드의 난수 차례를 그대로 따르고 서버가 놓은 블록과 대조함 (2026-12-27). 자료: jigsaw/java_land_26_4.json의 tr
+ * 칸 종류: 0 공기 1 돌 4 물 7 잔디 8 모래 9 흙·포드졸 10 나뭇잎 11 통나무 12 덩굴 13 낙엽·풀 14 버섯·벌집 15 맹그로브 뿌리 16 진흙 17 그 밖의 식물 18 이끼 카펫 19 물에 잠긴 잎 20 점토 21 거친 흙·회백토 22 수련잎 */
+function javaTrees(E, D, vRng, seed) {
+  const f32 = Math.fround, DX = [0, 1, 0, -1], DZ = [-1, 0, 1, 0], chunks = new Map(), done = new Set(), base = vRng(seed), a0 = base.long() | 1n, b0 = base.long() | 1n, M = (1n << 64n) - 1n;
+  const SOLID = [0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1], bp = E.malloc(384);
+  const chunk = (x, z) => { const k = (x >> 4) * 67108864 + (z >> 4); let c = chunks.get(k); if (!c) chunks.set(k, c = { b: new Uint8Array(98304), h: new Int16Array(256).fill(-999), g: new Int16Array(256), o: new Int16Array(256) }); return c; };
+  const col = (x, z) => { const c = chunk(x, z), i = (z & 15) * 16 + (x & 15); if (c.h[i] === -999) { E.vil_col(x, z, bp); const v = new Uint8Array(E.memory.buffer, bp, 384); let t = -65, o = -65; for (let y = 0; y < 384; y++) if (v[y]) { c.b[y * 256 + i] = v[y]; t = y - 64; if (SOLID[v[y]]) o = t; } c.h[i] = c.g[i] = t; c.o[i] = o; } return c; };
+  const get = (x, y, z) => y < -64 || y > 319 ? 0 : col(x, z).b[(y + 64) * 256 + (z & 15) * 16 + (x & 15)];
+  let decos = null; const vines = new Map(), loose = new Set(), K3 = (x, y, z) => x + "," + y + "," + z;
+  const put = (x, y, z, v) => { if (y < -64 || y > 319) return; const c = col(x, z), i = (z & 15) * 16 + (x & 15), j = (y + 64) * 256 + i; if (decos) decos.push([x, y, z]); if ((c.b[j] === 12 && v !== 12) || (c.b[j] === 10 && v !== 10) || c.b[j] === 17) { vines.delete(K3(x, y, z)); loose.add(K3(x, y - 1, z)); } c.b[j] = v; if (v && y > c.h[i]) c.h[i] = y; };
+  const top = (x, z, ok) => { const c = col(x, z), i = (z & 15) * 16 + (x & 15); let y = c.h[i]; for (; y >= -64; y--) if (ok(c.b[(y + 64) * 256 + i])) break; return y + 1; };   // 높이표: 맨 위 칸 + 1
+  const floor = (x, z) => top(x, z, v => SOLID[v]), surf = (x, z) => top(x, z, v => v);
+  // 덩굴: 붙은 방향을 적어 두고, 나무 하나가 끝날 때마다 그 나무에 닿은 덩굴 중 붙을 곳을 잃은 것을 지움 (StructureTemplate.updateShapeAtEdge)
+  const vine = (x, y, z, a, c) => { put(x, y, z, 12); vines.set(K3(x, y, z), [a, c]); };
+  const held = (x, y, z) => { const d = vines.get(K3(x, y, z)); if (!d) return true; if (d === 1) { const v = get(x, y + 1, z); return v === 10 || v === 19; } const v = get(x + d[0], y, z + d[1]); if (SOLID[v] || v === 19) return true; const u = vines.get(K3(x, y + 1, z)); return !!u && u[0] === d[0] && u[1] === d[1]; };
+  const shed = cells => { for (const k of loose) { const p = k.split(",").map(Number); if (!vines.has(k) || held(p[0], p[1], p[2])) loose.delete(k); } if (!loose.size) return;
+    const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const p of cells) for (let i = 0; i < 3; i++) { if (p[i] < lo[i]) lo[i] = p[i]; if (p[i] > hi[i]) hi[i] = p[i]; }
+    const n = [0, 1, 2].map(i => hi[i] - lo[i] + 1), full = new Uint8Array(n[0] * n[1] * n[2]); for (const p of cells) full[((p[0] - lo[0]) * n[1] + p[1] - lo[1]) * n[2] + p[2] - lo[2]] = 1;
+    const chk = p => { if (!held(p[0], p[1], p[2])) { vines.delete(K3(p[0], p[1], p[2])); put(p[0], p[1], p[2], 0); } };
+    for (const [A, B, C] of [[0, 1, 2], [2, 0, 1], [1, 2, 0]]) { const q = [0, 0, 0]; for (q[A] = 0; q[A] < n[A]; q[A]++) for (q[B] = 0; q[B] < n[B]; q[B]++) { let was = 0; for (let c = 0; c <= n[C]; c++) { q[C] = c; const f = c < n[C] ? full[(q[0] * n[1] + q[1]) * n[2] + q[2]] : 0;
+      if (f !== was) { const p = [q[0] + lo[0], q[1] + lo[1], q[2] + lo[2]], o = p.slice(); if (f) o[C]--; else { p[C]--; } if (C !== 1 || !f) chk(p); if (C !== 1 || f) chk(o); } was = f; } } } };   // 아래쪽 이웃이 바뀐 것은 덩굴에 영향 없음
+  let R;
+  const num = p => { if (typeof p === "number") return p; if (Array.isArray(p)) return p[0] + R.int(p[1] - p[0] + 1); let t = 0; for (const q of p.w) t += q[1]; t = R.int(t); for (const q of p.w) if ((t -= q[1]) < 0) return num(q[0]); };
+  const pick = p => { if (p[0]) R.int(p[0]); return p[1]; };
+  const shuffle = a => { a = a.slice(); for (let i = a.length; i > 1; i--) { const j = R.int(i), t = a[i - 1]; a[i - 1] = a[j]; a[j] = t; } return a; };
+  const valid = v => v === 0 || v === 4 || v === 10 || v === 12 || v === 13 || v === 19, soil = v => v === 7 || v === 9 || v === 16 || v === 21 || v === 27, wet = (x, y, z, v) => { const q = get(x, y, z); return v === 10 && (q === 4 || q === 19) ? 19 : v; };
+  // 자바 HashSet을 도는 순서 → 높이순(같은 높이는 그대로)
+  const order = (set, flat) => { const a = [...set.values()]; let n = 16; while (a.length > n * 0.75) n *= 2; a.forEach((p, i) => { const h = (Math.imul(p[1] + Math.imul(p[2], 31), 31) + p[0]) | 0; p[3] = (h ^ (h >>> 16)) & (n - 1); p[4] = i; }); return a.sort((p, q) => (flat ? 0 : p[1] - q[1]) || p[3] - q[3] || p[4] - q[4]); };
+  const add = (set, x, y, z) => { const k = x + "," + y + "," + z; if (!set.has(k)) set.set(k, [x, y, z]); };
+
+  // 창백한 이끼 땅 (VegetationPatchFeature)
+  const patch = (x, y, z) => { const a = 3 + R.int(3), b = 3 + R.int(3), S = new Map(); for (let i = -a; i <= a; i++) for (let j = -b; j <= b; j++) { const e = Math.abs(i) === a, f = Math.abs(j) === b; if ((e && f) || ((e || f) && R.float() > 0.75)) continue;
+      const X = x + i, Z = z + j; let Y = y; for (let k = 0; k < 5 && !get(X, Y, Z); k++) Y--; for (let k = 0; k < 5 && get(X, Y, Z); k++) Y++; const v = get(X, Y - 1, Z); if (get(X, Y, Z) || !(v === 1 || v === 7 || v === 9 || v === 16 || v === 27)) continue; put(X, Y - 1, Z, 27); add(S, X, Y - 1, Z); }
+    for (const [X, Y, Z] of order(S, true)) if (R.float() < f32(0.3)) { const w = R.int(60); if (w >= 50 && get(X, Y + 2, Z)) continue; put(X, Y + 1, Z, w < 25 ? 18 : 13); if (w >= 50) put(X, Y + 2, Z, 13); } return S.size > 0; };
+
+  function decorate(list, trunks, leaves, roots) {
+    const L = order(trunks), F = order(leaves), Q = order(roots), air = (x, y, z) => get(x, y, z) === 0;
+    const lowest = () => !Q.length ? L : L.length && Q[0][1] === L[0][1] ? L.concat(Q) : Q;
+    for (const d of list) switch (d.t) {
+      case "trunk_vine": for (const [x, y, z] of L) for (const [a, c] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) if (R.int(3) > 0 && air(x + a, y, z + c)) vine(x + a, y, z + c, -a, -c); break;
+      case "leave_vine": { const p = f32(d.probability); for (const [x, y, z] of F) for (const [a, c] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) if (R.float() < p && air(x + a, y, z + c)) { vine(x + a, y, z + c, -a, -c); for (let i = 1; i <= 4 && air(x + a, y - i, z + c); i++) vine(x + a, y - i, z + c, -a, -c); } break; }
+      case "cocoa": if (R.float() >= f32(d.probability) || !L.length) break; for (const [x, y, z] of L) if (y - L[0][1] <= 2) for (let i = 0; i < 4; i++) if (R.float() <= 0.25 && air(x - DX[i], y, z - DZ[i])) { R.int(3); put(x - DX[i], y, z - DZ[i], 17); } break;
+      case "beehive": { if (!L.length || R.float() >= f32(d.probability)) break; const h = F.length ? Math.max(F[0][1] - 1, L[0][1] + 1) : Math.min(L[0][1] + 1 + R.int(3), L[L.length - 1][1]); let a = [];
+        for (const [x, y, z] of L) if (y === h) a.push([x + 1, y, z], [x, y, z + 1], [x - 1, y, z]); if (!a.length) break; a = shuffle(a); const q = a.find(([x, y, z]) => air(x, y, z) && air(x, y, z + 1)); if (q) { put(q[0], q[1], q[2], 14); const n = 2 + R.int(2); for (let i = 0; i < n; i++) R.int(599); } break; }
+      case "alter_ground": { const a = lowest(); if (!a.length) break; const circle = (x, y, z) => { for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (Math.abs(i) !== 2 || Math.abs(j) !== 2) for (let q = 2; q >= -3; q--) { const v = get(x + i, y + q, z + j); if (soil(v)) { put(x + i, y + q, z + j, 21); break; } if (v && q < 0) break; } };
+        for (const [x, y, z] of a) if (y === a[0][1]) { circle(x - 1, y, z - 1); circle(x + 2, y, z - 1); circle(x - 1, y, z + 2); circle(x + 2, y, z + 2); for (let i = 0; i < 5; i++) { const p = R.int(64), u = p % 8, w = p >> 3; if (u === 0 || u === 7 || w === 0 || w === 7) circle(x - 3 + u, y, z - 3 + w); } } break; }
+      case "attached_to_leaves": case "attached_to_logs": { const lv = d.t === "attached_to_leaves", no = new Set(), p = f32(d.probability), V = { down: [0, -1, 0], up: [0, 1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] };
+        for (const [x, y, z] of shuffle(lv ? F : L)) { const [a, b, c] = V[d.directions[R.int(d.directions.length)]], X = x + a, Y = y + b, Z = z + c;
+          if (!lv) { if (R.float() <= p && air(X, Y, Z)) put(X, Y, Z, pick(d.b)); continue; }
+          if (no.has(X + "," + Y + "," + Z) || !(R.float() < p)) continue; let ok = true; for (let i = 1; i <= d.required_empty_blocks && ok; i++) ok = air(x + a * i, y + b * i, z + c * i); if (!ok) continue;
+          for (let i = -d.exclusion_radius_xz; i <= d.exclusion_radius_xz; i++) for (let j = -d.exclusion_radius_y; j <= d.exclusion_radius_y; j++) for (let q = -d.exclusion_radius_xz; q <= d.exclusion_radius_xz; q++) no.add((X + i) + "," + (Y + j) + "," + (Z + q)); put(X, Y, Z, pick(d.b)); if (d.b[1] === 17) vines.set(K3(X, Y, Z), 1); } break; }
+      case "place_on_ground": { const a = lowest(); if (!a.length) break; const y = a[0][1]; let x0 = a[0][0], x1 = x0, z0 = a[0][2], z1 = z0; for (const p of a) if (p[1] === y) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); }
+        const r = d.radius ?? 2, h = d.height ?? 1, n = d.tries ?? 128; for (let i = 0; i < n; i++) { const X = x0 - r + R.int(x1 - x0 + 2 * r + 1), Y = y - h + R.int(2 * h + 1), Z = z0 - r + R.int(z1 - z0 + 2 * r + 1), u = get(X, Y + 1, Z), v = get(X, Y, Z);
+          if ((u === 0 || u === 12) && (v === 1 || v === 7 || v === 8 || v === 9 || v === 11 || v === 14 || v === 16 || v === 21 || v === 27) && top(X, Z, q => q === 4 || (SOLID[q] && q !== 10 && q !== 19)) <= Y + 1) put(X, Y + 1, Z, pick(d.b)); } break; }
+      case "shelf_mushroom": { if (R.float() >= f32(d.probability) || !L.length) break; const free = (x, y, z) => { const v = get(x, y, z); return (v === 0 || v === 12 || v === 13) && ![[0, 0], [1, 0], [-1, 0], [0, -1], [0, 1]].some(([a, c]) => get(x + a, y, z + c) === 4); }, S = new Set(), K = (x, y, z) => x + "," + y + "," + z, side = (x, y, z) => [0, 1, 2, 3].some(i => S.has(K(x + DX[i], y, z + DZ[i])));
+        const set = (x, y, z) => { R.int(2); put(x, y, z, 13); S.add(K(x, y, z)); };
+        if (L[0][1] === L[L.length - 1][1]) { const ds = L[0][0] !== L[L.length - 1][0] ? [0, 2] : [1, 3]; for (const [x, y, z] of L) for (const i of ds) if (!(R.float() > 0.25)) { const X = x + DX[i], Z = z + DZ[i]; if (free(X, y, Z) && !side(X, y, Z) && !side(x, y, z)) set(X, y, Z); } }
+        else { const q = R.int(4), ds = [q, (q + 1) & 3]; for (const [x, y, z] of L) { const h = y - L[0][1]; if (h < 1 || h > 4) continue; for (const i of ds) { if (R.float() > 0.25) continue; const X = x + DX[i], Z = z + DZ[i]; if (!free(X, y, Z) || S.has(K(X, y - 1, Z))) continue; set(X, y, Z); break; } } } break; }
+      case "creaking_heart": if (L.length && R.float() < f32(d.probability)) shuffle(L); break;   // 심장은 통나무 속이라 난수만 맞춤
+      case "pale_moss": { const q = shuffle(L); if (!L.length) break; if (R.float() < f32(d.ground_probability)) { let m = q[0]; for (const p of q) if (p[1] < m[1]) m = p; patch(m[0], m[1] + 1, m[2]); } const hang = (x, y, z) => { while (air(x, y - 1, z) && !(R.float() < 0.5)) put(x, y--, z, 17); put(x, y, z, 17); };
+        for (const [A, p] of [[L, f32(d.trunk_probability)], [F, f32(d.leaves_probability)]]) for (const [x, y, z] of A) if (R.float() < p && air(x, y - 1, z)) hang(x, y - 1, z); break; }
+    }
+  }
+
+  function tree(T, ox, oy, oz) {
+    const trunks = new Map(), leaves = new Map(), roots = new Map(), man = T.k === "upwards_branching";
+    const okLog = (x, y, z) => { const v = get(x, y, z); return valid(v) || (man && (v === 16 || v === 15 || v === 11 || v === 17 || v === 18)); }, isFree = (x, y, z) => okLog(x, y, z) || get(x, y, z) === 11;
+    const log = (x, y, z) => { if (!okLog(x, y, z)) return false; put(x, y, z, pick(T.w)); add(trunks, x, y, z); return true; };
+    const below = (x, y, z) => { const v = get(x, y, z); if (T.u === "podzol" ? soil(v) : v !== 9 && v !== 16 && v !== 21 && v !== 27) { put(x, y, z, T.u === "podzol" ? 21 : 9); add(trunks, x, y, z); } };
+    const leaf = (x, y, z) => { if (!valid(get(x, y, z))) return false; put(x, y, z, wet(x, y, z, pick(T.b))); add(leaves, x, y, z); return true; };
+    const H = T.h[0] + R.int(T.h[1] + 1) + R.int(T.h[2] + 1);
+    let fh; switch (T.l) { case "spruce": fh = Math.max(4, H - num(T.f_trunk_height)); break; case "acacia": fh = 0; break; case "dark_oak": fh = 4; break; case "mega_pine": fh = num(T.f_crown_height); break; case "random_spread": fh = num(T.f_foliage_height); break; default: fh = num(T.f_height); }
+    let lr = num(T.r); if (T.l === "pine") lr += R.int(Math.max(H - fh + 1, 1));
+    const ty = T.rp === undefined ? oy : oy + num(T.rp);
+    if (Math.min(oy, ty) < -63 || Math.max(oy, ty) + H + 1 > 320) return false;
+    const S = T.s, size = y => y < S[1] ? S[3] : S[0] ? (y >= H - S[2] ? S[5] : S[4]) : S[5]; let th = H;
+    free: for (let y = 0; y <= H + 1; y++) { const r = size(y); for (let x = -r; x <= r; x++) for (let z = -r; z <= r; z++) if (!isFree(ox + x, ty + y, oz + z) || (!T.iv && get(ox + x, ty + y, oz + z) === 12)) { th = y - 2; break free; } }
+    if (th < H && !(S[6] >= 0 && th >= S[6])) return false;
+    if (T.rp !== undefined) {   // 맹그로브 뿌리
+      const can = (x, y, z) => { const v = get(x, y, z); return valid(v) || v === 15 || v === 16 || v === 17 || v === 18; }, all = [[ox, ty - 1, oz]]; for (let y = oy; y < ty; y++) if (!can(ox, y, oz)) return false;
+      const sim = (x, y, z, i, out, n) => { if (n === 15 || out.length > 15) return false; const w = Math.abs(x - ox) + Math.abs(y - ty) + Math.abs(z - oz), dn = [x, y - 1, z], nx = [x + DX[i], y, z + DZ[i]], sk = f32(0.2);
+        const P = w > 5 && w <= 8 ? (R.float() < sk ? [dn, [nx[0], y - 1, nx[2]]] : [dn]) : w > 8 ? [dn] : R.float() < sk ? [dn] : R.bool() ? [nx] : [dn];
+        for (const p of P) if (can(...p)) { out.push(p); if (!sim(p[0], p[1], p[2], i, out, n + 1)) return false; } return true; };
+      for (let i = 0; i < 4; i++) { const out = []; if (!sim(ox + DX[i], ty, oz + DZ[i], i, out, 0)) return false; all.push(...out, [ox + DX[i], ty, oz + DZ[i]]); }
+      for (const [x, y, z] of all) { const v = get(x, y, z); if (v === 16) { put(x, y, z, 16); add(roots, x, y, z); continue; } if (!can(x, y, z)) continue; put(x, y, z, 15); add(roots, x, y, z); if (R.float() < 0.5 && get(x, y + 1, z) === 0) { put(x, y + 1, z, 18); add(roots, x, y + 1, z); } }
+    }
+    const at = [], A = (x, y, z, r = 0, dbl = false) => at.push([x, y, z, r, dbl]); oy = ty;
+    switch (T.k) {
+      case "straight": below(ox, oy - 1, oz); for (let y = 0; y < th; y++) log(ox, oy + y, oz); A(ox, oy + th, oz); break;
+      case "forking": { below(ox, oy - 1, oz); const d = R.int(4), lh = th - R.int(4) - 1; let ls = 3 - R.int(3), x = ox, z = oz, e = null; for (let y = 0; y < th; y++) { if (y >= lh && ls > 0) { x += DX[d]; z += DZ[d]; ls--; } if (log(x, oy + y, z)) e = oy + y + 1; } if (e !== null) A(x, e, z, 1);
+        x = ox; z = oz; const b = R.int(4); if (b !== d) { let y = lh - R.int(2) - 1, n = 1 + R.int(3); e = null; for (; y < th && n > 0; n--, y++) if (y >= 1) { x += DX[b]; z += DZ[b]; if (log(x, oy + y, z)) e = oy + y + 1; } if (e !== null) A(x, e, z, 0); } break; }
+      case "dark_oak": { below(ox, oy - 1, oz); below(ox + 1, oy - 1, oz); below(ox, oy - 1, oz + 1); below(ox + 1, oy - 1, oz + 1); const d = R.int(4), lh = th - R.int(4); let ls = 2 - R.int(3), x = ox, z = oz; const e = oy + th - 1;
+        for (let y = 0; y < th; y++) { if (y >= lh && ls > 0) { x += DX[d]; z += DZ[d]; ls--; } const v = get(x, oy + y, z); if (v === 0 || v === 10 || v === 19) { log(x, oy + y, z); log(x + 1, oy + y, z); log(x, oy + y, z + 1); log(x + 1, oy + y, z + 1); } } A(x, e, z, 0, true);
+        for (let a = -1; a <= 2; a++) for (let c = -1; c <= 2; c++) if ((a < 0 || a > 1 || c < 0 || c > 1) && R.int(3) <= 0) { const n = R.int(3) + 2; for (let i = 0; i < n; i++) log(ox + a, e - i - 1, oz + c); A(ox + a, e, oz + c); } break; }
+      case "giant": case "mega_jungle": { below(ox, oy - 1, oz); below(ox + 1, oy - 1, oz); below(ox, oy - 1, oz + 1); below(ox + 1, oy - 1, oz + 1); for (let y = 0; y < th; y++) { log(ox, oy + y, oz); if (y < th - 1) { log(ox + 1, oy + y, oz); log(ox + 1, oy + y, oz + 1); log(ox, oy + y, oz + 1); } } A(ox, oy + th, oz, 0, true); if (T.k === "giant") break;
+        const sn = i => f32(Math.sin((i & 65535) * Math.PI * 2 / 65536)); for (let h = th - 2 - R.int(4); h > Math.trunc(th / 2); h -= 2 + R.int(4)) { const g = f32(R.float() * f32(Math.PI * 2)); let x = 0, z = 0; for (let b = 0; b < 5; b++) { x = Math.trunc(f32(1.5 + f32(sn(Math.trunc(g * 10430.378350470453 + 16384)) * b))); z = Math.trunc(f32(1.5 + f32(sn(Math.trunc(g * 10430.378350470453)) * b))); log(ox + x, oy + h - 3 + (b >> 1), oz + z); } A(ox + x, oy + h, oz + z, -2); } break; }
+      case "bending": { const d = R.int(4), lh = th - 1; let x = ox, y = oy, z = oz; below(ox, oy - 1, oz); for (let i = 0; i <= lh; i++) { if (i + 1 >= lh + R.int(2)) { x += DX[d]; z += DZ[d]; } log(x, y, z); if (i >= T.min_height_for_leaves) A(x, y, z); y++; } const n = num(T.bend_length); for (let i = 0; i <= n; i++) { log(x, y, z); A(x, y, z); x += DX[d]; z += DZ[d]; } break; }
+      case "upwards_branching": for (let i = 0; i < th; i++) { const y = oy + i; if (log(ox, y, oz) && i < th - 1 && R.float() < f32(T.place_branch_per_log_probability)) { const d = R.int(4), len = num(T.extra_branch_length), p0 = Math.max(0, len - num(T.extra_branch_length) - 1); let n = num(T.extra_branch_steps), x = ox, z = oz, e = y + p0;
+          for (let q = p0; q < th && n > 0; q++, n--) if (q >= 1) { x += DX[d]; z += DZ[d]; e = y + q; if (log(x, y + q, z)) e = y + q + 1; A(x, y + q, z); } if (e - y > 1) { A(x, e, z); A(x, e - 2, z); } } if (i === th - 1) A(ox, y + 1, oz); } break;
+      case "poplar": { below(ox, oy - 1, oz); const u = th - num(T.trunk_height_above_branches); for (let y = 0; y < th; y++) { log(ox, oy + y, oz); const ds = shuffle([-1, -1, 0, 2, 3, 1]).filter(q => q >= 0); if (u - 1 === y) { const n = num(T.branch_amount); for (let i = 0; i < n; i++) log(ox + DX[ds[i]], oy + y, oz + DZ[ds[i]]); } } A(ox, oy + u, oz); break; }
+      case "cherry": { below(ox, oy - 1, oz); const s = T.branch_start_offset_from_top, b1 = Math.max(0, th - 1 + num(s)); let b2 = Math.max(0, th - 1 + num([s[0], s[1] - 1])); if (b2 >= b1) b2++; const n = num(T.branch_count), h = n === 3 ? th : n >= 2 ? Math.max(b1, b2) + 1 : b1 + 1; for (let y = 0; y < h; y++) log(ox, oy + y, oz); if (n === 3) A(ox, oy + h, oz); const d = R.int(4);
+        const br = (i, off, up) => { let x = ox, y = oy + off, z = oz; const end = th - 1 + num(T.branch_end_offset_from_top), ext = up || end < off, dist = num(T.branch_horizontal_length) + (ext ? 1 : 0), ex = ox + DX[i] * dist, ez = oz + DZ[i] * dist, ey = oy + end; for (let k = ext ? 2 : 1; k > 0; k--) { x += DX[i]; z += DZ[i]; log(x, y, z); } const vd = ey > y ? 1 : -1;
+          for (;;) { const m = Math.abs(x - ex) + Math.abs(y - ey) + Math.abs(z - ez); if (!m) return A(ex, ey + 1, ez); if (R.float() < f32(Math.abs(ey - y) / m)) y += vd; else { x += DX[i]; z += DZ[i]; } log(x, y, z); } }; br(d, b1, b1 < h - 1); if (n >= 2) br((d + 2) & 3, b2, b2 < h - 1); break; }
+      case "fancy": { const h = th + 2, tr = Math.floor(h * 0.618), tt = oy + tr, fc = []; below(ox, oy - 1, oz); const n = Math.min(1, Math.floor(1.382 + Math.pow(h / 13, 2))); let ry = h - 5; fc.push([ox, oy + ry, oz, tt]);
+        const limb = (a, b, put) => { if (!put && a[0] === b[0] && a[1] === b[1] && a[2] === b[2]) return true; const X = b[0] - a[0], Y = b[1] - a[1], Z = b[2] - a[2], st = Math.max(Math.abs(X), Math.abs(Y), Math.abs(Z)), dx = f32(X / st), dy = f32(Y / st), dz = f32(Z / st); for (let i = 0; i <= st; i++) { const x = a[0] + Math.floor(f32(0.5 + f32(i * dx))), y = a[1] + Math.floor(f32(0.5 + f32(i * dy))), z = a[2] + Math.floor(f32(0.5 + f32(i * dz))); if (put) log(x, y, z); else if (!isFree(x, y, z)) return false; } return true; };
+        const shape = y => { if (y < f32(h * f32(0.3))) return -1; const r = h / 2, a = r - y; if (a === 0) return f32(r * 0.5); if (Math.abs(a) >= r) return 0; return f32(f32(Math.sqrt(r * r - a * a)) * 0.5); };
+        for (; ry >= 0; ry--) { const s = shape(ry); if (s < 0) continue; for (let i = 0; i < n; i++) { const r = s * (R.float() + 0.328), g = f32(R.float() * 2) * Math.PI, c = [ox + Math.floor(r * Math.sin(g) + 0.5), oy + ry - 1, oz + Math.floor(r * Math.cos(g) + 0.5)]; if (!limb(c, [c[0], c[1] + 5, c[2]], false)) continue; const a = ox - c[0], b = oz - c[2], bh = c[1] - Math.sqrt(a * a + b * b) * 0.381, bt = bh > tt ? tt : Math.trunc(bh), q = [ox, bt, oz]; if (limb(q, c, false)) fc.push([...c, bt]); } }
+        limb([ox, oy, oz], [ox, oy + tr, oz], true); for (const c of fc) if (!(c[0] === ox && c[1] === c[3] && c[2] === oz) && c[3] - oy >= h * 0.2) limb([ox, c[3], oz], c, true); for (const c of fc) if (c[3] - oy >= h * 0.2) A(c[0], c[1], c[2]); break; }
+    }
+    const row = (x, y, z, r, dbl, skip) => { const o = dbl ? 1 : 0; for (let a = -r; a <= r + o; a++) for (let c = -r; c <= r + o; c++) { const u = dbl ? Math.min(Math.abs(a), Math.abs(a - 1)) : Math.abs(a), w = dbl ? Math.min(Math.abs(c), Math.abs(c - 1)) : Math.abs(c); if (!skip(u, w, a, c)) leaf(x + a, y, z + c); } };
+    for (const [x, y, z, ro, dbl] of at) { const o = num(T.o), corner = r => (u, w) => u === r && w === r && r > 0;
+      switch (T.l) {
+        case "blob": for (let q = o; q >= o - fh; q--) { const r = Math.max(lr + ro - 1 - Math.trunc(q / 2), 0); row(x, y + q, z, r, dbl, (u, w) => u === r && w === r && (R.int(2) === 0 || q === 0)); } break;
+        case "bush": for (let q = o; q >= o - fh; q--) { const r = lr + ro - 1 - q; row(x, y + q, z, r, dbl, (u, w) => u === r && w === r && R.int(2) === 0); } break;
+        case "fancy": for (let q = o; q >= o - fh; q--) { const r = lr + (q !== o && q !== o - fh ? 1 : 0); row(x, y + q, z, r, dbl, (u, w) => (u + 0.5) * (u + 0.5) + (w + 0.5) * (w + 0.5) > r * r); } break;
+        case "spruce": { let r = R.int(2), mx = 1, mn = 0; for (let q = o; q >= -fh; q--) { row(x, y + q, z, r, dbl, corner(r)); if (r >= mx) { r = mn; mn = 1; mx = Math.min(mx + 1, lr + ro); } else r++; } break; }
+        case "pine": { let r = 0; for (let q = o; q >= o - fh; q--) { row(x, y + q, z, r, dbl, corner(r)); if (r >= 1 && q === o - fh + 1) r--; else if (r < lr + ro) r++; } break; }
+        case "acacia": row(x, y + o - 1 - fh, z, lr + ro, dbl, corner(lr + ro)); row(x, y + o - fh, z, lr - 1, dbl, fh === 0 ? (u, w) => (u > 1 || w > 1) && u !== 0 && w !== 0 : corner(lr - 1)); row(x, y + o, z, lr + ro - 1, dbl, (u, w) => (u > 1 || w > 1) && u !== 0 && w !== 0); break;
+        case "dark_oak": { const g = (r, q) => row(x, y + o + q, z, r, dbl, (u, w, a, c) => { if (q === 0 && dbl && (a === -r || a >= r) && (c === -r || c >= r)) return true; if (q === -1 && !dbl) return u === r && w === r; return q === 1 ? u + w > r * 2 - 2 : false; }); if (dbl) { g(lr + 2, -1); g(lr + 3, 0); g(lr + 2, 1); if (R.bool()) g(lr, 2); } else { g(lr + 2, -1); g(lr + 1, 0); } break; }
+        case "jungle": { const h = dbl ? fh : 1 + R.int(2); for (let q = o; q >= o - h; q--) { const r = lr + ro + 1 - q; row(x, y + q, z, r, dbl, (u, w) => u + w >= 7 || u * u + w * w > r * r); } break; }
+        case "mega_pine": { let pr = 0; for (let Y = y - fh + o; Y <= y + o; Y++) { const q = y - Y, sr = lr + ro + Math.floor(f32(f32(q / fh) * 3.5)), r = q > 0 && sr === pr && (Y & 1) === 0 ? sr + 1 : sr; row(x, Y, z, r, dbl, (u, w) => u + w >= 7 || u * u + w * w > r * r); pr = sr; } break; }
+        case "random_spread": for (let i = 0; i < T.f_leaf_placement_attempts; i++) { const a = R.int(lr) - R.int(lr), b = R.int(fh) - R.int(fh), c = R.int(lr) - R.int(lr); leaf(x + a, y + b, z + c); } break;
+        case "cherry": { const Y = y + o, r0 = lr + ro - 1, wb = f32(T.f_wide_bottom_layer_hole_chance), ch = f32(T.f_corner_hole_chance), g = (r, q) => row(x, Y + q, z, r, dbl, (u, w) => { if (q === -1 && (u === r || w === r) && R.float() < wb) return true; const k = u === r && w === r; return r > 2 ? k || (u + w > r * 2 - 2 && R.float() < ch) : k && R.float() < ch; });
+          const hang = (r, q) => { g(r, q); const ex = (c, a, b, e) => Math.abs(a - x) + Math.abs(b - Y + 1) + Math.abs(e - z) < 7 && !(R.float() > c) && leaf(a, b, e); for (let i = 0; i < 4; i++) { const t = (i + 1) & 3, m = (t === 1 || t === 2) && dbl ? r + 1 : r; let a = x + DX[t] * m - DX[i] * r, e = z + DZ[t] * m - DZ[i] * r; for (let k = -r; k < r + (dbl ? 1 : 0); k++) { if (leaves.has(a + "," + (Y + q) + "," + e) && ex(f32(T.f_hanging_leaves_chance), a, Y + q - 1, e)) ex(f32(T.f_hanging_leaves_extension_chance), a, Y + q - 2, e); a += DX[i]; e += DZ[i]; } } };
+          g(r0 - 2, fh - 3); g(r0 - 1, fh - 4); for (let q = fh - 5; q >= 0; q--) g(r0, q); hang(r0, -1); hang(r0 - 1, -2); break; }
+        case "poplar": { const Y = y + o, r0 = lr + ro - 1, flip = R.bool(), sh = f32(T.f_side_hole_chance), part = q => fh - 1 === q || fh - 2 === q, cut = (a, c, r, q) => (flip ? (a > 0 && c > 0) || (c < 0 && a < 0) : (a > 0 && c < 0) || (c > 0 && a < 0)) ? r - 1 : part(q) ? r + 1 : r;
+          const g = (r, q) => { for (let a = -r; a <= r; a++) for (let c = -r; c <= r; c++) { const u = Math.abs(a), w = Math.abs(c); if (part(q) && (u === r || w === r)) continue; const s = R.float() <= sh ? 1 : 0; if (u + w <= r * 2 - (cut(a, c, r, q) + s)) leaf(x + a, Y + q, z + c); } };
+          g(r0 - 2, fh - 1); g(r0 - 1, fh - 2); g(r0 - 1, fh - 3); for (let q = fh - 4; q >= 1; q--) g(r0, q);
+          { const q = fh - 4; for (let a = -r0; a <= r0; a++) for (let c = -r0; c <= r0; c++) { const u = Math.abs(a), w = Math.abs(c); if (u + w <= r0 * 2 - (cut(a, c, r0, q) + 2) && ((w === 0 && r0 - u >= 4) || (u === 0 && r0 - w >= 4)) && get(x + a, Y + q, z + c) === 10) { put(x + a, Y + q, z + c, 11); add(leaves, x + a, Y + q, z + c); } } }
+          g(r0 - 1, 0); g(Math.min(Math.max(r0 - 2, 1), 2), -1); break; }
+      } }
+    if (trunks.size || leaves.size) { decos = []; if (T.d.length) decorate(T.d, trunks, leaves, roots); const d = decos; decos = null; if (loose.size) shed([...trunks.values(), ...leaves.values(), ...roots.values(), ...d]); return true; } return false;
+  }
+  const fallen = (T, x, y, z) => {
+    const one = new Map(), sturdy = v => v === 1 || v === 7 || v === 8 || v === 9 || v === 11 || (v >= 14 && v <= 16) || v === 20 || v === 21 || v === 24 || v === 25 || v === 27; put(x, y, z, 11); add(one, x, y, z); if (T.sd.length) decorate(T.sd, one, new Map(), new Map());
+    const d = R.int(4), n = num(T.n) - 2, q = 2 + R.int(2), X = x + DX[d] * q, Z = z + DZ[d] * q; let Y = y + 1; for (let i = 0; i < 6; i++) { if (valid(get(X, Y, Z)) && sturdy(get(X, Y - 1, Z))) break; Y--; }
+    let gap = 0; for (let i = 0; i < n; i++) { if (!valid(get(X + DX[d] * i, Y, Z + DZ[d] * i))) return true; if (!sturdy(get(X + DX[d] * i, Y - 1, Z + DZ[d] * i))) { if (++gap > 2) return true; } else gap = 0; }
+    const L = new Map(); for (let i = 0; i < n; i++) { put(X + DX[d] * i, Y, Z + DZ[d] * i, 11); add(L, X + DX[d] * i, Y, Z + DZ[d] * i); } if (T.ld.length) decorate(T.ld, L, new Map(), new Map()); return true; };
+  const mushroom = (T, x, y, z) => {
+    let h = R.int(3) + 4; if (R.int(12) === 0) h *= 2; const red = T.t === "huge_red_mushroom", r = T.r, set = (a, b, c) => { const v = get(a, b, c); if (valid(v) || v === 14) put(a, b, c, 14); }; if (!soil(get(x, y - 1, z))) return false;
+    for (let q = 0; q <= h; q++) { const k = red ? 0 : q <= 3 ? 0 : r; for (let a = -k; a <= k; a++) for (let c = -k; c <= k; c++) { const v = get(x + a, y + q, z + c); if (v !== 0 && v !== 10 && v !== 19) return false; } }
+    if (red) for (let q = h - 3; q <= h; q++) { const k = q < h ? r : r - 1; for (let a = -k; a <= k; a++) for (let c = -k; c <= k; c++) if (q >= h || (Math.abs(a) === k) !== (Math.abs(c) === k)) set(x + a, y + q, z + c); }
+    else for (let a = -r; a <= r; a++) for (let c = -r; c <= r; c++) if (Math.abs(a) !== r || Math.abs(c) !== r) set(x + a, y + h, z + c);
+    for (let q = 0; q < h; q++) set(x, y + q, z); return true; };
+  const azalea = (T, x, y, z) => { if (get(x, y, z)) return false; let Y = y; const on = v => soil(v) || v === 8; for (let i = 0; i < 100; i++) { Y++; if (surf(x, z) < Y) return true; const v = get(x, Y, z); if (!valid(v) || !on(get(x, Y - 1, z))) continue; let ok = true; for (let q = 1; q <= 3 && ok; q++) { const u = get(x, Y + q, z); ok = u === 0 || (q + 1 <= 2 && (u === 4 || u === 19)); } if (!ok) continue;
+      if (placed(T.f, x, Y, z)) { for (let q = 0; q < i * 20 * 4; q++) R.int(3); for (let q = 0; q < 20; q++) { R.int(3); R.int(3); R.int(2); R.int(2); R.int(3); R.int(3); } return true; } } return true; };
+  // 풀·꽃이 놓일 수 있는 칸인지 (placed_feature의 조건)
+  const pool = (x, y, z) => [0, 1, 2, 3].some(i => { const v = get(x + DX[i], y, z + DZ[i]); return v === 4 || v === 19; });
+  const fits = (k, x, y, z) => { const v = get(x, y, z), u = get(x, y - 1, z); if (k === "snow") return u === 25 || u === 26; if (k === "melon") return (v === 0 || v === 13 || v === 12) && u === 7; if (v) return false;
+    return k === "air" || (k === "nopod" ? u !== 21 : k === "grass" ? u === 7 : k === "mush" ? u === 21 || y < motion(x, z) : k === "cane" ? (soil(u) || u === 8) && pool(x, y - 1, z) : k === "wet" ? soil(u) && pool(x, y - 1, z) : u === 8 && ![0, 1, 2, 3].some(i => SOLID[get(x + DX[i], y, z + DZ[i])]) && get(x, y + 1, z) !== 4); };
+  // 대나무 (BambooFeature): 나무가 들어갈 자리를 막음
+  const bamboo = (T, x, y, z) => { if (get(x, y, z)) return false; const u = get(x, y - 1, z); if (!soil(u) && u !== 8 && u !== 23) return true; const h = R.int(12) + 5; let i = 0;
+    if (R.float() < f32(T.p)) { const r = R.int(4) + 1; for (let a = -r; a <= r; a++) for (let c = -r; c <= r; c++) if (a * a + c * c <= r * r) { const q = surf(x + a, z + c) - 1; if (soil(get(x + a, q, z + c))) put(x + a, q, z + c, 21); } }
+    for (; i < h && !get(x, y + i, z); i++) put(x, y + i, z, 23); if (i >= 3) put(x, y + i, z, 23); return true; };
+  const feature = (f, x, y, z) => { const T = typeof f === "string" ? D.F[f] : f; switch (T.t) {
+    case "tree": return tree(T, x, y, z); case "fallen_tree": return fallen(T, x, y, z); case "huge_red_mushroom": case "huge_brown_mushroom": return mushroom(T, x, y, z); case "root_system": return azalea(T, x, y, z);
+    case "sel": for (const [c, p] of T.c) if (R.float() < f32(c)) return placed(p, x, y, z); return placed(T.e, x, y, z);
+    case "wsel": { let t = 0; for (const q of T.c) t += q[0]; t = R.int(t); for (const q of T.c) if ((t -= q[0]) < 0) return placed(q[1], x, y, z); return false; }
+    case "bamboo": return bamboo(T, x, y, z);     case "patch": return patch(x, y, z); case "pick": return placed(T.c[R.int(T.c.length)], x, y, z);
+    case "plant": { if (T.r > 0) R.int(T.r); else if (T.r < 0 && R.float() < f32(1 / 3)) R.int(4); const v = get(x, y - 1, z); if (T.on === "any" ? !SOLID[v] || v === 10 || v === 19 || v === 23 : !soil(v) && !(T.on === "dry" && (v === 8 || v === 24))) return false; if (T.d && get(x, y + 1, z)) return false; put(x, y, z, T.k); if (T.d) put(x, y + 1, z, T.k); return true; }
+    case "column": { let n = 0; for (const h of T.h) if (h[0] === "b") n += h[1] + R.int(R.int(h[2] - h[1] + 1) + 1); else { let t = 0; for (const q of h[1]) t += q[1]; t = R.int(t); for (const q of h[1]) if ((t -= q[1]) < 0) { n += q[0]; break; } } for (let i = 0; i < n && !get(x, y + i, z); i++) put(x, y + i, z, T.k); return true; }
+    case "bool": return placed(R.bool() ? T.a : T.b, x, y, z); } return false; };
+  const placed = (p, x, y, z, bio) => { const P = typeof p === "string" ? D.P[p] || { f: p, p: [] } : p, L = P.p; if (!L.length) return feature(P.f, x, y, z); let any = false; const st = [[x, y, z, 0]];
+    while (st.length) { let [a, b, c, i] = st.pop(), n = 1; const m = L[i]; switch (m[0]) {
+      case "count": n = num(m[1]); break; case "rare": if (!(R.float() < f32(1 / m[1]))) n = 0; break; case "in_square": a += R.int(16); c += R.int(16); break;
+      case "depth": if (surf(a, c) - floor(a, c) > m[1]) n = 0; break; case "height": b = m[1] === "OCEAN_FLOOR" ? floor(a, c) : m[1] === "MOTION" ? motion(a, c) : m[1] === "NL" ? top(a, c, v => v !== 10 && v !== 19 && (v === 4 || SOLID[v])) : m[1] === "WG" ? col(a, c).g[(c & 15) * 16 + (a & 15)] + 1 : surf(a, c); if (b <= -64) n = 0; break;
+      case "biome": if (bio && !bio(a, b, c)) n = 0; break; case "live": { const v = get(a, b - 1, c); if (!soil(v) && !(v === 20 && m[1] === "mangrove_propagule")) n = 0; break; }
+      case "powder": { let k = 0; for (; k < 8 && get(a, b, c) === 26; k++) b++; if (get(a, b, c) === 26) n = 0; break; }
+      case "info": n = Math.ceil((E.info_noise(a / m[1], c / m[1]) + m[2]) * m[3]); break; case "near": a += tz(m[1]); b += tz(m[2]); c += tz(m[1]); break; case "countc": n = Math.min(m[4], Math.max(m[3], m[1] + R.int(m[2] - m[1] + 1))); break;
+      case "ntc": n = E.info_noise(a / 200, c / 200) < m[1] ? m[2] : m[3]; break; case "is": if (!fits(m[1], a, b, c)) n = 0; break;
+      case "height_range": b = R.int(321) - 64; break; case "offset": b--; break;
+      case "environment_scan": if (!bio) break; if (get(a, b, c)) { n = 0; break; } { let k = 0; for (; k < 12; k++) { b++; if (b > 319) { n = 0; break; } if (get(a, b, c)) break; } n = b <= 319 && SOLID[get(a, b, c)] ? 1 : 0; } break;
+      default: n = 0; }   // 눈 덮인 숲의 눈 위 나무는 아직 넣지 않음
+      if (i + 1 < L.length) { for (let k = 0; k < n; k++) st.push([a, b, c, i + 1]); } else for (let k = 0; k < n; k++) any = feature(P.f, a, b, c) || any; } return any; };
+  // 나무보다 먼저 놓여서 나무 자리를 막거나 난수에 영향을 주는 꽃. tz(n) = 가운데가 많이 나오는 -n~n
+  const tz = n => R.int(n + 1) - R.int(n + 1), motion = (x, z) => top(x, z, v => v === 4 || SOLID[v]);
+  const flower = (n, X, Z, ids) => { const on = (x, y, z) => ids.includes(E.blk_biome(x, y, z)), petals = (x, y, z, k) => { for (let i = 0; i < k; i++) { const a = x + tz(6), b = y + tz(2), c = z + tz(6); if (get(a, b, c)) continue; R.int(16); if (soil(get(a, b - 1, c))) put(a, b, c, 17); } };
+    if (n.startsWith("disk_")) {   // 물가의 모래·점토·자갈 원판 (6단계): 나무가 설 흙을 바꿈
+      const [cnt, r0, r1, hh, from, to] = { disk_grass: [1, 2, 6, 2, [9, 16], 7], disk_sand: [3, 2, 6, 2, [7, 9], 8], disk_clay: [1, 2, 3, 1, [9, 20], 20], disk_gravel: [1, 2, 5, 2, [7, 9], 1] }[n];
+      for (let k = 0; k < cnt; k++) { const x = X + R.int(16), z = Z + R.int(16), y = col(x, z).o[(z & 15) * 16 + (x & 15)] + 1 - (to === 7 ? 1 : 0); if (get(x, y, z) !== (to === 7 ? 16 : 4) || !on(x, y, z)) continue; const r = r0 + R.int(r1 - r0 + 1); for (let a = -r; a <= r; a++) for (let c = -r; c <= r; c++) if (a * a + c * c <= r * r) for (let b = hh; b >= -hh; b--) if (from.includes(get(x + a, y + b, z + c))) { const u = get(x + a, y + b + 1, z + c); put(x + a, y + b, z + c, to === 7 && (u === 4 || SOLID[u]) ? 9 : to); } } return; }
+    if (n === "forest_rock") { for (let k = 0; k < 2; k++) { let x = X + R.int(16), z = Z + R.int(16), y = motion(x, z); if (!on(x, y, z)) continue; while (y > -61 && !(soil(get(x, y - 1, z)) || get(x, y - 1, z) === 1)) y--; if (y <= -61) continue;   // 이끼 낀 바위 (2단계 장식)
+      for (let q = 0; q < 3; q++) { const a = R.int(2), b = R.int(2), c = R.int(2), t = f32(f32((a + b + c) * f32(0.333)) + 0.5); for (let i = -a; i <= a; i++) for (let j = -b; j <= b; j++) for (let w = -c; w <= c; w++) if (i * i + j * j + w * w <= f32(t * t)) put(x + i, y + j, z + w, 1); x += R.int(2) - 1; y -= R.int(2); z += R.int(2) - 1; } } return; }
+    if (n === "patch_waterlily") { for (let k = 0; k < 4; k++) { const x = X + R.int(16), z = Z + R.int(16), y = col(x, z).g[(z & 15) * 16 + (x & 15)] + 1; if (on(x, y, z)) for (let i = 0; i < 10; i++) { const a = x + tz(7), b = y + tz(3), c = z + tz(7), v = get(a, b - 1, c); if (!get(a, b, c) && (v === 4 || v === 19)) put(a, b, c, 22); } } return; }   // 수련잎: 맹그로브 뿌리를 막음. 높이는 장식 전의 땅
+  };
+  const deco = (cx, cz) => { const k = cx + "," + cz; if (done.has(k)) return; done.add(k); const X = cx * 16, Z = cz * 16, pop = BigInt.asUintN(64, (BigInt(X) * a0 + BigInt(Z) * b0) ^ seed), near = new Set(); for (let a = -2; a <= 17; a += 4) for (let c = -2; c <= 17; c += 4) near.add(E.blk_biome(X + a, floor(X + a, Z + c), Z + c));
+    for (const n in D.B) { const [idx, ids] = D.B[n]; if (n !== "rooted_azalea_tree" && !ids.some(i => near.has(i))) continue; R = vRng((pop + BigInt(idx) + 90000n) & M); if (!D.P[n]) { flower(n, X, Z, ids); continue; } placed(n, X, -64, Z, (x, y, z) => ids.includes(E.blk_biome(x, y, z))); } };
+  // 그 칸 맨 위에 설 수 있으면 true (PlayerSpawnFinder)
+  const stand = (x, z) => { const t = top(x, z, v => v === 4 || SOLID[v]) - 1, w = surf(x, z) - 1, o = floor(x, z) - 1; if (t < -64 || (w <= t && w > o)) return false; for (let y = t + 1; y >= -64; y--) { const v = get(x, y, z); if (v === 4 || v === 19) return false; if (SOLID[v] && v !== 23) return true; } return false; };
+  const spawn = (px, pz, sx, sz) => {   // px, pz: 나무를 빼고 찾은 스폰. sx, sz: 기후로 고른 청크의 모퉁이
+    if (px === (sx >> 4) * 16 && pz === (sz >> 4) * 16) return [px, pz];   // 첫 칸이 바로 땅이면 볼 것 없음
+    let j = 0, k = 0, u = 0, v = -1; for (let i = 0; i < 121; i++) {
+      if (j >= -5 && j <= 5 && k >= -5 && k <= 5) { const cx = (sx >> 4) + j, cz = (sz >> 4) + k; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) deco(cx + a, cz + b);
+        for (let a = 0; a < 16; a++) for (let b = 0; b < 16; b++) { const x = cx * 16 + a, z = cz * 16 + b; if (x === px && z === pz) return [px, pz]; if (stand(x, z)) return [x, z]; } }
+      if (j === k || (j < 0 && j === -k) || (j > 0 && j === 1 - k)) { const t = u; u = -v; v = t; } j += u; k += v; }
+    return [px, pz]; };
+  return { spawn, deco, get, free: () => E.free(bp) };
+}
+function featTile(E, tx, tz) { if (javaLand(E)) javaBeard(E, tx * 256, tz * 256, 256); const on = ED && GEO_J; if (on) bedBeard(E, tx * 256, tz * 256); const n = E.features_tile(tx, tz); if (on) E.beard_set(0, 0, 0, 0, 0); return n; }
 function bedDch(E, x, z) { if (GEO_J) bedBeard(E, (x - 8) >> 8 << 8, (z - 8) >> 8 << 8); const n = E.bed_dchests(x, z); if (GEO_J) E.beard_set(0, 0, 0, 0, 0); return n; }
 // 자료 받기: 실패하면 알리고, 실패한 것은 기억하지 않아서 다음에 다시 받음
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + " " + r.status); return r.json(); });
 function keepOK(box, key, make) { if (!box[key]) { const p = box[key] = make(); p.catch(() => { if (box[key] === p) delete box[key]; }); } return box[key]; }
-const geoFiles = () => ED && verIn({ b: "26.71~" }) && jigFile(25) && jigFile(13) ? Promise.all([jigFile(25), jigFile(13), jigFile(5), "inside_bedrock"].map(q => getJSON("../jigsaw/" + q + ".json"))).then(([tc, ac, vl, is]) => ({ tc, ac, vl, is })).catch(() => undefined) : Promise.resolve(null);
+const geoFiles = () => ED && verIn({ b: "26.71~" }) && jigFile(25) && jigFile(13) ? Promise.all([jigFile(25), jigFile(13), jigFile(5), "inside_bedrock"].map(q => getJSON("../jigsaw/" + q + ".json"))).then(([tc, ac, vl, is]) => ({ tc, ac, vl, is })).catch(() => undefined)
+  : !ED && verIn({ j: "26.4~" }) && typeof AC_DATA !== "undefined" ? Promise.all([jigFile(25), jigFile(5), "java_land_26_4"].map(q => getJSON("../jigsaw/" + q + ".json"))).then(([tc, vl, land]) => ({ tc, vl, land, ac: AC_DATA })).catch(() => undefined) : Promise.resolve(null);
 let geoP = null, geoV = -1;
-function geoLoad() { const v = VER.id; if (geoV !== v || !geoP) { geoV = v; const p = geoP = geoFiles(); p.then(g => { if (g === undefined && geoP === p) geoP = null; }); } return geoP.then(g => { if (VER.id === v) GEO_J = g; return g && { tc: g.tc, ac: g.ac, vl: g.vl, is: g.is }; }); }   // 일꾼에게는 자료만 보냄 (조립 함수는 못 보냄)
+function geoLoad() { const v = VER.id; if (geoV !== v || !geoP) { geoV = v; const p = geoP = geoFiles(); p.then(g => { if (g === undefined && geoP === p) geoP = null; }); } return geoP.then(g => { if (VER.id === v) GEO_J = g; return g && { tc: g.tc, ac: g.ac, vl: g.vl, land: g.land, is: g.is }; }); }   // 일꾼에게는 자료만 보냄 (조립 함수는 못 보냄)
 const geoSend = w => { const v = VER.id; return geoLoad().then(g => { if (VER.id === v) w.postMessage({ type: "geo", ed: ED, g }); }); };   // 일꾼에게 조각 자료 (정동을 계산하기 전에 이것부터 기다림)
 // 베드락 고대 도시: 청크 모서리 쿼트에서 Y -27(깊이는 블록 높이 그대로) 바이옴이 깊은 어둠이어야 생김 (실제 월드 231곳 전부 일치)
 function srect(E, st, x0, z0, x1, z1, cap) {
+  if ((st === 16 || st === 17 || st === 100 || st === 213) && javaLand(E) && (x1 - x0) * (z1 - z0) < 5e7) return javaRect(E, st, x0, z0, x1, z1, cap);
   const n = E.structs_rect(st, x0, z0, x1, z1, cap); if (ED && (st === 17 || st === 213) && n > 0 && GEO_J) return bedGeodeCut(E, x0, z0, x1, z1, n, st); if (!(ED && st === 13) || n <= 0) return n;
   const A = new Int32Array(E.memory.buffer, E.rect_ptr(), n * 4); let m = 0;
   for (let i = 0; i < n; i++) { if ((E.biome_qy ? E.biome_qy((A[i * 4] >> 4) * 16, (A[i * 4 + 2] >> 4) * 16, -27) : E.biome_at((A[i * 4] >> 4) * 16 - 4, (A[i * 4 + 2] >> 4) * 16 + 4, -27)) !== 183) continue; if (m !== i) for (let k = 0; k < 4; k++) A[m * 4 + k] = A[i * 4 + k]; m++; }
@@ -634,6 +875,7 @@ const bedPosHash = p => p.reduce((s, v) => { let h = 0x84222325; for (let i = 0;
 const workerSrc = `
 // 베드락 고대 도시: 청크 모서리 쿼트에서 Y -27(깊이는 블록 높이 그대로) 바이옴이 깊은 어둠이어야 생김 (실제 월드 231곳 전부 일치)
 function srect(E, st, x0, z0, x1, z1, cap) {
+  if ((st === 16 || st === 17 || st === 100 || st === 213) && javaLand(E) && (x1 - x0) * (z1 - z0) < 5e7) return javaRect(E, st, x0, z0, x1, z1, cap);
   const n = E.structs_rect(st, x0, z0, x1, z1, cap); if (ED && (st === 17 || st === 213) && n > 0 && GEO_J) return bedGeodeCut(E, x0, z0, x1, z1, n, st); if (!(ED && st === 13) || n <= 0) return n;
   const A = new Int32Array(E.memory.buffer, E.rect_ptr(), n * 4); let m = 0;
   for (let i = 0; i < n; i++) { if ((E.biome_qy ? E.biome_qy((A[i * 4] >> 4) * 16, (A[i * 4 + 2] >> 4) * 16, -27) : E.biome_at((A[i * 4] >> 4) * 16 - 4, (A[i * 4 + 2] >> 4) * 16 + 4, -27)) !== 183) continue; if (m !== i) for (let k = 0; k < 4; k++) A[m * 4 + k] = A[i * 4 + k]; m++; }
@@ -668,7 +910,7 @@ onmessage = async (ev) => {
     if (MCV) ex.set_mcv(MCV); ex.set_ed(ED); MC = ex.mc_wd(); postMessage({ type: "ready" });
   } else if (d.type === "geo") { GEO_J = d.ed === ED ? d.g : null; if (geoGo) geoGo(); }
   else if (d.type === "mcv") {   // 버전 바꾸기
-    MCV = d.v; ED = d.ed || 0; GEO_J = null; if (geoGo) geoGo(); if (ED) geoWait = new Promise(r => geoGo = r); else geoWait = null; if (ex) { ex.set_mcv(d.v); ex.set_ed(ED); MC = d.v; }
+    MCV = d.v; ED = d.ed || 0; GEO_J = null; if (geoGo) geoGo(); geoWait = new Promise(r => geoGo = r); if (ex) { ex.set_mcv(d.v); ex.set_ed(ED); MC = d.v; }
   } else if (d.type === "run") {
     cfg = d.cfg; cfg.dirN = BigInt(cfg.dir || 1); cursor = BigInt(cfg.start) + BigInt(d.index) * cfg.dirN;
     if (cfg.mcv) { ex.set_mcv(cfg.mcv); MC = cfg.mcv; } ex.set_ed(cfg.ed || 0); if (cfg.bloot) BED_LOOT = cfg.bloot; GEO_J = cfg.geo || null; ED = cfg.ed || 0;
@@ -785,7 +1027,7 @@ onmessage = async (ev) => {
     }
     postMessage({ type: "tile", key: d.key, ids, hs, fine }, fine ? [ids.buffer, hs.buffer, fine.sl.buffer, fine.wet.buffer, fine.sea.buffer] : hs ? [ids.buffer, hs.buffer] : [ids.buffer]);
   } else if (d.type === "structs") {
-    if (geoWait && d.types.includes(17)) await geoWait;
+    if (geoWait && d.types.some(t => t === 17 || (!ED && (t === 16 || t === 100 || t === 213)))) await geoWait;
     ex.set_seed_dim(d.lo, d.hi, MC, d.dim);
     const out = {};
     for (const st of d.types) {
@@ -795,7 +1037,7 @@ onmessage = async (ev) => {
     }
     postMessage({ type: "structs", req: d.req, tx: d.tx, tz: d.tz, out });
   } else if (d.type === "near") {
-    ex.set_seed(d.lo, d.hi, MC); ex.spawn_xz();
+    if (geoWait) await geoWait; ex.set_seed(d.lo, d.hi, MC); ex.spawn_xz(); javaSpawnFix(ex);
     let o = ex.out_ptr() >> 2; const sx = I32()[o + 80], sz = I32()[o + 81];
     const sp = ex.sids_ptr() >> 2; const m = I32(); d.types.forEach((v, i) => m[sp + i] = v);
     ex.nearest(0, d.R, 32, sx, sz, 0, d.types.length);
@@ -803,7 +1045,7 @@ onmessage = async (ev) => {
     postMessage({ type: "near", req: d.req, spawn: [sx, sz], out: Array.from(mm.slice(o, o + d.types.length * 3)) });
   } else if (d.type === "entr") {
     // 동굴 입구: 256칸 타일 하나를 4칸 간격으로 훑고, 붙어 있는 칸끼리 묶어서 하나의 입구로
-    ex.set_seed_dim(d.lo, d.hi, MC, 0);
+    if (geoWait) await geoWait; ex.set_seed_dim(d.lo, d.hi, MC, 0);
     const out = entrTile(d.tx, d.tz);
     postMessage({ type: "entr", req: d.req, tx: d.tx, tz: d.tz, out });
   } else if (d.type === "feat") {
@@ -815,7 +1057,7 @@ onmessage = async (ev) => {
     postMessage({ type: "feat", req: d.req, tx: d.tx, tz: d.tz, out });
   } else if (d.type === "near2") {
     // 지도 전용 구조물: 중심에서 R 안의 사각형을 훑어 가장 가까운 것
-    if (geoWait && d.types.includes(17)) await geoWait;
+    if (geoWait && d.types.some(t => t === 17 || (!ED && (t === 16 || t === 100 || t === 213)))) await geoWait;
     ex.set_seed_dim(d.lo, d.hi, MC, d.dim);
     const rows = [];
     for (const st of d.types) {
@@ -829,7 +1071,7 @@ onmessage = async (ev) => {
   }
 };
 function entrTile(tx, tz, lite) {
-    ex.cave_lite(lite ? 1 : 0); const cn = ex.cave_full(tx, tz);   // 입구와 동공을 엔진이 한 번에 (cave_full.h). 아직 안 되는 에디션·버전은 -1이라 아래의 예전 방식으로
+    if (javaLand(ex)) javaBeard(ex, tx * 256, tz * 256, 256); ex.cave_lite(lite ? 1 : 0); const cn = ex.cave_full(tx, tz);   // 입구와 동공을 엔진이 한 번에 (cave_full.h). 아직 안 되는 에디션·버전은 -1이라 아래의 예전 방식으로
     if (cn >= 0) { const o = new Int32Array(ex.memory.buffer, ex.cave_full_ptr(), cn * 8), r = []; for (let i = 0; i < cn; i++) r.push(o[i * 8], o[i * 8 + 1], o[i * 8 + 2], o[i * 8 + 3]); return r; }
     ex.cave_entrances(tx * 64, tz * 64, 64, 64, 1);
     const a = new Int32Array(ex.memory.buffer, ex.cave_ptr(), 4096).slice();
@@ -985,7 +1227,7 @@ function lootList(lo, hi, cx, cz, R) {
       for (let i = 0; i < n; i++) {
         const x = a[i * 4], z = a[i * 4 + 2], d = Math.hypot(x - cx, z - cz); if (d > R) continue;
         if (st === 13 || st === 25 || st === 5 || (st === 26 && cfg.jig && cfg.jig[26])) { ex.set_seed_dim(lo, hi, MC, 0); const L = jigLines(st, lo, hi, x, z); if (L) list.push({ st, x, z, d, lines: L }); continue; }
-        const E2 = lx && st === 4 ? lx : ex, q = E2 === lx ? lx.igloo(lo, hi, x, z) : ex.loot_struct(st, x, z, 12), u = new Uint8Array(E2.memory.buffer, q); let k = 0; while (u[k]) k++;
+        const E2 = lx && st === 4 ? lx : ex, q = E2 === lx ? lx.igloo(lo, hi, x, z) : (javaNear(ex, st, x, z), ex.loot_struct(st, x, z, 12)), u = new Uint8Array(E2.memory.buffer, q); let k = 0; while (u[k]) k++;
         list.push({ st, x, z, d, lines: sureLoot(new TextDecoder().decode(u.slice(0, k)).split(String.fromCharCode(10))) });
       }
     }
@@ -999,13 +1241,13 @@ function javaTagNear(lo, hi, cx, cz, R, pat) {
   const has = t => { let u = false; return t.split(String.fromCharCode(10)).some(l => { const f = l.split("|"); if (f[0] === "C") { u = f[5] === "u"; return false; } return !u && lootMatch(l, pat); }); };
   const n = srect(ex, 15, cx - R, cz - R, cx + R, cz + R, 512), a = n > 0 ? I32().slice(ex.rect_ptr() >> 2, (ex.rect_ptr() >> 2) + n * 4) : [], ms = [];
   for (let i = 0; i < a.length; i += 4) { const d = Math.hypot(a[i] - cx, a[i + 2] - cz); if (d <= R) ms.push([d, a[i], a[i + 2]]); }
-  for (const [d, x, z] of ms.sort((p, q) => p[0] - q[0])) if (has(rdq(ex.loot_struct(15, x, z, 60)))) { best = { x, z, d: Math.round(d) }; break; }
+  for (const [d, x, z] of ms.sort((p, q) => p[0] - q[0])) if ((javaNear(ex, 15, x, z), has(rdq(ex.loot_struct(15, x, z, 60))))) { best = { x, z, d: Math.round(d) }; break; }
   if (!cfg.jdun) return best;
   if (!jigLines.nb) jigLines.nb = ex.malloc(128);
   const q = nearTiles(cx, cz, best ? best.d : R, (tx, tz) => {
     const k = featTile(ex, tx, tz), t = I32().slice(ex.feat_ptr() >> 2, (ex.feat_ptr() >> 2) + k * 4), r = [];
     for (let i = 0; i < k * 4; i += 4) { if ((t[i + 3] & 15) !== 1) continue;
-      const c = ex.java_dchests(t[i], t[i + 2]), v = I32().slice(ex.out_ptr() >> 2, (ex.out_ptr() >> 2) + Math.max(0, c) * 5);
+      const c = (javaNear(ex, 201, t[i], t[i + 2]), ex.java_dchests(t[i], t[i + 2])), v = I32().slice(ex.out_ptr() >> 2, (ex.out_ptr() >> 2) + Math.max(0, c) * 5);
       for (let j = 0; j < v.length; j += 5) { new Uint8Array(ex.memory.buffer, jigLines.nb, 128).set(new TextEncoder().encode("chests/simple_dungeon\0")); if (has(rdq(ex.loot_named(jigLines.nb, v[j + 3] >>> 0, v[j + 4] >>> 0)))) { r.push([t[i], t[i + 2]]); break; } } }
     return r;
   });
@@ -1139,7 +1381,7 @@ function loop() {
   postMessage({ type: "progress", checked });
   setTimeout(loop, 0);
 }`;
-const workerURL = URL.createObjectURL(new Blob([workerSrc, "\nlet BED_LOOT = {}; const BED_ALIAS = " + JSON.stringify(BED_ALIAS) + ";\n" + "let BED_AT = -1; const BED_AC_TB = " + JSON.stringify(BED_AC_TB) + ", BED_TAG = " + JSON.stringify(BED_TAG) + ", BED_CAMP = " + JSON.stringify(BED_CAMP) + ", BED_SHIP = " + JSON.stringify(BED_SHIP) + ", BED_PLANT = " + JSON.stringify(BED_PLANT) + ", bedPosHash = " + bedPosHash + ";\n" + [bedMT, bedLootFill, bedChunkSeed, bedSpots, bedACAssembler, bedChunkLongs, bedTCChests, bedGeodeCut, bedGeoPcs, bedBeard, bedVilPcs, bedInside, bedOP, bedRoof, featTile, bedDch, bedVillageAssembler, bedPlantUse, bedVilBeard, bedVillageChests, bedVillagePcs, bedRect, bedCampRaw, bedJungleRaw, bedShipOrder, bedShipRaw, vRng, villageFix, sureLoot].join("\n") + "\n", typeof JIG_SRC === "string" ? JIG_SRC : ""], { type: "text/javascript" }));
+const workerURL = URL.createObjectURL(new Blob([workerSrc, "\nlet BED_LOOT = {}; const BED_ALIAS = " + JSON.stringify(BED_ALIAS) + ";\n" + "let BED_AT = -1; const BED_AC_TB = " + JSON.stringify(BED_AC_TB) + ", BED_TAG = " + JSON.stringify(BED_TAG) + ", BED_CAMP = " + JSON.stringify(BED_CAMP) + ", BED_SHIP = " + JSON.stringify(BED_SHIP) + ", BED_PLANT = " + JSON.stringify(BED_PLANT) + ", bedPosHash = " + bedPosHash + ";\n" + [bedMT, bedLootFill, bedChunkSeed, bedSpots, bedACAssembler, bedChunkLongs, bedTCChests, bedGeodeCut, bedGeoPcs, bedBeard, bedVilPcs, bedInside, bedOP, bedRoof, javaPcs, javaBeard, javaRect, "const javaLand = " + javaLand + ";", javaNear, javaSpawnFix, javaTrees, featTile, bedDch, bedVillageAssembler, bedPlantUse, bedVilBeard, bedVillageChests, bedVillagePcs, bedRect, bedCampRaw, bedJungleRaw, bedShipOrder, bedShipRaw, vRng, villageFix, sureLoot].join("\n") + "\n", typeof JIG_SRC === "string" ? JIG_SRC : ""], { type: "text/javascript" }));
 
 const $ = id => document.getElementById(id);
 const fmt = n => n.toLocaleString("ko-KR");
@@ -1509,7 +1751,7 @@ async function start0(st) {
     spawn: $("center").value === "spawn" ? 1 : 0, fast: $("fast").checked ? 1500 : 0,
     mode: $("mode").value === "random" ? "random" : "seq", dir: $("mode").value === "down" || $("mode").value === "big" ? -1 : 1, start: seedStart(), mcv: MCV, ed: ED, sr, ver: VER.id, bloot: ED ? BED_LOOT : null, jdun: !ED && can("loot", 201),
   };
-  if (ED) cfg.geo = await geoLoad();
+  cfg.geo = await geoLoad();
   if (J264) { await l264Ready(); cfg.l264 = l264Module; }   // 자바 26.4 상자 표 엔진을 일꾼에게도
   // 상자 아이템 조건이 있으면 조립식 구조물(고대 도시·시련의 회당·마을) 상자도 계산 (지금은 최신 버전 데이터만 있음)
   const needLoot = selS.some(id => id >= 300 && id < 320) || (sr && (sr.items.length || sr.rp));
@@ -1839,7 +2081,7 @@ function ensureMapWorkers() {
     await Promise.all(Array.from({ length: Math.max(2, Math.min(matchMedia("(pointer: fine)").matches ? 12 : 6, (navigator.hardwareConcurrency || 4) - 1)) }, () => new Promise(res => {
       const w = new Worker(workerURL); w.busy = 0; w.onerror = mapCrash;
       w.onmessage = (ev) => onMapMsg(w, ev.data, res);
-      w.postMessage({ type: "init", module: wasmModule }); w.postMessage({ type: "mcv", v: MCV, ed: ED }); if (ED) geoSend(w); mapWorkers.push(w);
+      w.postMessage({ type: "init", module: wasmModule }); w.postMessage({ type: "mcv", v: MCV, ed: ED }); geoSend(w); mapWorkers.push(w);
     })));
   });
   return mapReady;
@@ -1904,6 +2146,8 @@ function onMapMsg(w, d, res) {
   } else if (d.type === "near") {
     if (d.req !== mapState.req) return;
     const ids = STRUCTS.filter(s => !s.map).map(s => s.id);
+    if (d.spawn && mapState.dim === 0 && (d.spawn[0] !== mapState.spawn[0] || d.spawn[1] !== mapState.spawn[1])) {   // 일꾼이 마을과 나무까지 보고 다시 구한 스폰
+      const o = mapState.spawn; mapState.spawn = d.spawn; mapState.nearCenter = d.spawn; if (mapState.cx === o[0] && mapState.cz === o[1]) { mapState.cx = d.spawn[0]; mapState.cz = d.spawn[1]; } scheduleDraw(); }
     mapState.nearRows = ids.map((id, k) => ({ id, x: d.out[k*3], z: d.out[k*3+1], dist: d.out[k*3+2] })).filter(r => r.dist >= 0);
     renderNear();
   } else if (d.type === "near2") {
@@ -2270,7 +2514,7 @@ function requestNear() {
   mapState.nearCenter = c;
   $("nearTitle").textContent = d === 0 ? "Structures near spawn" : d === -1 ? "Structures near the nether spawn (÷8)" : "Structures near the central island (0, 0)";
   $("nearList").innerHTML = `<span class="hint">Computing…</span>`;
-  if (d === 0) w.postMessage({ type: "near", req: mapState.req, lo: mapState.lo, hi: mapState.hi, R: 6000, types: STRUCTS.filter(s => !s.map).map(s => s.id) });   // 기본 구조물만 (wasm 쪽 칸이 16개뿐)
+  if (d === 0) mapWorkers.reduce((a, b) => (a.busy <= b.busy ? a : b)).postMessage({ type: "near", req: mapState.req, lo: mapState.lo, hi: mapState.hi, R: 6000, types: STRUCTS.filter(s => !s.map).map(s => s.id) });   // 기본 구조물만 (wasm 쪽 칸이 16개뿐)
   const R = d === 1 ? 3000 : 1500, small = extra.filter(st => st === 22), rest = extra.filter(st => st !== 22);
   mapState.near2left = (rest.length ? 1 : 0) + (small.length ? 1 : 0);
   if (rest.length) w.postMessage({ type: "near2", req: mapState.req, lo: mapState.lo, hi: mapState.hi, dim: d, cx: c[0], cz: c[1], R, types: rest });
@@ -2284,7 +2528,7 @@ async function openMapSeed(text) {
   const u = parseSeed(text); const [lo, hi] = split(u);
   mapState.lo = lo; mapState.hi = hi; mapState.seed = seedStr(lo, hi);
   resetDimCaches();
-  hoverEx.set_seed(lo, hi, hoverEx.mc_wd()); hoverEx.spawn_xz();
+  hoverEx.set_seed(lo, hi, hoverEx.mc_wd()); hoverEx.spawn_xz();   // 자바는 마을과 나무까지 본 자리가 일꾼에게서 곧 옴 (near)
   const o = hoverEx.out_ptr() >> 2; const m = new Int32Array(hoverEx.memory.buffer);
   mapState.spawn = [m[o + 80], m[o + 81]];
   // 엔드 중앙 섬: 기둥 10개, 출구 차원문, 드래곤 관문 20개와 연결된 바깥 관문
@@ -3563,7 +3807,7 @@ function vRng(seed) {   // 게임의 구조물 난수 (xoroshiro128++). long 하
 // D: 조각 자료, V: 건물 칸 자료(village_26_4_blocks). 칸 종류: 0 빈칸 1 윗면이 단단함 2 그 밖 3 흙길 4 물 5 잎·풀 6 원목 7 흙·잔디 8 모래 9 경작지
 // chest(c) → [씨앗, 두 번째 후보 씨앗 또는 null]. 두 번째는 옆 청크의 건물이 먼저 지어졌을 때. 다 쓰면 done()
 function villageFix(E, lo, hi, D, V, pcs, salt, desert) {
-  const M = (1n << 64n) - 1n, seed = (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0), memo = {}, col = new Map(); let bp = 0;
+  const M = (1n << 64n) - 1n, seed = (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0), memo = {}, col = new Map(); let bp = 0, bpN = 0;
   const list = (el, o) => { if (el.t === "l") el.e.forEach(e => list(e, o)); else o.push(el); return o; };
   const lose = desert ? 0 : salt === 40040 ? 0.1 : 0.2, spot = (x, y, z) => {   // 자리마다 정해진 난수 (RuleProcessor)
     const q = BigInt.asIntN(64, BigInt(Math.imul(x, 3129871)) ^ BigInt.asIntN(64, BigInt(z) * 116129781n) ^ BigInt(y)), r = BigInt.asIntN(64, q * q * 42317861n + q * 11n) >> 16n, m = (1n << 48n) - 1n;
@@ -3571,14 +3815,15 @@ function villageFix(E, lo, hi, D, V, pcs, salt, desert) {
   const rot = (x, z, r) => r === 0 ? [x, z] : r === 1 ? [-z, x] : r === 2 ? [-x, -z] : [z, -x];
   const beard = () => {   // 건물이 다듬은 땅 (평면도의 planBeard와 같음)
     const rig = [], jn = []; for (const p of pcs) { if (p.el.pr !== "t") rig.push(...p.bb, p.gld ?? 1, 2); for (const j of p.jn || []) jn.push(...j); }
-    bp = E.malloc((rig.length + jn.length) * 4 + 192); const h = new Int32Array(E.memory.buffer, bp + 192, rig.length + jn.length); h.set(rig); h.set(jn, rig.length);
+    bpN = (rig.length + jn.length) * 4; bp = E.malloc(bpN + 192 + 384); const h = new Int32Array(E.memory.buffer, bp + 192, rig.length + jn.length); h.set(rig); h.set(jn, rig.length);
     E.beard_set(bp + 192, rig.length / 8, bp + 192 + rig.length * 4, jn.length / 3, 0); };
   const ground = (x, z) => { const u = x >> 3, w = z >> 3, k = u * 67108864 + w; let v = col.get(k);   // 8×8칸씩 물어야 빠름
     if (!v) { if (!bp) beard(); E.vil_area(u * 8, w * 8, bp, bp + 128); const h = new Int16Array(E.memory.buffer, bp, 64), q = new Uint8Array(E.memory.buffer, bp + 128, 64); v = []; for (let i = 0; i < 64; i++) v.push([h[i], q[i]]); col.set(k, v); }
     return v[(z & 7) * 8 + (x & 7)]; };
+  const cols = new Map(), column = (x, z) => { const k = x * 67108864 + z; let v = cols.get(k); if (!v) { if (!bp) beard(); E.vil_col(x, z, bp + 192 + bpN); cols.set(k, v = new Uint8Array(E.memory.buffer, bp + 192 + bpN, 384).slice()); } return v; };   // 절벽 밑, 동굴 안에 놓이는 장식용
   const run = (cx, cz, nb) => {
     const X0 = cx * 16, Z0 = cz * 16, vox = new Map(), key = (x, y, z) => ((y + 64) * 128 + z - Z0 + 48) * 128 + x - X0 + 48, inC = (x, z) => x >> 4 === cx && z >> 4 === cz, res = {};
-    const get = (x, y, z) => { const v = vox.get(key(x, y, z)); if (v !== undefined) return v; const [t, w] = ground(x, z); return y >= t ? 0 : w === 1 && y === t - 1 ? 4 : w === 3 ? 1 : desert || w === 2 ? (y >= t - 3 ? 8 : 1) : y >= t - 4 ? 7 : 1; };
+    const get = (x, y, z) => { const v = vox.get(key(x, y, z)); if (v !== undefined) return v; const [t, w] = ground(x, z); if (y < t - 1 && y > -64 && E.vil_col) { const q = column(x, z)[y + 64]; return q === 21 || q === 27 ? 9 : q === 24 || q === 25 ? 1 : q === 26 ? 0 : q; } return y >= t ? 0 : w === 1 && y === t - 1 ? 4 : w === 3 ? 1 : desert || w === 2 ? (y >= t - 3 ? 8 : 1) : y >= t - 4 ? 7 : 1; };
     const put = (x, y, z, v) => vox.set(key(x, y, z), v), base = vRng(seed), a0 = base.long() | 1n, b0 = base.long() | 1n;
     const R = vRng((BigInt.asUintN(64, (BigInt(X0) * a0 + BigInt(Z0) * b0) ^ seed) + BigInt(salt)) & M);
     const open = b => b === 0 || b === 4 || b === 5, soil = (x, y, z) => { const b = get(x, y, z); return b === 7 || b === 9; }, tri = m => { const q = R.int(m + 1); return q - R.int(m + 1); };
@@ -3622,7 +3867,9 @@ function villageFix(E, lo, hi, D, V, pcs, salt, desert) {
       for (const c of (D.T[el.l] || {}).c || []) { const [a, b] = rot(c[0], c[2], p.rot), x = p.pos[0] + a, z = p.pos[2] + b; if (inC(x, z)) res[x + "," + (p.pos[1] + c[1]) + "," + z] = R.long(); } }
     return res;
   };
-  return { chest: c => { const cx = c.x >> 4, cz = c.z >> 4, k = cx + "," + cz, m = memo[k] || (memo[k] = [run(cx, cz, 0), run(cx, cz, 1)]), q = c.x + "," + c.y + "," + c.z; return m[0][q] === undefined ? null : [m[0][q], m[1][q] === m[0][q] ? null : m[1][q]]; },
+  const over = c => pcs.some((p, i) => i > c.piece && c.x >= p.bb[0] && c.x <= p.bb[3] && c.z >= p.bb[2] && c.z <= p.bb[5] && list(p.el, []).some(el => {   // 뒤에 놓인 건물이나 길이 덮은 상자는 없어짐
+    const T = el.t === "s" && V[el.l]; if (!T) return false; const [u, w] = rot(c.x - p.pos[0], c.z - p.pos[2], (4 - p.rot) % 4), h = c.y - (el.pr === "t" ? ground(c.x, c.z)[0] - 1 : p.pos[1]); return u >= 0 && w >= 0 && h >= 0 && u < T[0] && h < T[1] && w < T[2] && +T[3][(h * T[2] + w) * T[0] + u] > 0; }));
+  return { over, chest: c => { const cx = c.x >> 4, cz = c.z >> 4, k = cx + "," + cz, m = memo[k] || (memo[k] = [run(cx, cz, 0), run(cx, cz, 1)]), q = c.x + "," + c.y + "," + c.z; return m[0][q] === undefined ? null : [m[0][q], m[1][q] === m[0][q] ? null : m[1][q]]; },
     done: () => { if (bp) { E.beard_set(0, 0, 0, 0, 0); E.free(bp); bp = 0; } } };
 }
 // 후보가 둘인 상자("b" 줄)는 양쪽에 다 있는 아이템만 남김 (시드 찾기용)
@@ -3661,7 +3908,7 @@ function jigsawLoot(st, D, x, z, rdq, vox) {
     if (!seqs[k]) seqs[k] = rdq(hoverEx.salt_longs(cx * 16, cz * 16, salt, 64)).trim().split(" ");
     used[k] = used[k] || 0;
     let ls = BigInt.asUintN(64, BigInt(seqs[k][used[k]++])), alt = null;
-    if (!c.table) continue;
+    if (!c.table || (vf && vf.over(c))) continue;
     let unsure = pcs.slice(0, c.piece).some(q => q.el.t === "f" && (q.pos[0] >> 4) === cx && (q.pos[2] >> 4) === cz);
     if (unsure && vf) { const v = vf.chest(c); if (v) { ls = v[0]; alt = v[1]; unsure = false; } }   // 앞에 놓인 장식이 쓴 난수까지 셈
     new Uint8Array(hoverEx.memory.buffer, nb, 128).set(new TextEncoder().encode(c.table + "\0"));
@@ -3720,7 +3967,7 @@ function bedACLoot(ch) {
 }
 // 자바 던전: 게임과 같은 순서로 다시 계산해서 상자 자리와 씨앗을 받음 (26.4.1 월드 상자 289개 모두 일치)
 function javaDungeonLoot(x, z, rdq) {
-  const n = hoverEx.java_dchests(x, z); if (n < 1) return "";
+  javaNear(hoverEx, 201, x, z); const n = hoverEx.java_dchests(x, z); if (n < 1) return "";
   const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), n * 5).slice(), nb = hoverEx.malloc(128), out = [];
   for (let i = 0; i < n * 5; i += 5) {
     new Uint8Array(hoverEx.memory.buffer, nb, 128).set(new TextEncoder().encode("chests/simple_dungeon\0"));
@@ -3781,6 +4028,7 @@ function bedDug(L) {
 }
 async function lootChests(st, x, z) {
   if (J264) await l264Ready().catch(() => {});
+  if (!ED && (st === 15 || st === 27 || st === 201)) await geoLoad();
   if (typeof ED !== "undefined" && ED) {
     if (st === 26) return lootOK(26) ? bedCampChests(x, z) : [];
     if (st === 2 || st === 7) return !lootOK(st) ? [] : (st === 2 ? bedJungleRaw : bedShipRaw)(hoverEx, mapState.lo, mapState.hi, x, z).map(bedChestRaw);
@@ -3800,7 +4048,7 @@ async function lootChests(st, x, z) {
   else if ((st === 5 || st === 25 || st === 19 || st === 26) && jigFile(st)) { const d = await jigsawData(jigFile(st)), vox = st === 5 && jigFile("v5") ? await villageBlocks().catch(() => null) : null; hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); lastPieces = null; txt = jigsawLoot(st, d, x, z, rdq, vox); }
   else if (st === 201) txt = javaDungeonLoot(x, z, rdq);
   else if (J264 && st === 4 && l264Ex) txt = l264Read(l264Ex, l264Ex.igloo(mapState.lo, mapState.hi, x, z));   // 이글루 26.4 표 (음반 Flurry)
-  else txt = rdq(hoverEx.loot_struct(st === 121 ? 21 : st, x, z, 60));
+  else { javaNear(hoverEx, st, x, z); txt = rdq(hoverEx.loot_struct(st === 121 ? 21 : st, x, z, 60)); }
   const chests = []; let cur = null;   // "b" 줄은 앞 상자의 두 번째 후보
   for (const l of txt.split("\n")) {
     const f = l.split("|");
@@ -4884,8 +5132,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.5";
+const SITE_VER = "1.47.6";
 const CHANGELOG = [
+  ["1.47.6", "2026-12-28", ["Java spawn point now accounts for trees, grass, bamboo and village ground (all 2,520 checked against the official server match)", "More accurate Java dungeons, cave spider spawners, mineshaft minecart chests, stronghold and village chests, desert wells, surface fossils and amethyst geodes (ground changed by Trial Chambers, Ancient Cities, villages and sulfur caves is now included)", "More accurate linked positions of Java dragon gateways (5,599 of 5,600 checked against the official server match)", "Fixed the height and chest contents of Ruined Portals overlapping a Nether Fortress in Bedrock 26.71 (chests with matching contents, out of 2,075 in 16 worlds: 1,997 → 2,003)"]],
   ["1.47.5", "2026-12-28", ["Fixed wrong chest positions at Pillager Outposts in Bedrock 26.71 (all 1,000 checked in 8 worlds match)", "Fixed Desert Pyramids, Jungle Temples, Igloos and Witch Huts that do not exist being shown in Bedrock 1.18 and later (of 4,007 checked in 26.71 worlds, those that did not exist dropped from 183 to 5)", "More accurate Trail Ruins in Bedrock 1.20 and later (in 8 worlds on 26.71, 947 of 1,000 shown → 943 of 946 shown exist)"]],
   ["1.47.4", "2026-12-27", ["More accurate dungeons in Bedrock 26.71: empty space inside trial chambers, mineshaft supports, rails and cobwebs, and the ground in Sulfur Caves are now calculated the way the game does it (in 760 random areas across 8 worlds, real ones among those shown went from 1,022 of 1,089 to 1,061 of 1,108, and the share of real dungeons found from 94% to 98%)", "Fixed fossils that do not exist being shown in Bedrock 26.71 (desert and swamp fossils: 768 of 814 → 770 of 779 match; Nether fossils: 1,622 of 1,717 → 1,622 of 1,680 match)", "Chests and pots in Bedrock 26.71 trial chambers that were overwritten by a dungeon are no longer listed (52,632 of 52,637 match in 8 worlds)"]],
   ["1.47.3", "2026-12-27", ["Fixed most structures not appearing after pressing Select all in 1.8.9, 1.12.2 and 1.16.1, and dungeon buttons showing in these versions where dungeons are not calculated"]],
@@ -5040,7 +5289,7 @@ async function setVersion(idx, reopen) {
   $("mcVer").value = MCV_IDX; $("verText").textContent = ED ? VER_WORD.bl + VER.n + (VER.tag ? VER_WORD[VER.tag] : "") : VER_WORD.jl + VER.n;
   mainEx.set_mcv(MCV); mainEx.set_ed(ED); if (hoverEx) { hoverEx.set_mcv(MCV); hoverEx.set_ed(ED); }
   if (typeof slimeCache !== "undefined") slimeCache.clear();
-  GEO_J = null; for (const w of mapWorkers) { w.postMessage({ type: "mcv", v: MCV, ed: ED }); if (ED) geoSend(w); }
+  GEO_J = null; for (const w of mapWorkers) { w.postMessage({ type: "mcv", v: MCV, ed: ED }); geoSend(w); }
   if (typeof linkEdUI === "function") linkEdUI();
   // 1.18 전에는 지형(높이·동굴·3D)을 계산하지 않음
   const tok = terrainOK();

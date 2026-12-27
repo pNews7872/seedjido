@@ -68,9 +68,9 @@ static void jcStronghold(const StructureSaltConfig *s, int n) {
         if (p->bb0.x < x0) x0 = p->bb0.x; if (p->bb0.z < z0) z0 = p->bb0.z; if (p->bb1.x > x1) x1 = p->bb1.x; if (p->bb1.z > z1) z1 = p->bb1.z; }
     if (x0 > x1) return; x0 >>= 4; z0 >>= 4; x1 >>= 4; z1 >>= 4;
     /* 게임은 요새 둘레의 땅을 메움 (terrain_adaptation bury): 방 근처의 동굴이 막혀서 비어 있는 칸이 줄어듦 */
-    static int rig[1024 * 8]; int nr = 0;
+    static int rig[4096 * 8]; int nr = 0; jbChk();
     if (!jcBase) { for (int i = 0; i < n && i < 1024; i++) { Piece *p = &lootPieces[i]; int *q = rig + 8 * nr++; q[0] = p->bb0.x; q[1] = p->bb0.y + dy; q[2] = p->bb0.z; q[3] = p->bb1.x; q[4] = p->bb1.y + dy; q[5] = p->bb1.z; q[6] = 0; q[7] = 1; }
-        beard_set(rig, nr, rig, 0, 1); c3Raw = 1; }
+        memcpy(rig + nr * 8, jbRig, (size_t)jbNR * 32); nr += jbNR; beard_set(rig, nr, jbJn, jbNJ, 1); c3Raw = 1; }
     for (int tz = z0 >> 4; tz <= z1 >> 4; tz++) for (int tx = x0 >> 4; tx <= x1 >> 4; tx++)   /* 지형 캐시가 256칸 단위라 그 순서로 */
     for (int cz = tz * 16; cz < tz * 16 + 16; cz++) for (int cx = tx * 16; cx < tx * 16 + 16; cx++) {
         int last = -1;   /* 이 청크에 상자가 놓이는 마지막 조각까지만 */
@@ -96,7 +96,7 @@ static void jcStronghold(const StructureSaltConfig *s, int n) {
             #undef JW
         }
     }
-    if (nr) { beard_set(rig, 0, rig, 0, 0); c3Raw = 0; c3dirty = 1; }
+    jiOn = 0; if (nr) { beard_set(rig, 0, rig, 0, 0); c3Raw = 0; c3dirty = 1; }
 }
 /* 네더 기본 지형 (표면 규칙 전): 단단하면 1, y 31 이하의 빈 곳은 용암 */
 static BlendedNoise jcNB; static uint64_t jcNSeed; static int jcNOK = 0;

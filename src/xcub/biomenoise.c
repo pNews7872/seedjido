@@ -1270,6 +1270,16 @@ void sampleColumnClimate(const BiomeNoise *bn, int x, int z, int64_t np[6], doub
     float h = sampleDoublePerlin(&bn->climate[NP_HUMIDITY], px, 0, pz);
     np[0] = (int64_t)(10000.0F*t); np[1] = (int64_t)(10000.0F*h); np[2] = (int64_t)(10000.0F*c); np[3] = (int64_t)(10000.0F*e); np[4] = 0; np[5] = (int64_t)(10000.0F*w);
 }
+/* 26.4 자바 대수층의 깊은 어둠 판정: 침식 < -0.225 이고 깊이 > 0.9. 바이옴용 값(4칸 높이, 만분의 일로 자름)이 아니라 블록 높이의 float 그대로 봄 (시드지도, 2026-12-27) */
+int f264DeepDark(const BiomeNoise *bn, int x, int y, int z)
+{
+    double qx = x * 0.25, qz = z * 0.25; double sx = qx, sz = qz;   /* 4칸 단위로 자르지 않음 */
+    qx += f264Noise(&bn->climate[NP_SHIFT], sx, 0, sz) * 4.0F; qz += f264Noise(&bn->climate[NP_SHIFT], sz, sx, 0) * 4.0F;
+    float e = f264Noise(&bn->climate[NP_EROSION], qx, 0, qz); if (!(-0.225F - e > 0)) return 0;
+    float c = f264Noise(&bn->climate[NP_CONTINENTALNESS], qx, 0, qz), w = f264Noise(&bn->climate[NP_WEIRDNESS], qx, 0, qz);
+    float pr[] = { c, e, (fabsf(fabsf(w) - 0.6666667F) - 0.33333334F) * -3.0F, w }; float off = f264Spline(bn->sp, pr); int yb = y < -64 ? -64 : y > 320 ? 320 : y;
+    return (1.5F + (float)(yb + 64) * -0.0078125F) + (off + -0.50375F) > 0.9F;
+}
 int64_t columnDepth(const BiomeNoise *bn, double off, int y)
 {
     if (bn->mc >= MC_26_4 && !g_bed264)

@@ -1312,19 +1312,20 @@ uint64_t calcFitness(const Generator *g, int x, int z)
         {-10000,-1600},{1600,10000} // [6]: weirdness for the second noise point
     };
     uint64_t ds = 0, ds1 = 0, ds2 = 0;
+    int hi = g->mc >= MC_26_4;   /* 26.4: 범위의 위쪽 끝은 범위 밖으로 침 (거리 1). 2026-12-27 */
     uint64_t a, b, q, i;
     for (i = 0; i < 5; i++)
     {
-        a = +np[i] - (uint64_t)spawn_np[i][1];
+        a = +np[i] - (uint64_t)spawn_np[i][1] + (hi && i != 4);
         b = -np[i] + (uint64_t)spawn_np[i][0];
         q = (int64_t)a > 0 ? a : (int64_t)b > 0 ? b : 0;
         ds += q * q;
     }
-    a = +np[5] - (uint64_t)spawn_np[5][1];
+    a = +np[5] - (uint64_t)spawn_np[5][1] + hi;
     b = -np[5] + (uint64_t)spawn_np[5][0];
     q = (int64_t)a > 0 ? a : (int64_t)b > 0 ? b : 0;
     ds1 = ds + q*q;
-    a = +np[5] - (uint64_t)spawn_np[6][1];
+    a = +np[5] - (uint64_t)spawn_np[6][1] + hi;
     b = -np[5] + (uint64_t)spawn_np[6][0];
     q = (int64_t)a > 0 ? a : (int64_t)b > 0 ? b : 0;
     ds2 = ds + q*q;

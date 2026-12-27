@@ -42,6 +42,8 @@ __attribute__((export_name("cave_full"))) int cave_full(int tx, int tz) {
     static uint8_t seen[CF_W * CF_W]; static int st[CF_W * CF_W], gr[CF_W * CF_W]; int cnt = 0;
     if (!cfOK()) return -1;
     ensureTN(); tileMargin(32); if (!G_ED) c3Raw = 1;   /* 자바: 폐광은 나중에 놓이므로 뺀 땅. 베드락은 폐광까지 파인 땅 */
+    if (!G_ED) jbChk();
+    int bury = !G_ED && G.mc >= MC_26_4 && jbNR > 0; if (bury) jdBury(tx * 256, tz * 256);   /* 마을·회당·고대 도시가 메우거나 비운 땅 (jb_set으로 알려 준 것) */
     ensureCarve3D(tx * 256, tz * 256); if (ccx0 != tx * 64 - CCB || ccz0 != tz * 64 - CCB) cornerReset(tx * 64, tz * 64);
     cfX0 = tx * 256 - CF_E * 4; cfZ0 = tz * 256 - CF_E * 4; memset(cfKind, 255, sizeof cfKind); memset(seen, 0, sizeof seen);
     for (int c0 = 0; c0 < 4096 && cnt < 1024; c0++) {
@@ -71,5 +73,6 @@ __attribute__((export_name("cave_full"))) int cave_full(int tx, int tz) {
         o[0] = x; o[1] = ty; o[2] = z; o[4] = vol; o[5] = wat * u; o[6] = lav * u; o[7] = sunk;
         o[3] = (bd > 255 ? 255 : bd) | (n > 4095 ? 4095 : n) << 8 | kt << 20 | (vol < 20000 ? 0 : vol < 80000 ? 1 : 2) << 23 | (sunk * 2 >= n) << 25 | (cfT && wat * 2 >= cfT) << 26 | !cfLite << 27;
     }
+    if (bury && jdBuryOn) { int q0 = 0; beard_set(&q0, 0, &q0, 0, 0); jdBuryOn = 0; }
     tileMargin(16); c3Raw = 0; c3dirty = 1; return cnt;
 }

@@ -640,7 +640,24 @@ extern uint64_t g_mineshaftRng, g_fortressRng, g_strongholdRng;
 extern int g_spiderN, g_spiderX[64], g_spiderY[64], g_spiderZ[64];
 
 /* 1.18+ mineshaft: biome at (chunk middle x, y50, chunk min z); returns 0 if not generated, else 1 (+mesa flag in *mesa) */
+static int mineshaftYOffset(int n, int mesa);
+/* 1.19 이상: 게임은 폐광과 악지 폐광 중 하나를 난수로 먼저 골라 놓을 높이의 바이옴을 보고, 안 맞으면 다른 쪽을 봄.
+ * 악지 땅속의 동굴 바이옴 때문에 y 50만 보면 악지 폐광을 땅속 폐광으로 잘못 봄 (26.4.1 서버로 확인, 2026-12-27) */
+static int mineshaftPick(int cx, int cz, int *mesa) {
+    static struct { uint64_t s; int x, z, mc; int8_t v; uint8_t ok; } C[256]; int h = (cx * 31 + cz * 17) & 255;
+    if (!C[h].ok || C[h].s != G.seed || C[h].x != cx || C[h].z != cz || C[h].mc != G.mc) {
+        int np = getMineshaftPieces(pieces, 1024, G.mc, G.seed, cx, cz), v = 0;
+        uint64_t r, a, b; setSeed(&r, G.seed); a = nextLong(&r); b = nextLong(&r); setSeed(&r, (cx * a) ^ (cz * b) ^ G.seed); int t = nextInt(&r, 2);
+        for (int k = 0; k < 2 && !v; k++, t ^= 1) {
+            if (t) { int c = getBiomeAt(&G, 4, (cx * 16 + 8) >> 2, 64 >> 2, (cz * 16) >> 2), d = getBiomeAt(&G, 4, (cx * 16 + 8) >> 2, 160 >> 2, (cz * 16) >> 2);   /* 악지 폐광은 y 63 위. 둘 다 악지가 아니면 높이를 안 구함 (느림) */
+                if (c != badlands && c != eroded_badlands && c != wooded_badlands && d != badlands && d != eroded_badlands && d != wooded_badlands) continue; }
+            int y = 50 + mineshaftYOffset(np, t), q = getBiomeAt(&G, 4, (cx * 16 + 8) >> 2, y >> 2, (cz * 16) >> 2), bad = q == badlands || q == eroded_badlands || q == wooded_badlands;
+            if (t ? bad : !bad && q != deep_dark && isOverworld(G.mc, q)) v = t + 1; }
+        C[h].s = G.seed; C[h].x = cx; C[h].z = cz; C[h].mc = G.mc; C[h].v = v; C[h].ok = 1; }
+    *mesa = C[h].v == 2; return C[h].v > 0;
+}
 static int mineshaftBiome(int cx, int cz, int *mesa) {
+    if (G.mc >= MC_1_19) return mineshaftPick(cx, cz, mesa);
     int b = getBiomeAt(&G, 4, (cx * 16 + 8) >> 2, 50 >> 2, (cz * 16) >> 2);
     if (b == deep_dark || !isOverworld(G.mc, b)) return 0;
     *mesa = (b == badlands || b == eroded_badlands || b == wooded_badlands);
@@ -817,7 +834,7 @@ static void bmsWorld(const BMS *p, int x, int z, int *wx, int *wz) {
                          case 2: *wx = p->x0 + x; *wz = p->z1 - z; break; case 3: *wx = p->x0 + z; *wz = p->z0 + x; break; default: *wx = x; *wz = z; }
 }
 /* 자바: 폐광을 옮긴 뒤의 높이(50 + dy)에서 바이옴이 깊은 어둠이면 생기지 않음 (26.4.1 서버 코드로 대조, 2026-12-22) */
-static int mineDeep(int cx, int cz, int dy) { return G.mc >= MC_1_19 && getBiomeAt(&G, 4, (cx * 16 + 8) >> 2, (50 + dy) >> 2, (cz * 16) >> 2) == deep_dark; }
+static int mineDeep(int cx, int cz, int dy) { return 0; }   /* 깊은 어둠 검사는 mineshaftPick에 들어 있음 */
 static int jmSpiders(int cx, int cz, const StructureSaltConfig *s); extern int g_jmX[], g_jmY[], g_jmZ[];
 static void doMineshafts(int spiders) {
     if (G_ED) {   /* 베드락: 바이옴 검사 없음. 동굴 거미 스포너는 거미 통로의 첫 칸(통로 방향으로 ±1칸 오차) */
@@ -870,7 +887,7 @@ static void doMineshafts(int spiders) {
             if (mineDeep(cx, cz, dy)) continue;
             emit(pieces[0].bb0.x + (pieces[0].bb1.x - pieces[0].bb0.x) / 2, pieces[0].bb0.y + dy, pieces[0].bb0.z + (pieces[0].bb1.z - pieces[0].bb0.z) / 2, mesa);
         } else {
-            StructureSaltConfig ss; int b = getBiomeAt(&G, 4, (cx * 16 + 8) >> 2, 50 >> 2, (cz * 16) >> 2);
+            StructureSaltConfig ss; int b = G.mc >= MC_1_19 ? (mesa ? badlands : plains) : getBiomeAt(&G, 4, (cx * 16 + 8) >> 2, 50 >> 2, (cz * 16) >> 2);
             if (!getStructureSaltConfig(Mineshaft, G.mc, b, &ss)) continue;
             if (G.mc >= MC_1_18) {   /* 지형까지 넣은 계산 (java_mine.h) */
                 int k0 = jmSpiders(cx, cz, &ss); for (int i = 0; i < k0; i++) emit(g_jmX[i], g_jmY[i], g_jmZ[i], 0);
@@ -1095,7 +1112,7 @@ static int bnbCollide(const BNB *b) { for (int i = 0; i < bnbN; i++) { BNB *p = 
 static void bnbAdd(BNB *b) { if (bnbN >= BNB_MAX) return; bnb[bnbN] = *b; bnbPend[bnbPN++] = bnbN; bnbN++; }
 static int bnbFiller(int x, int y, int z, int o, int depth) {
     BNB b; bnbBox(x, y, z, -1, -3, 5, 10, 8, o, &b); if (b.y0 < 11 || bnbCollide(&b)) return 0;
-    b.kind = NB_FILLER; b.o = o; b.depth = depth; b.ch = 0; bmtNext(bnbR); bnbAdd(&b); return 1;
+    b.kind = NB_FILLER; b.o = o; b.depth = depth; b.ch = (int32_t)(bmtNext(bnbR) >> 1);   /* 끝 조각의 벽돌 길이 씨앗 */ bnbAdd(&b); return 1;
 }
 static int bnbCreate(int k, int x, int y, int z, int o, int depth, BNB *b) {
     switch (k) {
@@ -2425,10 +2442,13 @@ static int prelimSurf(int x, int z) {
         if (!psHas[k]) { psHas[k] = 1; psKey[k * 2] = qx; psKey[k * 2 + 1] = qz; return psVal[k] = samplePreliminarySurfaceLevel(&TN, qx << 2, qz << 2); } }
     return samplePreliminarySurfaceLevel(&TN, qx << 2, qz << 2);
 }
+int f264DeepDark(const BiomeNoise *bn, int x, int y, int z);
 static int isDeepDark(int x, int y, int z) {
+    if (!G_ED && G.mc >= MC_26_4) return f264DeepDark(&G.bn, x, y, z);
     int64_t np[6]; sampleBiomeNoise(&G.bn, np, x >> 2, y >> 2, z >> 2, NULL, SAMPLE_NO_BIOME);
     return np[3] < -2250 && np[4] > 9000;
 }
+static inline double AQF(double v) { return !G_ED && G.mc >= MC_26_4 ? (double)(float)v : v; }   /* 26.4 자바는 노이즈 값을 float로 넘김 */
 static FStat computeFluid(int x, int y, int z) {
     static const int OFF[13][2] = {{0,0},{-2,-1},{-1,-1},{0,-1},{1,-1},{-3,0},{-2,0},{-1,0},{1,0},{-2,1},{-1,1},{0,1},{1,1}};
     FStat glob = globalFluid(y);
@@ -2452,7 +2472,7 @@ static FStat computeFluid(int x, int y, int z) {
     else {
         int i = minS + 8 - y;
         double d2 = flag ? clampedMap(i, 0.0, 64.0, 1.0, 0.0) : 0.0;
-        double d3 = sampleDoublePerlin(&AQ_flood, x, y * 0.67, z); if (d3 < -1) d3 = -1; if (d3 > 1) d3 = 1;
+        double d3 = AQF(sampleDoublePerlin(&AQ_flood, x, y * 0.67, z)); if (d3 < -1) d3 = -1; if (d3 > 1) d3 = 1;
         double d4 = -0.3 + (d2 - 1.0) / (0.0 - 1.0) * (0.8 - -0.3);   /* map(d2, 1,0, -0.3,0.8) */
         double d5 = -0.8 + (d2 - 1.0) / (0.0 - 1.0) * (0.4 - -0.8);   /* map(d2, 1,0, -0.8,0.4) */
         d0 = d3 - d5; d1 = d3 - d4;
@@ -2461,14 +2481,14 @@ static FStat computeFluid(int x, int y, int z) {
     else if (d0 > 0) {
         int kx = fdiv(x, 16), ly = fdiv(y, 40), iz = fdiv(z, 16);
         int j1 = ly * 40 + 20;
-        double sp = sampleDoublePerlin(&AQ_spread, kx, ly * 0.7142857142857143, iz) * 10.0;
+        double sp = AQF(AQF(sampleDoublePerlin(&AQ_spread, kx, ly * 0.7142857142857143, iz)) * 10.0);
         int l1 = (int)floor(sp / 3.0) * 3;
         int i2 = j1 + l1; level = minS < i2 ? minS : i2;
     } else level = WAY_BELOW;
     /* 종류: 낮은 곳은 용암일 수도 */
     int type = glob.type;
     if (level <= -10 && level != WAY_BELOW && glob.type != F_LAVA) {
-        double lv = sampleDoublePerlin(&AQ_lava, fdiv(x, 64), fdiv(y, 40), fdiv(z, 64));
+        double lv = AQF(sampleDoublePerlin(&AQ_lava, fdiv(x, 64), fdiv(y, 40), fdiv(z, 64)));
         if (fabs(lv) > 0.3) type = F_LAVA;
     }
     FStat f = { level, type }; return f;
@@ -2501,7 +2521,7 @@ static double pressure(int x, int y, int z, double *bar, FStat a, FStat b) {
     if (d1 > 0) { double d11 = d9; d10 = d11 > 0 ? d11 / 1.5 : d11 / 2.5; }
     else { double d15 = 3.0 + d9; d10 = d15 > 0 ? d15 / 3.0 : d15 / 10.0; }
     double d16;
-    if (!(d10 < -2.0) && !(d10 > 2.0)) { if (isnan(*bar)) *bar = sampleDoublePerlin(&AQ_barrier, x, y * 0.5, z); d16 = *bar; }
+    if (!(d10 < -2.0) && !(d10 > 2.0)) { if (isnan(*bar)) *bar = AQF(sampleDoublePerlin(&AQ_barrier, x, y * 0.5, z)); d16 = *bar; }
     else d16 = 0.0;
     return 2.0 * (d16 + d10);
 }
@@ -2742,6 +2762,7 @@ static int tryDungeonB(BMT *m, int x, int y, int z, int *openOut) {
 }
 static const uint8_t *lakeCells;   /* 바로 전 호수의 모양 (16×16×8) */
 #include "java_geode.h"
+#include "java_beard.h"
 #include "java_dungeon.h"
 #include "java_open.h"
 static int lakeShapeOK(Xoroshiro *xr, int ox, int oy, int oz, int lava) {
@@ -2763,7 +2784,7 @@ static int lakeShapeOK(Xoroshiro *xr, int ox, int oy, int oz, int lava) {
     for (int k1 = 0; k1 < 16; k1++) for (int k = 0; k < 16; k++) for (int l2 = 0; l2 < 8; l2++) {
         int flag = !A(k1, k, l2) && ((k1 < 15 && A(k1 + 1, k, l2)) || (k1 > 0 && A(k1 - 1, k, l2)) || (k < 15 && A(k1, k + 1, l2)) || (k > 0 && A(k1, k - 1, l2)) || (l2 < 7 && A(k1, k, l2 + 1)) || (l2 > 0 && A(k1, k, l2 - 1)));
         if (!flag) continue;
-        int b = blockAt(ox + k1, oy + l2, oz + k);
+        int b = jwAt(ox + k1, oy + l2, oz + k);
         if (l2 >= 4 && (b == B_WATER || b == B_LAVA)) return 0;
         if (l2 < 4 && b != B_SOLID && !(lava && b == B_LAVA)) return 0;
     }
@@ -2775,7 +2796,7 @@ static int topSolid(int x, int z, int from) { for (int y = from; y > -64; y--) i
 static int fwX0 = 1, fwZ0, fwX1 = 0, fwZ1;
 void feat_win(int x0, int z0, int x1, int z1) { fwX0 = x0; fwZ0 = z0; fwX1 = x1; fwZ1 = z1; }
 static void jdLakes(int cx, int cz, int em) {   /* 자바 용암 호수. 놓인 호수의 모양은 던전 판정에 씀 */
-    jdLakeN = 0;
+    jdLakeN = 0; jiOn = jpFrozen(cx, cz);
         uint64_t pop = getPopulationSeed(G.mc, G.seed, cx * 16, cz * 16);
         Xoroshiro xr;
         /* 용암 호수 (LAKES 단계: 지하 0번, 지표 1번) */
@@ -2785,13 +2806,13 @@ static void jdLakes(int cx, int cz, int em) {   /* 자바 용암 호수. 놓인 
             /* environment_scan(아래로 32칸): 공기가 아닌 블록을 만날 때까지 공기 속을 내려감. 시작이 막혀 있으면 그 자리 그대로 */
             int yy = y, found = 0;
             for (int s = 0; s < 32; s++) {
-                if (blockAt(x, yy, z) != B_AIR && yy - 5 >= -64) { found = 1; break; }
+                if (jwAt(x, yy, z) != B_AIR && yy - 5 >= -64) { found = 1; break; }
                 yy--; if (yy < -64) break;
-                if (blockAt(x, yy, z) != B_AIR) { found = yy - 5 >= -64; break; }
+                if (jwAt(x, yy, z) != B_AIR) { found = yy - 5 >= -64; break; }
             }
             if (found) {
                 /* 게임: y <= OCEAN_FLOOR_WG(맨 위 단단한 칸 + 1) - 5 */
-                if (yy <= joTop(x, z, 0) - 4 && lakeShapeOK(&xr, x - 8, yy, z - 8, 1)) { if (em) femit(x, yy, z, 2); jdLakeAdd(x - 8, yy - 4, z - 8); } /* 호수 모양은 시작점 기준 -8칸부터 16칸 (월드 파일로 확인) */
+                if (yy <= joTop(x, z, 0) - 4 && blockBiome(x, yy, z) != deep_dark && lakeShapeOK(&xr, x - 8, yy, z - 8, 1)) { if (em) femit(x, yy, z, 2); jdLakeAdd(x - 8, yy - 4, z - 8); } /* 호수 모양은 시작점 기준 -8칸부터 16칸 (월드 파일로 확인) */
             }
         }
         xSetSeed(&xr, pop + 10000 + 1);
@@ -2860,7 +2881,7 @@ int features_tile(int tx, int tz) { if (G.mc < MC_1_18) { return 0; }  /* 1.18 �
             femit(x0 + (best % 32) * 8, -56, z0 + (best / 32) * 8, 4 | ((n > 255 ? 255 : n) << 8));
         }
     }
-    if (!G_ED) { c3Raw = 0; c3dirty = 1; if (jdBuryOn) { int q = 0; beard_set(&q, 0, &q, 0, 0); } }
+    if (!G_ED) { jiOn = 0; c3Raw = 0; c3dirty = 1; if (jdBuryOn) { int q = 0; beard_set(&q, 0, &q, 0, 0); } }
     return featN;
 }
 /* 디버그: 특정 위치 던전 판정 정보 */
@@ -3013,6 +3034,7 @@ char *loot_struct(int st, int x, int z, int maxChests) {
     int biome = getBiomeAt(&G, 4, x >> 2, 320 >> 2, z >> 2);
     if (curDim == 0) biome = getBiomeAt(&G, 4, x >> 2, surfaceY(x, z) >> 2, z >> 2);
     if (lootBiomeOv >= 0) biome = lootBiomeOv; else biome = jcBiome(st, x, z, biome);
+    if (st == Mineshaft && !G_ED && G.mc >= MC_1_19) { int m; if (!mineshaftBiome(x >> 4, z >> 4, &m)) return lootBuf; biome = m ? badlands : plains; }   /* 악지 폐광인지는 폐광이 놓일 높이에서 정해짐 */
     StructureSaltConfig ssc; if (!getStructureSaltConfig(st, G.mc, biome, &ssc)) return lootBuf;
     StructureVariant sv; memset(&sv, 0, sizeof sv); getVariant(&sv, st, G.mc, G.seed, x, z, biome);
     if (st == Ruined_Portal && !G_ED && G.mc >= MC_1_18) getStructureSaltConfig(st, G.mc, sv.biome, &ssc);   /* 종류(바다·산악 등)마다 난수 번호가 다름 */
@@ -3265,6 +3287,7 @@ static int bedSeaChunk(int cx, int cz) {
     }
     noCarve = nc; bActive = ba; airOn = ao; chOn = co; return ok;
 }
+static void jwlOn(int x, int z); static void jwlOff(void); static int jdBlock(int x, int y, int z);
 static void doFossils(void) {
     int cx0 = rx0_ >> 4, cz0 = rz0_ >> 4, cx1 = rx1_ >> 4, cz1 = rz1_ >> 4;
     if (G_ED) {
@@ -3335,16 +3358,18 @@ static void doFossils(void) {
                 /* 화석이 덮는 넓이에서 가장 낮은 땅 (맨 위 단단한 칸 + 1) */
                 static const int SZ[8][3] = {{3,3,13},{5,4,13},{7,4,13},{9,5,13},{6,5,7},{7,5,5},{5,4,5},{4,4,4}};
                 int sx = SZ[shape][rot & 1 ? 2 : 0], sz = SZ[shape][rot & 1 ? 0 : 2], X0 = x - sx / 2, Z0 = z - sz / 2, mn = y;
-                for (int i = 0; i < sx; i++) for (int k = 0; k < sz; k++) { int h = oceanFloorWG(X0 + i, Z0 + k); if (h < mn) mn = h; }
+                int nw = G.mc >= MC_26_4; if (nw) jwlOn(x, z);   /* 게임은 동굴·협곡이 판 뒤의 땅을 봄. 먼저 놓인 폐광·회당도 빈칸으로 셈 (2026-12-27) */
+                for (int i = 0; i < sx; i++) for (int k = 0; k < sz; k++) { int h = nw ? joTop(X0 + i, Z0 + k, 0) + 1 : oceanFloorWG(X0 + i, Z0 + k); if (h < mn) mn = h; }
                 int a = xNextIntJ(&xr, 10);
-                if (rcnt >= rmax) continue;
                 int yy = mn - a - 15; if (yy < -54) yy = -54;
-                if (G.mc >= MC_1_18) {   /* 여덟 모서리 중 5개 이상이 비면(공기·물·용암) 안 놓음 */
+                if (nw) { int e = 0; for (int k = 0; k < 8; k++) e += jdBlock(X0 + (k & 1 ? sx - 1 : 0), yy + (k & 2 ? SZ[shape][1] - 1 : 0), Z0 + (k & 4 ? sz - 1 : 0)) != B_SOLID; jwlOff(); if (e > 4) continue; }
+                else if (G.mc >= MC_1_18) {   /* 여덟 모서리 중 5개 이상이 비면(공기·물·용암) 안 놓음 */
                     /* 동굴 파기 없이 먼저 세어 거르고(빠름), 남은 것만 파기까지 계산 */
                     ensureTN(); int e = 0; for (int k = 0; k < 8; k++) e += rp18Block(X0 + (k & 1 ? sx - 1 : 0), yy + (k & 2 ? SZ[shape][1] - 1 : 0), Z0 + (k & 4 ? sz - 1 : 0)) != 2;
                     if (e <= 4) { e = 0; for (int k = 0; k < 8; k++) e += bmsBlockC(X0 + (k & 1 ? sx - 1 : 0), yy + (k & 2 ? SZ[shape][1] - 1 : 0), Z0 + (k & 4 ? sz - 1 : 0)) != B_SOLID; }
                     if (e > 4) continue;
                 }
+                if (rcnt >= rmax) continue;
                 rectBuf[rcnt*4] = x; rectBuf[rcnt*4+1] = yy; rectBuf[rcnt*4+2] = z; rectBuf[rcnt*4+3] = (lower << 3) | shape | (rot << 4); rcnt++;
             }
         }
@@ -3424,7 +3449,7 @@ static void doGeodes(void) {
                     if (geodeCheck) {
                         ensureTN(); int ttx = fdiv(x, 256) * 256, ttz = fdiv(z, 256) * 256;
                         c3Raw = 1; ensureCarve3D(ttx, ttz); if (ccx0 != ttx / 4 - CCB || ccz0 != ttz / 4 - CCB) cornerReset(ttx / 4, ttz / 4);   /* 폐광은 정동보다 나중에 생기므로 빼고 봄 */
-                        int nc = noCarve, ba = bActive; noCarve = 0; bActive = 0;
+                        int nc = noCarve, ba = bActive; noCarve = 0; bActive = 0; if (jbNR + jbNJ) jdBury(ttx, ttz);   /* 고대 도시·회당·요새가 바꾼 땅 */
                         int pts = xNextIntJ(&xr, 2) + 3, bad = 0, fail = 0;
                         xNextLong(&xr); xNextLong(&xr); xNextLong(&xr);   /* 균열 크기 nextDouble(난수 2번), 균열 여부 nextFloat(1번) (GeodeFeature) */
                         for (int k = 0; k < pts; k++) {
@@ -3432,6 +3457,7 @@ static void doGeodes(void) {
                             if (jgBad(x + 4 + dx, b - 54 + dy, z + 4 + dz)) { if (bad >= 1) { fail = 1; break; } bad++; }
                             xNextIntJ(&xr, 2);
                         }
+                        if (jdBuryOn) { int q0 = 0; beard_set(&q0, 0, &q0, 0, 0); jdBuryOn = 0; }
                         noCarve = nc; bActive = ba; c3Raw = 0; c3dirty = 1;
                         if (fail) continue;
                     }
@@ -3812,20 +3838,38 @@ void surf_area(int x0, int z0, int w, int h, short *hy, unsigned char *wt) { if 
 }
 /* 자바 마을 상자용: 한 청크 안의 8x8칸. surf_area에 동굴·협곡이 판 자리와 겉 블록을 더함. wt: 0 흙·잔디 1 물 2 모래 3 돌. 2026-12-27
  * 마을 안 장식(짚더미, 나무)이 쓰는 난수 개수가 땅에 따라 달라서 필요함 */
+static const uint8_t *vilCarve(int X, int Z) {
+    static uint8_t cm[16 * 16 * 384 / 8]; static int vx = 1 << 30, vz; static uint64_t vs; static int vm;
+    if (vx != X || vz != Z || vs != G.seed || vm != G.mc) { carve_tile_into(G.seed, G.mc, X, Z, 16, NOSLICE, cm); vx = X; vz = Z; vs = G.seed; vm = G.mc; }
+    return cm;
+}
+#define CM(x, y, z) (cm[(((y) + 64) * 256 + ((z) - Z) * 16 + (x) - X) >> 3] >> ((x) - X & 7) & 1)
+/* 한 기둥의 y -64~319: 0 공기 1 돌 4 물 7 잔디 9 흙 8 모래 16 진흙(맹그로브 늪) 21 거친 흙·회백토. 절벽 밑이나 동굴 안에 놓이는 마을 장식용 (vil_area는 맨 위 땅만 봄). 2026-12-27 */
+__attribute__((export_name("vil_col"))) void vil_col(int x, int z, unsigned char *o) {
+    ensureTN(); { int tx = fdiv(x, 256) * 64, tz = fdiv(z, 256) * 64; if (ccx0 != tx - CCB || ccz0 != tz - CCB) cornerReset(tx, tz); }
+    int X = x & ~15, Z = z & ~15, nc = noCarve, d = jsDepth(x, z), run = 0, k = 1, cg = 0, wh = -999, bl = 0; double sn = jsNoise; const uint8_t *cm = vilCarve(X, Z); noCarve = 1; o[383] = 0; int ji = jiOn; jiOn = jpFrozen(x >> 4, z >> 4);
+    double u = (x & 15) / 16.0, w = (z & 15) / 16.0; int lo = (int)floor((prelimSurf(X, Z) * (1 - u) + prelimSurf(X + 16, Z) * u) * (1 - w) + (prelimSurf(X, Z + 16) * (1 - u) + prelimSurf(X + 16, Z + 16) * u) * w) + d - 8;
+    for (int y = 318; y >= -64; y--) { int b = y < -60 ? B_SOLID : jwAt(x, y, z); if (b != B_SOLID) { o[y + 64] = b == B_AIR ? 0 : 4; if (b == B_AIR) { run = 0; wh = -999; } else if (b == B_WATER && y > 59 && y < 63 && jiOn & 4 && blockAt(x, y, z) == B_SOLID) run++; else if (wh == -999) wh = y + 1; continue; }   /* 겉 두께는 공기를 만나야 다시 셈(물에서는 이어짐). 늪: 물로 바뀐 땅도 한 칸으로 셈 */
+        if (jiOn & 1 && blockAt(x, y, z) != B_SOLID) { o[y + 64] = 1; cg = 0; if (wh == -999) wh = y + 1; continue; }   /* 빙산 얼음 */
+        k = 1; run++; if (y >= lo && (run == 1 || run - 1 <= d || bl)) { int id = blockBiome(x, y, z); bl = id == badlands || id == eroded_badlands || id == wooded_badlands_plateau; k = jsMat(id, x, y, z, run, d, sn, wh); if (k == 9 && cg) k = jsMat(id, x, y, z, 1, d, sn, cg > 1 ? y + 1 : -999); }
+        if (k == 8 && y > -60 && jwAt(x, y - 1, z) != B_SOLID) k = 1;   /* 천장이면 사암 */
+        o[y + 64] = k; int g = k == 7 || cg; cg = 0;   /* 동굴이 잔디를 파내면 바로 아래 흙이 잔디가 됨 */
+        if (y > -60 && CM(x, y, z)) { int a = aquiferSubstance(x, y, z, 0.0); if (a >= 0) { o[y + 64] = a ? 4 : 0; cg = g ? 1 + (a > 0) : 0; } } }
+    noCarve = nc; jiOn = ji;
+}
+__attribute__((export_name("blk_biome"))) int blk_biome(int x, int y, int z) { return blockBiome(x, y, z); }   /* 칸 단위로 흐트러뜨린 바이옴 (나무·장식 판정) */
 void vil_area(int x0, int z0, short *hy, unsigned char *wt) {
     if (G.mc < MC_1_18 || G_ED) { surf_area(x0, z0, 8, 8, hy, wt); return; }
-    static uint8_t cm[16 * 16 * 384 / 8]; static int vx = 1 << 30, vz; static uint64_t vs; static int vm; int X = x0 & ~15, Z = z0 & ~15;
+    int X = x0 & ~15, Z = z0 & ~15; const uint8_t *cm = vilCarve(X, Z);
     surf_area(x0, z0, 8, 8, hy, wt);
-    if (vx != X || vz != Z || vs != G.seed || vm != G.mc) { carve_tile_into(G.seed, G.mc, X, Z, 16, NOSLICE, cm); vx = X; vz = Z; vs = G.seed; vm = G.mc; }
-    #define CM(x, y, z) (cm[(((y) + 64) * 256 + ((z) - Z) * 16 + (x) - X) >> 3] >> ((x) - X & 7) & 1)
     int nc = noCarve; noCarve = 1;
     for (int k = 0; k < 64; k++) { int x = x0 + (k & 7), z = z0 + (k >> 3), t = hy[k], y = t - 1; if (wt[k]) { wt[k] = 1; continue; }
         while (y > -56) { int b = blockAt(x, y, z); if (b == B_SOLID && CM(x, y, z)) { int a = aquiferSubstance(x, y, z, 0.0); b = a < 0 ? B_SOLID : a == 1 ? B_WATER : a == 2 ? B_LAVA : B_AIR; } if (b != B_AIR) { wt[k] = b == B_WATER; break; } y--; }
         hy[k] = (short)(y + 1); if (wt[k]) continue;
         int id = blockBiome(x, y, z); if (t - 1 - y > jsDepth(x, z)) wt[k] = 3; else if (id == beach || id == snowy_beach || id == desert) wt[k] = 2; else if (id == stone_shore) wt[k] = 3; }
     noCarve = nc;
-    #undef CM
 }
+#undef CM
 /* 평면도용: 범위 안 폐광들의 조각 상자. 반환 int 배열: [폐광 수, (x, z, 조각 수, (종류, x0,y0,z0,x1,y1,z1)×n)×폐광 수] */
 static int mbBuf[200000];
 int *mine_boxes(int x0, int z0, int x1, int z1) {
@@ -3868,7 +3912,7 @@ char *pieces_struct(int st, int x, int z) {
         if (st == Fortress) {
             static const char *NM[] = {"NeStart", "NeBS", "NeBCr", "NeRC", "NeSR", "NeMT", "NeCE", "NeBEF", "NeSC", "NeSCSC", "NeSCRT", "NeSCLT", "NeCCS", "NeCTB", "NeCSR"};
             int n = bedrockFortressLayout(floorDiv(x >> 4, 30), floorDiv(z >> 4, 30));
-            for (int i = 0; i < n; i++) { BNB *q = &bnb[i]; snprintf(line, sizeof line, "P|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d\n", NM[q->kind], q->x0, q->y0, q->z0, q->x1, q->y1, q->z1, q->o, q->kind, q->x0, q->y0, q->z0, q->ch); lootPut(line); }
+            for (int i = 0; i < n; i++) { BNB *q = &bnb[i]; snprintf(line, sizeof line, "P|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d\n", NM[q->kind], q->x0, q->y0, q->z0, q->x1, q->y1, q->z1, q->o, q->kind, q->x0, q->y0, q->z0, q->kind == NB_FILLER ? 0 : q->ch); lootPut(line); }
             return lootBuf;
         }
         if (st == End_City) {

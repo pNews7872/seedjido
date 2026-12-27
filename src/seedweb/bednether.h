@@ -147,7 +147,11 @@ static void bnWindow(uint64_t seed, int cx0, int cz0) {
     bnCaves(seed, cx0, cz0);
     for (int i = 0; i < BNW; i++) for (int k = 0; k < BNW; k++) for (int q = 0; q < 32768; q++) if (bnV[i][k][q] && bnW[i][k][q] == 1) bnW[i][k][q] = 0; else if (bnW[i][k][q] == 3) bnW[i][k][q] = 1;
 }
-static inline int bnBlock(int x, int y, int z) { return bnW[(x >> 4) - bnX0][(z >> 4) - bnZ0][BNI(x & 15, z & 15, y)]; }
+/* 차원문보다 먼저 놓이는 같은 청크의 요새 조각: 차원문은 자기 청크의 요새 벽돌·빈칸만 봄 (이웃 청크 요새는 아직 없음).
+ * bnF: 0 그대로, 1 벽돌, 2 빈칸. 월드 8개에서 겹친 26곳으로 확인 */
+static uint8_t bnF[32768]; static int bnFon = 0, bnFx, bnFz;
+static void bnFortChunk(uint64_t seed, int cx, int cz);
+static inline int bnBlock(int x, int y, int z) { if (bnFon && x >> 4 == bnFx && z >> 4 == bnFz) { int f = bnF[BNI(x & 15, z & 15, y)]; if (f) return f == 1; } return bnW[(x >> 4) - bnX0][(z >> 4) - bnZ0][BNI(x & 15, z & 15, y)]; }
 static int bnTop(int x, int z) {   /* 천장에서 내려와 처음 만나는 바닥 (용암은 지나감) */
     int y = 126; while (y > 0 && bnBlock(x, y, z) == 1) y--; while (y > 0 && bnBlock(x, y, z) != 1) y--; return y;
 }
@@ -172,6 +176,33 @@ static int bpShaky(const BMT *m0, int16_t D[27][27], int oo, int up, int tail, i
         if ((int32_t)(bmtNext(&m) >> 1) != res) return 1; }
     return 0;
 }
+#include "bedfort_tpl.h"
+static void bnFortChunk(uint64_t seed, int cx, int cz) {
+    bnFon = 0; int X = cx * 16, Z = cz * 16, n = 0; static BNB pc[1024];
+    for (int rx = floorDiv(cx - 9, 30); rx <= floorDiv(cx + 9, 30); rx++) for (int rz = floorDiv(cz - 9, 30); rz <= floorDiv(cz + 9, 30); rz++) {
+        int k = bedrockFortressLayout(rx, rz); if (k <= 0 ) continue;
+        for (int i = 0; i < k && n < 1024; i++) if (bnb[i].x1 >= X && bnb[i].x0 <= X + 15 && bnb[i].z1 >= Z && bnb[i].z0 <= Z + 15) pc[n++] = bnb[i];
+    }
+    if (!n) return;
+    memset(bnF, 0, sizeof bnF);
+    for (int i = 0; i < n; i++) { const BNB *p = &pc[i]; const uint16_t *d = NBT_D[p->kind]; const uint8_t *B = NBT_B + d[3];
+        uint8_t E[6][5]; if (p->kind == NB_FILLER) {   /* 다리 끝 조각: 줄마다 벽돌 길이가 난수 (월드 2,660개와 일치) */
+            BMT e; bmtSeed(&e, (uint32_t)p->ch); memset(E, 0, sizeof E);
+            for (int a = 0; a < 5; a++) for (int y = 3; y < 5; y++) E[y][a] = bmtNext(&e) % 8 + 1;
+            E[5][0] = bmtNext(&e) % 8 + 1; E[5][4] = bmtNext(&e) % 8 + 1;
+            for (int a = 0; a < 5; a++) E[2][a] = bmtNext(&e) % 5 + 1;
+            for (int a = 0; a < 5; a++) for (int y = 0; y < 2; y++) E[y][a] = bmtNext(&e) % 3 + 1; }
+        for (int x = p->x0 > X ? p->x0 : X; x <= p->x1 && x < X + 16; x++) for (int z = p->z0 > Z ? p->z0 : Z; z <= p->z1 && z < Z + 16; z++) {
+            int a, b; switch (p->o) { case 0: a = x - p->x0; b = z - p->z0; break; case 1: a = z - p->z0; b = p->x1 - x; break; case 2: a = x - p->x0; b = p->z1 - z; break; default: a = z - p->z0; b = x - p->x0; }
+            if (a < 0 || b < 0 || a >= d[0] || b >= d[2]) continue;
+            if (p->kind == NB_FILLER) { for (int y = 0; y < 6; y++) if (b < E[y][a]) bnF[BNI(x & 15, z & 15, p->y0 + y)] = 1; continue; }
+            int q = (a * d[2] + b) * (d[1] + 1); uint8_t *o = bnF + BNI(x & 15, z & 15, 0);
+#define NBC(i) (B[(i) >> 2] >> (((i) & 3) * 2) & 3)
+            for (int y = 0; y < d[1]; y++) { int c = NBC(q + 1 + y), wy = p->y0 + y; if (c && wy > 0 && wy < 127) o[wy] = c; }
+            if (NBC(q)) for (int y = p->y0 - 1; y > 1; y--) { int t = o[y] ? o[y] == 1 : bnW[cx - bnX0][cz - bnZ0][BNI(x & 15, z & 15, y)] == 1; if (t) break; o[y] = 1; }
+        } }
+    bnFon = 1; bnFx = cx; bnFz = cz;
+}
 static void bedNetherPortal(uint64_t seed, int cx, int cz, int32_t *o) {
     BMT m; bmtSeed(&m, (uint32_t)seed); uint32_t a = (bmtNext(&m) >> 1) | 1, b = (bmtNext(&m) >> 1) | 1;
     bmtSeed(&m, (a * (uint32_t)cx + b * (uint32_t)cz) ^ (uint32_t)seed);
@@ -179,7 +210,7 @@ static void bedNetherPortal(uint64_t seed, int cx, int cz, int32_t *o) {
     int sx = BRP_S[gi ? 10 + sh : sh][0], sz = BRP_S[gi ? 10 + sh : sh][1], M = 8 - (sx + sz + 2) / 4; if (M < 1) M = 1;
     int oo = bmtInt(&m, M), X = cx * 16, Z = cz * 16, C[4][2];
     for (int i = 0; i < 4; i++) { int x = i & 1 ? sx : 0, z = i & 2 ? (mi ? -sz : sz) : 0; C[i][0] = r == 0 ? x : r == 1 ? -z : r == 2 ? -x : z; C[i][1] = r == 0 ? z : r == 1 ? x : r == 2 ? -z : -x; }
-    bnWindow(seed, cx - BNW / 2, cz - BNW / 2);
+    bnWindow(seed, cx - BNW / 2, cz - BNW / 2); bnFortChunk(seed, cx, cz);
     for (; y > 15; y--) { int n = 0; for (int i = 0; i < 4; i++) n += bnBlock(X + C[i][0], y - 1, Z + C[i][1]) == 1; if (n >= 3) break; }
     int x0 = C[3][0] < 0 ? C[3][0] : 0, x1 = C[3][0] > 0 ? C[3][0] : 0, z0 = C[3][1] < 0 ? C[3][1] : 0, z1 = C[3][1] > 0 ? C[3][1] : 0;
     int mx = X + x0 + (x1 - x0 + 1) / 2, mz = Z + z0 + (z1 - z0 + 1) / 2;
@@ -196,7 +227,7 @@ static void bedNetherPortal(uint64_t seed, int cx, int cz, int32_t *o) {
     if (!pocket && y >= 32) bmtNext(&m);
     { const uint8_t *q = BRP_C[gi ? 10 + sh : sh]; int x = q[0], z = mi ? -q[2] : q[2]; o[6] = X + (r == 0 ? x : r == 1 ? -z : r == 2 ? -x : z); o[7] = y + q[1]; o[8] = Z + (r == 0 ? z : r == 1 ? x : r == 2 ? -z : -x); }
     o[0] = gi; o[1] = sh + 1; o[2] = r; o[3] = mi; o[4] = y; o[5] = (int32_t)(bmtNext(&m) >> 1);
-    o[9] = bpShaky(&m1, D, oo, pocket, !pocket && y >= 32, o[5]);
+    o[9] = bpShaky(&m1, D, oo, pocket, !pocket && y >= 32, o[5]); bnFon = 0;
 }
 /* ---------- 베드락 네더 화석 ----------
  * 게임 파일(feature_rules/soulsand_valley_fossil_surface_feature.json)의 규칙. 장식마다 씨앗 = ((m<<6)+(m>>2)+이름 해시+0x9e3779b9) ^ m, m은 청크 씨앗.
