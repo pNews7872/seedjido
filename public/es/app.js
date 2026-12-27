@@ -312,14 +312,37 @@ function bedBeard(E, x0, z0) {
   const M = J.M || (J.M = new WeakMap()), L = rig.length + jn.length; let m = M.get(E); if (!m || m.n < L) { if (m) E.free(m.p); m = { n: L + 4096, p: E.malloc((L + 4096) * 4) }; M.set(E, m); }
   const h = new Int32Array(E.memory.buffer, m.p, L); h.set(rig); h.set(jn, rig.length); E.beard_set(m.p, rig.length / 8, m.p + rig.length * 4, jn.length / 3, 0);
 }
+// 베드락 마을 건물의 지붕: 조각마다 [x, z, 맨 위 단단한 칸] (풀·잎은 빼고 셈)
+function bedRoof(J, l) {
+  const R = J.vr || (J.vr = {}); if (R[l]) return R[l];
+  const t = J.vl.T[l], [sx, , sz] = t.s, m = new Map(); let i = 0;
+  for (const q of (t.o || "").match(/\d[a-zA-Z]?/g) || []) { let n = q.length > 1 ? "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".indexOf(q[1]) + 2 : 1; if ("058".includes(q[0])) { i += n; continue; } for (; n > 0; n--, i++) m.set(i % (sx * sz), i / (sx * sz) | 0); }
+  return R[l] = [...m].map(([k, y]) => [k % sx, k / sx | 0, y]);
+}
+// 베드락 오버월드 차원문 계산: 마을이 먼저 지어지므로, 가까운 마을이 다듬은 땅과 건물 지붕을 엔진에 알려 준 뒤 계산 (월드 8개의 상자 1,077개 중 씨앗 일치 997 → 1,036)
+function bedOP(E, lo, hi, x, z) {
+  E.set_seed_dim(lo, hi, E.mc_wd(), 0); const J = GEO_J, rg = [], rf = [];
+  if (J && J.vl) {
+    const C = J.VC || (J.VC = new Map()); if (C.size > 200) C.clear(); if (!J.va) J.va = bedVillageAssembler(J.vl);
+    for (const [a, b] of bedRect(E, 5, x, z, 150)) {
+      const k = lo + ":" + hi + ":" + a + ":" + b; if (!C.has(k)) C.set(k, bedVillagePcs(E, lo, hi, a, b, J.va) || []); const P = C.get(k); if (!P.length) continue;
+      for (const v of P[0].rg || []) rg.push(v);
+      for (const p of P) { if (p.el.t === "f" || p.el.pr === "t" || p.bb[0] > x + 32 || p.bb[3] < x - 32 || p.bb[2] > z + 32 || p.bb[5] < z - 32) continue;
+        for (const [u, w, h] of bedRoof(J, p.el.l)) { const q = rotPos(u, 0, w, p.rot); rf.push(p.pos[0] + q[0], p.pos[2] + q[2], p.pos[1] + h, p.bb[4]); } }
+    }
+  }
+  const m = E.malloc((rg.length + rf.length) * 4 + 4), h = new Int32Array(E.memory.buffer, m, rg.length + rf.length); h.set(rg); h.set(rf, rg.length);
+  E.beard_set(m, rg.length / 8, m, 0, 0); E.bed_oportal_roof(m + rg.length * 4, rf.length / 4);
+  const y = E.bed_oportal(x, z); E.beard_set(0, 0, 0, 0, 0); E.bed_oportal_roof(0, 0); E.free(m); return y;
+}
 function featTile(E, tx, tz) { const on = ED && GEO_J; if (on) bedBeard(E, tx * 256, tz * 256); const n = E.features_tile(tx, tz); if (on) E.beard_set(0, 0, 0, 0, 0); return n; }
 function bedDch(E, x, z) { if (GEO_J) bedBeard(E, (x - 8) >> 8 << 8, (z - 8) >> 8 << 8); const n = E.bed_dchests(x, z); if (GEO_J) E.beard_set(0, 0, 0, 0, 0); return n; }
 // 자료 받기: 실패하면 알리고, 실패한 것은 기억하지 않아서 다음에 다시 받음
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + " " + r.status); return r.json(); });
 function keepOK(box, key, make) { if (!box[key]) { const p = box[key] = make(); p.catch(() => { if (box[key] === p) delete box[key]; }); } return box[key]; }
-const geoFiles = () => ED && verIn({ b: "26.71~" }) && jigFile(25) && jigFile(13) ? Promise.all([jigFile(25), jigFile(13)].map(q => getJSON("../jigsaw/" + q + ".json"))).then(([tc, ac]) => ({ tc, ac })).catch(() => undefined) : Promise.resolve(null);
+const geoFiles = () => ED && verIn({ b: "26.71~" }) && jigFile(25) && jigFile(13) ? Promise.all([jigFile(25), jigFile(13), jigFile(5)].map(q => getJSON("../jigsaw/" + q + ".json"))).then(([tc, ac, vl]) => ({ tc, ac, vl })).catch(() => undefined) : Promise.resolve(null);
 let geoP = null, geoV = -1;
-function geoLoad() { const v = VER.id; if (geoV !== v || !geoP) { geoV = v; const p = geoP = geoFiles(); p.then(g => { if (g === undefined && geoP === p) geoP = null; }); } return geoP.then(g => { if (VER.id === v) GEO_J = g; return g && { tc: g.tc, ac: g.ac }; }); }   // 일꾼에게는 자료만 보냄 (조립 함수는 못 보냄)
+function geoLoad() { const v = VER.id; if (geoV !== v || !geoP) { geoV = v; const p = geoP = geoFiles(); p.then(g => { if (g === undefined && geoP === p) geoP = null; }); } return geoP.then(g => { if (VER.id === v) GEO_J = g; return g && { tc: g.tc, ac: g.ac, vl: g.vl }; }); }   // 일꾼에게는 자료만 보냄 (조립 함수는 못 보냄)
 const geoSend = w => { const v = VER.id; return geoLoad().then(g => { if (VER.id === v) w.postMessage({ type: "geo", ed: ED, g }); }); };   // 일꾼에게 조각 자료 (정동을 계산하기 전에 이것부터 기다림)
 // 베드락 고대 도시: 청크 모서리 쿼트에서 Y -27(깊이는 블록 높이 그대로) 바이옴이 깊은 어둠이어야 생김 (실제 월드 231곳 전부 일치)
 function srect(E, st, x0, z0, x1, z1, cap) {
@@ -851,11 +874,10 @@ function bedRpList(lo, hi, cx, cz, R) {
   ex.set_seed_dim(lo, hi, MC, 0);
   const n = srect(ex, 11, cx - R, cz - R, cx + R, cz + R, 512), out = []; if (n <= 0) return out;
   const a = I32().slice(ex.rect_ptr() >> 2, (ex.rect_ptr() >> 2) + n * 4);
-  ex.set_seed_dim(lo, hi, ex.mc_wd(), 0);
   for (let i = 0; i < n; i++) {
     const x = a[i * 4], z = a[i * 4 + 2], d = Math.hypot(x - cx, z - cz); if (d > R) continue;
-    const y = ex.bed_oportal(x, z), o = I32().slice(ex.out_ptr() >> 2, (ex.out_ptr() >> 2) + 20); if (!o[15] || o[11] >= 99) continue;
-    out.push({ st: 11, x, z, d, f: [o[11], y, o[12], o[10] === 5 ? 4 : 0, 0], lines: bedLootFill("ruined_portal", o[5] >>> 0).map(it => "I|" + (BED_ALIAS[it.id] || it.id) + "|" + it.count + "|") });
+    const y = bedOP(ex, lo, hi, x, z), o = I32().slice(ex.out_ptr() >> 2, (ex.out_ptr() >> 2) + 20); if (!o[15] || o[11] >= 99) continue;
+    out.push({ st: 11, x, z, d, f: [o[11], y, o[12], o[10] === 5 ? 4 : 0, 0], lines: o[16] ? [] : bedLootFill("ruined_portal", o[5] >>> 0).map(it => "I|" + (BED_ALIAS[it.id] || it.id) + "|" + it.count + "|") });
   }
   ex.set_seed_dim(lo, hi, MC, 0); return out;
 }
@@ -879,7 +901,7 @@ function lootList(lo, hi, cx, cz, R) {
             : st === 5 ? raw(bedVillageChests(cfg.bjig[5], bedVillagePcs(ex, lo, hi, x, z, jigAsm.bed5), lo, ex))
             : st === 26 ? raw(bedCampRaw(ex, lo, hi, x, z, cfg.bjig[26], jigAsm.bed26, cfg.bjig[25], jigAsm.bed25))
             : st === 2 ? raw(bedJungleRaw(null, lo, hi, x, z)) : st === 7 ? raw(bedShipRaw(ex, lo, hi, x, z))
-            : st === 11 ? (ex.set_seed_dim(lo, hi, ex.mc_wd(), 0), ex.bed_oportal(x, z), [["ruined_portal", I32()[(ex.out_ptr() >> 2) + 5] >>> 0]])
+            : st === 11 ? (bedOP(ex, lo, hi, x, z), I32()[(ex.out_ptr() >> 2) + 16] ? [] : [["ruined_portal", I32()[(ex.out_ptr() >> 2) + 5] >>> 0]])
             : bedSpots(lo, st, x, z).map(([tb, qx, qz, k, sx, sz]) => [tb, bedChunkSeed(lo, sx ?? qx >> 4, sz ?? qz >> 4, k) >>> 1]);
           for (const q of sp) for (const it of q ? (BED_AT = q[2] === undefined ? -1 : q[2], bedLootFill(q[0], q[1])) : [{ id: "golden_apple", count: 1 }])
             lines.push("I|" + (BED_ALIAS[it.id + ":" + it.data] || BED_ALIAS[it.id] || it.id) + "|" + it.count + "|" + (it.ench ? "?" : ""));
@@ -1049,7 +1071,7 @@ function loop() {
   postMessage({ type: "progress", checked });
   setTimeout(loop, 0);
 }`;
-const workerURL = URL.createObjectURL(new Blob([workerSrc, "\nlet BED_LOOT = {}; const BED_ALIAS = " + JSON.stringify(BED_ALIAS) + ";\n" + "let BED_AT = -1; const BED_AC_TB = " + JSON.stringify(BED_AC_TB) + ", BED_TAG = " + JSON.stringify(BED_TAG) + ", BED_CAMP = " + JSON.stringify(BED_CAMP) + ", BED_SHIP = " + JSON.stringify(BED_SHIP) + ", BED_PLANT = " + JSON.stringify(BED_PLANT) + ", bedPosHash = " + bedPosHash + ";\n" + [bedMT, bedLootFill, bedChunkSeed, bedSpots, bedACAssembler, bedChunkLongs, bedTCChests, bedGeodeCut, bedGeoPcs, bedBeard, featTile, bedDch, bedVillageAssembler, bedPlantUse, bedVilBeard, bedVillageChests, bedVillagePcs, bedRect, bedCampRaw, bedJungleRaw, bedShipOrder, bedShipRaw, vRng, villageFix, sureLoot].join("\n") + "\n", typeof JIG_SRC === "string" ? JIG_SRC : ""], { type: "text/javascript" }));
+const workerURL = URL.createObjectURL(new Blob([workerSrc, "\nlet BED_LOOT = {}; const BED_ALIAS = " + JSON.stringify(BED_ALIAS) + ";\n" + "let BED_AT = -1; const BED_AC_TB = " + JSON.stringify(BED_AC_TB) + ", BED_TAG = " + JSON.stringify(BED_TAG) + ", BED_CAMP = " + JSON.stringify(BED_CAMP) + ", BED_SHIP = " + JSON.stringify(BED_SHIP) + ", BED_PLANT = " + JSON.stringify(BED_PLANT) + ", bedPosHash = " + bedPosHash + ";\n" + [bedMT, bedLootFill, bedChunkSeed, bedSpots, bedACAssembler, bedChunkLongs, bedTCChests, bedGeodeCut, bedGeoPcs, bedBeard, bedOP, bedRoof, featTile, bedDch, bedVillageAssembler, bedPlantUse, bedVilBeard, bedVillageChests, bedVillagePcs, bedRect, bedCampRaw, bedJungleRaw, bedShipOrder, bedShipRaw, vRng, villageFix, sureLoot].join("\n") + "\n", typeof JIG_SRC === "string" ? JIG_SRC : ""], { type: "text/javascript" }));
 
 const $ = id => document.getElementById(id);
 const fmt = n => n.toLocaleString("ko-KR");
@@ -2743,7 +2765,7 @@ function structY(hit) {
   if (st === 208) return { y: 75, note: "Fijo" };
   if (st === 209) return { y, note: "Aprox." };
   if (st === 12 && ED && lootOK(12) && hoverEx) { hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), -1); return { y: hoverEx.bed_nportal(x, z), note: "Base del portal" }; }
-  if (st === 11 && ED && lootOK(11) && hoverEx) { hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0); return { y: hoverEx.bed_oportal(x, z), note: "Base del portal" }; }
+  if (st === 11 && ED && lootOK(11) && hoverEx) { return { y: bedOP(hoverEx, mapState.lo, mapState.hi, x, z), note: "Base del portal" }; }
   if (st === 11 && ED) return { y: null, note: "No calculado" };
   if (st === 12) return { y: null, note: "No calculado" };
   if (y !== undefined && y !== NOY) return { y, note: st === 18 || st === 102 || st === 15 || st === 100 ? "Aprox." : "Aprox." };
@@ -2834,7 +2856,7 @@ function featTxt(hit) {
     const f = hit.flag, env = ["Mediana", "Desierto", "Jungla", "Pantano", "Montañas", "Océano", "Nether"][f & 15];
     const kind = (f & 32) ? `Portal gigante (forma ${f >> 8})` : `Tamaño normal (forma ${f >> 8})`;
     const where = (f & 16) ? ((f & 15) === 4 ? "Dentro de una montaña" : "Enterrado bajo tierra") : (f & 15) === 5 ? "Fondo del océano" : (f & 15) === 6 ? "Nether" : "En la superficie";
-    const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">Casi seguro</span><br><span class="d">Portales en ruinas del Nether en Bedrock: posición, forma y altura coincidieron en los 59 de mundos reales. El contenido de los cofres coincidió en 55 de 59. Puede variar si se superpone un bastión o si el terreno cercano es irregular.</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">Casi seguro</span><br><span class="d">Portales en ruinas del Overworld en Bedrock: posición y forma coincidieron en los 359 de mundos reales, la altura en 349 y el contenido de los cofres en 350. Junto a cuevas o agua puede variar en raras ocasiones.</span>` : ED ? `<br><span class="d">Bedrock: el tamaño y si está enterrado coincidieron con 4 portales en ruinas de un mundo real. Los números de forma solo se comprobaron en portales del Nether.</span>` : verIn("26.3~") ? `<br><span class="conf sure">Casi seguro</span><br><span class="d">Tamaño, forma, tipo y si está enterrado coincidieron con 98 portales en ruinas de un mundo real.</span>`
+    const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">Casi seguro</span><br><span class="d">Portales en ruinas del Nether en Bedrock: en mundos de 26.71 coincidió la posición en 1.079 de 1.080 y la altura en 1.075. El contenido coincidió en 738 de 752 cofres sin aviso de posible error y en 299 de 327 con aviso. El aviso aparece donde el terreno cercano es irregular.</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">Casi seguro</span><br><span class="d">Portales en ruinas del Overworld en Bedrock: en mundos de 26.71 coincidió la posición en 1.077 de 1.078 y la altura en 1.041. El contenido coincidió en 780 de 789 cofres sin aviso de posible error y en 256 de 288 con aviso. El aviso aparece donde el terreno cercano es irregular.</span>` : ED ? `<br><span class="d">Bedrock: el tamaño y si está enterrado coincidieron con 4 portales en ruinas de un mundo real. Los números de forma solo se comprobaron en portales del Nether.</span>` : verIn("26.3~") ? `<br><span class="conf sure">Casi seguro</span><br><span class="d">Tamaño, forma, tipo y si está enterrado coincidieron con 98 portales en ruinas de un mundo real.</span>`
       : MCV === 19 ? `<br><span class="conf sure">Casi seguro</span><br><span class="d">Forma, rotación y altura coincidieron con 8 portales en ruinas de un mundo 1.16.1 real.</span>` : "";
     return `<br><span class="d">${kind} · ${env} · ${where}</span>${conf}`;
   }
@@ -3596,15 +3618,15 @@ function bedLootChests(st, x, z) {
     list = []; for (let i = 0; i < n; i++) list.push(["simple_dungeon", a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3] >>> 0]);
   }
   if (st === 11 && hoverEx) {   // 오버월드의 폐허가 된 차원문 (월드 상자 359개: 자리 모두, 높이 349개, 씨앗 350개 일치)
-    hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0); hoverEx.bed_oportal(x, z);
-    const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 9); list = [["ruined_portal", a[6], a[7], a[8], a[5] >>> 0]];
+    bedOP(hoverEx, mapState.lo, mapState.hi, x, z);
+    const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 17); list = [["ruined_portal", a[6], a[7], a[8], a[5] >>> 0, -1, a[16]]];
   }
   if (st === 12 && hoverEx) {   // 네더의 폐허가 된 차원문: 네더 지형까지 계산해서 상자 자리·씨앗을 받음 (월드 상자 59개: 자리·높이 모두, 씨앗 55개 일치)
     hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), -1); hoverEx.bed_nportal(x, z);
-    const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 9); list = [["ruined_portal", a[6], a[7], a[8], a[5] >>> 0]];
+    const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 10); list = [["ruined_portal", a[6], a[7], a[8], a[5] >>> 0, -1, a[9]]];
   }
   if (st === 27 || st === 18 || st === 21 || st === 121) list = bedPieceChests(st, structPieces(st, x, z), mapState.lo);
-  return list.map(bedChest);
+  return list.map(q => { const c = bedChest(q); if (q[6]) c.u = true; return c; });
 }
 function bedChest([tb, cx, cy, cz, seed]) {
     const c = { t: tb.includes("/") ? tb : "chests/" + tb, x: cx, z: cz, items: new Map(), rar: new Map() }; if (cy !== undefined) c.y = cy;
@@ -3685,7 +3707,7 @@ async function lootChests(st, x, z) {
   if (typeof ED !== "undefined" && ED) {
     if (st === 26) return lootOK(26) ? bedCampChests(x, z) : [];
     if (st === 2 || st === 7) return !lootOK(st) ? [] : (st === 2 ? bedJungleRaw : bedShipRaw)(hoverEx, mapState.lo, mapState.hi, x, z).map(bedChestRaw);
-    if (st === 201) await geoLoad();   // 회당·고대 도시 자료가 있어야 던전 둘레 땅이 맞음
+    if (st === 201 || st === 11) await geoLoad();   // 회당·고대 도시 자료가 있어야 던전 둘레 땅이 맞음
     if (st !== 25 && st !== 13 && st !== 5 && st !== 19) return bedLootChests(st, x, z);
     const pcs = await planPieces(st, x, z), out = a => Object.assign(a, { pcs }); if (!lootOK(st)) return out([]);   // 조각은 결과에 붙여서 넘김 (다른 계산과 섞이지 않게)
     if (st === 5) return out(bedVillageChests((await jigsawData(jigFile(5))).d, pcs, mapState.lo, hoverEx).map(bedChestRaw));
@@ -4564,7 +4586,7 @@ function rpNeedTxt(r) { return r.need >= 99 ? "El marco se cayó y hay que recon
 // 베드락: 우는 흑요석이 되는 자리까지 엔진이 계산 (bed_oportal의 11 필요한 개수, 12 우는 흑요석, 15 확실한지)
 function bedRpTxt(hit) {
   if (hit.st !== 11 || !can("etc", "srPortal") || !hoverEx || mapState.dim !== 0) return "";
-  hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0); hoverEx.bed_oportal(hit.x, hit.z);
+  bedOP(hoverEx, mapState.lo, mapState.hi, hit.x, hit.z);
   const o = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 20), need = o[11];
   return `<br><b>Marco: ${rpNeedTxt({ need, cry: o[12] })}</b>${need < 99 && !o[15] ? '<br><span class="d">Es un valor aproximado: puede cambiar según si el suelo que toca el portal es de piedra o de tierra</span>' : ""}`;
 }
@@ -4585,10 +4607,10 @@ function edNote(st, hit) {
   if (st === 209) return '<br><span class="d">En Bedrock, la posición de los portales exteriores suele coincidir a menos de 10 bloques (10 de 11 portales del mundo). A veces puede desviarse unos 30 bloques.</span>';
   if (st === 5) return '<br><span class="d">Lugar y tipo de aldea en Bedrock: coincidieron con los tipos de cofre de las casas de las 28 aldeas en mundos reales · Si está abandonada también coincidió con las 58 aldeas (19 abandonadas)' + (planOK(5) ? (hit && hit.flag & 8 ? " · Los planos de aldeas abandonadas coincidieron en las 14 aldeas y en las 197 casas" : " · Los planos coincidieron en las 74 aldeas y en las 1.053 casas de 3 semillas nuevas") : "") + (lootOK(5) ? " · Cofres de aldea: los 184 de mundos reales coinciden en posición, y 172 de los 174 con contenido calculado coinciden" : "") + '</span>';
   if (st === 4) return '<br><span class="conf likely">Probable</span><br><span class="d">Sótanos de iglú en Bedrock: coincidieron los 11 iglús de un mundo real</span>';
-  if (st === 17) return (verIn({ b: "26.71~" }) ? '<br><span class="conf sure">Casi seguro</span>' : '<br><span class="conf likely">Probable</span>') + '<br><span class="d">Geodas en Bedrock: en mundos de la 26.71 con 22 semillas, existen de verdad 1182 de las 1205 mostradas (98%) y se encuentran 1182 de las 1183 geodas reales. Se quitan los sitios que el juego omite por cuevas o agua, o por coincidir con una mina abandonada, cámaras de desafío o una ciudad antigua. Dentro de cuevas de hielo puede fallar.</span>';
-  if (st === 201) return '<br><span class="conf likely">Probable</span><br><span class="d">Comparado con 28 mundos de Bedrock 26.71, existía el 96% de las mazmorras mostradas y se encontró el 91% de las reales.</span>';
-  if (st === 20) return '<br><span class="conf likely">Probable</span><br><span class="d">Fósiles del Nether en Bedrock: el 89% de los puntos marcados son reales y se encuentra el 98% de los fósiles reales (comprobado con 171 fósiles de mundos 26.71). Junto a un bastión en ruinas o una fortaleza del Nether pueden faltar.</span>';
-  if (st === 202 || st === 203) return '<br><span class="conf sure">Casi seguro</span><br><span class="d">Bedrock: coincidieron los 26 lagos de lava de un mundo real</span>';
+  if (st === 17) return (verIn({ b: "26.71~" }) ? '<br><span class="conf sure">Casi seguro</span>' : '<br><span class="conf likely">Probable</span>') + '<br><span class="d">Geodas en Bedrock: en mundos de la 26.71 con 8 semillas, existen de verdad 1692 de las 1697 mostradas (99,7%) y se encuentran 1691 de las 1692 geodas reales. Se quitan los sitios que el juego omite por cuevas o agua, o por coincidir con una mina abandonada, cámaras de desafío o una ciudad antigua. Dentro de cuevas de hielo puede fallar.</span>';
+  if (st === 201) return '<br><span class="conf likely">Probable</span><br><span class="d">Comparado con 8 mundos de Bedrock 26.71, existía el 94% de las mazmorras mostradas y se encontró el 94% de las reales.</span>';
+  if (st === 20) return '<br><span class="conf likely">Probable</span><br><span class="d">Fósiles del Nether en Bedrock: el 94% de los puntos marcados son reales y se encuentra el 97% de los fósiles reales (comprobado con 1.783 fósiles de mundos 26.71). Junto a un bastión en ruinas o una fortaleza del Nether pueden faltar.</span>';
+  if (st === 202 || st === 203) return hit && hit.flag & 16 ? '<br><span class="conf likely">Probable</span><br><span class="d">Puede faltar por culpa de un árbol: en mundos de la 26.71 solo existían 61 de 80 lugares así (76%). Si antes crece un árbol en el chunk vecino, el lago no se forma.</span>' : '<br><span class="conf sure">Casi seguro</span><br><span class="d">Lagos de lava en Bedrock: en 16 mundos de la 26.71 existen 974 de los 1.012 mostrados (96%). Sin contar los lugares que pueden bloquear los árboles, es el 98%.</span>';
   if (st === 204) return '<br><span class="conf likely">Probable</span><br><span class="d">La excavación de cuevas y barrancos en Bedrock coincide en un 96–98% con el espacio vacío subterráneo de un mundo real</span>';
   if (st === 207) return '<br><span class="d">Orden y posición de los pilares comprobados con un End de Bedrock.</span>';
   if (st === 200) return '<br><span class="d">Entradas de cueva en Bedrock: calcula cuevas de ruido más excavadores y barrancos al estilo Bedrock (comprobado con un mundo: coincide el 98% del espacio vacío subterráneo).</span>';
@@ -4784,8 +4806,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.0";
+const SITE_VER = "1.47.1";
 const CHANGELOG = [
+  ["1.47.1", "2026-12-27", ["Más precisión en los cofres y la altura de los portales en ruinas de Bedrock 26.71: ahora se calculan el terreno y los edificios de las aldeas cercanas (de 1.077 en 8 mundos, el contenido coincidió en 997 → 1.036 y la altura en 977 → 1.041)", "Los cofres de portales en ruinas de Bedrock cuyo contenido puede variar por el terreno ahora llevan un aviso y se excluyen del buscador de semillas", "Al pulsar un lago de lava en Bedrock 26.71 ahora se indica si los árboles de un chunk vecino pueden haber impedido que se forme (61 de 80 de estos lugares existen de verdad, frente a 811 de los otros 830)", "Actualizadas las notas sobre geodas de amatista, mazmorras y fósiles del Nether de Bedrock con los últimos resultados"]],
   ["1.47.0", "2026-12-27", ["Los iconos de entradas de cuevas muestran ahora un corte del subsuelo (tamaño de la entrada, tamaño de la cavidad, inundación y tipo de cueva por separado)", "Añadidas las entradas de cuevas inundadas en Java y Bedrock, y corregidas las entradas en los bordes de las zonas del mapa que salían divididas o cortadas", "El tamaño de la entrada depende solo del área (mediana desde 160 bloques², grande desde 640; también en las entradas grandes del buscador de semillas)", "Cambiados los iconos de los pilares de obsidiana, el portal de salida, los portales del End y la plataforma de obsidiana para que coincidan con su forma en el juego", "El portal de salida se muestra abierto al activar los portales del dragón", "La isla central del End se muestra como un solo icono al alejar el mapa", "Cambiado el tamaño predeterminado de los iconos", "Corregido: posiciones enlazadas de los portales del dragón erróneas o ausentes en Java 1.18 y posteriores (coinciden 2.395 de 2.400 en 120 semillas; antes, 2.147)", "Mejorado el contenido de los cofres de aldeas y fortalezas de Java (aldeas 98,4% → 98,9%, fortalezas 97,4% → 97,6%)", "Corregido: en Bedrock se mostraban fósiles que no existen o a otra altura (coinciden 768 de 814 mostrados y se muestran 798 de 807 reales)", "Corregido: en Bedrock se mostraban pozos del desierto donde no los hay, como bajo el agua o sobre cuevas (pozos mostrados que existen: 73% → 97%)", "Corregido: el mapa no terminaba de dibujarse si había una entrada de cuevas heladas a la vista", "Registro de precisión: añadidas nuevas comprobaciones de fósiles, pozos del desierto, lagos de lava y minas abandonadas de Bedrock"]],
   ["1.46.6", "2026-12-27", ["Corregido: el buscador omitía algunas semillas válidas al buscar en orden numérico", "Corregido: la página se congelaba al abrir un enlace compartido con coordenadas demasiado grandes", "Corregido: en las versiones no coreanas no se podía buscar por objetos de cofres en Java 26.4", "Corregido: al cambiar de versión durante la búsqueda, se seguía buscando con la versión anterior", "Corregido: al abrir varios planos seguidos aparecía otra estructura", "Corregido: si los datos no se descargaban una vez, seguían fallando hasta recargar la página"]],
   ["1.46.5", "2026-12-27", ["Corregido: en Bedrock 26.71 se mostraban en las cuevas heladas geodas de amatista que no existen (en zonas elegidas al azar coinciden 1.692 de 1.697 mostradas; antes, 1.694 de 1.732)", "Registro de precisión: añadidas nuevas comprobaciones de geodas de amatista, minas abandonadas y lagos de lava de Bedrock"]],

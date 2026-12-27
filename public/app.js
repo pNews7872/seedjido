@@ -312,14 +312,37 @@ function bedBeard(E, x0, z0) {
   const M = J.M || (J.M = new WeakMap()), L = rig.length + jn.length; let m = M.get(E); if (!m || m.n < L) { if (m) E.free(m.p); m = { n: L + 4096, p: E.malloc((L + 4096) * 4) }; M.set(E, m); }
   const h = new Int32Array(E.memory.buffer, m.p, L); h.set(rig); h.set(jn, rig.length); E.beard_set(m.p, rig.length / 8, m.p + rig.length * 4, jn.length / 3, 0);
 }
+// 베드락 마을 건물의 지붕: 조각마다 [x, z, 맨 위 단단한 칸] (풀·잎은 빼고 셈)
+function bedRoof(J, l) {
+  const R = J.vr || (J.vr = {}); if (R[l]) return R[l];
+  const t = J.vl.T[l], [sx, , sz] = t.s, m = new Map(); let i = 0;
+  for (const q of (t.o || "").match(/\d[a-zA-Z]?/g) || []) { let n = q.length > 1 ? "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".indexOf(q[1]) + 2 : 1; if ("058".includes(q[0])) { i += n; continue; } for (; n > 0; n--, i++) m.set(i % (sx * sz), i / (sx * sz) | 0); }
+  return R[l] = [...m].map(([k, y]) => [k % sx, k / sx | 0, y]);
+}
+// 베드락 오버월드 차원문 계산: 마을이 먼저 지어지므로, 가까운 마을이 다듬은 땅과 건물 지붕을 엔진에 알려 준 뒤 계산 (월드 8개의 상자 1,077개 중 씨앗 일치 997 → 1,036)
+function bedOP(E, lo, hi, x, z) {
+  E.set_seed_dim(lo, hi, E.mc_wd(), 0); const J = GEO_J, rg = [], rf = [];
+  if (J && J.vl) {
+    const C = J.VC || (J.VC = new Map()); if (C.size > 200) C.clear(); if (!J.va) J.va = bedVillageAssembler(J.vl);
+    for (const [a, b] of bedRect(E, 5, x, z, 150)) {
+      const k = lo + ":" + hi + ":" + a + ":" + b; if (!C.has(k)) C.set(k, bedVillagePcs(E, lo, hi, a, b, J.va) || []); const P = C.get(k); if (!P.length) continue;
+      for (const v of P[0].rg || []) rg.push(v);
+      for (const p of P) { if (p.el.t === "f" || p.el.pr === "t" || p.bb[0] > x + 32 || p.bb[3] < x - 32 || p.bb[2] > z + 32 || p.bb[5] < z - 32) continue;
+        for (const [u, w, h] of bedRoof(J, p.el.l)) { const q = rotPos(u, 0, w, p.rot); rf.push(p.pos[0] + q[0], p.pos[2] + q[2], p.pos[1] + h, p.bb[4]); } }
+    }
+  }
+  const m = E.malloc((rg.length + rf.length) * 4 + 4), h = new Int32Array(E.memory.buffer, m, rg.length + rf.length); h.set(rg); h.set(rf, rg.length);
+  E.beard_set(m, rg.length / 8, m, 0, 0); E.bed_oportal_roof(m + rg.length * 4, rf.length / 4);
+  const y = E.bed_oportal(x, z); E.beard_set(0, 0, 0, 0, 0); E.bed_oportal_roof(0, 0); E.free(m); return y;
+}
 function featTile(E, tx, tz) { const on = ED && GEO_J; if (on) bedBeard(E, tx * 256, tz * 256); const n = E.features_tile(tx, tz); if (on) E.beard_set(0, 0, 0, 0, 0); return n; }
 function bedDch(E, x, z) { if (GEO_J) bedBeard(E, (x - 8) >> 8 << 8, (z - 8) >> 8 << 8); const n = E.bed_dchests(x, z); if (GEO_J) E.beard_set(0, 0, 0, 0, 0); return n; }
 // 자료 받기: 실패하면 알리고, 실패한 것은 기억하지 않아서 다음에 다시 받음
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + " " + r.status); return r.json(); });
 function keepOK(box, key, make) { if (!box[key]) { const p = box[key] = make(); p.catch(() => { if (box[key] === p) delete box[key]; }); } return box[key]; }
-const geoFiles = () => ED && verIn({ b: "26.71~" }) && jigFile(25) && jigFile(13) ? Promise.all([jigFile(25), jigFile(13)].map(q => getJSON("jigsaw/" + q + ".json"))).then(([tc, ac]) => ({ tc, ac })).catch(() => undefined) : Promise.resolve(null);
+const geoFiles = () => ED && verIn({ b: "26.71~" }) && jigFile(25) && jigFile(13) ? Promise.all([jigFile(25), jigFile(13), jigFile(5)].map(q => getJSON("jigsaw/" + q + ".json"))).then(([tc, ac, vl]) => ({ tc, ac, vl })).catch(() => undefined) : Promise.resolve(null);
 let geoP = null, geoV = -1;
-function geoLoad() { const v = VER.id; if (geoV !== v || !geoP) { geoV = v; const p = geoP = geoFiles(); p.then(g => { if (g === undefined && geoP === p) geoP = null; }); } return geoP.then(g => { if (VER.id === v) GEO_J = g; return g && { tc: g.tc, ac: g.ac }; }); }   // 일꾼에게는 자료만 보냄 (조립 함수는 못 보냄)
+function geoLoad() { const v = VER.id; if (geoV !== v || !geoP) { geoV = v; const p = geoP = geoFiles(); p.then(g => { if (g === undefined && geoP === p) geoP = null; }); } return geoP.then(g => { if (VER.id === v) GEO_J = g; return g && { tc: g.tc, ac: g.ac, vl: g.vl }; }); }   // 일꾼에게는 자료만 보냄 (조립 함수는 못 보냄)
 const geoSend = w => { const v = VER.id; return geoLoad().then(g => { if (VER.id === v) w.postMessage({ type: "geo", ed: ED, g }); }); };   // 일꾼에게 조각 자료 (정동을 계산하기 전에 이것부터 기다림)
 // 베드락 고대 도시: 청크 모서리 쿼트에서 Y -27(깊이는 블록 높이 그대로) 바이옴이 깊은 어둠이어야 생김 (실제 월드 231곳 전부 일치)
 function srect(E, st, x0, z0, x1, z1, cap) {
@@ -851,11 +874,10 @@ function bedRpList(lo, hi, cx, cz, R) {
   ex.set_seed_dim(lo, hi, MC, 0);
   const n = srect(ex, 11, cx - R, cz - R, cx + R, cz + R, 512), out = []; if (n <= 0) return out;
   const a = I32().slice(ex.rect_ptr() >> 2, (ex.rect_ptr() >> 2) + n * 4);
-  ex.set_seed_dim(lo, hi, ex.mc_wd(), 0);
   for (let i = 0; i < n; i++) {
     const x = a[i * 4], z = a[i * 4 + 2], d = Math.hypot(x - cx, z - cz); if (d > R) continue;
-    const y = ex.bed_oportal(x, z), o = I32().slice(ex.out_ptr() >> 2, (ex.out_ptr() >> 2) + 20); if (!o[15] || o[11] >= 99) continue;
-    out.push({ st: 11, x, z, d, f: [o[11], y, o[12], o[10] === 5 ? 4 : 0, 0], lines: bedLootFill("ruined_portal", o[5] >>> 0).map(it => "I|" + (BED_ALIAS[it.id] || it.id) + "|" + it.count + "|") });
+    const y = bedOP(ex, lo, hi, x, z), o = I32().slice(ex.out_ptr() >> 2, (ex.out_ptr() >> 2) + 20); if (!o[15] || o[11] >= 99) continue;
+    out.push({ st: 11, x, z, d, f: [o[11], y, o[12], o[10] === 5 ? 4 : 0, 0], lines: o[16] ? [] : bedLootFill("ruined_portal", o[5] >>> 0).map(it => "I|" + (BED_ALIAS[it.id] || it.id) + "|" + it.count + "|") });
   }
   ex.set_seed_dim(lo, hi, MC, 0); return out;
 }
@@ -879,7 +901,7 @@ function lootList(lo, hi, cx, cz, R) {
             : st === 5 ? raw(bedVillageChests(cfg.bjig[5], bedVillagePcs(ex, lo, hi, x, z, jigAsm.bed5), lo, ex))
             : st === 26 ? raw(bedCampRaw(ex, lo, hi, x, z, cfg.bjig[26], jigAsm.bed26, cfg.bjig[25], jigAsm.bed25))
             : st === 2 ? raw(bedJungleRaw(null, lo, hi, x, z)) : st === 7 ? raw(bedShipRaw(ex, lo, hi, x, z))
-            : st === 11 ? (ex.set_seed_dim(lo, hi, ex.mc_wd(), 0), ex.bed_oportal(x, z), [["ruined_portal", I32()[(ex.out_ptr() >> 2) + 5] >>> 0]])
+            : st === 11 ? (bedOP(ex, lo, hi, x, z), I32()[(ex.out_ptr() >> 2) + 16] ? [] : [["ruined_portal", I32()[(ex.out_ptr() >> 2) + 5] >>> 0]])
             : bedSpots(lo, st, x, z).map(([tb, qx, qz, k, sx, sz]) => [tb, bedChunkSeed(lo, sx ?? qx >> 4, sz ?? qz >> 4, k) >>> 1]);
           for (const q of sp) for (const it of q ? (BED_AT = q[2] === undefined ? -1 : q[2], bedLootFill(q[0], q[1])) : [{ id: "golden_apple", count: 1 }])
             lines.push("I|" + (BED_ALIAS[it.id + ":" + it.data] || BED_ALIAS[it.id] || it.id) + "|" + it.count + "|" + (it.ench ? "?" : ""));
@@ -1049,7 +1071,7 @@ function loop() {
   postMessage({ type: "progress", checked });
   setTimeout(loop, 0);
 }`;
-const workerURL = URL.createObjectURL(new Blob([workerSrc, "\nlet BED_LOOT = {}; const BED_ALIAS = " + JSON.stringify(BED_ALIAS) + ";\n" + "let BED_AT = -1; const BED_AC_TB = " + JSON.stringify(BED_AC_TB) + ", BED_TAG = " + JSON.stringify(BED_TAG) + ", BED_CAMP = " + JSON.stringify(BED_CAMP) + ", BED_SHIP = " + JSON.stringify(BED_SHIP) + ", BED_PLANT = " + JSON.stringify(BED_PLANT) + ", bedPosHash = " + bedPosHash + ";\n" + [bedMT, bedLootFill, bedChunkSeed, bedSpots, bedACAssembler, bedChunkLongs, bedTCChests, bedGeodeCut, bedGeoPcs, bedBeard, featTile, bedDch, bedVillageAssembler, bedPlantUse, bedVilBeard, bedVillageChests, bedVillagePcs, bedRect, bedCampRaw, bedJungleRaw, bedShipOrder, bedShipRaw, vRng, villageFix, sureLoot].join("\n") + "\n", typeof JIG_SRC === "string" ? JIG_SRC : ""], { type: "text/javascript" }));
+const workerURL = URL.createObjectURL(new Blob([workerSrc, "\nlet BED_LOOT = {}; const BED_ALIAS = " + JSON.stringify(BED_ALIAS) + ";\n" + "let BED_AT = -1; const BED_AC_TB = " + JSON.stringify(BED_AC_TB) + ", BED_TAG = " + JSON.stringify(BED_TAG) + ", BED_CAMP = " + JSON.stringify(BED_CAMP) + ", BED_SHIP = " + JSON.stringify(BED_SHIP) + ", BED_PLANT = " + JSON.stringify(BED_PLANT) + ", bedPosHash = " + bedPosHash + ";\n" + [bedMT, bedLootFill, bedChunkSeed, bedSpots, bedACAssembler, bedChunkLongs, bedTCChests, bedGeodeCut, bedGeoPcs, bedBeard, bedOP, bedRoof, featTile, bedDch, bedVillageAssembler, bedPlantUse, bedVilBeard, bedVillageChests, bedVillagePcs, bedRect, bedCampRaw, bedJungleRaw, bedShipOrder, bedShipRaw, vRng, villageFix, sureLoot].join("\n") + "\n", typeof JIG_SRC === "string" ? JIG_SRC : ""], { type: "text/javascript" }));
 
 const $ = id => document.getElementById(id);
 const fmt = n => n.toLocaleString("ko-KR");
@@ -2743,7 +2765,7 @@ function structY(hit) {
   if (st === 208) return { y: 75, note: "고정" };
   if (st === 209) return { y, note: "근사" };
   if (st === 12 && ED && lootOK(12) && hoverEx) { hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), -1); return { y: hoverEx.bed_nportal(x, z), note: "차원문 밑바닥" }; }
-  if (st === 11 && ED && lootOK(11) && hoverEx) { hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0); return { y: hoverEx.bed_oportal(x, z), note: "차원문 밑바닥" }; }
+  if (st === 11 && ED && lootOK(11) && hoverEx) { return { y: bedOP(hoverEx, mapState.lo, mapState.hi, x, z), note: "차원문 밑바닥" }; }
   if (st === 11 && ED) return { y: null, note: "계산 안 됨" };
   if (st === 12) return { y: null, note: "계산 안 됨" };
   if (y !== undefined && y !== NOY) return { y, note: st === 18 || st === 102 || st === 15 || st === 100 ? "근사" : "근사" };
@@ -2834,7 +2856,7 @@ function featTxt(hit) {
     const f = hit.flag, env = ["보통", "사막", "정글", "늪", "산", "바다", "네더"][f & 15];
     const kind = (f & 32) ? `거대 차원문 (${f >> 8}번 모양)` : `보통 크기 (${f >> 8}번 모양)`;
     const where = (f & 16) ? ((f & 15) === 4 ? "산속" : "땅속에 묻힘") : (f & 15) === 5 ? "바다 밑바닥" : (f & 15) === 6 ? "네더" : "땅 위";
-    const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 네더의 폐허 차원문: 실제 월드 59개와 자리·모양·높이가 모두 맞았어요. 상자 내용물은 59개 중 55개가 맞아요. 보루와 겹치거나 주변 땅이 울퉁불퉁한 곳은 다를 수 있어요.</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 오버월드의 폐허 차원문: 실제 월드 359개와 자리·모양이 모두 맞았고, 높이는 349개, 상자 내용물은 350개가 맞았어요. 동굴이나 물가 옆에서는 드물게 다를 수 있어요.</span>` : ED ? `<br><span class="d">베드락: 실제 월드의 폐허 차원문 4개와 크기·묻힘 여부가 맞았어요. 모양 번호는 네더에 있는 차원문만 대조했어요.</span>` : verIn("26.3~") ? `<br><span class="conf sure">거의 확실</span><br><span class="d">실제 월드의 폐허 차원문 98개와 크기·모양·종류·묻힘 여부까지 모두 맞았어요.</span>`
+    const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 네더의 폐허 차원문: 26.71 월드 1,080곳 중 1,079곳의 자리와 1,075곳의 높이가 맞았어요. 상자 내용물은 '틀릴 수 있음' 표시가 없는 752개 중 738개, 표시가 있는 327개 중 299개가 맞았어요. 둘레 땅이 울퉁불퉁한 곳에 표시해요.</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 오버월드의 폐허 차원문: 26.71 월드 1,078곳 중 1,077곳의 자리와 1,041곳의 높이가 맞았어요. 상자 내용물은 '틀릴 수 있음' 표시가 없는 789개 중 780개, 표시가 있는 288개 중 256개가 맞았어요. 둘레 땅이 울퉁불퉁한 곳에 표시해요.</span>` : ED ? `<br><span class="d">베드락: 실제 월드의 폐허 차원문 4개와 크기·묻힘 여부가 맞았어요. 모양 번호는 네더에 있는 차원문만 대조했어요.</span>` : verIn("26.3~") ? `<br><span class="conf sure">거의 확실</span><br><span class="d">실제 월드의 폐허 차원문 98개와 크기·모양·종류·묻힘 여부까지 모두 맞았어요.</span>`
       : MCV === 19 ? `<br><span class="conf sure">거의 확실</span><br><span class="d">1.16.1 실제 월드의 폐허 차원문 8개와 모양·회전·높이까지 맞았어요.</span>` : "";
     return `<br><span class="d">${kind} · ${env}형 · ${where}</span>${conf}`;
   }
@@ -3596,15 +3618,15 @@ function bedLootChests(st, x, z) {
     list = []; for (let i = 0; i < n; i++) list.push(["simple_dungeon", a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3] >>> 0]);
   }
   if (st === 11 && hoverEx) {   // 오버월드의 폐허가 된 차원문 (월드 상자 359개: 자리 모두, 높이 349개, 씨앗 350개 일치)
-    hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0); hoverEx.bed_oportal(x, z);
-    const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 9); list = [["ruined_portal", a[6], a[7], a[8], a[5] >>> 0]];
+    bedOP(hoverEx, mapState.lo, mapState.hi, x, z);
+    const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 17); list = [["ruined_portal", a[6], a[7], a[8], a[5] >>> 0, -1, a[16]]];
   }
   if (st === 12 && hoverEx) {   // 네더의 폐허가 된 차원문: 네더 지형까지 계산해서 상자 자리·씨앗을 받음 (월드 상자 59개: 자리·높이 모두, 씨앗 55개 일치)
     hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), -1); hoverEx.bed_nportal(x, z);
-    const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 9); list = [["ruined_portal", a[6], a[7], a[8], a[5] >>> 0]];
+    const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 10); list = [["ruined_portal", a[6], a[7], a[8], a[5] >>> 0, -1, a[9]]];
   }
   if (st === 27 || st === 18 || st === 21 || st === 121) list = bedPieceChests(st, structPieces(st, x, z), mapState.lo);
-  return list.map(bedChest);
+  return list.map(q => { const c = bedChest(q); if (q[6]) c.u = true; return c; });
 }
 function bedChest([tb, cx, cy, cz, seed]) {
     const c = { t: tb.includes("/") ? tb : "chests/" + tb, x: cx, z: cz, items: new Map(), rar: new Map() }; if (cy !== undefined) c.y = cy;
@@ -3685,7 +3707,7 @@ async function lootChests(st, x, z) {
   if (typeof ED !== "undefined" && ED) {
     if (st === 26) return lootOK(26) ? bedCampChests(x, z) : [];
     if (st === 2 || st === 7) return !lootOK(st) ? [] : (st === 2 ? bedJungleRaw : bedShipRaw)(hoverEx, mapState.lo, mapState.hi, x, z).map(bedChestRaw);
-    if (st === 201) await geoLoad();   // 회당·고대 도시 자료가 있어야 던전 둘레 땅이 맞음
+    if (st === 201 || st === 11) await geoLoad();   // 회당·고대 도시 자료가 있어야 던전 둘레 땅이 맞음
     if (st !== 25 && st !== 13 && st !== 5 && st !== 19) return bedLootChests(st, x, z);
     const pcs = await planPieces(st, x, z), out = a => Object.assign(a, { pcs }); if (!lootOK(st)) return out([]);   // 조각은 결과에 붙여서 넘김 (다른 계산과 섞이지 않게)
     if (st === 5) return out(bedVillageChests((await jigsawData(jigFile(5))).d, pcs, mapState.lo, hoverEx).map(bedChestRaw));
@@ -4564,7 +4586,7 @@ function rpNeedTxt(r) { return r.need >= 99 ? "쓰러진 틀이라 새로 쌓아
 // 베드락: 우는 흑요석이 되는 자리까지 엔진이 계산 (bed_oportal의 11 필요한 개수, 12 우는 흑요석, 15 확실한지)
 function bedRpTxt(hit) {
   if (hit.st !== 11 || !can("etc", "srPortal") || !hoverEx || mapState.dim !== 0) return "";
-  hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0); hoverEx.bed_oportal(hit.x, hit.z);
+  bedOP(hoverEx, mapState.lo, mapState.hi, hit.x, hit.z);
   const o = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 20), need = o[11];
   return `<br><b>틀: ${rpNeedTxt({ need, cry: o[12] })}</b>${need < 99 && !o[15] ? '<br><span class="d">차원문에 닿은 땅이 돌인지 흙인지에 따라 달라질 수 있는 어림값이에요</span>' : ""}`;
 }
@@ -4585,10 +4607,10 @@ function edNote(st, hit) {
   if (st === 209) return '<br><span class="d">베드락 바깥 관문 위치는 대개 10칸 안으로 맞아요 (월드 관문 11개 중 10개). 가끔 30칸쯤 어긋날 수 있어요.</span>';
   if (st === 5) return '<br><span class="d">베드락 마을 자리·종류: 실제 월드 마을 28곳의 집 상자 종류와 모두 일치 · 버려진 마을 여부도 실제 월드 마을 58곳(버려진 마을 19곳)과 모두 일치' + (planOK(5) ? (hit && hit.flag & 8 ? " · 버려진 마을의 평면도는 14곳, 집 197채 모두 일치" : " · 평면도는 새 시드 3개의 마을 74곳, 집 1,053채 모두 일치") : "") + (lootOK(5) ? " · 마을 상자: 실제 월드 184개와 자리 모두 일치, 내용물을 계산한 174개 중 172개 일치" : "") + '</span>';
   if (st === 4) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 이글루 지하실: 실제 월드 이글루 11곳 모두 일치</span>';
-  if (st === 17) return (verIn({ b: "26.71~" }) ? '<br><span class="conf sure">거의 확실</span>' : '<br><span class="conf likely">높은 확률</span>') + '<br><span class="d">베드락 정동: 시드 22개의 26.71 월드에서 표시한 1,205곳 중 1,182곳(98%)이 실제로 있고, 실제 정동 1,183곳 중 1,182곳을 찾았어요. 동굴이나 물에 걸리거나 폐광, 시련의 회당, 고대 도시와 겹쳐서 게임이 만들지 않는 자리는 뺐어요. 얼음 동굴 안에서는 틀릴 수 있어요.</span>';
-  if (st === 201) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 26.71 월드 28개와 비교했을 때 표시한 던전의 96%가 실제로 있었고, 실제 던전의 91%를 찾았어요.</span>';
-  if (st === 20) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 네더 화석: 표시된 곳의 89%가 실제로 있고, 실제 화석의 98%를 찾아요 (26.71 월드 화석 171개 대조). 보루나 네더 요새와 겹친 곳은 없을 수 있어요.</span>';
-  if (st === 202 || st === 203) return '<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 실제 월드의 용암 호수 26곳 모두 일치</span>';
+  if (st === 17) return (verIn({ b: "26.71~" }) ? '<br><span class="conf sure">거의 확실</span>' : '<br><span class="conf likely">높은 확률</span>') + '<br><span class="d">베드락 정동: 시드 8개의 26.71 월드에서 표시한 1,697곳 중 1,692곳(99.7%)이 실제로 있고, 실제 정동 1,692곳 중 1,691곳을 찾았어요. 동굴이나 물에 걸리거나 폐광, 시련의 회당, 고대 도시와 겹쳐서 게임이 만들지 않는 자리는 뺐어요. 얼음 동굴 안에서는 틀릴 수 있어요.</span>';
+  if (st === 201) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 26.71 월드 8개와 비교했을 때 표시한 던전의 94%가 실제로 있었고, 실제 던전의 94%를 찾았어요.</span>';
+  if (st === 20) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 네더 화석: 표시된 곳의 94%가 실제로 있고, 실제 화석의 97%를 찾아요 (26.71 월드 화석 1,783개 대조). 보루나 네더 요새와 겹친 곳은 없을 수 있어요.</span>';
+  if (st === 202 || st === 203) return hit && hit.flag & 16 ? '<br><span class="conf likely">높은 확률</span><br><span class="d">나무에 막혀 없을 수 있음: 이런 자리는 26.71 월드에서 80곳 중 61곳(76%)만 실제로 있었어요. 옆 청크의 나무가 먼저 자라면 호수가 생기지 않아요.</span>' : '<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 용암 호수: 26.71 월드 16개에서 표시한 1,012곳 중 974곳(96%)이 실제로 있어요. 나무에 걸릴 수 있는 자리를 빼면 98%예요.</span>';
   if (st === 204) return '<br><span class="conf likely">높은 확률</span><br><span class="d">베드락 동굴·협곡 깎기 계산이 실제 월드 땅속 빈칸과 96~98% 일치</span>';
   if (st === 207) return '<br><span class="d">베드락 엔드 월드와 대조해서 기둥 순서·위치를 확인했어요.</span>';
   if (st === 200) return '<br><span class="d">베드락 동굴 입구: 노이즈 동굴과 베드락식 굴(카버)·협곡까지 계산해요 (월드 대조: 땅속 빈 공간의 98% 일치).</span>';
@@ -4784,8 +4806,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.0";
+const SITE_VER = "1.47.1";
 const CHANGELOG = [
+  ["1.47.1", "2026-12-27", ["베드락 26.71 폐허가 된 차원문의 상자 내용물과 높이 정확도 개선: 가까운 마을이 다듬은 땅과 건물까지 계산 (월드 8개의 1,077개에서 내용물 일치 997개 → 1,036개, 높이 977개 → 1,041개)", "베드락 폐허가 된 차원문의 상자 중 땅 모양 때문에 내용물이 달라질 수 있는 상자에 '틀릴 수 있음' 표시, 시드 찾기에서는 제외", "베드락 26.71 용암 호수를 누르면 옆 청크의 나무에 막혀 없을 수 있는 자리인지 표시 (이런 자리는 80곳 중 61곳, 나머지는 830곳 중 811곳이 실제로 있음)", "베드락 자수정 정동, 던전, 네더 화석의 안내 문구를 최근 대조 결과로 수정"]],
   ["1.47.0", "2026-12-27", ["동굴 입구 아이콘을 땅속 단면 모양으로 변경 (입구 크기, 동공 크기, 침수, 동굴 종류를 따로 표시)", "자바와 베드락 모두 물에 잠긴 동굴 입구 추가, 지도 구역 경계에 걸친 입구가 둘로 나뉘거나 잘리던 문제 수정", "입구 크기를 넓이로만 구분하도록 변경 (160칸² 이상 중간, 640칸² 이상 큼. 시드 찾기의 큰 동굴 입구에도 적용)", "엔드의 흑요석 기둥, 출구 차원문, 엔드 관문, 흑요석 발판 아이콘을 게임 모양에 맞게 변경", "드래곤 관문을 켜면 출구 차원문을 열린 모습으로 표시", "지도를 축소하면 엔드 중앙 섬을 아이콘 하나로 표시", "아이콘 크기 기본값 변경", "자바 1.18 이상 드래곤 관문의 연결 위치가 틀리거나 표시되지 않던 문제 수정 (시드 120개의 2,400곳 중 2,395곳 일치, 이전 2,147곳)", "자바 마을 상자와 지하 요새 상자 내용물의 정확도 개선 (마을 98.4% → 98.9%, 지하 요새 97.4% → 97.6%)", "베드락에서 실제로 없는 화석이 표시되거나 높이가 다르게 나오던 문제 수정 (표시한 814곳 중 768곳 일치, 실제 화석 807곳 중 798곳 표시)", "베드락에서 물속이나 동굴 위처럼 실제로 없는 자리에 사막 우물이 표시되던 문제 수정 (표시한 곳 중 실제로 있는 비율 73% → 97%)", "얼음 동굴 입구가 있으면 지도가 끝까지 그려지지 않던 문제 수정", "예측 정확도 기록에 베드락 화석, 사막 우물, 용암 호수, 폐광을 새로 대조한 결과 추가"]],
   ["1.46.6", "2026-12-27", ["시드 찾기에서 숫자 순서대로 찾을 때 조건에 맞는 시드를 일부 건너뛰던 문제 수정", "좌표가 지나치게 큰 공유 링크를 열면 화면이 멈추던 문제 수정", "외국어판에서 자바 26.4 상자 아이템으로 시드를 찾을 수 없던 문제 수정", "시드를 찾는 중에 버전을 바꾸면 이전 버전으로 계속 찾던 문제 수정", "평면도를 연달아 열면 다른 구조물이 표시되던 문제 수정", "자료를 한 번 받지 못하면 새로고침 전까지 계속 실패하던 문제 수정"]],
   ["1.46.5", "2026-12-27", ["베드락 26.71 얼음 동굴에 실제로 없는 자수정 정동이 표시되던 문제 수정 (무작위로 고른 땅에서 표시한 1,697곳 중 1,692곳 일치, 이전 1,732곳 중 1,694곳)", "예측 정확도 기록에 베드락 자수정 정동, 폐광, 용암 호수를 다시 대조한 결과 추가"]],

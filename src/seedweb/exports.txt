@@ -17,3 +17,4 @@ seed_hi bed_nfossil
 surf_y
 relief_area
 shore_sea vil_area
+bed_oportal_roof

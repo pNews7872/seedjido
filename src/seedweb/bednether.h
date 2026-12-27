@@ -157,8 +157,22 @@ static const uint8_t BRP_C[13][3] = { {2,2,0},{8,2,6},{3,3,6},{3,3,2},{4,3,2},{1
 
 /* o: 0 거대, 1 모양(1~), 2 회전, 3 뒤집기, 4 밑바닥 y, 5 상자 씨앗, 6~8 상자 x,y,z
  * 월드 3개(시드 3개) 차원문 59개 대조: 자리·모양·회전·높이 59개 모두 일치, 상자 씨앗 55개 일치 (나머지는 보루와 겹치거나 3칸 경계에 걸린 곳) */
+/* 차원문 상자의 흔들림 검사: 둘레 땅이 한 칸 높거나 낮았다면 상자 씨앗(res)이 달라지는지. 달라지면 1 (내용물이 틀릴 수 있음)
+ * D: 땅 맨 위 - 차원문 y, 읽지 못하는 칸은 -999. m: 네더랙을 퍼뜨리기 직전의 난수. up: 위로는 막지 않음(땅속, 사막). tail: 끝에 더 쓰는 난수 수 */
+static const double BP_J[14] = { 1, 1, 1, 1, 1, 1, 1, .9, .9, .8, .7, .6, .4, .2 };
+static int bpShaky(const BMT *m0, int16_t D[27][27], int oo, int up, int tail, int32_t res) {
+    static BMT m;
+    for (int v = -1; v <= 1; v += 2) { m = *m0;
+        for (int a = 0; a < 27; a++) for (int b = 0; b < 27; b++) {
+            int s = abs(a - 13) + abs(b - 13) + oo; if (s >= 14 || !(bmtNext(&m) * 2.3283064365386963e-10 < BP_J[s])) continue;
+            int d = D[a][b]; if (d == -999 || d + v < -3 || (!up && d + v > 3)) continue;
+            bmtNext(&m); bmtNext(&m); for (int i = 8; i > 0 && bmtFloat(&m) < .5f; i--) bmtNext(&m);
+        }
+        for (int i = 0; i < tail; i++) bmtNext(&m);
+        if ((int32_t)(bmtNext(&m) >> 1) != res) return 1; }
+    return 0;
+}
 static void bedNetherPortal(uint64_t seed, int cx, int cz, int32_t *o) {
-    static const double J[14] = { 1, 1, 1, 1, 1, 1, 1, .9, .9, .8, .7, .6, .4, .2 };
     BMT m; bmtSeed(&m, (uint32_t)seed); uint32_t a = (bmtNext(&m) >> 1) | 1, b = (bmtNext(&m) >> 1) | 1;
     bmtSeed(&m, (a * (uint32_t)cx + b * (uint32_t)cz) ^ (uint32_t)seed);
     int pocket = bmtFloat(&m) < .5f, r = bmtInt(&m, 4), mi = bmtFloat(&m) >= .5f, gi = bmtFloat(&m) < .05f, sh = bmtInt(&m, gi ? 3 : 10), y = bmtInt(&m, 85) + 15;
@@ -169,16 +183,20 @@ static void bedNetherPortal(uint64_t seed, int cx, int cz, int32_t *o) {
     for (; y > 15; y--) { int n = 0; for (int i = 0; i < 4; i++) n += bnBlock(X + C[i][0], y - 1, Z + C[i][1]) == 1; if (n >= 3) break; }
     int x0 = C[3][0] < 0 ? C[3][0] : 0, x1 = C[3][0] > 0 ? C[3][0] : 0, z0 = C[3][1] < 0 ? C[3][1] : 0, z1 = C[3][1] > 0 ? C[3][1] : 0;
     int mx = X + x0 + (x1 - x0 + 1) / 2, mz = Z + z0 + (z1 - z0 + 1) / 2;
+    static BMT m1; static int16_t D[27][27]; m1 = m;
     for (int dx = -13; dx <= 13; dx++) for (int dz = -13; dz <= 13; dz++) {
+        int16_t *dp = &D[dx + 13][dz + 13]; *dp = -999;
         int s = abs(dx) + abs(dz) + oo; if (s >= 14) continue;
-        if (!(bmtNext(&m) * 2.3283064365386963e-10 < J[s])) continue;
-        int d = bnTop(mx + dx, mz + dz) - y; if (d < -3 || (!pocket && d > 3)) continue;
-        if (!pocket && (((mx + dx) >> 4) - cx > 1 || cx - ((mx + dx) >> 4) > 1 || ((mz + dz) >> 4) - cz > 1 || cz - ((mz + dz) >> 4) > 1)) continue;   /* 3x3 청크 밖은 못 읽음 */
+        if (!(bmtNext(&m) * 2.3283064365386963e-10 < BP_J[s])) continue;
+        int d = bnTop(mx + dx, mz + dz) - y, far = !pocket && (((mx + dx) >> 4) - cx > 1 || cx - ((mx + dx) >> 4) > 1 || ((mz + dz) >> 4) - cz > 1 || cz - ((mz + dz) >> 4) > 1);   /* 3x3 청크 밖은 못 읽음 */
+        if (!far) *dp = (int16_t)d;
+        if (d < -3 || (!pocket && d > 3) || far) continue;
         bmtNext(&m); bmtNext(&m); for (int i = 8; i > 0 && bmtFloat(&m) < .5f; i--) bmtNext(&m);
     }
     if (!pocket && y >= 32) bmtNext(&m);
     { const uint8_t *q = BRP_C[gi ? 10 + sh : sh]; int x = q[0], z = mi ? -q[2] : q[2]; o[6] = X + (r == 0 ? x : r == 1 ? -z : r == 2 ? -x : z); o[7] = y + q[1]; o[8] = Z + (r == 0 ? z : r == 1 ? x : r == 2 ? -z : -x); }
     o[0] = gi; o[1] = sh + 1; o[2] = r; o[3] = mi; o[4] = y; o[5] = (int32_t)(bmtNext(&m) >> 1);
+    o[9] = bpShaky(&m1, D, oo, pocket, !pocket && y >= 32, o[5]);
 }
 /* ---------- 베드락 네더 화석 ----------
  * 게임 파일(feature_rules/soulsand_valley_fossil_surface_feature.json)의 규칙. 장식마다 씨앗 = ((m<<6)+(m>>2)+이름 해시+0x9e3779b9) ^ m, m은 청크 씨앗.
