@@ -327,6 +327,12 @@ function iglooIcon(flag) {
     c.fillStyle = "#c08a4a"; for (const y of [1, 3, 5]) c.fillRect(ox + 2, oy + y, 2, 1);
   });
 }
+/* 악지 폐광: 기존 폐광 그림에서 나무는 짙은 참나무 색, 굴 안쪽 벽은 테라코타 층 (땅 밖으로 드러난 경우가 많음). flag 1 = 악지 */
+const MINE_BAND = ["#c4632f", "#a34a27", "#d8b48a", "#c4632f", "#8e3b22", "#c4632f", "#a34a27", "#c4632f", "#8e3b22"];
+function mineIcon(flag) {
+  if (!(flag & 1) || !can("kind", 15)) return ICONS[15];
+  return iconVariant("15_m", 15, { b: "#54381f", B: "#2e1c0e" }, c => PIX[15].forEach((row, y) => [...row].forEach((ch, x) => { if (ch === "x") { c.fillStyle = MINE_BAND[y - 6]; c.fillRect(x, y, 1, 1); } })));
+}
 const iconTag = (st, px) => ICON_URL[st] ? `<img alt="" width="${px}" height="${px}" style="display:block;flex:none;image-rendering:pixelated" src="${ICON_URL[st]}">` : "";
 /* ---------------- wasm + workers ---------------- */
 function b64ToBytes(s) { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
@@ -2401,7 +2407,7 @@ function drawMap() {
       if (px < -20 || py < -20 || px > v.W + 20 || py > v.H + 20) return;
       const vis = visited.has(`${st}:${x}:${z}`);
       const im = st === 201 ? ICONS["201_" + ([0, 1, 1, 3][(flag >> 4) & 3])] : st === 210 ? ICONS[MOB_ICON[flag] || 210]
-        : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 5 ? villageIcon(flag) : st === 4 ? iglooIcon(flag) : st === 200 ? caveIcon(flag) : st === 26 ? campIcon(x, z) : st === 7 ? shipIcon(flag) : st === 6 ? ruinIcon(flag) : st === 213 ? fossilIcon(flag) : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
+        : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 5 ? villageIcon(flag) : st === 4 ? iglooIcon(flag) : st === 200 ? caveIcon(flag) : st === 26 ? campIcon(x, z) : st === 7 ? shipIcon(flag) : st === 6 ? ruinIcon(flag) : st === 15 ? mineIcon(flag) : st === 213 ? fossilIcon(flag) : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
       { const S = Math.round(iconS(size) * (im._wide || 1)), H = Math.round(S * im.height / im.width); bctx.globalAlpha = vis ? 0.35 : 1; bctx.drawImage(im, Math.round(px - S / 2), Math.round(py - H / 2), S, H); bctx.globalAlpha = 1; }
       mapState.hits.push({ px, py, r: size / 2 + 2, label: `${name} (${ix}, ${iz})${vis ? " · besucht" : ""}`, st, x, y, z, flag, img: im });
     };
@@ -3133,6 +3139,7 @@ function campType(x, z) {
 function subTxt(hit) {
   if (hit.st === 26) { const t = campType(hit.x, hit.z), b = t >= 0 && BIOMES.find(v => v.en === BED_CAMP[t]), n = b && b.name; return n ? `<br><span class="d keep">${n} (Lager)</span>` : ""; }
   if (hit.st === 5) return `<br><span class="d keep">${VILLAGE_KO[hit.flag & 7] || "?"} (Dorf)${hit.flag & 8 ? " · <b>Verlassenes Dorf</b>" : ""}</span>${hit.flag & 8 ? '<span class="d"> (Zombiedorfbewohner statt Dorfbewohner)</span>' : ""}`;   // 종류는 ? 뒤로 숨기지 않음
+  if (hit.st === 15) return hit.flag & 1 && can("kind", 15) ? `<br><span class="d keep">Mine in den Tafelbergen (Schwarzeiche) · kann an der Oberfläche freiliegen</span>` : "";
   if (hit.st === 6) return `<br><span class="d keep">${hit.flag & 1 ? "Warmer Ozean (Sandstein)" : "Kalter Ozean (Steinziegel)"} · ${hit.flag & 4 ? "Größe unbekannt" : hit.flag & 2 ? "große Ruine" : "kleine Ruine"}</span>`;
   if (hit.st === 4) return `<br><span class="d">${hit.flag & 1 ? "<b>Mit Keller</b> · Braustand, Truhe (goldener Apfel) und ein eingesperrter Zombiedorfbewohner und Dorfbewohner" : "Ohne Keller"}</span>`;
   if (hit.st === 7) { const n = hit.flag & 31; const chests = n > 19 ? "" : "Truhen " + [3, 3, 2, 2, 3, 1, 2, 3, 1, 2][n % 10] + "";
@@ -3178,7 +3185,8 @@ function featTxt(hit) {
     const where = (f & 16) ? ((f & 15) === 4 ? "In einem Berg" : "Unter der Erde vergraben") : (f & 15) === 5 ? "Meeresboden" : (f & 15) === 6 ? "Nether" : "An der Oberfläche";
     const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">Fast sicher</span><br><span class="d">Portalruinen im Nether von Bedrock: In 26.71-Welten stimmte die Position bei 1.079 von 1.080 und die Höhe bei 1.075. Der Truheninhalt stimmte bei 738 von 752 Truhen ohne Hinweis auf mögliche Fehler und bei 299 von 327 mit Hinweis. Der Hinweis erscheint, wo der Boden uneben ist.</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">Fast sicher</span><br><span class="d">Portalruinen in der Oberwelt von Bedrock: In 26.71-Welten stimmte die Position bei 1.077 von 1.078 und die Höhe bei 1.041. Der Truheninhalt stimmte bei 780 von 789 Truhen ohne Hinweis auf mögliche Fehler und bei 256 von 288 mit Hinweis. Der Hinweis erscheint, wo der Boden uneben ist.</span>` : ED ? `<br><span class="d">Bedrock: Größe und Verschüttung stimmten bei 4 Portalruinen einer echten Welt. Die Formnummern sind nur für Portale im Nether geprüft.</span>` : verIn("26.3~") ? `<br><span class="conf sure">Fast sicher</span><br><span class="d">Größe, Form, Art und Verschüttung stimmten bei 98 Portalruinen einer echten Welt.</span>`
       : MCV === 19 ? `<br><span class="conf sure">Fast sicher</span><br><span class="d">Form, Drehung und Höhe stimmten bei 8 Portalruinen einer echten 1.16.1-Welt.</span>` : "";
-    return `<br><span class="d">${kind} · ${env} · ${where}</span>${conf}`;
+    const odd = ED && hit.st === 11 && ((f & 16) || (f & 15) === 5) ? `<br><b>${where}</b>` : "";   // 보통은 땅 위라서, 땅속이나 바다 밑일 때만 ? 밖에 표시
+    return `${odd}<br><span class="d">${kind} · ${env} · ${where}</span>${conf}`;
   }
   if (hit.st === 20) return hit.flag & 1
     ? `<br><span class="d">Ausgetrockneter Ghast: ${hit.x + ((hit.flag >> 4) & 15)}, ${hit.y}, ${hit.z + ((hit.flag >> 8) & 15)}</span><br><span class="conf sure">Fast sicher</span><br><span class="d">Im Vergleich mit einem echten Nether wurden alle 778 ausgetrockneten Ghasts an der richtigen Stelle gefunden, 5 waren falsch. In Wasser gelegt wird daraus ein Ghastling.</span>`
@@ -5140,8 +5148,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.7";
+const SITE_VER = "1.47.8";
 const CHANGELOG = [
+  ["1.47.8", "2026-12-28", ["Eigenes Symbol für Minen in den Tafelbergen hinzugefügt, beim Auswählen wird die Art angezeigt (Java ab 1.10, Bedrock)", "Bei Portalruinen in Bedrock wird jetzt direkt angezeigt, wenn sie unter der Erde oder am Meeresboden liegen", "Bodenhöhe in der Geländeansicht in die Genauigkeitsübersicht aufgenommen (Java 26.4.1)"]],
   ["1.47.7", "2026-12-28", ["Symbole der Ozeanruinen zeigen jetzt die Form der echten Bauwerke: warmer Ozean (Sandstein) oder kalter Ozean (Steinziegel), groß oder klein (alle 1.040 in Java 26.4 geprüften stimmen)", "Ein Klick auf eine Ozeanruine zeigt jetzt Ozeanart und Größe (in Bedrock nur die Ozeanart)"]],
   ["1.47.6", "2026-12-28", ["Java-Spawnpunkt berücksichtigt jetzt Bäume, Gras, Bambus und Dorfboden (alle 2.520 mit dem offiziellen Server verglichenen stimmen)", "Java genauer: Verliese, Höhlenspinnen-Spawner, Lorentruhen in Minen, Festungs- und Dorftruhen, Wüstenbrunnen, Fossilien und Amethystgeoden (von Prüfungskammern, antiken Stätten, Dörfern und Schwefelhöhlen veränderter Boden ist jetzt berücksichtigt)", "Verbundene Positionen der Java-Drachen-Transitportale genauer (5.599 von 5.600 mit dem offiziellen Server verglichenen stimmen)", "Höhe und Truheninhalt von Portalruinen, die in Bedrock 26.71 eine Netherfestung überlappen, korrigiert (Truhen mit passendem Inhalt unter 2.075 in 16 Welten: 1.997 → 2.003)"]],
   ["1.47.5", "2026-12-28", ["Falsche Truhenpositionen in Plünderer-Außenposten in Bedrock 26.71 behoben (alle 1.000 geprüften in 8 Welten stimmen)", "Behoben: Ab Bedrock 1.18 wurden Wüstentempel, Dschungeltempel, Iglus und Hexenhütten angezeigt, die es nicht gibt (von 4.007 in 26.71-Welten geprüften fehlten 183, jetzt noch 5)", "Pfadruinen ab Bedrock 1.20 genauer (in 8 Welten mit 26.71 gab es 947 von 1.000 gezeigten → 943 von 946 gezeigten)"]],

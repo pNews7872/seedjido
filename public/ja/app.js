@@ -327,6 +327,12 @@ function iglooIcon(flag) {
     c.fillStyle = "#c08a4a"; for (const y of [1, 3, 5]) c.fillRect(ox + 2, oy + y, 2, 1);
   });
 }
+/* 악지 폐광: 기존 폐광 그림에서 나무는 짙은 참나무 색, 굴 안쪽 벽은 테라코타 층 (땅 밖으로 드러난 경우가 많음). flag 1 = 악지 */
+const MINE_BAND = ["#c4632f", "#a34a27", "#d8b48a", "#c4632f", "#8e3b22", "#c4632f", "#a34a27", "#c4632f", "#8e3b22"];
+function mineIcon(flag) {
+  if (!(flag & 1) || !can("kind", 15)) return ICONS[15];
+  return iconVariant("15_m", 15, { b: "#54381f", B: "#2e1c0e" }, c => PIX[15].forEach((row, y) => [...row].forEach((ch, x) => { if (ch === "x") { c.fillStyle = MINE_BAND[y - 6]; c.fillRect(x, y, 1, 1); } })));
+}
 const iconTag = (st, px) => ICON_URL[st] ? `<img alt="" width="${px}" height="${px}" style="display:block;flex:none;image-rendering:pixelated" src="${ICON_URL[st]}">` : "";
 /* ---------------- wasm + workers ---------------- */
 function b64ToBytes(s) { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
@@ -2401,7 +2407,7 @@ function drawMap() {
       if (px < -20 || py < -20 || px > v.W + 20 || py > v.H + 20) return;
       const vis = visited.has(`${st}:${x}:${z}`);
       const im = st === 201 ? ICONS["201_" + ([0, 1, 1, 3][(flag >> 4) & 3])] : st === 210 ? ICONS[MOB_ICON[flag] || 210]
-        : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 5 ? villageIcon(flag) : st === 4 ? iglooIcon(flag) : st === 200 ? caveIcon(flag) : st === 26 ? campIcon(x, z) : st === 7 ? shipIcon(flag) : st === 6 ? ruinIcon(flag) : st === 213 ? fossilIcon(flag) : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
+        : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 5 ? villageIcon(flag) : st === 4 ? iglooIcon(flag) : st === 200 ? caveIcon(flag) : st === 26 ? campIcon(x, z) : st === 7 ? shipIcon(flag) : st === 6 ? ruinIcon(flag) : st === 15 ? mineIcon(flag) : st === 213 ? fossilIcon(flag) : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
       { const S = Math.round(iconS(size) * (im._wide || 1)), H = Math.round(S * im.height / im.width); bctx.globalAlpha = vis ? 0.35 : 1; bctx.drawImage(im, Math.round(px - S / 2), Math.round(py - H / 2), S, H); bctx.globalAlpha = 1; }
       mapState.hits.push({ px, py, r: size / 2 + 2, label: `${name} (${ix}, ${iz})${vis ? " · 訪問済み" : ""}`, st, x, y, z, flag, img: im });
     };
@@ -3133,6 +3139,7 @@ function campType(x, z) {
 function subTxt(hit) {
   if (hit.st === 26) { const t = campType(hit.x, hit.z), b = t >= 0 && BIOMES.find(v => v.en === BED_CAMP[t]), n = b && b.name; return n ? `<br><span class="d keep">${n}のキャンプ</span>` : ""; }
   if (hit.st === 5) return `<br><span class="d keep">${VILLAGE_KO[hit.flag & 7] || "?"}の村${hit.flag & 8 ? " · <b>廃村</b>" : ""}</span>${hit.flag & 8 ? '<span class="d"> (村人の代わりに村人ゾンビ)</span>' : ""}`;   // 종류는 ? 뒤로 숨기지 않음
+  if (hit.st === 15) return hit.flag & 1 && can("kind", 15) ? `<br><span class="d keep">荒野の廃坑（ダークオーク）· 地上に露出していることがあります</span>` : "";
   if (hit.st === 6) return `<br><span class="d keep">${hit.flag & 1 ? "暖かい海（砂岩）" : "冷たい海（石レンガ）"} · ${hit.flag & 4 ? "大きさは不明" : hit.flag & 2 ? "大きい遺跡" : "小さい遺跡"}</span>`;
   if (hit.st === 4) return `<br><span class="d">${hit.flag & 1 ? "<b>地下室あり</b> · 醸造台、チェスト(金のリンゴ)、閉じ込められた村人ゾンビと村人" : "地下室なし"}</span>`;
   if (hit.st === 7) { const n = hit.flag & 31; const chests = n > 19 ? "" : "チェスト " + [3, 3, 2, 2, 3, 1, 2, 3, 1, 2][n % 10] + "個";
@@ -3178,7 +3185,8 @@ function featTxt(hit) {
     const where = (f & 16) ? ((f & 15) === 4 ? "山の中" : "地中に埋まっている") : (f & 15) === 5 ? "海底" : (f & 15) === 6 ? "ネザー" : "地表";
     const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">ほぼ確実</span><br><span class="d">統合版ネザーの荒廃したポータル：26.71のワールドの1,080か所中、位置は1,079か所、高さは1,075か所が一致しました。チェストの中身は「違うかもしれません」の表示がないもので752個中738個、表示があるもので327個中299個が一致しました。周りの地面がでこぼこした場所に表示します。</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">ほぼ確実</span><br><span class="d">統合版オーバーワールドの荒廃したポータル：26.71のワールドの1,078か所中、位置は1,077か所、高さは1,041か所が一致しました。チェストの中身は「違うかもしれません」の表示がないもので789個中780個、表示があるもので288個中256個が一致しました。周りの地面がでこぼこした場所に表示します。</span>` : ED ? `<br><span class="d">Bedrock:実際のワールドの荒廃したポータル4個で大きさと埋まり方が一致しました。形の番号はネザーにあるポータルだけ確認しました。</span>` : verIn("26.3~") ? `<br><span class="conf sure">ほぼ確実</span><br><span class="d">実際のワールドの荒廃したポータル98個で大きさ・形・種類・埋まり方が一致しました。</span>`
       : MCV === 19 ? `<br><span class="conf sure">ほぼ確実</span><br><span class="d">実際の1.16.1ワールドの荒廃したポータル8個で形・向き・高さが一致しました。</span>` : "";
-    return `<br><span class="d">${kind} · ${env} · ${where}</span>${conf}`;
+    const odd = ED && hit.st === 11 && ((f & 16) || (f & 15) === 5) ? `<br><b>${where}</b>` : "";   // 보통은 땅 위라서, 땅속이나 바다 밑일 때만 ? 밖에 표시
+    return `${odd}<br><span class="d">${kind} · ${env} · ${where}</span>${conf}`;
   }
   if (hit.st === 20) return hit.flag & 1
     ? `<br><span class="d">乾燥したガスト: ${hit.x + ((hit.flag >> 4) & 15)}, ${hit.y}, ${hit.z + ((hit.flag >> 8) & 15)}</span><br><span class="conf sure">ほぼ確実</span><br><span class="d">実際のネザーと比べ、乾燥したガスト778個すべてを正しい場所で見つけ、誤りは5個でした。水に入れるとガストの子どもになります。</span>`
@@ -5140,8 +5148,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.7";
+const SITE_VER = "1.47.8";
 const CHANGELOG = [
+  ["1.47.8", "2026-12-28", ["荒野の廃坑を区別するアイコンを追加、選択すると荒野の廃坑と表示 (Java版1.10以降、統合版)", "統合版の荒廃したポータルが地中や海底にある場合、すぐ分かるように表示", "予測精度の記録に地形表示の地面の高さを追加 (Java版26.4.1)"]],
   ["1.47.7", "2026-12-28", ["海底遺跡のアイコンを実際の構造物の形に変更し、暖かい海（砂岩）と冷たい海（石レンガ）、大小で区別（Java版26.4で確認した1,040か所すべて一致）", "海底遺跡をクリックすると、海の種類と大きさを表示（統合版は海の種類のみ）"]],
   ["1.47.6", "2026-12-28", ["Java版のスポーン地点の計算に、木、草、竹と村の地面を反映（公式サーバーと2,520か所を照合し、すべて一致）", "Java版のダンジョン、洞窟グモのスポナー、廃坑のトロッコのチェスト、要塞と村のチェスト、砂漠の井戸、地表の化石、アメジストジオードの精度を改善（トライアルチャンバー、古代都市、村、硫黄の洞窟が変えた地面を反映）", "Java版のドラゴンのゲートウェイのつながる位置の精度を改善（公式サーバーと5,600か所を照合し、5,599か所が一致）", "統合版26.71で、ネザー要塞と重なる荒廃したポータルの高さとチェストの中身の計算を修正（16ワールドのチェスト2,075個のうち、中身が一致したもの1,997個→2,003個）"]],
   ["1.47.5", "2026-12-28", ["統合版26.71のピリジャーの前哨基地で、チェストの位置が違っていた問題を修正（8ワールドの1,000か所すべて一致）", "統合版1.18以降で、実際にはない砂漠の寺院、ジャングルの寺院、イグルー、ウィッチの小屋が表示される問題を修正（26.71のワールドで確認した4,007か所のうち、実在しなかった183か所が5か所に減少）", "統合版1.20以降の旅路の遺跡の精度を改善（26.71の8ワールドで、表示した1,000か所中947か所→946か所中943か所が実在）"]],

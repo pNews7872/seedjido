@@ -327,6 +327,12 @@ function iglooIcon(flag) {
     c.fillStyle = "#c08a4a"; for (const y of [1, 3, 5]) c.fillRect(ox + 2, oy + y, 2, 1);
   });
 }
+/* 악지 폐광: 기존 폐광 그림에서 나무는 짙은 참나무 색, 굴 안쪽 벽은 테라코타 층 (땅 밖으로 드러난 경우가 많음). flag 1 = 악지 */
+const MINE_BAND = ["#c4632f", "#a34a27", "#d8b48a", "#c4632f", "#8e3b22", "#c4632f", "#a34a27", "#c4632f", "#8e3b22"];
+function mineIcon(flag) {
+  if (!(flag & 1) || !can("kind", 15)) return ICONS[15];
+  return iconVariant("15_m", 15, { b: "#54381f", B: "#2e1c0e" }, c => PIX[15].forEach((row, y) => [...row].forEach((ch, x) => { if (ch === "x") { c.fillStyle = MINE_BAND[y - 6]; c.fillRect(x, y, 1, 1); } })));
+}
 const iconTag = (st, px) => ICON_URL[st] ? `<img alt="" width="${px}" height="${px}" style="display:block;flex:none;image-rendering:pixelated" src="${ICON_URL[st]}">` : "";
 /* ---------------- wasm + workers ---------------- */
 function b64ToBytes(s) { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
@@ -2401,7 +2407,7 @@ function drawMap() {
       if (px < -20 || py < -20 || px > v.W + 20 || py > v.H + 20) return;
       const vis = visited.has(`${st}:${x}:${z}`);
       const im = st === 201 ? ICONS["201_" + ([0, 1, 1, 3][(flag >> 4) & 3])] : st === 210 ? ICONS[MOB_ICON[flag] || 210]
-        : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 5 ? villageIcon(flag) : st === 4 ? iglooIcon(flag) : st === 200 ? caveIcon(flag) : st === 26 ? campIcon(x, z) : st === 7 ? shipIcon(flag) : st === 6 ? ruinIcon(flag) : st === 213 ? fossilIcon(flag) : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
+        : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 5 ? villageIcon(flag) : st === 4 ? iglooIcon(flag) : st === 200 ? caveIcon(flag) : st === 26 ? campIcon(x, z) : st === 7 ? shipIcon(flag) : st === 6 ? ruinIcon(flag) : st === 15 ? mineIcon(flag) : st === 213 ? fossilIcon(flag) : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
       { const S = Math.round(iconS(size) * (im._wide || 1)), H = Math.round(S * im.height / im.width); bctx.globalAlpha = vis ? 0.35 : 1; bctx.drawImage(im, Math.round(px - S / 2), Math.round(py - H / 2), S, H); bctx.globalAlpha = 1; }
       mapState.hits.push({ px, py, r: size / 2 + 2, label: `${name} (${ix}, ${iz})${vis ? " · visité" : ""}`, st, x, y, z, flag, img: im });
     };
@@ -3133,6 +3139,7 @@ function campType(x, z) {
 function subTxt(hit) {
   if (hit.st === 26) { const t = campType(hit.x, hit.z), b = t >= 0 && BIOMES.find(v => v.en === BED_CAMP[t]), n = b && b.name; return n ? `<br><span class="d keep">${n} (campement)</span>` : ""; }
   if (hit.st === 5) return `<br><span class="d keep">${VILLAGE_KO[hit.flag & 7] || "?"} (village)${hit.flag & 8 ? " · <b>Village abandonné</b>" : ""}</span>${hit.flag & 8 ? '<span class="d"> (villageois zombies au lieu de villageois)</span>' : ""}`;   // 종류는 ? 뒤로 숨기지 않음
+  if (hit.st === 15) return hit.flag & 1 && can("kind", 15) ? `<br><span class="d keep">Mine des badlands (chêne noir) · peut être visible en surface</span>` : "";
   if (hit.st === 6) return `<br><span class="d keep">${hit.flag & 1 ? "Océan chaud (grès)" : "Océan froid (pierres taillées)"} · ${hit.flag & 4 ? "taille inconnue" : hit.flag & 2 ? "grande ruine" : "petite ruine"}</span>`;
   if (hit.st === 4) return `<br><span class="d">${hit.flag & 1 ? "<b>Avec sous-sol</b> · alambic, coffre (pomme dorée), un villageois zombie et un villageois enfermés" : "Sans sous-sol"}</span>`;
   if (hit.st === 7) { const n = hit.flag & 31; const chests = n > 19 ? "" : "Coffres " + [3, 3, 2, 2, 3, 1, 2, 3, 1, 2][n % 10] + "";
@@ -3178,7 +3185,8 @@ function featTxt(hit) {
     const where = (f & 16) ? ((f & 15) === 4 ? "Dans une montagne" : "Enterré sous terre") : (f & 15) === 5 ? "Fond de l’océan" : (f & 15) === 6 ? "Nether" : "En surface";
     const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">Presque certain</span><br><span class="d">Portails en ruine du Nether en Bedrock : dans des mondes 26.71, la position concordait pour 1 079 sur 1 080 et la hauteur pour 1 075. Le contenu concordait pour 738 coffres sur 752 sans avertissement d’erreur possible et pour 299 sur 327 avec avertissement. L’avertissement apparaît là où le terrain proche est irrégulier.</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">Presque certain</span><br><span class="d">Portails en ruine de l’Overworld en Bedrock : dans des mondes 26.71, la position concordait pour 1 077 sur 1 078 et la hauteur pour 1 041. Le contenu concordait pour 780 coffres sur 789 sans avertissement d’erreur possible et pour 256 sur 288 avec avertissement. L’avertissement apparaît là où le terrain proche est irrégulier.</span>` : ED ? `<br><span class="d">Bedrock : la taille et l’enfouissement correspondaient pour 4 portails en ruine d’un vrai monde. Les numéros de forme ne sont vérifiés que pour les portails du Nether.</span>` : verIn("26.3~") ? `<br><span class="conf sure">Presque certain</span><br><span class="d">Taille, forme, type et enfouissement correspondaient pour 98 portails en ruine d’un vrai monde.</span>`
       : MCV === 19 ? `<br><span class="conf sure">Presque certain</span><br><span class="d">Forme, rotation et hauteur correspondaient pour 8 portails en ruine d’un vrai monde 1.16.1.</span>` : "";
-    return `<br><span class="d">${kind} · ${env} · ${where}</span>${conf}`;
+    const odd = ED && hit.st === 11 && ((f & 16) || (f & 15) === 5) ? `<br><b>${where}</b>` : "";   // 보통은 땅 위라서, 땅속이나 바다 밑일 때만 ? 밖에 표시
+    return `${odd}<br><span class="d">${kind} · ${env} · ${where}</span>${conf}`;
   }
   if (hit.st === 20) return hit.flag & 1
     ? `<br><span class="d">Ghast desséché : ${hit.x + ((hit.flag >> 4) & 15)}, ${hit.y}, ${hit.z + ((hit.flag >> 8) & 15)}</span><br><span class="conf sure">Presque certain</span><br><span class="d">Comparé à un vrai Nether, les 778 ghasts desséchés ont été trouvés au bon endroit, avec 5 erreurs. Plongez-en un dans l’eau et il devient un ghastounet.</span>`
@@ -5140,8 +5148,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.7";
+const SITE_VER = "1.47.8";
 const CHANGELOG = [
+  ["1.47.8", "2026-12-28", ["Ajout d’une icône distincte pour les mines des badlands, avec le type indiqué à la sélection (Java 1.10+, Bedrock)", "Les portails en ruine de Bedrock indiquent maintenant directement s’ils sont enterrés ou au fond de l’océan", "Hauteur du sol dans la vue relief ajoutée au relevé de précision (Java 26.4.1)"]],
   ["1.47.7", "2026-12-28", ["Les icônes des ruines sous-marines reprennent désormais la forme des vraies structures : océan chaud (grès) ou froid (pierres taillées), grande ou petite (les 1 040 vérifiées dans Java 26.4 concordent)", "Un clic sur une ruine sous-marine affiche désormais le type d’océan et la taille (dans Bedrock, le type d’océan seulement)"]],
   ["1.47.6", "2026-12-28", ["Le point d’apparition Java tient désormais compte des arbres, de l’herbe, du bambou et du sol des villages (les 2 520 comparés au serveur officiel concordent)", "Java plus précis : donjons, générateurs d’araignées venimeuses, coffres en wagonnet des mines, coffres des forts et des villages, puits du désert, fossiles et géodes d’améthyste (le sol modifié par les chambres des épreuves, cités antiques, villages et grottes de soufre est pris en compte)", "Positions reliées des portails du dragon plus précises en Java (5 599 sur 5 600 comparées au serveur officiel concordent)", "Correction de la hauteur et du contenu du coffre des portails en ruine qui chevauchent une forteresse du Nether dans Bedrock 26.71 (coffres au contenu correct, sur 2 075 dans 16 mondes : 1 997 → 2 003)"]],
   ["1.47.5", "2026-12-28", ["Correction de la position erronée des coffres dans les avant-postes de pillards de Bedrock 26.71 (les 1 000 vérifiés dans 8 mondes concordent)", "Correction : à partir de Bedrock 1.18, des temples du désert, temples de la jungle, igloos et cabanes de sorcière inexistants étaient affichés (sur 4 007 vérifiés dans des mondes 26.71, les inexistants passent de 183 à 5)", "Ruines de piste plus précises à partir de Bedrock 1.20 (dans 8 mondes 26.71, 947 sur 1 000 affichées existaient → 943 sur 946)"]],

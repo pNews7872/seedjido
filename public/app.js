@@ -327,6 +327,12 @@ function iglooIcon(flag) {
     c.fillStyle = "#c08a4a"; for (const y of [1, 3, 5]) c.fillRect(ox + 2, oy + y, 2, 1);
   });
 }
+/* 악지 폐광: 기존 폐광 그림에서 나무는 짙은 참나무 색, 굴 안쪽 벽은 테라코타 층 (땅 밖으로 드러난 경우가 많음). flag 1 = 악지 */
+const MINE_BAND = ["#c4632f", "#a34a27", "#d8b48a", "#c4632f", "#8e3b22", "#c4632f", "#a34a27", "#c4632f", "#8e3b22"];
+function mineIcon(flag) {
+  if (!(flag & 1) || !can("kind", 15)) return ICONS[15];
+  return iconVariant("15_m", 15, { b: "#54381f", B: "#2e1c0e" }, c => PIX[15].forEach((row, y) => [...row].forEach((ch, x) => { if (ch === "x") { c.fillStyle = MINE_BAND[y - 6]; c.fillRect(x, y, 1, 1); } })));
+}
 const iconTag = (st, px) => ICON_URL[st] ? `<img alt="" width="${px}" height="${px}" style="display:block;flex:none;image-rendering:pixelated" src="${ICON_URL[st]}">` : "";
 /* ---------------- wasm + workers ---------------- */
 function b64ToBytes(s) { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
@@ -2401,7 +2407,7 @@ function drawMap() {
       if (px < -20 || py < -20 || px > v.W + 20 || py > v.H + 20) return;
       const vis = visited.has(`${st}:${x}:${z}`);
       const im = st === 201 ? ICONS["201_" + ([0, 1, 1, 3][(flag >> 4) & 3])] : st === 210 ? ICONS[MOB_ICON[flag] || 210]
-        : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 5 ? villageIcon(flag) : st === 4 ? iglooIcon(flag) : st === 200 ? caveIcon(flag) : st === 26 ? campIcon(x, z) : st === 7 ? shipIcon(flag) : st === 6 ? ruinIcon(flag) : st === 213 ? fossilIcon(flag) : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
+        : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 5 ? villageIcon(flag) : st === 4 ? iglooIcon(flag) : st === 200 ? caveIcon(flag) : st === 26 ? campIcon(x, z) : st === 7 ? shipIcon(flag) : st === 6 ? ruinIcon(flag) : st === 15 ? mineIcon(flag) : st === 213 ? fossilIcon(flag) : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
       { const S = Math.round(iconS(size) * (im._wide || 1)), H = Math.round(S * im.height / im.width); bctx.globalAlpha = vis ? 0.35 : 1; bctx.drawImage(im, Math.round(px - S / 2), Math.round(py - H / 2), S, H); bctx.globalAlpha = 1; }
       mapState.hits.push({ px, py, r: size / 2 + 2, label: `${name} (${ix}, ${iz})${vis ? " · 다녀옴" : ""}`, st, x, y, z, flag, img: im });
     };
@@ -3133,6 +3139,7 @@ function campType(x, z) {
 function subTxt(hit) {
   if (hit.st === 26) { const t = campType(hit.x, hit.z), b = t >= 0 && BIOMES.find(v => v.en === BED_CAMP[t]), n = b && b.name; return n ? `<br><span class="d keep">${n} 야영지</span>` : ""; }
   if (hit.st === 5) return `<br><span class="d keep">${VILLAGE_KO[hit.flag & 7] || "?"} 마을${hit.flag & 8 ? " · <b>버려진 마을</b>" : ""}</span>${hit.flag & 8 ? '<span class="d"> (주민 대신 좀비 주민)</span>' : ""}`;   // 종류는 ? 뒤로 숨기지 않음
+  if (hit.st === 15) return hit.flag & 1 && can("kind", 15) ? `<br><span class="d keep">악지 폐광 (짙은 참나무) · 땅 위로 드러나 있을 수 있음</span>` : "";
   if (hit.st === 6) return `<br><span class="d keep">${hit.flag & 1 ? "따뜻한 바다 (사암)" : "차가운 바다 (석재 벽돌)"} · ${hit.flag & 4 ? "크기는 알 수 없음" : hit.flag & 2 ? "큰 폐허" : "작은 폐허"}</span>`;
   if (hit.st === 4) return `<br><span class="d">${hit.flag & 1 ? "<b>지하실 있음</b> · 양조대, 상자(황금 사과), 좀비 주민과 주민이 갇혀 있어요" : "지하실 없음"}</span>`;
   if (hit.st === 7) { const n = hit.flag & 31; const chests = n > 19 ? "" : "상자 " + [3, 3, 2, 2, 3, 1, 2, 3, 1, 2][n % 10] + "개";
@@ -3178,7 +3185,8 @@ function featTxt(hit) {
     const where = (f & 16) ? ((f & 15) === 4 ? "산속" : "땅속에 묻힘") : (f & 15) === 5 ? "바다 밑바닥" : (f & 15) === 6 ? "네더" : "땅 위";
     const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 네더의 폐허 차원문: 26.71 월드 1,080곳 중 1,079곳의 자리와 1,075곳의 높이가 맞았어요. 상자 내용물은 '틀릴 수 있음' 표시가 없는 752개 중 738개, 표시가 있는 327개 중 299개가 맞았어요. 둘레 땅이 울퉁불퉁한 곳에 표시해요.</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 오버월드의 폐허 차원문: 26.71 월드 1,078곳 중 1,077곳의 자리와 1,041곳의 높이가 맞았어요. 상자 내용물은 '틀릴 수 있음' 표시가 없는 789개 중 780개, 표시가 있는 288개 중 256개가 맞았어요. 둘레 땅이 울퉁불퉁한 곳에 표시해요.</span>` : ED ? `<br><span class="d">베드락: 실제 월드의 폐허 차원문 4개와 크기·묻힘 여부가 맞았어요. 모양 번호는 네더에 있는 차원문만 대조했어요.</span>` : verIn("26.3~") ? `<br><span class="conf sure">거의 확실</span><br><span class="d">실제 월드의 폐허 차원문 98개와 크기·모양·종류·묻힘 여부까지 모두 맞았어요.</span>`
       : MCV === 19 ? `<br><span class="conf sure">거의 확실</span><br><span class="d">1.16.1 실제 월드의 폐허 차원문 8개와 모양·회전·높이까지 맞았어요.</span>` : "";
-    return `<br><span class="d">${kind} · ${env}형 · ${where}</span>${conf}`;
+    const odd = ED && hit.st === 11 && ((f & 16) || (f & 15) === 5) ? `<br><b>${where}</b>` : "";   // 보통은 땅 위라서, 땅속이나 바다 밑일 때만 ? 밖에 표시
+    return `${odd}<br><span class="d">${kind} · ${env}형 · ${where}</span>${conf}`;
   }
   if (hit.st === 20) return hit.flag & 1
     ? `<br><span class="d">마른 가스트: ${hit.x + ((hit.flag >> 4) & 15)}, ${hit.y}, ${hit.z + ((hit.flag >> 8) & 15)}</span><br><span class="conf sure">거의 확실</span><br><span class="d">실제 네더 월드와 비교했을 때 마른 가스트 778곳을 위치까지 모두 맞췄고, 틀린 건 5곳이었어요. 물에 담가 두면 아기 가스트가 돼요.</span>`
@@ -5140,8 +5148,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.7";
+const SITE_VER = "1.47.8";
 const CHANGELOG = [
+  ["1.47.8", "2026-12-28", ["악지 폐광을 따로 구분하는 아이콘 추가, 누르면 악지 폐광이라고 표시 (자바 1.10 이상, 베드락)", "베드락의 폐허가 된 차원문이 땅속이나 바다 밑바닥에 있으면 바로 보이도록 표시", "예측 정확도 기록에 지형 보기의 땅 높이 추가 (자바 26.4.1)"]],
   ["1.47.7", "2026-12-28", ["바다 폐허 아이콘을 따뜻한 바다(사암)와 차가운 바다(석재 벽돌), 큰 것과 작은 것으로 나누어 실제 구조물 모양으로 표시 (자바 26.4에서 확인한 1,040곳 모두 일치)", "바다 폐허를 누르면 바다 종류와 크기를 표시 (베드락은 바다 종류만)"]],
   ["1.47.6", "2026-12-28", ["자바 스폰 지점 계산에 나무, 풀, 대나무와 마을 땅 반영 (공식 서버와 2,520곳 대조, 모두 일치)", "자바 던전, 동굴 거미 몬스터 생성기, 폐광 수레 상자, 지하 요새와 마을 상자, 사막 우물, 지상 화석, 자수정 정동의 정확도 개선 (시련의 회당, 고대 도시, 마을, 유황 동굴이 바꾼 땅 반영)", "자바 드래곤 관문의 연결 위치 정확도 개선 (공식 서버와 5,600곳 대조, 5,599곳 일치)", "베드락 26.71 네더 요새와 겹치는 폐허가 된 차원문의 높이와 상자 내용물 계산 수정 (월드 16개의 상자 2,075개 중 내용물이 일치하는 상자 1,997개 → 2,003개)"]],
   ["1.47.5", "2026-12-28", ["베드락 26.71 약탈자 전초기지의 상자 자리가 틀리던 문제 수정 (월드 8개의 1,000곳 모두 일치)", "베드락 1.18 이상에서 실제로 없는 사막 피라미드, 정글 피라미드, 이글루, 늪 오두막이 표시되던 문제 수정 (26.71 월드에서 확인한 4,007곳 중 실제로 없던 183곳이 5곳으로 줄어듦)", "베드락 1.20 이상 길의 잔해의 정확도 개선 (26.71 월드 8개에서 표시한 1,000곳 중 947곳 → 946곳 중 943곳이 실제로 있음)"]],

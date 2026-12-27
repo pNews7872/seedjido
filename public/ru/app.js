@@ -327,6 +327,12 @@ function iglooIcon(flag) {
     c.fillStyle = "#c08a4a"; for (const y of [1, 3, 5]) c.fillRect(ox + 2, oy + y, 2, 1);
   });
 }
+/* 악지 폐광: 기존 폐광 그림에서 나무는 짙은 참나무 색, 굴 안쪽 벽은 테라코타 층 (땅 밖으로 드러난 경우가 많음). flag 1 = 악지 */
+const MINE_BAND = ["#c4632f", "#a34a27", "#d8b48a", "#c4632f", "#8e3b22", "#c4632f", "#a34a27", "#c4632f", "#8e3b22"];
+function mineIcon(flag) {
+  if (!(flag & 1) || !can("kind", 15)) return ICONS[15];
+  return iconVariant("15_m", 15, { b: "#54381f", B: "#2e1c0e" }, c => PIX[15].forEach((row, y) => [...row].forEach((ch, x) => { if (ch === "x") { c.fillStyle = MINE_BAND[y - 6]; c.fillRect(x, y, 1, 1); } })));
+}
 const iconTag = (st, px) => ICON_URL[st] ? `<img alt="" width="${px}" height="${px}" style="display:block;flex:none;image-rendering:pixelated" src="${ICON_URL[st]}">` : "";
 /* ---------------- wasm + workers ---------------- */
 function b64ToBytes(s) { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
@@ -2401,7 +2407,7 @@ function drawMap() {
       if (px < -20 || py < -20 || px > v.W + 20 || py > v.H + 20) return;
       const vis = visited.has(`${st}:${x}:${z}`);
       const im = st === 201 ? ICONS["201_" + ([0, 1, 1, 3][(flag >> 4) & 3])] : st === 210 ? ICONS[MOB_ICON[flag] || 210]
-        : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 5 ? villageIcon(flag) : st === 4 ? iglooIcon(flag) : st === 200 ? caveIcon(flag) : st === 26 ? campIcon(x, z) : st === 7 ? shipIcon(flag) : st === 6 ? ruinIcon(flag) : st === 213 ? fossilIcon(flag) : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
+        : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 5 ? villageIcon(flag) : st === 4 ? iglooIcon(flag) : st === 200 ? caveIcon(flag) : st === 26 ? campIcon(x, z) : st === 7 ? shipIcon(flag) : st === 6 ? ruinIcon(flag) : st === 15 ? mineIcon(flag) : st === 213 ? fossilIcon(flag) : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
       { const S = Math.round(iconS(size) * (im._wide || 1)), H = Math.round(S * im.height / im.width); bctx.globalAlpha = vis ? 0.35 : 1; bctx.drawImage(im, Math.round(px - S / 2), Math.round(py - H / 2), S, H); bctx.globalAlpha = 1; }
       mapState.hits.push({ px, py, r: size / 2 + 2, label: `${name} (${ix}, ${iz})${vis ? " · посещено" : ""}`, st, x, y, z, flag, img: im });
     };
@@ -3133,6 +3139,7 @@ function campType(x, z) {
 function subTxt(hit) {
   if (hit.st === 26) { const t = campType(hit.x, hit.z), b = t >= 0 && BIOMES.find(v => v.en === BED_CAMP[t]), n = b && b.name; return n ? `<br><span class="d keep">${n} (лагерь)</span>` : ""; }
   if (hit.st === 5) return `<br><span class="d keep">${VILLAGE_KO[hit.flag & 7] || "?"} (деревня)${hit.flag & 8 ? " · <b>Заброшенная деревня</b>" : ""}</span>${hit.flag & 8 ? '<span class="d"> (жители-зомби вместо жителей)</span>' : ""}`;   // 종류는 ? 뒤로 숨기지 않음
+  if (hit.st === 15) return hit.flag & 1 && can("kind", 15) ? `<br><span class="d keep">Шахта в бесплодных землях (тёмный дуб) · может выходить на поверхность</span>` : "";
   if (hit.st === 6) return `<br><span class="d keep">${hit.flag & 1 ? "Тёплый океан (песчаник)" : "Холодный океан (каменные кирпичи)"} · ${hit.flag & 4 ? "размер неизвестен" : hit.flag & 2 ? "большие руины" : "маленькие руины"}</span>`;
   if (hit.st === 4) return `<br><span class="d">${hit.flag & 1 ? "<b>Есть подвал</b> · варочная стойка, сундук (золотое яблоко), запертые житель-зомби и житель" : "Без подвала"}</span>`;
   if (hit.st === 7) { const n = hit.flag & 31; const chests = n > 19 ? "" : "Сундуков " + [3, 3, 2, 2, 3, 1, 2, 3, 1, 2][n % 10] + "";
@@ -3178,7 +3185,8 @@ function featTxt(hit) {
     const where = (f & 16) ? ((f & 15) === 4 ? "В горе" : "Закопан под землёй") : (f & 15) === 5 ? "Дно океана" : (f & 15) === 6 ? "Нижний мир" : "На поверхности";
     const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">Почти точно</span><br><span class="d">Разрушенные порталы в Нижнем мире Bedrock: в мирах 26.71 место совпало у 1079 из 1080, высота у 1075. Содержимое совпало у 738 из 752 сундуков без пометки о возможной ошибке и у 299 из 327 с пометкой. Пометка стоит там, где земля вокруг неровная.</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">Почти точно</span><br><span class="d">Разрушенные порталы в Верхнем мире Bedrock: в мирах 26.71 место совпало у 1077 из 1078, высота у 1041. Содержимое совпало у 780 из 789 сундуков без пометки о возможной ошибке и у 256 из 288 с пометкой. Пометка стоит там, где земля вокруг неровная.</span>` : ED ? `<br><span class="d">Bedrock: размер и засыпанность совпали у 4 разрушенных порталов реального мира. Номера форм сверены только для порталов в Нижнем мире.</span>` : verIn("26.3~") ? `<br><span class="conf sure">Почти точно</span><br><span class="d">Размер, форма, тип и засыпанность совпали у 98 разрушенных порталов реального мира.</span>`
       : MCV === 19 ? `<br><span class="conf sure">Почти точно</span><br><span class="d">Форма, поворот и высота совпали у 8 разрушенных порталов реального мира 1.16.1.</span>` : "";
-    return `<br><span class="d">${kind} · ${env} · ${where}</span>${conf}`;
+    const odd = ED && hit.st === 11 && ((f & 16) || (f & 15) === 5) ? `<br><b>${where}</b>` : "";   // 보통은 땅 위라서, 땅속이나 바다 밑일 때만 ? 밖에 표시
+    return `${odd}<br><span class="d">${kind} · ${env} · ${where}</span>${conf}`;
   }
   if (hit.st === 20) return hit.flag & 1
     ? `<br><span class="d">Высохший гаст: ${hit.x + ((hit.flag >> 4) & 15)}, ${hit.y}, ${hit.z + ((hit.flag >> 8) & 15)}</span><br><span class="conf sure">Почти точно</span><br><span class="d">По сравнению с реальным Нижним миром все 778 высохших гастов найдены на своих местах, ошибочных 5. Если положить его в воду, он станет гастёнком.</span>`
@@ -5140,8 +5148,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.7";
+const SITE_VER = "1.47.8";
 const CHANGELOG = [
+  ["1.47.8", "2026-12-28", ["Добавлен отдельный значок для шахт в бесплодных землях, тип указывается при выборе (Java 1.10+, Bedrock)", "Для разрушенных порталов Bedrock теперь сразу видно, что они закопаны под землёй или лежат на дне океана", "В данные о точности добавлена высота земли в режиме рельефа (Java 26.4.1)"]],
   ["1.47.7", "2026-12-28", ["Значки подводных руин теперь повторяют форму настоящих построек: тёплый океан (песчаник) или холодный (каменные кирпичи), большие или маленькие (все 1 040 проверенных в Java 26.4 совпали)", "При нажатии на подводные руины показываются тип океана и размер (в Bedrock только тип океана)"]],
   ["1.47.6", "2026-12-28", ["Точка возрождения в Java теперь учитывает деревья, траву, бамбук и землю деревень (все 2 520 проверенных совпали с официальным сервером)", "Java точнее: данжи, рассадники пещерных пауков, сундуки в вагонетках шахт, сундуки крепостей и деревень, пустынные колодцы, окаменелости и аметистовые жеоды (учтена земля, изменённая камерами испытаний, древними городами, деревнями и серными пещерами)", "Точнее связанные места порталов дракона в Java (с официальным сервером совпали 5 599 из 5 600)", "Исправлены высота и содержимое сундука разрушенных порталов, которые пересекаются с крепостью Незера в Bedrock 26.71 (сундуков с верным содержимым из 2 075 в 16 мирах: 1 997 → 2 003)"]],
   ["1.47.5", "2026-12-28", ["Исправлено неверное место сундуков на аванпостах разбойников в Bedrock 26.71 (все 1 000 проверенных в 8 мирах совпали)", "Исправлено: начиная с Bedrock 1.18 показывались несуществующие пустынные храмы, храмы в джунглях, иглу и хижины ведьмы (из 4 007 проверенных в мирах 26.71 несуществующих стало 5 вместо 183)", "Точнее руины тропы начиная с Bedrock 1.20 (в 8 мирах 26.71 существовали 947 из 1 000 показанных → 943 из 946)"]],

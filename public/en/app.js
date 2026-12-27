@@ -327,6 +327,12 @@ function iglooIcon(flag) {
     c.fillStyle = "#c08a4a"; for (const y of [1, 3, 5]) c.fillRect(ox + 2, oy + y, 2, 1);
   });
 }
+/* 악지 폐광: 기존 폐광 그림에서 나무는 짙은 참나무 색, 굴 안쪽 벽은 테라코타 층 (땅 밖으로 드러난 경우가 많음). flag 1 = 악지 */
+const MINE_BAND = ["#c4632f", "#a34a27", "#d8b48a", "#c4632f", "#8e3b22", "#c4632f", "#a34a27", "#c4632f", "#8e3b22"];
+function mineIcon(flag) {
+  if (!(flag & 1) || !can("kind", 15)) return ICONS[15];
+  return iconVariant("15_m", 15, { b: "#54381f", B: "#2e1c0e" }, c => PIX[15].forEach((row, y) => [...row].forEach((ch, x) => { if (ch === "x") { c.fillStyle = MINE_BAND[y - 6]; c.fillRect(x, y, 1, 1); } })));
+}
 const iconTag = (st, px) => ICON_URL[st] ? `<img alt="" width="${px}" height="${px}" style="display:block;flex:none;image-rendering:pixelated" src="${ICON_URL[st]}">` : "";
 /* ---------------- wasm + workers ---------------- */
 function b64ToBytes(s) { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
@@ -2401,7 +2407,7 @@ function drawMap() {
       if (px < -20 || py < -20 || px > v.W + 20 || py > v.H + 20) return;
       const vis = visited.has(`${st}:${x}:${z}`);
       const im = st === 201 ? ICONS["201_" + ([0, 1, 1, 3][(flag >> 4) & 3])] : st === 210 ? ICONS[MOB_ICON[flag] || 210]
-        : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 5 ? villageIcon(flag) : st === 4 ? iglooIcon(flag) : st === 200 ? caveIcon(flag) : st === 26 ? campIcon(x, z) : st === 7 ? shipIcon(flag) : st === 6 ? ruinIcon(flag) : st === 213 ? fossilIcon(flag) : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
+        : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 5 ? villageIcon(flag) : st === 4 ? iglooIcon(flag) : st === 200 ? caveIcon(flag) : st === 26 ? campIcon(x, z) : st === 7 ? shipIcon(flag) : st === 6 ? ruinIcon(flag) : st === 15 ? mineIcon(flag) : st === 213 ? fossilIcon(flag) : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
       { const S = Math.round(iconS(size) * (im._wide || 1)), H = Math.round(S * im.height / im.width); bctx.globalAlpha = vis ? 0.35 : 1; bctx.drawImage(im, Math.round(px - S / 2), Math.round(py - H / 2), S, H); bctx.globalAlpha = 1; }
       mapState.hits.push({ px, py, r: size / 2 + 2, label: `${name} (${ix}, ${iz})${vis ? " · visited" : ""}`, st, x, y, z, flag, img: im });
     };
@@ -3133,6 +3139,7 @@ function campType(x, z) {
 function subTxt(hit) {
   if (hit.st === 26) { const t = campType(hit.x, hit.z), b = t >= 0 && BIOMES.find(v => v.en === BED_CAMP[t]), n = b && b.name; return n ? `<br><span class="d keep">${n} camp</span>` : ""; }
   if (hit.st === 5) return `<br><span class="d keep">${VILLAGE_KO[hit.flag & 7] || "?"} village${hit.flag & 8 ? " · <b>Abandoned village</b>" : ""}</span>${hit.flag & 8 ? '<span class="d"> (zombie villagers instead of villagers)</span>' : ""}`;   // 종류는 ? 뒤로 숨기지 않음
+  if (hit.st === 15) return hit.flag & 1 && can("kind", 15) ? `<br><span class="d keep">Badlands mineshaft (dark oak) · may be exposed above ground</span>` : "";
   if (hit.st === 6) return `<br><span class="d keep">${hit.flag & 1 ? "Warm ocean (sandstone)" : "Cold ocean (stone bricks)"} · ${hit.flag & 4 ? "size unknown" : hit.flag & 2 ? "large ruin" : "small ruin"}</span>`;
   if (hit.st === 4) return `<br><span class="d">${hit.flag & 1 ? "<b>Has basement</b> · brewing stand, chest (golden apple), and a trapped zombie villager and villager" : "No basement"}</span>`;
   if (hit.st === 7) { const n = hit.flag & 31; const chests = n > 19 ? "" : "Chests " + [3, 3, 2, 2, 3, 1, 2, 3, 1, 2][n % 10] + "";
@@ -3178,7 +3185,8 @@ function featTxt(hit) {
     const where = (f & 16) ? ((f & 15) === 4 ? "In a mountain" : "Buried underground") : (f & 15) === 5 ? "Ocean floor" : (f & 15) === 6 ? "Nether" : "On the surface";
     const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">Almost certain</span><br><span class="d">Ruined portals in the Bedrock Nether: in 26.71 worlds, position matched for 1,079 of 1,080 and height for 1,075. Chest contents matched for 738 of 752 chests without a “may be wrong” mark and 299 of 327 with one. The mark appears where the ground nearby is uneven.</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">Almost certain</span><br><span class="d">Ruined portals in the Bedrock Overworld: in 26.71 worlds, position matched for 1,077 of 1,078 and height for 1,041. Chest contents matched for 780 of 789 chests without a “may be wrong” mark and 256 of 288 with one. The mark appears where the ground nearby is uneven.</span>` : ED ? `<br><span class="d">Bedrock: size and burial matched 4 ruined portals in a real world. Shape numbers were only checked for portals in the Nether.</span>` : verIn("26.3~") ? `<br><span class="conf sure">Almost certain</span><br><span class="d">Size, shape, type and burial all matched 98 ruined portals in a real world.</span>`
       : MCV === 19 ? `<br><span class="conf sure">Almost certain</span><br><span class="d">Shape, rotation and height matched 8 ruined portals in a real 1.16.1 world.</span>` : "";
-    return `<br><span class="d">${kind} · ${env} · ${where}</span>${conf}`;
+    const odd = ED && hit.st === 11 && ((f & 16) || (f & 15) === 5) ? `<br><b>${where}</b>` : "";   // 보통은 땅 위라서, 땅속이나 바다 밑일 때만 ? 밖에 표시
+    return `${odd}<br><span class="d">${kind} · ${env} · ${where}</span>${conf}`;
   }
   if (hit.st === 20) return hit.flag & 1
     ? `<br><span class="d">Dried ghast: ${hit.x + ((hit.flag >> 4) & 15)}, ${hit.y}, ${hit.z + ((hit.flag >> 8) & 15)}</span><br><span class="conf sure">Almost certain</span><br><span class="d">Compared with a real nether world, all 778 dried ghasts were found at the right spots, with 5 wrong. Soak one in water and it becomes a ghastling.</span>`
@@ -5140,8 +5148,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.7";
+const SITE_VER = "1.47.8";
 const CHANGELOG = [
+  ["1.47.8", "2026-12-28", ["Added a separate icon for badlands mineshafts, also named when selected (Java 1.10+, Bedrock)", "Bedrock ruined portals now show right away when they are buried underground or on the ocean floor", "Added ground height in the Terrain view to the accuracy record (Java 26.4.1)"]],
   ["1.47.7", "2026-12-28", ["Ocean Ruins icons now follow the shape of the real structures: warm ocean (sandstone) or cold ocean (stone bricks), large or small (all 1,040 checked in Java 26.4 match)", "Clicking an Ocean Ruin now shows its ocean type and size (ocean type only in Bedrock)"]],
   ["1.47.6", "2026-12-28", ["Java spawn point now accounts for trees, grass, bamboo and village ground (all 2,520 checked against the official server match)", "More accurate Java dungeons, cave spider spawners, mineshaft minecart chests, stronghold and village chests, desert wells, surface fossils and amethyst geodes (ground changed by Trial Chambers, Ancient Cities, villages and sulfur caves is now included)", "More accurate linked positions of Java dragon gateways (5,599 of 5,600 checked against the official server match)", "Fixed the height and chest contents of Ruined Portals overlapping a Nether Fortress in Bedrock 26.71 (chests with matching contents, out of 2,075 in 16 worlds: 1,997 → 2,003)"]],
   ["1.47.5", "2026-12-28", ["Fixed wrong chest positions at Pillager Outposts in Bedrock 26.71 (all 1,000 checked in 8 worlds match)", "Fixed Desert Pyramids, Jungle Temples, Igloos and Witch Huts that do not exist being shown in Bedrock 1.18 and later (of 4,007 checked in 26.71 worlds, those that did not exist dropped from 183 to 5)", "More accurate Trail Ruins in Bedrock 1.20 and later (in 8 worlds on 26.71, 947 of 1,000 shown → 943 of 946 shown exist)"]],
