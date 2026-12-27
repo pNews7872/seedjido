@@ -612,8 +612,8 @@ function bedSpots(lo, st, x, z) {
   if (st === 14) list.push(["buried_treasure", x, z, 1]);   // 묻힌 보물: 상자 = 표시 위치 (월드 225곳 일치)
   else if (st === 1) { const cx = x + 2, cz = z + 2;   // 사막 피라미드: 가운데 둘레 4개, 남·서·북·동 순서로 2~5번째 값 (월드 피라미드 3곳 12개 일치)
     list.push(["desert_pyramid", cx, cz + 2, 1], ["desert_pyramid", cx - 2, cz, 2], ["desert_pyramid", cx, cz - 2, 3], ["desert_pyramid", cx + 2, cz, 4]); }
-  else if (st === 10) {   // 약탈자 전초기지: 방향 = 시작 청크 값 3번째 % 4, 상자 청크의 2번째 값 (월드 전초기지 6곳 일치, 열어 본 상자 칸까지 일치)
-    const r = bedChunkSeed(lo, x >> 4, z >> 4, 2) % 4, o = [[-17, -18], [1, 2], [-18, 1], [2, -17]][r];
+  else if (st === 10) {   // 약탈자 전초기지: 방향 = 지역 난수(80청크) 5번째 % 4, 상자 청크의 2번째 값 (26.71 월드 8개 1,000곳 자리 모두 일치)
+    const R = c => BigInt(Math.floor((c >> 4) / 80)), m = bedMT(Number((R(x) * 341873128712n + R(z) * 132897987541n + BigInt(lo >>> 0) + 165745296n) & 0xffffffffn)); let r = 0; for (let i = 0; i < 5; i++) r = m() % 4; const o = [[1, 2], [-18, 1], [-17, -18], [2, -17]][r];
     list.push(["pillager_outpost", x + o[0], z + o[1], 1]); }
   else if (st === 4 && bedChunkSeed(lo, x >> 4, z >> 4, 1) >= 0x80000000) {   // 이글루 지하실: 방향 = 시작 청크 첫 값 % 4, 상자 씨앗 = 시작 청크의 5번째 값 (월드 이글루 11곳 일치)
     const o = [[-7, -4], [-12, -7], [-9, -12], [-4, -9]][bedChunkSeed(lo, x >> 4, z >> 4, 0) % 4];
@@ -4884,8 +4884,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.4";
+const SITE_VER = "1.47.5";
 const CHANGELOG = [
+  ["1.47.5", "2026-12-28", ["Corregida la posición errónea de los cofres en los puestos de saqueadores de Bedrock 26.71 (coinciden los 1.000 comprobados en 8 mundos)", "Corregido: desde Bedrock 1.18 se mostraban templos del desierto, templos de la jungla, iglús y cabañas de bruja que no existen (de 4.007 comprobados en mundos de 26.71, los inexistentes bajan de 183 a 5)", "Ruinas de sendero más precisas desde Bedrock 1.20 (en 8 mundos de 26.71 existían 947 de 1.000 mostradas → 943 de 946)"]],
   ["1.47.4", "2026-12-27", ["Mazmorras más precisas en Bedrock 26.71: los huecos de las cámaras de desafío, los soportes, raíles y telarañas de las minas y el terreno de las cuevas de azufre se calculan ahora como en el juego (en 760 zonas al azar de 8 mundos, de las mostradas existían 1.022 de 1.089 → 1.061 de 1.108; mazmorras reales encontradas, 94% → 98%)", "Corregido: en Bedrock 26.71 se mostraban fósiles que no existen (desiertos y pantanos: coinciden 768 de 814 → 770 de 779; Nether: 1.622 de 1.717 → 1.622 de 1.680)", "Los cofres y jarrones de las cámaras de desafío de Bedrock 26.71 que una mazmorra sobrescribió ya no aparecen en la lista (coinciden 52.632 de 52.637 en 8 mundos)"]],
   ["1.47.3", "2026-12-27", ["Corregido: en 1.8.9, 1.12.2 y 1.16.1 casi no aparecían estructuras al seleccionar todo, y se mostraban botones de mazmorras aunque no se calculan en esas versiones"]],
   ["1.47.2", "2026-12-27", ["Nuevos iconos de campamentos abandonados, con los postes de la tienda del color de su madera real (9 tipos)", "Los iconos de campamentos abandonados muestran si hay un cofre de cobre oxidado oculto o un farol de cobre oxidado", "Los iconos de naufragios muestran ahora las 20 variantes (boca abajo, de lado, con mástil, mitad delantera o trasera, deteriorado)", "Los iconos de fósiles muestran ahora las 16 variantes (4 columnas y 4 cráneos, con mineral de carbón o de diamante)"]],

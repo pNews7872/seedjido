@@ -386,6 +386,7 @@ static int scatterKind(int b) {
     return -1;
 }
 static int okOutpost(int b) { return b == plains || b == sunflower_plains || b == savanna || b == snowy_tundra || b == taiga || b == taiga_hills || b == snowy_taiga || b == snowy_taiga_hills || b == desert || b == meadow || b == frozen_peaks || b == jagged_peaks || b == stony_peaks || b == snowy_slopes || b == cherry_grove || b == grove; }
+static int bedSeaChunk(int cx, int cz);
 static int bedrockLandOK(int st, int cx, int cz) {
     int x = cx * 16 + 8, z = cz * 16 + 8;
     if (st == Mansion) return bedBiomesOnly(x, bedStructY(cx, cz), z, 32, okMansion, 0);
@@ -404,7 +405,7 @@ static int bedrockLandOK(int st, int cx, int cz) {
     /* 사원 4종: 테스트 높이(땅 없으면 0)와 시작 높이(땅 없으면 1)의 바이옴 종류 */
     int y = prelimSurfaceQ(cx * 4, cz * 4), ty = y == 0x7FFF ? 0 : y, sy = y == 0x7FFF ? 1 : y;
     if (scatterKind(getBiomeAt(&G, 4, x >> 2, ty >> 2, z >> 2)) < 0) return 0;
-    return scatterKind(getBiomeAt(&G, 4, x >> 2, sy >> 2, z >> 2)) == st;
+    return scatterKind(getBiomeAt(&G, 4, x >> 2, sy >> 2, z >> 2)) == st && (G.mc < MC_1_18 || bedSeaChunk(cx, cz));
 }
 int sampleBiomeNoiseYB(const BiomeNoise *bn, int x, int yb, int z);
 int wg_height(int x, int z); static int surfaceY(int x, int z);
@@ -500,6 +501,11 @@ static int viableAt(int st, int x, int z) {
         if (G.mc < (st == Trail_Ruins ? MC_1_20 : MC_26_3)) return 0;
         if (!G_ED) { int id = javaStartBiome(st, x, z); return id >= 0 && isViableFeatureBiome(G.mc, st, id); }
         if (st == Abandoned_Camp) return bed_camp(x, z) >= 0;
+        if (st == Trail_Ruins && G.mc >= MC_1_20) {   /* 베드락 길의 잔해: 시작 조각(폭 4 또는 6) 가운데의 땅에서 14칸 아래 바이옴. 26.71 월드 8개 1,000곳 중 993곳 일치 (2026-12-27) */
+            int bx = x & ~15, bz = z & ~15; uint64_t r = chunkGenerateRnd(G.seed, bx >> 4, bz >> 4); int rot = nextInt(&r, 4), w = nextInt(&r, 5) < 2 ? 4 : 6;
+            int cx = bx + (rot == 1 || rot == 2 ? 1 - w : 0) + w / 2, cz = bz + (rot >= 2 ? 1 - w : 0) + w / 2;
+            int id = getBiomeAt(&G, 4, cx >> 2, (wg_height(cx, cz) - 14) >> 2, cz >> 2); return id >= 0 && isViableFeatureBiome(G.mc, st, id);
+        }
         int qx = x >> 2, qz = z >> 2, by = 320;
         int id = getBiomeAt(&G, 4, qx, by >> 2, qz);
         if (id < 0 || !isViableFeatureBiome(G.mc, st, id)) return 0;
@@ -3247,6 +3253,18 @@ static int bccFloor(int x, int z) { int y = oceanFloorWG(x, z) - 1; noCarve = 1;
 static int fossilBiomeOK(int b) { return b == desert || b == swamp || b == 184; }
 /* 화석: 자바(장식 씨앗 + 30000, 위 0~319 / 아래 -64~-8, 1/64) · 베드락(청크 MT). 깃발 = 모양(0~7) | 아래면 8 | 회전<<4 */
 static int bedGeodeInMine(int x, int y, int z); int biome_at(int x, int z, int y);
+/* 베드락 사원 4종: 시작 청크 256칸 가운데 하나라도 땅(물 포함, 동굴이 파기 전)의 맨 위가 해수면보다 낮으면 안 생김.
+ * 26.71 월드 16개 4,007곳 중 3,998곳 일치. 동굴이 판 뒤의 땅으로 보면 진짜 41곳이 빠짐 (2026-12-27) */
+static int bedSeaChunk(int cx, int cz) {
+    ensureTN(); int bx = cx * 16, bz = cz * 16, tx = fdiv(bx, 256) * 64, tz = fdiv(bz, 256) * 64, nc = noCarve, ba = bActive, ao = airOn, co = chOn, ok = 1; bActive = airOn = chOn = 0; noCarve = 1;
+    if (ccx0 != tx - CCB || ccz0 != tz - CCB) cornerReset(tx, tz);
+    for (int i = 0; i < 256 && ok; i++) { int x = bx + (i & 15), z = bz + (i >> 4), top;
+        if (blockAt(x, 62, z) != B_AIR) continue;
+        top = surfaceY(x, z) + 48; if (top > 319) top = 319; ok = 0;
+        for (int y = 63; y <= top && !ok; y++) if (blockAt(x, y, z) != B_AIR) ok = 1;
+    }
+    noCarve = nc; bActive = ba; airOn = ao; chOn = co; return ok;
+}
 static void doFossils(void) {
     int cx0 = rx0_ >> 4, cz0 = rz0_ >> 4, cx1 = rx1_ >> 4, cz1 = rz1_ >> 4;
     if (G_ED) {

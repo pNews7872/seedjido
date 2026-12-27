@@ -612,8 +612,8 @@ function bedSpots(lo, st, x, z) {
   if (st === 14) list.push(["buried_treasure", x, z, 1]);   // 묻힌 보물: 상자 = 표시 위치 (월드 225곳 일치)
   else if (st === 1) { const cx = x + 2, cz = z + 2;   // 사막 피라미드: 가운데 둘레 4개, 남·서·북·동 순서로 2~5번째 값 (월드 피라미드 3곳 12개 일치)
     list.push(["desert_pyramid", cx, cz + 2, 1], ["desert_pyramid", cx - 2, cz, 2], ["desert_pyramid", cx, cz - 2, 3], ["desert_pyramid", cx + 2, cz, 4]); }
-  else if (st === 10) {   // 약탈자 전초기지: 방향 = 시작 청크 값 3번째 % 4, 상자 청크의 2번째 값 (월드 전초기지 6곳 일치, 열어 본 상자 칸까지 일치)
-    const r = bedChunkSeed(lo, x >> 4, z >> 4, 2) % 4, o = [[-17, -18], [1, 2], [-18, 1], [2, -17]][r];
+  else if (st === 10) {   // 약탈자 전초기지: 방향 = 지역 난수(80청크) 5번째 % 4, 상자 청크의 2번째 값 (26.71 월드 8개 1,000곳 자리 모두 일치)
+    const R = c => BigInt(Math.floor((c >> 4) / 80)), m = bedMT(Number((R(x) * 341873128712n + R(z) * 132897987541n + BigInt(lo >>> 0) + 165745296n) & 0xffffffffn)); let r = 0; for (let i = 0; i < 5; i++) r = m() % 4; const o = [[1, 2], [-18, 1], [-17, -18], [2, -17]][r];
     list.push(["pillager_outpost", x + o[0], z + o[1], 1]); }
   else if (st === 4 && bedChunkSeed(lo, x >> 4, z >> 4, 1) >= 0x80000000) {   // 이글루 지하실: 방향 = 시작 청크 첫 값 % 4, 상자 씨앗 = 시작 청크의 5번째 값 (월드 이글루 11곳 일치)
     const o = [[-7, -4], [-12, -7], [-9, -12], [-4, -9]][bedChunkSeed(lo, x >> 4, z >> 4, 0) % 4];
@@ -4884,8 +4884,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.4";
+const SITE_VER = "1.47.5";
 const CHANGELOG = [
+  ["1.47.5", "2026-12-28", ["Fixed wrong chest positions at Pillager Outposts in Bedrock 26.71 (all 1,000 checked in 8 worlds match)", "Fixed Desert Pyramids, Jungle Temples, Igloos and Witch Huts that do not exist being shown in Bedrock 1.18 and later (of 4,007 checked in 26.71 worlds, those that did not exist dropped from 183 to 5)", "More accurate Trail Ruins in Bedrock 1.20 and later (in 8 worlds on 26.71, 947 of 1,000 shown → 943 of 946 shown exist)"]],
   ["1.47.4", "2026-12-27", ["More accurate dungeons in Bedrock 26.71: empty space inside trial chambers, mineshaft supports, rails and cobwebs, and the ground in Sulfur Caves are now calculated the way the game does it (in 760 random areas across 8 worlds, real ones among those shown went from 1,022 of 1,089 to 1,061 of 1,108, and the share of real dungeons found from 94% to 98%)", "Fixed fossils that do not exist being shown in Bedrock 26.71 (desert and swamp fossils: 768 of 814 → 770 of 779 match; Nether fossils: 1,622 of 1,717 → 1,622 of 1,680 match)", "Chests and pots in Bedrock 26.71 trial chambers that were overwritten by a dungeon are no longer listed (52,632 of 52,637 match in 8 worlds)"]],
   ["1.47.3", "2026-12-27", ["Fixed most structures not appearing after pressing Select all in 1.8.9, 1.12.2 and 1.16.1, and dungeon buttons showing in these versions where dungeons are not calculated"]],
   ["1.47.2", "2026-12-27", ["New abandoned camp icons, with tent posts colored by their actual wood type (9 kinds)", "Abandoned camp icons now show whether the camp has a hidden oxidized copper chest or an oxidized copper lantern", "Shipwreck icons now show all 20 variants (upside-down, sideways, with mast, front or back half, degraded)", "Fossil icons now show all 16 variants (4 spines and 4 skulls, with coal or diamond ore)"]],

@@ -612,8 +612,8 @@ function bedSpots(lo, st, x, z) {
   if (st === 14) list.push(["buried_treasure", x, z, 1]);   // 묻힌 보물: 상자 = 표시 위치 (월드 225곳 일치)
   else if (st === 1) { const cx = x + 2, cz = z + 2;   // 사막 피라미드: 가운데 둘레 4개, 남·서·북·동 순서로 2~5번째 값 (월드 피라미드 3곳 12개 일치)
     list.push(["desert_pyramid", cx, cz + 2, 1], ["desert_pyramid", cx - 2, cz, 2], ["desert_pyramid", cx, cz - 2, 3], ["desert_pyramid", cx + 2, cz, 4]); }
-  else if (st === 10) {   // 약탈자 전초기지: 방향 = 시작 청크 값 3번째 % 4, 상자 청크의 2번째 값 (월드 전초기지 6곳 일치, 열어 본 상자 칸까지 일치)
-    const r = bedChunkSeed(lo, x >> 4, z >> 4, 2) % 4, o = [[-17, -18], [1, 2], [-18, 1], [2, -17]][r];
+  else if (st === 10) {   // 약탈자 전초기지: 방향 = 지역 난수(80청크) 5번째 % 4, 상자 청크의 2번째 값 (26.71 월드 8개 1,000곳 자리 모두 일치)
+    const R = c => BigInt(Math.floor((c >> 4) / 80)), m = bedMT(Number((R(x) * 341873128712n + R(z) * 132897987541n + BigInt(lo >>> 0) + 165745296n) & 0xffffffffn)); let r = 0; for (let i = 0; i < 5; i++) r = m() % 4; const o = [[1, 2], [-18, 1], [-17, -18], [2, -17]][r];
     list.push(["pillager_outpost", x + o[0], z + o[1], 1]); }
   else if (st === 4 && bedChunkSeed(lo, x >> 4, z >> 4, 1) >= 0x80000000) {   // 이글루 지하실: 방향 = 시작 청크 첫 값 % 4, 상자 씨앗 = 시작 청크의 5번째 값 (월드 이글루 11곳 일치)
     const o = [[-7, -4], [-12, -7], [-9, -12], [-4, -9]][bedChunkSeed(lo, x >> 4, z >> 4, 0) % 4];
@@ -4884,8 +4884,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.4";
+const SITE_VER = "1.47.5";
 const CHANGELOG = [
+  ["1.47.5", "2026-12-28", ["Correction de la position erronée des coffres dans les avant-postes de pillards de Bedrock 26.71 (les 1 000 vérifiés dans 8 mondes concordent)", "Correction : à partir de Bedrock 1.18, des temples du désert, temples de la jungle, igloos et cabanes de sorcière inexistants étaient affichés (sur 4 007 vérifiés dans des mondes 26.71, les inexistants passent de 183 à 5)", "Ruines de piste plus précises à partir de Bedrock 1.20 (dans 8 mondes 26.71, 947 sur 1 000 affichées existaient → 943 sur 946)"]],
   ["1.47.4", "2026-12-27", ["Donjons plus précis dans Bedrock 26.71 : les espaces vides des chambres des épreuves, les étais, rails et toiles d’araignée des mines et le terrain des Cavernes de soufre sont désormais calculés comme dans le jeu (dans 760 zones au hasard de 8 mondes, parmi ceux affichés existaient 1 022 sur 1 089 → 1 061 sur 1 108 ; vrais donjons trouvés 94 % → 98 %)", "Correction : des fossiles inexistants étaient affichés dans Bedrock 26.71 (déserts et marais : 768 sur 814 → 770 sur 779 concordent ; Nether : 1 622 sur 1 717 → 1 622 sur 1 680)", "Les coffres et vases des chambres des épreuves de Bedrock 26.71 remplacés par un donjon ne figurent plus dans la liste (52 632 sur 52 637 concordent dans 8 mondes)"]],
   ["1.47.3", "2026-12-27", ["Correction : en 1.8.9, 1.12.2 et 1.16.1, presque aucune structure n’apparaissait après avoir tout sélectionné, et des boutons de donjons s’affichaient alors qu’ils n’y sont pas calculés"]],
   ["1.47.2", "2026-12-27", ["Nouvelles icônes de campements abandonnés, avec des poteaux de tente de la couleur de leur bois réel (9 types)", "Les icônes de campements abandonnés indiquent la présence d’un coffre en cuivre oxydé caché ou d’une lanterne en cuivre oxydé", "Les icônes d’épaves montrent désormais les 20 variantes (à l’envers, sur le côté, avec mât, moitié avant ou arrière, abîmée)", "Les icônes de fossiles montrent désormais les 16 variantes (4 colonnes et 4 crânes, avec minerai de charbon ou de diamant)"]],
