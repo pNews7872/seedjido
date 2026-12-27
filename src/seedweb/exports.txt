@@ -18,3 +18,4 @@ surf_y
 relief_area
 shore_sea vil_area
 bed_oportal_roof
+inside_set

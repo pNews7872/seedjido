@@ -338,9 +338,10 @@ function bedGeoPcs(E, st, x, z) {
   const P = st === 13 ? J.a.assemble(lo, hi, x >> 4, z >> 4) : J.t(BigInt.asIntN(64, (BigInt(hi) << 32n) | BigInt(lo)), x >> 4, z >> 4, { startPool: "trial_chambers/chamber/end", yMin: -40, yMax: -20, maxDepth: 20, maxDist: 116, pad: [10, 10], aliases: J.tc.A }) || [];
   o = { b: [1e9, 1e9, 1e9, -1e9, -1e9, -1e9], rig: [], jn: [] };
   for (const p of P) { for (let q = 0; q < 3; q++) { o.b[q] = Math.min(o.b[q], p.bb[q]); o.b[q + 3] = Math.max(o.b[q + 3], p.bb[q + 3]); } o.rig.push(...p.bb, p.gld, st === 13 ? 3 : 4); for (const j of p.jn) o.jn.push(...j); }
+  o.pc = P.map(p => [p.el ? p.el.l : p.l, p.pos[0], p.pos[1], p.pos[2], p.rot, p.bb]);
   if (C.size > 1000) C.clear(); C.set(key, o); return o;
 }
-function bedGeodeCut(E, x0, z0, x1, z1, n) {
+function bedGeodeCut(E, x0, z0, x1, z1, n, gt) {   // 정동(17)과 화석(213). 화석의 시작점 = 청크 모서리, 높이는 깃발 8번 비트부터 (+64)
   const A = new Int32Array(E.memory.buffer, E.rect_ptr(), n * 4).slice(), B = [];
   for (const [st, r] of [[25, 130], [13, 180]]) {
     const k = srect(E, st, x0 - r, z0 - r, x1 + r, z1 + r, 1024), a = k > 0 ? new Int32Array(E.memory.buffer, E.rect_ptr(), k * 4).slice() : [];
@@ -350,18 +351,34 @@ function bedGeodeCut(E, x0, z0, x1, z1, n) {
     }
   }
   const O = new Int32Array(E.memory.buffer, E.rect_ptr(), n * 4); let m = 0;
-  for (let i = 0; i < A.length; i += 4) { const x = A[i] - 6, y = A[i + 1] - 6, z = A[i + 2] - 6; if (B.some(b => x >= b[0] && x <= b[3] && y >= b[1] && y <= b[4] && z >= b[2] && z <= b[5])) continue; for (let k = 0; k < 4; k++) O[m * 4 + k] = A[i + k]; m++; }
+  for (let i = 0; i < A.length; i += 4) { const f = gt === 213, x = f ? A[i] >> 4 << 4 : A[i] - 6, y = f ? (A[i + 3] >> 8) - 64 : A[i + 1] - 6, z = f ? A[i + 2] >> 4 << 4 : A[i + 2] - 6; if (B.some(b => x >= b[0] && x <= b[3] && y >= b[1] && y <= b[4] && z >= b[2] && z <= b[5])) continue; for (let k = 0; k < 4; k++) O[m * 4 + k] = A[i + k]; m++; }
   return m;
 }
 // 베드락 던전: 게임은 회당 둘레를 돌로 메우고 고대 도시 둘레를 파내므로, 256칸 구역 근처의 것을 엔진에 알려 줌
+function bedVilPcs(E, a, b) {   // 마을 하나의 조각 (기억해 둠)
+  const J = GEO_J, lo = E.seed_lo() | 0, hi = E.seed_hi() | 0, k = lo + ":" + hi + ":" + a + ":" + b, C = J.VC || (J.VC = new Map()); if (C.size > 200) C.clear(); if (!J.va) J.va = bedVillageAssembler(J.vl);
+  if (!C.has(k)) C.set(k, (bedVillagePcs(E, lo, hi, a, b, J.va) || []).map((p, i) => i || p.rg ? p : Object.assign(p, { rg: [] }))); return C.get(k);
+}
 function bedBeard(E, x0, z0) {
-  const J = GEO_J, rig = [], jn = [];
-  for (const [st, r] of [[25, 160], [13, 210]]) {
+  const J = GEO_J, rig = [], jn = [], ins = [];
+  for (const [st, r] of [[13, 210], [25, 160]]) {   // 겹치면 회당이 위
     const k = srect(E, st, x0 - r, z0 - r, x0 + 256 + r, z0 + 256 + r, 256), a = k > 0 ? new Int32Array(E.memory.buffer, E.rect_ptr(), k * 4).slice() : [];
-    for (let i = 0; i < a.length; i += 4) { const o = bedGeoPcs(E, st, a[i], a[i + 2]), b = o.b; if (b[0] - 28 > x0 + 256 || b[3] + 28 < x0 || b[2] - 28 > z0 + 256 || b[5] + 28 < z0) continue; for (const v of o.rig) rig.push(v); for (const v of o.jn) jn.push(v); }
+    for (let i = 0; i < a.length; i += 4) { const o = bedGeoPcs(E, st, a[i], a[i + 2]), b = o.b; if (b[0] - 28 > x0 + 256 || b[3] + 28 < x0 || b[2] - 28 > z0 + 256 || b[5] + 28 < z0) continue; for (const v of o.rig) rig.push(v); for (const v of o.jn) jn.push(v);
+      if (J.is) for (const [l, x, y, z, t, q] of o.pc) { if (q[0] > x0 + 304 || q[3] < x0 - 48 || q[2] > z0 + 304 || q[5] < z0 - 48) continue; const m = bedInside(E, l); if (m) ins.push(x, y, z, t, ...m); } }
   }
+  if (J.vl) for (const [a, b] of bedRect(E, 5, x0 + 128, z0 + 128, 280)) {   // 마을이 다듬은 땅 (얕은 던전과 용암 호수)
+    const P = bedVilPcs(E, a, b); if (P.length) for (let i = 0; i + 7 < P[0].rg.length; i += 8) { const g = P[0].rg; if (g[i] > x0 + 300 || g[i + 3] < x0 - 44 || g[i + 2] > z0 + 300 || g[i + 5] < z0 - 44) continue; for (let k = 0; k < 8; k++) rig.push(g[i + k]); }
+  }
+  if (E.inside_set) { const p = E.malloc(ins.length * 4 + 4); new Int32Array(E.memory.buffer, p, ins.length).set(ins); E.inside_set(p, ins.length / 8); E.free(p); }
   const M = J.M || (J.M = new WeakMap()), L = rig.length + jn.length; let m = M.get(E); if (!m || m.n < L) { if (m) E.free(m.p); m = { n: L + 4096, p: E.malloc((L + 4096) * 4) }; M.set(E, m); }
   const h = new Int32Array(E.memory.buffer, m.p, L); h.set(rig); h.set(jn, rig.length); E.beard_set(m.p, rig.length / 8, m.p + rig.length * 4, jn.length / 3, 0);
+}
+// 회당·고대 도시 조각의 안쪽 지도(월드에서 다수결로 만듦)를 엔진 메모리에 풀어 둠: [크기 x, y, z, 주소]
+function bedInside(E, l) {
+  const J = GEO_J, M = J.im || (J.im = new WeakMap()); let C = M.get(E); if (!C) M.set(E, C = {}); if (l in C) return C[l]; const t = J.is[l]; if (!t) return C[l] = null;
+  const n = t[0][0] * t[0][1] * t[0][2], p = E.malloc(n), h = new Uint8Array(E.memory.buffer, p, n); let i = 0;
+  for (const q of t[1].match(/\d[a-zA-Z]?/g)) { const k = q.length > 1 ? "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".indexOf(q[1]) + 2 : 1; h.fill(+q[0], i, i += k); }
+  return C[l] = [...t[0], p];
 }
 // 베드락 마을 건물의 지붕: 조각마다 [x, z, 맨 위 단단한 칸] (풀·잎은 빼고 셈)
 function bedRoof(J, l) {
@@ -391,13 +408,13 @@ function bedDch(E, x, z) { if (GEO_J) bedBeard(E, (x - 8) >> 8 << 8, (z - 8) >> 
 // 자료 받기: 실패하면 알리고, 실패한 것은 기억하지 않아서 다음에 다시 받음
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + " " + r.status); return r.json(); });
 function keepOK(box, key, make) { if (!box[key]) { const p = box[key] = make(); p.catch(() => { if (box[key] === p) delete box[key]; }); } return box[key]; }
-const geoFiles = () => ED && verIn({ b: "26.71~" }) && jigFile(25) && jigFile(13) ? Promise.all([jigFile(25), jigFile(13), jigFile(5)].map(q => getJSON("../jigsaw/" + q + ".json"))).then(([tc, ac, vl]) => ({ tc, ac, vl })).catch(() => undefined) : Promise.resolve(null);
+const geoFiles = () => ED && verIn({ b: "26.71~" }) && jigFile(25) && jigFile(13) ? Promise.all([jigFile(25), jigFile(13), jigFile(5), "inside_bedrock"].map(q => getJSON("../jigsaw/" + q + ".json"))).then(([tc, ac, vl, is]) => ({ tc, ac, vl, is })).catch(() => undefined) : Promise.resolve(null);
 let geoP = null, geoV = -1;
-function geoLoad() { const v = VER.id; if (geoV !== v || !geoP) { geoV = v; const p = geoP = geoFiles(); p.then(g => { if (g === undefined && geoP === p) geoP = null; }); } return geoP.then(g => { if (VER.id === v) GEO_J = g; return g && { tc: g.tc, ac: g.ac, vl: g.vl }; }); }   // 일꾼에게는 자료만 보냄 (조립 함수는 못 보냄)
+function geoLoad() { const v = VER.id; if (geoV !== v || !geoP) { geoV = v; const p = geoP = geoFiles(); p.then(g => { if (g === undefined && geoP === p) geoP = null; }); } return geoP.then(g => { if (VER.id === v) GEO_J = g; return g && { tc: g.tc, ac: g.ac, vl: g.vl, is: g.is }; }); }   // 일꾼에게는 자료만 보냄 (조립 함수는 못 보냄)
 const geoSend = w => { const v = VER.id; return geoLoad().then(g => { if (VER.id === v) w.postMessage({ type: "geo", ed: ED, g }); }); };   // 일꾼에게 조각 자료 (정동을 계산하기 전에 이것부터 기다림)
 // 베드락 고대 도시: 청크 모서리 쿼트에서 Y -27(깊이는 블록 높이 그대로) 바이옴이 깊은 어둠이어야 생김 (실제 월드 231곳 전부 일치)
 function srect(E, st, x0, z0, x1, z1, cap) {
-  const n = E.structs_rect(st, x0, z0, x1, z1, cap); if (ED && st === 17 && n > 0 && GEO_J) return bedGeodeCut(E, x0, z0, x1, z1, n); if (!(ED && st === 13) || n <= 0) return n;
+  const n = E.structs_rect(st, x0, z0, x1, z1, cap); if (ED && (st === 17 || st === 213) && n > 0 && GEO_J) return bedGeodeCut(E, x0, z0, x1, z1, n, st); if (!(ED && st === 13) || n <= 0) return n;
   const A = new Int32Array(E.memory.buffer, E.rect_ptr(), n * 4); let m = 0;
   for (let i = 0; i < n; i++) { if ((E.biome_qy ? E.biome_qy((A[i * 4] >> 4) * 16, (A[i * 4 + 2] >> 4) * 16, -27) : E.biome_at((A[i * 4] >> 4) * 16 - 4, (A[i * 4 + 2] >> 4) * 16 + 4, -27)) !== 183) continue; if (m !== i) for (let k = 0; k < 4; k++) A[m * 4 + k] = A[i * 4 + k]; m++; }
   return m;
@@ -617,7 +634,7 @@ const bedPosHash = p => p.reduce((s, v) => { let h = 0x84222325; for (let i = 0;
 const workerSrc = `
 // 베드락 고대 도시: 청크 모서리 쿼트에서 Y -27(깊이는 블록 높이 그대로) 바이옴이 깊은 어둠이어야 생김 (실제 월드 231곳 전부 일치)
 function srect(E, st, x0, z0, x1, z1, cap) {
-  const n = E.structs_rect(st, x0, z0, x1, z1, cap); if (ED && st === 17 && n > 0 && GEO_J) return bedGeodeCut(E, x0, z0, x1, z1, n); if (!(ED && st === 13) || n <= 0) return n;
+  const n = E.structs_rect(st, x0, z0, x1, z1, cap); if (ED && (st === 17 || st === 213) && n > 0 && GEO_J) return bedGeodeCut(E, x0, z0, x1, z1, n, st); if (!(ED && st === 13) || n <= 0) return n;
   const A = new Int32Array(E.memory.buffer, E.rect_ptr(), n * 4); let m = 0;
   for (let i = 0; i < n; i++) { if ((E.biome_qy ? E.biome_qy((A[i * 4] >> 4) * 16, (A[i * 4 + 2] >> 4) * 16, -27) : E.biome_at((A[i * 4] >> 4) * 16 - 4, (A[i * 4 + 2] >> 4) * 16 + 4, -27)) !== 183) continue; if (m !== i) for (let k = 0; k < 4; k++) A[m * 4 + k] = A[i * 4 + k]; m++; }
   return m;
@@ -1122,7 +1139,7 @@ function loop() {
   postMessage({ type: "progress", checked });
   setTimeout(loop, 0);
 }`;
-const workerURL = URL.createObjectURL(new Blob([workerSrc, "\nlet BED_LOOT = {}; const BED_ALIAS = " + JSON.stringify(BED_ALIAS) + ";\n" + "let BED_AT = -1; const BED_AC_TB = " + JSON.stringify(BED_AC_TB) + ", BED_TAG = " + JSON.stringify(BED_TAG) + ", BED_CAMP = " + JSON.stringify(BED_CAMP) + ", BED_SHIP = " + JSON.stringify(BED_SHIP) + ", BED_PLANT = " + JSON.stringify(BED_PLANT) + ", bedPosHash = " + bedPosHash + ";\n" + [bedMT, bedLootFill, bedChunkSeed, bedSpots, bedACAssembler, bedChunkLongs, bedTCChests, bedGeodeCut, bedGeoPcs, bedBeard, bedOP, bedRoof, featTile, bedDch, bedVillageAssembler, bedPlantUse, bedVilBeard, bedVillageChests, bedVillagePcs, bedRect, bedCampRaw, bedJungleRaw, bedShipOrder, bedShipRaw, vRng, villageFix, sureLoot].join("\n") + "\n", typeof JIG_SRC === "string" ? JIG_SRC : ""], { type: "text/javascript" }));
+const workerURL = URL.createObjectURL(new Blob([workerSrc, "\nlet BED_LOOT = {}; const BED_ALIAS = " + JSON.stringify(BED_ALIAS) + ";\n" + "let BED_AT = -1; const BED_AC_TB = " + JSON.stringify(BED_AC_TB) + ", BED_TAG = " + JSON.stringify(BED_TAG) + ", BED_CAMP = " + JSON.stringify(BED_CAMP) + ", BED_SHIP = " + JSON.stringify(BED_SHIP) + ", BED_PLANT = " + JSON.stringify(BED_PLANT) + ", bedPosHash = " + bedPosHash + ";\n" + [bedMT, bedLootFill, bedChunkSeed, bedSpots, bedACAssembler, bedChunkLongs, bedTCChests, bedGeodeCut, bedGeoPcs, bedBeard, bedVilPcs, bedInside, bedOP, bedRoof, featTile, bedDch, bedVillageAssembler, bedPlantUse, bedVilBeard, bedVillageChests, bedVillagePcs, bedRect, bedCampRaw, bedJungleRaw, bedShipOrder, bedShipRaw, vRng, villageFix, sureLoot].join("\n") + "\n", typeof JIG_SRC === "string" ? JIG_SRC : ""], { type: "text/javascript" }));
 
 const $ = id => document.getElementById(id);
 const fmt = n => n.toLocaleString("ko-KR");
@@ -2928,7 +2945,7 @@ function featTxt(hit) {
   }
   if (hit.st === 211 || hit.st === 212) return `<br><span class="d">Source de lave ${hit.flag} blocs${hit.st === 211 ? " · à ciel ouvert" : " · souterrain"}</span><br><span class="conf sure">Confirmé (fichier du monde)</span>`;
   if (hit.st === 201) {
-    const mob = (hit.flag >> 4) & 3, open = hit.flag >> 8;
+    const mob = (hit.flag >> 4) & 3, open = (hit.flag >> 8) & 15;
     return `<br><span class="d">Générateur de créatures (${MOB_NAME[mob]}) (estimé) · trous dans le mur ${open}</span>${J(`<br><span class="conf likely">Probable</span><br><span class="d">Comparé à de vrais fichiers de monde, environ 96 % des donjons prévus existaient et environ 96 % des donjons réels ont été trouvés. Le type de créature était le bon dans 953 donjons sur 958 de mondes 26.4.</span>`)}`;
   }
   if (hit.st === 202) return `<br><span class="d">Lac de lave enfoui</span>${J(`<br><span class="conf sure">Presque certain</span><br><span class="d">Environ 99 % correspondaient à de vrais fichiers de monde</span>`)}<br><span class="d">Ne creusez pas tout droit vers le bas.</span>`;
@@ -3753,6 +3770,15 @@ function bedShipRaw(E, lo, hi, x, z) {
     const [p, h2, q] = ps(0)[i]; out.push([i, [M[i][0], p, ice ? undefined : h2 - 1, q, bedChunkSeed(lo, X >> 4, Z >> 4, k++) >>> 1, -1, !sure]]); }
   return out.sort((a, b) => a[0] - b[0]).map(q => q[1]);
 }
+// 베드락 회당: 던전이 파고든 자리의 용기는 없어짐 (방 안과 벽, 바닥 위 4칸. 월드 8개의 틀린 용기 24개 중 19개가 이것)
+function bedDug(L) {
+  if (!GEO_J || !L.length) return L; const E = hoverEx, T = new Set(), D = []; let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
+  for (const q of L) { a = Math.min(a, q.x); c = Math.max(c, q.x); b = Math.min(b, q.z); d = Math.max(d, q.z); for (const u of [-4, 4]) for (const v of [-4, 4]) T.add(((q.x + u - 8) >> 8) + "," + ((q.z + v - 8) >> 8)); }
+  E.set_seed_dim(mapState.lo, mapState.hi, E.mc_wd(), 0); E.feat_win((a - 12) >> 4, (b - 12) >> 4, (c - 4) >> 4, (d - 4) >> 4);
+  for (const t of T) { const [x, z] = t.split(",").map(Number), n = featTile(E, x, z), f = new Int32Array(E.memory.buffer, E.feat_ptr(), Math.max(0, n) * 4); for (let i = 0; i < f.length; i += 4) if ((f[i + 3] & 15) === 1) D.push([f[i], f[i + 1], f[i + 2], 3 + (f[i + 3] >> 12 & 1), 3 + (f[i + 3] >> 13 & 1)]); }
+  E.feat_win(1, 0, 0, 0);
+  return L.filter(q => !D.some(f => Math.abs(q.x - f[0]) <= f[3] && Math.abs(q.z - f[2]) <= f[4] && q.y >= f[1] && q.y <= f[1] + 3));
+}
 async function lootChests(st, x, z) {
   if (J264) await l264Ready().catch(() => {});
   if (typeof ED !== "undefined" && ED) {
@@ -3763,7 +3789,8 @@ async function lootChests(st, x, z) {
     const pcs = await planPieces(st, x, z), out = a => Object.assign(a, { pcs }); if (!lootOK(st)) return out([]);   // 조각은 결과에 붙여서 넘김 (다른 계산과 섞이지 않게)
     if (st === 5) return out(bedVillageChests((await jigsawData(jigFile(5))).d, pcs, mapState.lo, hoverEx).map(bedChestRaw));
     if (st === 19) return out(bedBastionChests((await jigsawData(jigFile(19))).d, pcs, mapState.lo).map(bedChest));
-    return out(st === 13 ? bedACLoot(pcs.ch) : bedTCChests((await jigsawData(jigFile(25))).d, pcs, mapState.lo, mapState.hi).map(bedChest));
+    if (st === 25) await geoLoad();
+    return out(st === 13 ? bedACLoot(pcs.ch) : bedDug(bedTCChests((await jigsawData(jigFile(25))).d, pcs, mapState.lo, mapState.hi).map(bedChest)));
   }
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim);
   const rdq = q => { const u = new Uint8Array(hoverEx.memory.buffer, q); let n = 0; while (u[n]) n++; return new TextDecoder().decode(u.slice(0, n)); };
@@ -4659,8 +4686,8 @@ function edNote(st, hit) {
   if (st === 5) return '<br><span class="d">Emplacement et type de village Bedrock : correspondent aux types de coffres des maisons des 28 villages de vrais mondes · Abandonné ou non correspond aussi aux 58 villages (19 abandonnés)' + (planOK(5) ? (hit && hit.flag & 8 ? " · Plans des villages abandonnés : les 14 villages et les 197 maisons concordent" : " · Plans : les 74 villages et les 1 053 maisons de 3 nouvelles graines concordent") : "") + (lootOK(5) ? " · Coffres de village : les 184 de mondes réels concordent en position, et 172 des 174 au contenu calculé concordent" : "") + '</span>';
   if (st === 4) return '<br><span class="conf likely">Probable</span><br><span class="d">Sous-sols d’igloo en Bedrock : les 11 igloos d’un vrai monde correspondaient</span>';
   if (st === 17) return (verIn({ b: "26.71~" }) ? '<br><span class="conf sure">Presque certain</span>' : '<br><span class="conf likely">Probable</span>') + '<br><span class="d">Géodes Bedrock : dans des mondes 26.71 sur 8 graines, 1 692 des 1 697 affichées (99,7 %) existent vraiment, et 1 691 des 1 692 géodes réelles sont trouvées. Les endroits que le jeu ignore à cause d’une grotte ou de l’eau, ou parce qu’ils chevauchent une mine abandonnée, des chambres des épreuves ou une cité antique, sont retirés. Dans les grottes de glace, le résultat peut être faux.</span>';
-  if (st === 201) return '<br><span class="conf likely">Probable</span><br><span class="d">Comparé à 8 mondes Bedrock 26.71, 94 % des donjons affichés existaient et 94 % des donjons réels ont été trouvés.</span>';
-  if (st === 20) return '<br><span class="conf likely">Probable</span><br><span class="d">Fossiles du Nether en Bedrock : 94 % des points marqués sont réels et 97 % des vrais fossiles sont trouvés (vérifié sur 1 783 fossiles de mondes 26.71). Près de vestiges de bastion ou d’une forteresse du Nether, ils peuvent manquer.</span>';
+  if (st === 201) return '<br><span class="conf likely">Probable</span><br><span class="d">Comparé à 8 mondes Bedrock 26.71, 96 % des donjons affichés existaient et 98 % des donjons réels ont été trouvés.</span>';
+  if (st === 20) return '<br><span class="conf likely">Probable</span><br><span class="d">Fossiles du Nether en Bedrock : 97 % des points marqués sont réels et 97 % des vrais fossiles sont trouvés (vérifié sur 1 783 fossiles de mondes 26.71). Près de vestiges de bastion ou d’une forteresse du Nether, ils peuvent manquer.</span>';
   if (st === 202 || st === 203) return hit && hit.flag & 16 ? '<br><span class="conf likely">Probable</span><br><span class="d">Peut manquer à cause d’un arbre : dans les mondes en 26.71, seuls 61 de ces 80 endroits (76 %) existaient. Si un arbre du chunk voisin pousse d’abord, le lac ne se forme pas.</span>' : '<br><span class="conf sure">Presque certain</span><br><span class="d">Lacs de lave Bedrock : dans 16 mondes en 26.71, 974 des 1 012 affichés (96 %) existent. Sans les endroits que des arbres peuvent bloquer, c’est 98 %.</span>';
   if (st === 204) return '<br><span class="conf likely">Probable</span><br><span class="d">Le creusement des grottes et ravins en Bedrock correspond à 96–98 % de l’espace vide souterrain d’un vrai monde</span>';
   if (st === 207) return '<br><span class="d">Ordre et position des piliers vérifiés avec un End Bedrock.</span>';
@@ -4857,8 +4884,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.3";
+const SITE_VER = "1.47.4";
 const CHANGELOG = [
+  ["1.47.4", "2026-12-27", ["Donjons plus précis dans Bedrock 26.71 : les espaces vides des chambres des épreuves, les étais, rails et toiles d’araignée des mines et le terrain des Cavernes de soufre sont désormais calculés comme dans le jeu (dans 760 zones au hasard de 8 mondes, parmi ceux affichés existaient 1 022 sur 1 089 → 1 061 sur 1 108 ; vrais donjons trouvés 94 % → 98 %)", "Correction : des fossiles inexistants étaient affichés dans Bedrock 26.71 (déserts et marais : 768 sur 814 → 770 sur 779 concordent ; Nether : 1 622 sur 1 717 → 1 622 sur 1 680)", "Les coffres et vases des chambres des épreuves de Bedrock 26.71 remplacés par un donjon ne figurent plus dans la liste (52 632 sur 52 637 concordent dans 8 mondes)"]],
   ["1.47.3", "2026-12-27", ["Correction : en 1.8.9, 1.12.2 et 1.16.1, presque aucune structure n’apparaissait après avoir tout sélectionné, et des boutons de donjons s’affichaient alors qu’ils n’y sont pas calculés"]],
   ["1.47.2", "2026-12-27", ["Nouvelles icônes de campements abandonnés, avec des poteaux de tente de la couleur de leur bois réel (9 types)", "Les icônes de campements abandonnés indiquent la présence d’un coffre en cuivre oxydé caché ou d’une lanterne en cuivre oxydé", "Les icônes d’épaves montrent désormais les 20 variantes (à l’envers, sur le côté, avec mât, moitié avant ou arrière, abîmée)", "Les icônes de fossiles montrent désormais les 16 variantes (4 colonnes et 4 crânes, avec minerai de charbon ou de diamant)"]],
   ["1.47.1", "2026-12-27", ["Contenu des coffres et hauteur des portails en ruine plus précis dans Bedrock 26.71 : le terrain et les bâtiments des villages proches sont désormais calculés (sur 1 077 dans 8 mondes, contenu concordant 997 → 1 036, hauteur 977 → 1 041)", "Les coffres de portails en ruine de Bedrock dont le contenu peut différer à cause du terrain portent désormais un avertissement et sont exclus de la recherche de seeds", "Cliquer sur un lac de lave dans Bedrock 26.71 indique désormais si les arbres d’un chunk voisin ont pu l’empêcher de se former (61 de ces 80 emplacements existent vraiment, contre 811 des 830 autres)", "Notes sur les géodes d’améthyste, les donjons et les fossiles du Nether de Bedrock mises à jour avec les derniers résultats"]],

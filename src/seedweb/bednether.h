@@ -235,7 +235,8 @@ static int bedNetherFossil(uint64_t seed, int cx, int cz, int32_t *o) {
     int t = q[0], r = q[1], x = q[2], z = q[3], y = q[4];
     int C[4][2] = { {x, z}, {x + q[5], z}, {x, z + q[6]}, {x + q[5], z + q[6]} };
     /* 아래 네 귀퉁이는 땅, 위 네 귀퉁이는 빈칸인 곳까지 내려감 (키가 1인 2번 화석은 그런 곳이 없어서 안 생김). 가장 낮은 자리는 34 */
-    int h = BNF_S[t][1]; uint8_t K[4][128]; for (int i = 0; i < 4; i++) bnLazyCol(seed, C[i][0], C[i][1], K[i]);
+    int h = BNF_S[t][1]; if (y + h > 127) return 0;   /* 시작 자리가 세계 꼭대기(128)를 넘으면 아예 안 생김 (월드 16개의 가짜 37곳이 이것, 있는 1,683곳에는 하나도 없음) */
+    uint8_t K[4][128]; for (int i = 0; i < 4; i++) bnLazyCol(seed, C[i][0], C[i][1], K[i]);
     for (; y > 33; y--) { int k = 0; for (int i = 0; i < 4; i++) k += K[i][y - 1] == 1 && (y + h - 2 > 127 || K[i][y + h - 2] != 1); if (k == 4) break; }
     o[0] = t; o[1] = r; o[2] = x; o[3] = y; o[4] = z; return y > 33 && y + h - 2 <= 127 ? 1 : 0;   /* 천장에 걸리면 안 생김 */
 }
