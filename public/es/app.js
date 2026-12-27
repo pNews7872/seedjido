@@ -5148,8 +5148,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.8";
+const SITE_VER = "1.47.9";
 const CHANGELOG = [
+  ["1.47.9", "2026-12-28", ["Resumen, tabla de eficiencia, autoría, fechas y descripciones de imágenes añadidos al estudio de granja de hierro", "Corregida la eficiencia de la granja de 4 núcleos con interferencias, que aparecía con dos valores en el estudio (cerca del 35 %)", "Añadido a la página de información quién hace el sitio y cómo se comprueba"]],
   ["1.47.8", "2026-12-28", ["Icono propio para las minas de las badlands, con el tipo indicado al seleccionarlas (Java 1.10+, Bedrock)", "Los portales en ruinas de Bedrock indican ahora directamente si están enterrados o en el fondo del océano", "Altura del suelo en la vista de terreno añadida al registro de precisión (Java 26.4.1)"]],
   ["1.47.7", "2026-12-28", ["Los iconos de las ruinas oceánicas siguen ahora la forma de las estructuras reales: océano cálido (arenisca) o frío (ladrillos de piedra), grandes o pequeñas (coinciden las 1.040 comprobadas en Java 26.4)", "Al pulsar una ruina oceánica se muestran el tipo de océano y el tamaño (en Bedrock, solo el tipo de océano)"]],
   ["1.47.6", "2026-12-28", ["El punto de aparición de Java ahora tiene en cuenta árboles, hierba, bambú y el terreno de las aldeas (coinciden los 2.520 comparados con el servidor oficial)", "Java más preciso: mazmorras, generadores de araña de cueva, cofres en vagoneta de minas, cofres de fortalezas y aldeas, pozos del desierto, fósiles y geodas de amatista (se incluye el terreno modificado por cámaras de prueba, ciudades antiguas, aldeas y cuevas de azufre)", "Posiciones enlazadas de los portales del dragón más precisas en Java (coinciden 5.599 de 5.600 comparadas con el servidor oficial)", "Corregidas la altura y el contenido del cofre de los portales en ruinas que se superponen con una fortaleza del Nether en Bedrock 26.71 (cofres con contenido correcto, de 2.075 en 16 mundos: 1.997 → 2.003)"]],

@@ -5148,8 +5148,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.8";
+const SITE_VER = "1.47.9";
 const CHANGELOG = [
+  ["1.47.9", "2026-12-28", ["Resumo, tabela de eficiência, autoria, datas e descrições das imagens adicionados ao estudo de farm de ferro", "Corrigida a eficiência da farm de 4 núcleos com interferência, que aparecia com dois valores no estudo (cerca de 35%)", "Adicionado à página Sobre quem faz o site e como ele é verificado"]],
   ["1.47.8", "2026-12-28", ["Ícone próprio para minas das terras áridas, com o tipo indicado ao selecionar (Java 1.10+, Bedrock)", "Os portais em ruínas do Bedrock agora mostram diretamente quando estão enterrados ou no fundo do oceano", "Altura do chão na visão de terreno adicionada ao registro de precisão (Java 26.4.1)"]],
   ["1.47.7", "2026-12-28", ["Os ícones das ruínas oceânicas agora seguem a forma das estruturas reais: oceano quente (arenito) ou frio (tijolos de pedra), grandes ou pequenas (as 1.040 verificadas no Java 26.4 conferem)", "Ao clicar em uma ruína oceânica, aparecem o tipo de oceano e o tamanho (no Bedrock, só o tipo de oceano)"]],
   ["1.47.6", "2026-12-28", ["O ponto de spawn do Java agora considera árvores, grama, bambu e o terreno das vilas (os 2.520 comparados com o servidor oficial conferem)", "Java mais preciso: masmorras, geradores de aranha de caverna, baús em carrinho das minas, baús de fortalezas e vilas, poços do deserto, fósseis e geodos de ametista (inclui o terreno alterado por câmaras de provação, cidades ancestrais, vilas e cavernas de enxofre)", "Posições ligadas dos portais do dragão mais precisas no Java (5.599 de 5.600 comparadas com o servidor oficial conferem)", "Corrigidos a altura e o conteúdo do baú de portais em ruínas que se sobrepõem a uma Fortaleza do Nether no Bedrock 26.71 (baús com conteúdo correto, de 2.075 em 16 mundos: 1.997 → 2.003)"]],

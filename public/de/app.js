@@ -5148,8 +5148,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.8";
+const SITE_VER = "1.47.9";
 const CHANGELOG = [
+  ["1.47.9", "2026-12-28", ["Eisenfarm-Studie um Zusammenfassung, Effizienztabelle, Autor, Datum und Bildbeschreibungen ergänzt", "Abweichende Effizienzangaben zur 4-Kern-Farm mit Überschneidung in der Eisenfarm-Studie korrigiert (etwa 35 %)", "Über-Seite um Angaben zum Macher und zur Prüfung ergänzt"]],
   ["1.47.8", "2026-12-28", ["Eigenes Symbol für Minen in den Tafelbergen hinzugefügt, beim Auswählen wird die Art angezeigt (Java ab 1.10, Bedrock)", "Bei Portalruinen in Bedrock wird jetzt direkt angezeigt, wenn sie unter der Erde oder am Meeresboden liegen", "Bodenhöhe in der Geländeansicht in die Genauigkeitsübersicht aufgenommen (Java 26.4.1)"]],
   ["1.47.7", "2026-12-28", ["Symbole der Ozeanruinen zeigen jetzt die Form der echten Bauwerke: warmer Ozean (Sandstein) oder kalter Ozean (Steinziegel), groß oder klein (alle 1.040 in Java 26.4 geprüften stimmen)", "Ein Klick auf eine Ozeanruine zeigt jetzt Ozeanart und Größe (in Bedrock nur die Ozeanart)"]],
   ["1.47.6", "2026-12-28", ["Java-Spawnpunkt berücksichtigt jetzt Bäume, Gras, Bambus und Dorfboden (alle 2.520 mit dem offiziellen Server verglichenen stimmen)", "Java genauer: Verliese, Höhlenspinnen-Spawner, Lorentruhen in Minen, Festungs- und Dorftruhen, Wüstenbrunnen, Fossilien und Amethystgeoden (von Prüfungskammern, antiken Stätten, Dörfern und Schwefelhöhlen veränderter Boden ist jetzt berücksichtigt)", "Verbundene Positionen der Java-Drachen-Transitportale genauer (5.599 von 5.600 mit dem offiziellen Server verglichenen stimmen)", "Höhe und Truheninhalt von Portalruinen, die in Bedrock 26.71 eine Netherfestung überlappen, korrigiert (Truhen mit passendem Inhalt unter 2.075 in 16 Welten: 1.997 → 2.003)"]],

@@ -41,6 +41,12 @@
 <p>All computation happens inside your browser. Your seed is never sent to a server. It is built on <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a>, an open library that reproduces Minecraft’s world generation, and <a href="https://github.com/xpple/cubiomes">xpple’s fork</a> with the latest versions. The map, seed finder and loot calculations are built on top of them.</p>
 <p>To improve accuracy, results have been checked one by one against real world files and fixed. Still, matching the game exactly is not guaranteed, so please check important seeds in game.</p>
 
+<h2>Who makes this and how it is checked</h2>
+<p>Seed Map is made by Sunny, who plays Minecraft as a hobby. When something about the game is unclear, I build a world and measure it, and the results go into the site and the research articles.</p>
+<ul>
+  <li><b>Map and chests:</b> Results are compared one by one with worlds made from the same seed or with the official server’s generation code. In Java 26.4.1, for example, 5,572 of the 5,788 dungeons shown really existed. Misses are published too, in the <a href="guide-accuracy">accuracy record</a>.</li>
+  <li><b>Research articles:</b> They only use values measured with a logging mod in farms I built. The <a href="research-iron-farm">iron farm study</a> uses records of about 44,400 iron golems.</li>
+</ul>
 <h2>Supported versions</h2>
 <p><b>Java Edition</b> from the latest version (26.4) back to 1.8.9, and <b>Bedrock Edition</b> too. Bedrock uses the same biomes and terrain as Java, while structure positions and types are computed the Bedrock way. Chest loot works for both editions; on Bedrock it covers many structures in the latest version.</p>
 
@@ -52,7 +58,7 @@
 </article>
 <div class="adslot" id="adslot" aria-label="Advertisement"></div>
 <footer>
-  <nav><a href="about.html">About</a> · <a href="guide-map.html">Map guide</a> · <a href="guide-search.html">Seed finder guide</a> · <a href="guide-loot.html">Chest loot guide</a> · <a href="guide-accuracy.html">Accuracy</a> · <a href="research-iron-farm.html">Iron farm study</a> · <a href="privacy.html">Privacy policy</a> · <a href="mailto:sunny.seption@gmail.com">Contact</a> · <a href="../" hreflang="ko" lang="ko">한국어</a></nav>
+  <nav><a href="about">About</a> · <a href="guide-map">Map guide</a> · <a href="guide-search">Seed finder guide</a> · <a href="guide-loot">Chest loot guide</a> · <a href="guide-accuracy">Accuracy</a> · <a href="research-iron-farm">Iron farm study</a> · <a href="privacy">Privacy policy</a> · <a href="mailto:sunny.seption@gmail.com">Contact</a> · <a href="../" hreflang="ko" lang="ko">한국어</a></nav>
   Seed Map is an unofficial fan tool, not affiliated with Mojang Studios or Microsoft. Minecraft is a trademark of Mojang Synergies AB.<br>
   Terrain and structure generation: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (MIT license, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (MIT license)
 </footer>

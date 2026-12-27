@@ -5148,8 +5148,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.8";
+const SITE_VER = "1.47.9";
 const CHANGELOG = [
+  ["1.47.9", "2026-12-28", ["Résumé, tableau d’efficacité, auteur, dates et descriptions d’images ajoutés à l’étude de ferme à fer", "Correction de l’efficacité de la ferme à 4 cœurs avec interférence, donnée avec deux valeurs dans l’étude (environ 35 %)", "Ajout à la page de présentation de l’auteur du site et de la méthode de vérification"]],
   ["1.47.8", "2026-12-28", ["Ajout d’une icône distincte pour les mines des badlands, avec le type indiqué à la sélection (Java 1.10+, Bedrock)", "Les portails en ruine de Bedrock indiquent maintenant directement s’ils sont enterrés ou au fond de l’océan", "Hauteur du sol dans la vue relief ajoutée au relevé de précision (Java 26.4.1)"]],
   ["1.47.7", "2026-12-28", ["Les icônes des ruines sous-marines reprennent désormais la forme des vraies structures : océan chaud (grès) ou froid (pierres taillées), grande ou petite (les 1 040 vérifiées dans Java 26.4 concordent)", "Un clic sur une ruine sous-marine affiche désormais le type d’océan et la taille (dans Bedrock, le type d’océan seulement)"]],
   ["1.47.6", "2026-12-28", ["Le point d’apparition Java tient désormais compte des arbres, de l’herbe, du bambou et du sol des villages (les 2 520 comparés au serveur officiel concordent)", "Java plus précis : donjons, générateurs d’araignées venimeuses, coffres en wagonnet des mines, coffres des forts et des villages, puits du désert, fossiles et géodes d’améthyste (le sol modifié par les chambres des épreuves, cités antiques, villages et grottes de soufre est pris en compte)", "Positions reliées des portails du dragon plus précises en Java (5 599 sur 5 600 comparées au serveur officiel concordent)", "Correction de la hauteur et du contenu du coffre des portails en ruine qui chevauchent une forteresse du Nether dans Bedrock 26.71 (coffres au contenu correct, sur 2 075 dans 16 mondes : 1 997 → 2 003)"]],

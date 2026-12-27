@@ -5148,8 +5148,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.8";
+const SITE_VER = "1.47.9";
 const CHANGELOG = [
+  ["1.47.9", "2026-12-28", ["Added a summary, an efficiency table, author and dates, and image descriptions to the iron farm study", "Fixed the iron farm study giving two different efficiencies for the interfering 4-core farm (about 35%)", "Added who makes the site and how it is checked to the About page"]],
   ["1.47.8", "2026-12-28", ["Added a separate icon for badlands mineshafts, also named when selected (Java 1.10+, Bedrock)", "Bedrock ruined portals now show right away when they are buried underground or on the ocean floor", "Added ground height in the Terrain view to the accuracy record (Java 26.4.1)"]],
   ["1.47.7", "2026-12-28", ["Ocean Ruins icons now follow the shape of the real structures: warm ocean (sandstone) or cold ocean (stone bricks), large or small (all 1,040 checked in Java 26.4 match)", "Clicking an Ocean Ruin now shows its ocean type and size (ocean type only in Bedrock)"]],
   ["1.47.6", "2026-12-28", ["Java spawn point now accounts for trees, grass, bamboo and village ground (all 2,520 checked against the official server match)", "More accurate Java dungeons, cave spider spawners, mineshaft minecart chests, stronghold and village chests, desert wells, surface fossils and amethyst geodes (ground changed by Trial Chambers, Ancient Cities, villages and sulfur caves is now included)", "More accurate linked positions of Java dragon gateways (5,599 of 5,600 checked against the official server match)", "Fixed the height and chest contents of Ruined Portals overlapping a Nether Fortress in Bedrock 26.71 (chests with matching contents, out of 2,075 in 16 worlds: 1,997 → 2,003)"]],
