@@ -2465,12 +2465,23 @@ static float cVal[CWMAX * CWMAX * CH][6];
 static uint8_t cHas[CWMAX * CWMAX * CH];
 static CellP cPar[CWMAX * CWMAX]; static uint8_t cParHas[CWMAX * CWMAX];
 static int ccx0, ccz0;
-static void cornerReset(int cx0, int cz0) { ensureAQ(); aqReset(); ccx0 = cx0 - CCB; ccz0 = cz0 - CCB; memset(cHas, 0, sizeof cHas); memset(cParHas, 0, sizeof cParHas); }
+typedef struct { float v[6]; int x, y, z; uint32_t g; } OutC; typedef struct { CellP p; int x, z; uint32_t g; } OutP;
+static OutC oC[65536]; static OutP oP[1024]; static uint32_t oGn = 1; static uint64_t oSeed; static int oMc, oEd;
+static void cornerReset(int cx0, int cz0) { oGn++; ensureAQ(); aqReset(); ccx0 = cx0 - CCB; ccz0 = cz0 - CCB; memset(cHas, 0, sizeof cHas); memset(cParHas, 0, sizeof cParHas); }
 static const float *corner(int cx, int cy, int cz) {
     static float tmpR[8][6]; static int ti; float *tmp = tmpR[ti = (ti + 1) & 7];   /* 모서리 8개를 한꺼번에 쓰므로 자리도 8개 (하나를 같이 쓰면 8개가 모두 마지막 값이 됨) */
     int i = cx - ccx0, k = cz - ccz0;
     if (cy < 0) cy = 0; if (cy > 48) cy = 48;
-    if (i < 0 || k < 0 || i >= CW || k >= CW) { CellP p = cellParams(cx, cz); cornerDensFull(cx, cz, cy, &p, tmp); return tmp; }
+    if (i < 0 || k < 0 || i >= CW || k >= CW) {   /* 저장 칸 밖 (베드락 폐광이 멀리까지 땅을 봄): 전에는 부를 때마다 다시 계산해서 폐광이 있는 타일이 2~4배 느렸음 */
+        if (oSeed != G.seed || oMc != G.mc || oEd != G_ED) { oSeed = G.seed; oMc = G.mc; oEd = G_ED; oGn++; }
+        uint32_t h = (uint32_t)cx * 73856093u ^ (uint32_t)cz * 19349663u, q = ((h ^ (uint32_t)cy * 83492791u) * 2654435761u) >> 16, w = (h * 2654435761u) >> 22;
+        OutC *e = &oC[q];
+        if (e->g != oGn || e->x != cx || e->y != cy || e->z != cz) {
+            OutP *o = &oP[w]; if (o->g != oGn || o->x != cx || o->z != cz) { o->p = cellParams(cx, cz); o->g = oGn; o->x = cx; o->z = cz; }
+            cornerDensFull(cx, cz, cy, &o->p, e->v); e->g = oGn; e->x = cx; e->y = cy; e->z = cz;
+        }
+        memcpy(tmp, e->v, sizeof e->v); return tmp;   /* 모서리 8개를 함께 쓰는 동안 같은 자리가 덮일 수 있어서 값을 옮겨 줌 */
+    }
     int pi = k * CW + i, idx = pi * CH + cy;
     if (!cHas[idx]) {
         if (!cParHas[pi]) { cPar[pi] = cellParams(cx, cz); cParHas[pi] = 1; }
