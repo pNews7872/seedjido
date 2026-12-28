@@ -6,7 +6,7 @@ enum { JM_NONE, JM_AIR, JM_WATER, JM_LAVA, JM_FULL, JM_PLANK, JM_WOOD, JM_FENCE,
 static int jmTileMode = 0;   /* 1이면 지금 잡힌 타일(둘레 포함)의 땅을 바로 씀 (던전용) */
 static int jmPre = 0;   /* 1이면 이 청크의 용암 호수·정동을 넣은 땅 */
 static int jmOnlySpider, g_jmN, g_jmN0; int g_jmX[256], g_jmY[256], g_jmZ[256];
-static uint8_t jmB[384][16][16];
+static uint8_t jmB[384][16][16], jmT[384][16][16]; static int jmTOn = 0;   /* jmT = 같은 청크를 여러 번 지을 때 다시 쓰는 땅 */
 #ifdef JM_DEBUG
 static uint8_t jmDbg[384][16][16]; static int jmWX=1<<30, jmWZ, jmMode;
 __attribute__((export_name("jm_mode"))) void jm_mode(int m){jmMode=m;}
@@ -16,7 +16,8 @@ __attribute__((export_name("jm_watch"))) uint8_t *jm_watch(int x,int z){jmWX=x;j
 static int jmGet(int x, int y, int z) {   /* 청크 밖이면 공기 */
     if ((x >> 4) != jmX || (z >> 4) != jmZ || y < -63 || y > 319) return JM_AIR;
     uint8_t *b = &jmB[y + 64][z & 15][x & 15];
-    if (!*b) { int t = jmTileMode || jmPre ? jdBase(x, y, z) : bmsBlockC(x, y, z); *b = t == B_AIR ? JM_AIR : t == B_WATER ? JM_WATER : t == B_LAVA ? JM_LAVA : JM_FULL; }
+    if (!*b && jmTOn) *b = jmT[y + 64][z & 15][x & 15];
+    if (!*b) { int t = jmTileMode || jmPre ? jdBase(x, y, z) : bmsBlockC(x, y, z); *b = t == B_AIR ? JM_AIR : t == B_WATER ? JM_WATER : t == B_LAVA ? JM_LAVA : JM_FULL; if (jmTOn) jmT[y + 64][z & 15][x & 15] = *b; }
     return *b;
 }
 static void jmPut(int x, int y, int z, int v) {   /* placeBlock: 폐광의 나무는 덮지 않음 */
@@ -206,6 +207,7 @@ static int jmSpiders(int cx, int cz, const StructureSaltConfig *s) {
     if (!any || !mineshaftBiome(cx, cz, &mesa) || mineDeep(cx, cz, mineshaftYOffset(np, mesa))) return 0;
     jmOnlySpider = 1; g_jmN = 0; jcMine(cx * 16, cz * 16, s, 1); jmOnlySpider = 0; return g_jmN;
 }
+#include "java_spider.h"
 /* ===== 던전용: 폐광이 놓인 뒤의 블록 =====
  * 타일 둘레의 폐광을 한 번 불러 두고, 물어본 청크만 게임처럼 지어서 칸마다 2비트(0 그대로, 1 단단함, 2 공기, 3 그 밖)로 기억 */
 #define JD_SLOT 96

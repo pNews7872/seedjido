@@ -372,8 +372,10 @@ double sampleSlopedCheese(TerrainNoise *params, int x, int y, int z, double dept
     return density + sampleBase3dNoise(&params->base3dNoise, x, y, z);
 }
 
+int g_cvBedrock = 0;
 double sampleCaveCheese(TerrainNoise *params, int x, int y, int z, double slopedCheese) {
     double caveCheese = sampleDoublePerlin(&params->noises[OTP_CAVE_CHEESE], x, y * 0.6666666666666666, z);
+    if (g_cvBedrock) return clamp(0.27 + caveCheese, -1.0, 1.0);   /* 베드락에는 지표 가까이에서 동굴을 막는 항이 없음 (26.71 월드 8개: 이 항이 결과를 바꾸는 격자점 5,825개 중 5,273개가 실제로 비어 있음, 2026-12-28) */
     return clamp(0.27 + caveCheese, -1.0, 1.0) + clamp(1.5 + (-0.64 * slopedCheese), 0.0, 0.5);
 }
 

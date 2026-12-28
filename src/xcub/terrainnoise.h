@@ -182,6 +182,7 @@ double sampleSlopedCheese(TerrainNoise *params, int x, int y, int z, double dept
  * @param slopedCheese the value of `overworld/sloped_cheese` at the same location
  * @return the sampled value
  */
+extern int g_cvBedrock;   /* 1이면 베드락 동굴 */
 double sampleCaveCheese(TerrainNoise *params, int x, int y, int z, double slopedCheese);
 
 /**

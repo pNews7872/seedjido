@@ -3075,7 +3075,7 @@ function structY(hit) {
   if (st === 210) return { y, note: "몬스터 생성기" };
   if (st === 211 || st === 212) return { y, note: "용암 맨 위" };
   if (st === 201) return { y, note: "몬스터 생성기 높이" };
-  if (st === 202) return { y, note: "" };
+  if (st === 202 || (st === 100 && probOK(100))) return { y, note: "" };
   if (st === 203) return { y, note: "" };
   if (st === 204) return { y, note: "가장 깊은 바닥" };
   if (st === 13) return { y: -51, note: "" };
@@ -3198,6 +3198,7 @@ function featTxt(hit) {
   }
   if (hit.st === 19) return `<br><span class="d">종류: ${["주거 구역", "호글린 우리", "보물 방 (가운데 용암·상자)", "다리"][hit.flag & 3]}</span>`;
   if (hit.st === 213) return `<br><span class="d">${["척추", "척추", "척추", "척추", "해골", "해골", "해골", "해골"][hit.flag & 7]} 화석 ${(hit.flag & 7) % 4 + 1}번 · ${hit.flag & 8 ? "깊은 곳 화석: 석탄 대신 <b>다이아몬드 광석</b>이 붙어 있어요" : "석탄 광석이 붙어 있을 수 있어요"}</span><br><span class="d">땅 밑 15~24칸에 묻혀 있어요. 그 자리가 동굴·물과 많이 겹치면 생기지 않아요.</span>`;
+  if (hit.st === 100 && probOK(100)) return '<br><span class="d probn"></span>';
   if (hit.st === 16) return '<br><span class="d">우물 안 의심스러운 모래를 붓으로 털면 고고학 아이템이 나와요.</span>';
   if (hit.st === 210) {
     const mob = hit.flag, where = { zombie: "던전", skeleton: "던전", spider: "던전", cave_spider: "폐광", silverfish: "지하 요새(차원문 방)", blaze: "네더 요새" }[mob];
@@ -3206,7 +3207,7 @@ function featTxt(hit) {
   if (hit.st === 211 || hit.st === 212) return `<br><span class="d">용암 원천 ${hit.flag}칸${hit.st === 211 ? " · 하늘이 보이는 곳" : " · 땅속"}</span><br><span class="conf sure">확인됨 (월드 파일)</span>`;
   if (hit.st === 201) {
     const mob = (hit.flag >> 4) & 3, open = (hit.flag >> 8) & 15;
-    return `<br><span class="d">몬스터 생성기 (${MOB_NAME[mob]})로 추정 · 벽 구멍 ${open}개</span>${J(`<br><span class="conf likely">높은 확률</span><br><span class="d">실제 월드 파일과 비교했을 때 예측한 던전의 약 96%가 실제로 있었고, 실제 던전의 약 96%를 찾았어요. 몹 종류는 26.4 월드의 던전 958개 중 953개가 일치.</span>`)}`;
+    return `<br><span class="d">몬스터 생성기 (${MOB_NAME[mob]})로 추정 · 벽 구멍 ${open}개</span>${probOK(201) ? '<br><span class="d probn"></span>' : J(`<br><span class="conf likely">높은 확률</span><br><span class="d">실제 월드 파일과 비교했을 때 예측한 던전의 약 96%가 실제로 있었고, 실제 던전의 약 96%를 찾았어요. 몹 종류는 26.4 월드의 던전 958개 중 953개가 일치.</span>`)}`;
   }
   if (hit.st === 202) return `<br><span class="d">땅속에 묻힌 용암 호수</span>${J(`<br><span class="conf sure">거의 확실</span><br><span class="d">실제 월드 파일과 비교해 약 99%가 맞았어요</span>`)}<br><span class="d">곧장 아래로 파 내려가지 마세요.</span>`;
   if (hit.st === 203) return `<br><span class="d">땅 위에 드러난 용암 웅덩이</span>${J(`<br><span class="conf sure">거의 확실</span><br><span class="d">실제 월드 파일과 비교했을 때 18곳 중 18곳이 맞았어요.</span>`)}`;
@@ -3222,7 +3223,7 @@ function drawEndCenter(v, b, iconPx) {
     for (const g of gates) { bctx.beginPath(); bctx.moveTo(X(g[0]), Z(g[1])); bctx.lineTo(X(g[2]), Z(g[3])); bctx.stroke(); }
     bctx.restore();
     gates.forEach((g, i) => {
-      icon(ICONS[22], g[0], g[1], { st: 208, y: 75, flag: i, label: `드래곤 관문 ${i + 1}번 (${g[0]}, ${g[1]}) → (${g[2]}, ${g[3]})${ED ? ' (대략)' : ''}` });
+      icon(ICONS[22], g[0], g[1], { st: 208, y: 75, flag: i, label: `드래곤 관문 ${i + 1}번 (${g[0]}, ${g[1]}) → (${g[2]}, ${g[3]})` });
       icon(ICONS[22], g[2], g[3], { st: 209, y: g[4] > -9999 ? g[4] : null, flag: i, label: `${i + 1}번 관문이 이어지는 곳 (${g[2]}, ${g[3]})` });
       if (b <= 2) { bctx.font = "bold 11px sans-serif"; bctx.fillStyle = "#fff"; bctx.strokeStyle = "#000"; bctx.lineWidth = 3; bctx.textAlign = "center"; const t = String(i + 1); bctx.strokeText(t, X(g[0]), Z(g[1]) - S / 2 - 2); bctx.fillText(t, X(g[0]), Z(g[1]) - S / 2 - 2); }
     });
@@ -3507,7 +3508,7 @@ function openPointPop(wx, wz, px, py, name) {
 /* 정확도 배지와 "실제 월드와 일치했어요" 같은 설명은 제목줄 ? 뒤로: 누르거나(PC는 마우스를 올리면) 창 크기는 그대로 두고 내용만 설명으로 바꿔 보여 줌 */
 function foldNotes(pop) {
   const co = pop.querySelector(".co"); if (!co) return;
-  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.classList.contains("keep") && !el.closest(".coord") && (el.classList.contains("conf") || el.textContent.trim().length > 24));
+  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.classList.contains("keep") && !el.closest(".coord") && (el.classList.contains("conf") || el.classList.contains("probn") || el.textContent.trim().length > 24));
   if (!els.length) return;
   const box = document.createElement("div"); box.className = "pnotes"; box.hidden = true;
   for (const el of els) {
@@ -3987,7 +3988,7 @@ function javaDungeonLoot(x, z, rdq) {
   const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), n * 5).slice(), nb = hoverEx.malloc(128), out = [];
   for (let i = 0; i < n * 5; i += 5) {
     new Uint8Array(hoverEx.memory.buffer, nb, 128).set(new TextEncoder().encode("chests/simple_dungeon\0"));
-    out.push(`C|chests/simple_dungeon|${a[i]}|${a[i + 2]}|0|0|0|0|${a[i + 1]}`, rdq(hoverEx.loot_named(nb, a[i + 3] >>> 0, a[i + 4] >>> 0)).trim());
+    out.push(`C|chests/simple_dungeon|${a[i]}|${a[i + 2]}|${BigInt.asIntN(64, BigInt(a[i + 4]) << 32n | BigInt(a[i + 3] >>> 0))}|0|0|0|${a[i + 1]}`, rdq(hoverEx.loot_named(nb, a[i + 3] >>> 0, a[i + 4] >>> 0)).trim());
   }
   hoverEx.free(nb);
   return out.join("\n");
@@ -4042,6 +4043,53 @@ function bedDug(L) {
   E.feat_win(1, 0, 0, 0);
   return L.filter(q => !D.some(f => Math.abs(q.x - f[0]) <= f[3] && Math.abs(q.z - f[2]) <= f[4] && q.y >= f[1] && q.y <= f[1] + 3));
 }
+/* 자리별 확률 (자바, 청크가 만들어지는 순서): 엔진이 계산한 확률 × 순서를 안 타는 자리의 대조 비율. 자바담당.md 19~23번 */
+const PROB_T = {"t": "게임 월드에서 실제로 맞을 확률", "here": "여기", "or": "또는 여기", "dn": "청크가 만들어지는 순서와 상관없이 생기는 던전이에요. 공식 서버로 만든 월드에서 이런 던전 543곳 중 542곳이 실제로 있었어요. 몹 종류는 26.4 월드의 던전 958개 중 953개가 일치했어요.", "dx": "청크가 만들어지는 순서에 따라 생기지 않을 수 있는 던전이에요. 옆 청크가 먼저 만들어지면 그 청크의 폐광이나 동굴 장식이 던전 자리를 바꿔요. 어느 청크가 먼저인지는 시드만으로 알 수 없어서 확률로 보여 줘요.", "sn": "생성기 자리가 하나로 정해지는 거미 통로예요. 순서를 22가지로 바꿔 만든 월드에서 이런 자리 766곳을 비교한 값이에요.", "sx": "생성기는 거미 통로 하나에 하나만 생겨요. 이 통로는 여러 청크에 걸쳐 있어서, 먼저 만들어진 청크에 따라 자리가 달라져요. 어느 청크가 먼저인지는 시드만으로 알 수 없어요. 제목 옆 %는 이 통로에 생성기가 있을 확률이고, 좌표 옆 %는 그 자리로 정해질 비율이에요.", "dl": "상자 이름 옆 %는 던전이 있을 때 이 상자가 있을 확률이에요. 청크가 만들어지는 순서에 따라 상자의 자리나 내용물이 갈리면 후보마다 비율을 따로 보여 줘요. 순서와 상관없는 상자는 26.4 월드에서 1,782개를 비교했어요.", "cl": "상자 이름 옆 %는 이 상자가 있을 확률이에요. 거미 통로가 지나는 청크에서는 청크가 만들어지는 순서에 따라 상자가 없거나, 자리나 내용물이 갈릴 수 있어요. 갈리면 후보마다 비율을 따로 보여 줘요. 순서와 상관없는 상자는 26.4 월드에서 659개를 비교했어요."};
+const PROB_K = { 201: 543 / 545, 100: .9935, c201: .9908, c15: .9931 };   // 던전, 거미 생성기, 던전 상자, 수레 상자
+const pctTxt = p => new Intl.NumberFormat(document.documentElement.lang || "ko", { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(p);
+const pctTag = p => `<b class="pct ${p >= .9 ? "hi" : p >= .6 ? "mid" : "lo"}" title="${PROB_T.t}">${pctTxt(p)}</b>`;
+const splTag = p => `<b class="pct spl">${new Intl.NumberFormat(document.documentElement.lang || "ko", { style: "percent", maximumFractionDigits: 2 }).format(p)}</b>`;   // 후보 자리끼리 나뉘는 비율
+const probOK = st => can("prob", st) && !!hoverEx;
+function probRead(E, st, x, y, z) {   // 던전(201): [확률], 거미 생성기(100): 후보마다 [x, y, z, 확률]. 못 구하면 null
+  E.set_seed_dim(mapState.lo, mapState.hi, E.mc_wd(), 0);
+  if (st === 201) { javaBeard(E, x >> 8 << 8, z >> 8 << 8, 256); const n = E.java_dprob(x >> 4, z >> 4, 0), a = new Int32Array(E.memory.buffer, E.out_ptr(), Math.max(0, n) * 5);
+    for (let i = 0; i < a.length; i += 5) if (a[i] === x && a[i + 1] === y && a[i + 2] === z) return [[x, y, z, a[i + 4] / 1e6 * PROB_K[201]]]; return null; }
+  javaBeard(E, (x >> 8 << 8) - 128, (z >> 8 << 8) - 128, 512); const n = E.java_spat(x, y, z), a = new Int32Array(E.memory.buffer, E.feat_ptr(), Math.max(0, n) * 5), o = [];
+  for (let i = 0; i < a.length; i += 5) o.push([a[i], a[i + 1], a[i + 2], a[i + 3] / 1e6 * PROB_K[100]]); return o.length ? o : null;
+}
+async function probFill(pop, hit) {   // 설명 창을 먼저 띄우고 확률을 채움
+  const el = pop.querySelector(".probn"); if (!el) return;
+  await geoLoad(); await new Promise(r => setTimeout(r)); if (popHit !== hit || !el.isConnected) return;
+  const st = hit.st; let r = null; if (javaLand(hoverEx)) try { r = probRead(hoverEx, st, hit.x, hit.y, hit.z); } catch (e) {}
+  if (!r) return; const sure = st === 201 ? r[0][3] > .999 * PROB_K[201] : r.length < 2; el.textContent = PROB_T[st === 201 ? sure ? "dn" : "dx" : sure ? "sn" : "sx"];
+  const sum = r.reduce((a, c) => a + c[3], 0); pop.querySelector(".hd .pctn").innerHTML = pctTag(sum);   // 제목 옆 = 있을 확률, 좌표 옆 = 있다면 그 자리일 비율
+  if (r.length > 1) { const lab = (c, t) => `<span class="clab">${splTag(c[3] / sum)} ${t}</span>`, box = pop.querySelector(".cobox"); box.insertAdjacentHTML("beforebegin", lab(r[0], PROB_T.here));
+    const note = pop.querySelector(".co .ynote") || box; note.insertAdjacentHTML("afterend", r.slice(1).sort((a, b) => b[3] - a[3]).map(c => `<span class="cand">${lab(c, PROB_T.or)}${coordBtn([`X ${c[0]}`, `Y ${c[1]}`, `Z ${c[2]}`], `${c[0]} ${c[1]} ${c[2]}`)}</span>`).join("")); wireCoord(pop); }
+  placePop(pop);
+}
+// 상자의 확률. 엔진 줄 = 자리와 씨앗마다 하나. c.p = 있을 확률(던전 상자는 던전이 있을 때), c.cd = 순서에 따라 갈리는 후보 [그 후보일 비율, 상자]
+function probRows(st, x, z) {
+  const E = hoverEx; if (!javaLand(E)) return null; E.set_seed_dim(mapState.lo, mapState.hi, E.mc_wd(), 0); let n, w, s; const D = new Map();
+  if (st === 201) { javaBeard(E, x >> 8 << 8, z >> 8 << 8, 256); const k = E.java_dprob(x >> 4, z >> 4, 0), d = new Int32Array(E.memory.buffer, E.out_ptr(), Math.max(0, k) * 5); for (let i = 0; i < d.length; i += 5) D.set([d[i], d[i + 1], d[i + 2]].join(), d[i + 4]);
+    n = E.java_dcprob(x >> 4, z >> 4, -1); w = 9; s = 4; }
+  else { javaBeard(E, (x >> 8 << 8) - 128, (z >> 8 << 8) - 128, 512); n = E.java_cprob(x >> 4, z >> 4, 0); w = 7; s = 5; }
+  n = Math.max(0, n); const a = new Int32Array(E.memory.buffer, E.feat_ptr(), n * w), g = new Int32Array(E.memory.buffer, E.java_pgrp_ptr(), n * 2), L = [];
+  for (let i = 0; i < n; i++) { const o = i * w, sd = BigInt.asIntN(64, BigInt(a[o + s + 1]) << 32n | BigInt(a[o + s] >>> 0)), all = st === 201 ? D.get([a[o + 6], a[o + 7], a[o + 8]].join()) || 1e6 : 1e6;
+    L.push({ k: [a[o], a[o + 1], a[o + 2], sd].join(), x: a[o], y: a[o + 1], z: a[o + 2], sd, lo: a[o + s], hi: a[o + s + 1], g: g[i * 2], q: a[o + 3] / g[i * 2 + 1], p: Math.min(1, g[i * 2 + 1] / all) * PROB_K["c" + st] }); }
+  return L;
+}
+function probMore(st, L, txt, rdq) {   // 보여 줄 상자와 갈리는 다른 후보를 "q" 줄로 덧붙임 (내용물까지)
+  const T = st === 201 ? "chests/simple_dungeon" : "chests/abandoned_mineshaft", have = new Set(), out = [txt.trim()];
+  for (const l of txt.split("\n")) { const f = l.split("|"); if (f[0] === "C") have.add([f[2], f[8], f[3], f[4]].join()); }
+  const G = new Set(L.filter(r => have.has(r.k)).map(r => r.g)), E = hoverEx, nb = E.malloc(128);
+  for (const r of L) if (G.has(r.g) && !have.has(r.k)) { new Uint8Array(E.memory.buffer, nb, 128).set(new TextEncoder().encode(T + "\0")); out.push(`C|${T}|${r.x}|${r.z}|${r.sd}|q|0|0|${r.y}`, rdq(E.loot_named(nb, r.lo, r.hi)).trim()); }
+  E.free(nb); return out.join("\n");
+}
+function probChests(L, chests) {
+  const M = new Map(L.map(r => [r.k, r])), more = []; for (let i = chests.length - 1; i >= 0; i--) if (chests[i].q) more.unshift(...chests.splice(i, 1));
+  const at = c => M.get([c.x, c.y, c.z, c.sd].join());
+  for (const c of chests) { const r = at(c); if (!r) continue; c.p = r.p; const o = more.filter(q => at(q).g === r.g && at(q).q >= .005); if (o.length) c.cd = [[r.q, c], ...o.map(q => [at(q).q, q]).sort((a, b) => b[0] - a[0])]; }
+}
 async function lootChests(st, x, z) {
   if (J264) await l264Ready().catch(() => {});
   if (!ED && (st === 15 || st === 27 || st === 201)) await geoLoad();
@@ -4065,11 +4113,12 @@ async function lootChests(st, x, z) {
   else if (st === 201) txt = javaDungeonLoot(x, z, rdq);
   else if (J264 && st === 4 && l264Ex) txt = l264Read(l264Ex, l264Ex.igloo(mapState.lo, mapState.hi, x, z));   // 이글루 26.4 표 (음반 Flurry)
   else { javaNear(hoverEx, st, x, z); txt = rdq(hoverEx.loot_struct(st === 121 ? 21 : st, x, z, 60)); }
+  let PR = null; if (probOK(st) && st !== 100 && txt.trim()) try { const L = probRows(st, x, z); if (L) { txt = probMore(st, L, txt, rdq); PR = L; } } catch (e) {}
   const chests = []; let cur = null;   // "b" 줄은 앞 상자의 두 번째 후보
   for (const l of txt.split("\n")) {
     const f = l.split("|");
     if (f[0] === "C" && f[5] === "b" && cur) cur = cur.alt = { t: f[1], x: +f[2], z: +f[3], items: new Map() };
-    else if (f[0] === "C") chests.push(cur = { t: f[1], x: +f[2], z: +f[3], y: f[8], u: f[5] === "u", items: new Map() });
+    else if (f[0] === "C") chests.push(cur = { t: f[1], x: +f[2], z: +f[3], y: f[8], sd: f[4], q: f[5] === "q", u: f[5] === "u", items: new Map() });
     else if (f[0] === "I" && chests.length) {
       const id = f[1].replace("minecraft:", ""), cnt = +f[2];
       const ench = f[3] ? f[3].split(",").map(e => { const [k, lv] = e.split(":"); return koEnch(k) + (ONE_LV.has(k) ? "" : " " + (ROMAN[+lv] || lv)); }) : [];
@@ -4086,8 +4135,9 @@ async function lootChests(st, x, z) {
       (cur.rar || (cur.rar = new Map())).set(key, itemRarity(id, ench.length > 0));
     }
   }
+  if (PR) probChests(PR, chests);
   // 나란히 붙은 상자 두 칸은 게임에서 큰 상자 하나로 열려서 하나로 합침 (내용물도 합침)
-  const isCh = c => /^chests\//.test(c.t) && c.t !== "chests/simple_dungeon" && !/nether_bridge|stronghold_/.test(c.t) && !/barrel/.test(c.t) && c.y !== undefined;
+  const isCh = c => /^chests\//.test(c.t) && c.t !== "chests/simple_dungeon" && !/abandoned_mineshaft|nether_bridge|stronghold_/.test(c.t) && !/barrel/.test(c.t) && c.y !== undefined;
   for (let i = 0; i < chests.length; i++) { const a = chests[i]; if (!isCh(a) || a.big) continue;
     for (let j = i + 1; j < chests.length; j++) { const b = chests[j];
       if (!isCh(b) || b.big || +b.y !== +a.y || Math.abs(b.x - a.x) + Math.abs(b.z - a.z) !== 1) continue;
@@ -4116,7 +4166,11 @@ function itemRarity(id, enchanted) { const r = RARITY[id] || 0; if (!enchanted |
 function chestHtml(c) {
   const ul = o => { let r = "<ul>"; for (const [k, v] of o.items) { const rr = o.rar && o.rar.get(k) || 0; const kn = k.includes('<span class="d">→') ? k : escH(k); r += `<li${rr ? ` class="rar${rr}"` : ""}>${rr ? `<span class="nm">${kn}</span>` : kn}${v > 1 ? ` <span class="d">×${v}</span>` : ""}</li>`; }
     return r + (o.items.size ? "" : `<li class="d">${c.un ? "앞에 놓인 식물 때문에 내용물을 알 수 없음" : "비어 있음"}</li>`) + `</ul>`; };
-  let r = `<div class="lc"><b>${c.big ? "큰 " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b> <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2}와 붙은 두 칸` : ""}${c.u ? " · 틀릴 수 있음" : ""}${c.alt && ul(c) !== ul(c.alt) ? " · 둘 중 하나" : ""}</span>`;
+  let r = `<div class="lc"><b>${c.big ? "큰 " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b>${c.p !== undefined ? " " + pctTag(c.p) : ""} <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2}와 붙은 두 칸` : ""}${c.u && c.p === undefined ? " · 틀릴 수 있음" : ""}${c.alt && ul(c) !== ul(c.alt) ? " · 둘 중 하나" : ""}</span>`;
+  if (c.cd) {   // 청크 순서에 따라 갈리는 상자: 있을 확률은 이름 옆, 갈리는 비율은 후보 옆
+    const xyz = q => `${q.x}, ${q.y}, ${q.z}`, H = c.cd.map(([, q]) => ul(q)), one = H.every(h => h === H[0]), pos = new Set(c.cd.map(([, q]) => xyz(q))).size < 2;
+    r = `<div class="lc"><b>${escH(TABLE_KO[c.t] || c.t)}</b> ${pctTag(c.p)}${pos ? ` <span class="d">${xyz(c)}</span>` : ""}`;
+    return r + c.cd.map(([p, q], i) => `<div class="cdr">${splTag(p)}${pos ? "" : ` ${PROB_T[i ? "or" : "here"]} <span class="d">${xyz(q)}</span>`}</div>${one && i < c.cd.length - 1 ? "" : H[i]}`).join("") + `</div>`; }
   const A = ul(c), B = c.alt ? ul(c.alt) : A;
   return r + (A === B ? A : [A, B].map((h, i) => `<div class="d">후보 ${i + 1}</div>${h}`).join("")) + `</div>`;
 }
@@ -4131,12 +4185,13 @@ async function lootHtml(st, x, z) {
   if (mn.length) h += `<details><summary class="d">장식된 도자기·발사기 ${mn.length}개</summary>${mn.map(one).join("")}</details>`;
   if (st === 27 && !ED) h += `<p class="d">폐광, 자수정 정동, 던전과 겹친 방의 상자는 내용물이 틀릴 수 있어요 (26.4 월드의 상자 315개 중 309개 일치).</p>`;
   if (ED && st === 13) h += `<p class="d">스컬크가 먼저 놓인 청크의 상자는 내용물이 다를 수 있어요.</p>`;
-  if (!ED && st === 201) h += `<p class="d">던전 상자는 지형 계산이 실제와 조금 다르거나 다른 구조물과 겹치면 없거나 틀릴 수 있어요 (26.4 월드에서 찾은 던전의 상자 1,699개 중 1,688개는 위치와 내용물 모두 일치).</p>`;
+  if (probOK(st) && chests.some(c => c.p !== undefined)) h += `<p class="d">${PROB_T[st === 201 ? "dl" : "cl"]}</p>`;
+  else if (!ED && st === 201) h += `<p class="d">던전 상자는 지형 계산이 실제와 조금 다르거나 다른 구조물과 겹치면 없거나 틀릴 수 있어요 (26.4 월드에서 찾은 던전의 상자 1,699개 중 1,688개는 위치와 내용물 모두 일치).</p>`;
   if (!ED && st === 7 && chests.some(c => c.alt)) h += `<p class="d">해변에 걸친 난파선은 청크가 만들어지는 순서에 따라 내용물이 둘 중 하나로 정해져요. 어느 쪽인지는 시드만으로 알 수 없어서 둘 다 보여 줘요 (서버 코드로 만든 상자 161개가 모두 둘 중 하나와 일치).</p>`;
   if (ED && st === 7) h += `<p class="d">난파선 상자의 높이는 1~2칸 다를 수 있어요. 언 바다에서는 빙산 때문에 높이를 알 수 없어서 X, Z만 보여 줘요.</p>`;
   if (ED && st === 201) h += `<p class="d">던전 상자는 지형 계산이 실제와 조금 다르면 없거나 틀릴 수 있어요 (26.71 월드에서 찾은 던전의 상자 1,080개 중 1,065개는 위치와 내용물 모두 일치).</p>`;
   if (ED) h += `<p class="d">베드락: 실제 월드에서 열어 본 상자와 내용물이 일치했어요. 마법이 부여된 책과 장비의 마법은 상자를 열 때 게임이 따로 정해서 알 수 없어요. 이미 열었거나 부서진 상자는 다를 수 있어요.</p>`;
-  if (st === 15) h += `<p class="d">${!ED && verIn("1.18~") ? "폐광 수레 상자는 주변 동굴과 물까지 계산해요. 26.4 월드의 상자 331개 중 322개가 위치와 내용물까지 맞았어요." : "폐광 수레 상자는 주변 동굴·물 같은 지형에 따라 바뀌어서, 실제 월드 대조에서 4개 중 3개 정도만 맞았어요."}</p>`;
+  if (st === 15 && !chests.some(c => c.p !== undefined)) h += `<p class="d">${!ED && verIn("1.18~") ? "폐광 수레 상자는 주변 동굴과 물까지 계산해요. 26.4 월드의 상자 331개 중 322개가 위치와 내용물까지 맞았어요." : "폐광 수레 상자는 주변 동굴·물 같은 지형에 따라 바뀌어서, 실제 월드 대조에서 4개 중 3개 정도만 맞았어요."}</p>`;
   if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "고대 도시" : "시련의 회당"} 상자 ${chests.length}개 (좌표는 x, y, z). 이미 열었거나 부서진 상자는 다를 수 있어요.</p>`;
   if (st === 5) h += `<p class="d">마을 상자 ${chests.length}개 (좌표는 x, y, z).${MCV < 22 ? " 마을은 땅 높이를 따라 지어져서, 언덕이 심한 곳은 위치나 내용물이 틀릴 수 있어요." : ""}${ED ? " 게임이 집 둘레 땅을 다듬는 것과 식물이 먼저 놓이는 것까지 계산해요. 선인장이나 열매 덤불 뒤에 놓여서 내용물이 달라질 수 있는 상자에는 따로 표시해요." : jigFile("v5") ? " 나무나 건초 더미 같은 장식이 상자보다 먼저 놓이는 것까지 계산해요. 옆 청크에 따라 달라지는 상자는 후보 두 가지를 보여 줘요." : " 나무·꽃 같은 장식이 먼저 놓인 청크의 상자는 틀릴 수 있어요."}</p>`;
   return h + `</div>`;
@@ -5029,7 +5084,7 @@ function openPop(hit, px, py) {
   const yy = structY(hit); const yTxt = yy.y == null ? "~" : String(yy.y);
   const pop = $("pop");
   pop.innerHTML = `<button type="button" class="x" aria-label="닫기">×</button>
-    <div class="hd">${iconTag(st, 16)}${SNAME[st]}</div>
+    <div class="hd">${iconTag(st, 16)}${SNAME[st]}<span class="pctn"></span></div>
     <div class="co">${hit.st === 27 && hit.flag & (1 << 18) ? '<span class="clab">지하 요새 좌표</span>' : ""}${coordBtn([`X ${dx}`, `Y ${yTxt}`, `Z ${dz}`], `${dx} ${yTxt} ${dz}`)}${yy.note ? `<span class="d ynote">Y ${yy.note}</span>` : ""}${infoTxt(hit)}${linkTxt(x, z)}</div>
     <div class="row actrow"><label class="visb"><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>다녀옴</label>${planOK(st) ? '<button type="button" class="planb" title="평면도 보기">평면도</button>' : ""}${lootOK(st) ? '<button type="button" class="lootb" title="상자 내용물 보기">상자</button>' : ""}</div><div class="lootout"></div>${bmRowHtml(SNAME[st] || "")}`;
   pop.querySelector(".x").onclick = closePop;
@@ -5048,7 +5103,7 @@ function openPop(hit, px, py) {
     try { h = await lootHtml(st, x, z); } catch (e) { h = '<div class="loot"><span class="d">계산하다가 문제가 생겼어요.</span></div>'; }
     if (popHit !== h0 || !out.isConnected) return;   // 계산하는 동안 창을 닫거나 다른 곳을 누름
     lb.disabled = false; lb.textContent = t0; lb.classList.add("on"); out.innerHTML = h; placePop(pop, px, py); };
-  placePop(pop, px, py);
+  placePop(pop, px, py); probFill(pop, hit);
 }
 function groundText(x, z, id, nm) {   // 지형 보기에서만: "강 물가 (평원 바이옴) · 물 깊이 3", "평원 · 높이 71"
   const p0 = nm ? " · " + nm : ""; if (!mapState.shade || mapState.dim !== 0) return p0;
@@ -5148,8 +5203,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.9";
+const SITE_VER = "1.48.0";
 const CHANGELOG = [
+  ["1.48.0", "2026-12-28", ["자바 26.4 던전과 동굴 거미 생성기에 자리마다 실제로 있을 확률 표시", "동굴 거미 생성기의 자리가 청크 순서에 따라 갈리는 통로는 후보 자리마다 좌표와 비율을 표시", "자바 26.4 던전 상자와 폐광 수레 상자에 실제로 있을 확률을 표시하고, 자리나 내용물이 갈리는 상자는 후보마다 비율을 표시", "베드락 동굴 계산에서 지표 가까이의 동굴이 빠지던 문제 수정 (바다, 강, 늪 아래의 동굴이 더 많이 표시됨)", "베드락 던전 정확도 개선 (월드 8개에서 표시한 1,097개 중 1,065개, 97%가 실제로 있음)", "베드락의 깊은 어둠에 실제로 없는 폐광이 표시되던 문제 수정", "베드락 드래곤 관문의 연결 위치 계산 수정 (서버에서 만든 1,024곳 중 1,003곳 일치)", "베드락 엔드의 작은 섬 모양 수정", "베드락 네더 화석 정확도 개선 (표시한 1,169곳 중 1,150곳, 98%가 실제로 있음)", "베드락 네더의 폐허가 된 차원문 상자에 붙는 '틀릴 수 있음' 표시의 기준 개선", "자바 동굴 거미 몬스터 생성기, 폐광 수레 상자, 던전 상자의 정확도를 청크 생성 순서가 바뀌는 경우까지 다시 측정해 정확도 기록에 반영"]],
   ["1.47.9", "2026-12-28", ["철공장 연구에 결과 요약과 공장별 효율 표, 글쓴이와 작성일, 그림 설명 추가", "철공장 연구에서 간섭이 있는 4코어의 효율이 두 군데에서 다르게 적혀 있던 문제 수정 (약 35%)", "소개 페이지에 만든 사람과 검증 방법 추가"]],
   ["1.47.8", "2026-12-28", ["악지 폐광을 따로 구분하는 아이콘 추가, 누르면 악지 폐광이라고 표시 (자바 1.10 이상, 베드락)", "베드락의 폐허가 된 차원문이 땅속이나 바다 밑바닥에 있으면 바로 보이도록 표시", "예측 정확도 기록에 지형 보기의 땅 높이 추가 (자바 26.4.1)"]],
   ["1.47.7", "2026-12-28", ["바다 폐허 아이콘을 따뜻한 바다(사암)와 차가운 바다(석재 벽돌), 큰 것과 작은 것으로 나누어 실제 구조물 모양으로 표시 (자바 26.4에서 확인한 1,040곳 모두 일치)", "바다 폐허를 누르면 바다 종류와 크기를 표시 (베드락은 바다 종류만)"]],

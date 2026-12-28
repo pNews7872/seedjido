@@ -3075,7 +3075,7 @@ function structY(hit) {
   if (st === 210) return { y, note: "Gerador" };
   if (st === 211 || st === 212) return { y, note: "Topo da lava" };
   if (st === 201) return { y, note: "Altura do gerador" };
-  if (st === 202) return { y, note: "" };
+  if (st === 202 || (st === 100 && probOK(100))) return { y, note: "" };
   if (st === 203) return { y, note: "" };
   if (st === 204) return { y, note: "Fundo mais profundo" };
   if (st === 13) return { y: -51, note: "" };
@@ -3198,6 +3198,7 @@ function featTxt(hit) {
   }
   if (hit.st === 19) return `<br><span class="d">Tipo: ${["Alojamentos", "Estábulos de hoglins", "Sala do tesouro (lava e baús no meio)", "Ponte"][hit.flag & 3]}</span>`;
   if (hit.st === 213) return `<br><span class="d">${["Coluna", "Coluna", "Coluna", "Coluna", "Crânio", "Crânio", "Crânio", "Crânio"][hit.flag & 7]} fóssil ${(hit.flag & 7) % 4 + 1} · ${hit.flag & 8 ? "Fóssil profundo: tem  <b>Minério de Diamante</b> em vez de carvão" : "Pode ter minério de carvão grudado"}</span><br><span class="d">Enterrado de 15 a 24 blocos no subsolo. Não é gerado se o lugar coincidir demais com cavernas ou água.</span>`;
+  if (hit.st === 100 && probOK(100)) return '<br><span class="d probn"></span>';
   if (hit.st === 16) return '<br><span class="d">Use o pincel na areia suspeita do poço para achar itens de arqueologia.</span>';
   if (hit.st === 210) {
     const mob = hit.flag, where = { zombie: "Masmorra", skeleton: "Masmorra", spider: "Masmorra", cave_spider: "Mina abandonada", silverfish: "Fortaleza (sala do portal)", blaze: "Fortaleza do Nether" }[mob];
@@ -3206,7 +3207,7 @@ function featTxt(hit) {
   if (hit.st === 211 || hit.st === 212) return `<br><span class="d">Fonte de lava ${hit.flag} blocos${hit.st === 211 ? " · céu aberto" : " · subterrânea"}</span><br><span class="conf sure">Confirmado (arquivo do mundo)</span>`;
   if (hit.st === 201) {
     const mob = (hit.flag >> 4) & 3, open = (hit.flag >> 8) & 15;
-    return `<br><span class="d">Gerador de Criaturas (${MOB_NAME[mob]}) (estimado) · buracos na parede ${open}</span>${J(`<br><span class="conf likely">Provável</span><br><span class="d">Comparado com arquivos de mundo reais, cerca de 96% das masmorras previstas existiam e cerca de 96% das masmorras reais foram encontradas. O tipo de mob bateu em 953 de 958 masmorras de mundos 26.4.</span>`)}`;
+    return `<br><span class="d">Gerador de Criaturas (${MOB_NAME[mob]}) (estimado) · buracos na parede ${open}</span>${probOK(201) ? '<br><span class="d probn"></span>' : J(`<br><span class="conf likely">Provável</span><br><span class="d">Comparado com arquivos de mundo reais, cerca de 96% das masmorras previstas existiam e cerca de 96% das masmorras reais foram encontradas. O tipo de mob bateu em 953 de 958 masmorras de mundos 26.4.</span>`)}`;
   }
   if (hit.st === 202) return `<br><span class="d">Lago de lava enterrado</span>${J(`<br><span class="conf sure">Quase certo</span><br><span class="d">Cerca de 99% bateu com arquivos de mundo reais</span>`)}<br><span class="d">Não cave reto para baixo.</span>`;
   if (hit.st === 203) return `<br><span class="d">Poça de lava exposta na superfície</span>${J(`<br><span class="conf sure">Quase certo</span><br><span class="d">Comparado com arquivos de mundo reais, 18 de 18 bateram.</span>`)}`;
@@ -3222,7 +3223,7 @@ function drawEndCenter(v, b, iconPx) {
     for (const g of gates) { bctx.beginPath(); bctx.moveTo(X(g[0]), Z(g[1])); bctx.lineTo(X(g[2]), Z(g[3])); bctx.stroke(); }
     bctx.restore();
     gates.forEach((g, i) => {
-      icon(ICONS[22], g[0], g[1], { st: 208, y: 75, flag: i, label: `Portal do dragão ${i + 1} (${g[0]}, ${g[1]}) → (${g[2]}, ${g[3]})${ED ? ' (aprox.)' : ''}` });
+      icon(ICONS[22], g[0], g[1], { st: 208, y: 75, flag: i, label: `Portal do dragão ${i + 1} (${g[0]}, ${g[1]}) → (${g[2]}, ${g[3]})` });
       icon(ICONS[22], g[2], g[3], { st: 209, y: g[4] > -9999 ? g[4] : null, flag: i, label: `${i + 1} portal leva para cá (${g[2]}, ${g[3]})` });
       if (b <= 2) { bctx.font = "bold 11px sans-serif"; bctx.fillStyle = "#fff"; bctx.strokeStyle = "#000"; bctx.lineWidth = 3; bctx.textAlign = "center"; const t = String(i + 1); bctx.strokeText(t, X(g[0]), Z(g[1]) - S / 2 - 2); bctx.fillText(t, X(g[0]), Z(g[1]) - S / 2 - 2); }
     });
@@ -3507,7 +3508,7 @@ function openPointPop(wx, wz, px, py, name) {
 /* 정확도 배지와 "실제 월드와 일치했어요" 같은 설명은 제목줄 ? 뒤로: 누르거나(PC는 마우스를 올리면) 창 크기는 그대로 두고 내용만 설명으로 바꿔 보여 줌 */
 function foldNotes(pop) {
   const co = pop.querySelector(".co"); if (!co) return;
-  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.classList.contains("keep") && !el.closest(".coord") && (el.classList.contains("conf") || el.textContent.trim().length > 24));
+  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.classList.contains("keep") && !el.closest(".coord") && (el.classList.contains("conf") || el.classList.contains("probn") || el.textContent.trim().length > 24));
   if (!els.length) return;
   const box = document.createElement("div"); box.className = "pnotes"; box.hidden = true;
   for (const el of els) {
@@ -3987,7 +3988,7 @@ function javaDungeonLoot(x, z, rdq) {
   const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), n * 5).slice(), nb = hoverEx.malloc(128), out = [];
   for (let i = 0; i < n * 5; i += 5) {
     new Uint8Array(hoverEx.memory.buffer, nb, 128).set(new TextEncoder().encode("chests/simple_dungeon\0"));
-    out.push(`C|chests/simple_dungeon|${a[i]}|${a[i + 2]}|0|0|0|0|${a[i + 1]}`, rdq(hoverEx.loot_named(nb, a[i + 3] >>> 0, a[i + 4] >>> 0)).trim());
+    out.push(`C|chests/simple_dungeon|${a[i]}|${a[i + 2]}|${BigInt.asIntN(64, BigInt(a[i + 4]) << 32n | BigInt(a[i + 3] >>> 0))}|0|0|0|${a[i + 1]}`, rdq(hoverEx.loot_named(nb, a[i + 3] >>> 0, a[i + 4] >>> 0)).trim());
   }
   hoverEx.free(nb);
   return out.join("\n");
@@ -4042,6 +4043,53 @@ function bedDug(L) {
   E.feat_win(1, 0, 0, 0);
   return L.filter(q => !D.some(f => Math.abs(q.x - f[0]) <= f[3] && Math.abs(q.z - f[2]) <= f[4] && q.y >= f[1] && q.y <= f[1] + 3));
 }
+/* 자리별 확률 (자바, 청크가 만들어지는 순서): 엔진이 계산한 확률 × 순서를 안 타는 자리의 대조 비율. 자바담당.md 19~23번 */
+const PROB_T = {"t": "Chance de estar certo no mundo real do jogo", "here": "aqui", "or": "ou aqui", "dn": "Esta masmorra é gerada não importa qual chunk venha primeiro. Em mundos criados com o servidor oficial, 542 de 543 masmorras assim existiam de verdade. O tipo de mob coincidiu em 953 de 958 masmorras de mundos 26.4.", "dx": "Esta masmorra pode não ser gerada, dependendo da ordem em que os chunks são gerados. Se um chunk vizinho vier antes, a mina ou a decoração de caverna dele muda o lugar. A seed sozinha não diz qual chunk vem primeiro, por isso é mostrada uma chance.", "sn": "Este corredor de aranhas tem um único lugar possível para o gerador. O valor vem de 766 lugares assim comparados em mundos gerados com 22 ordens de chunks diferentes.", "sx": "Cada corredor de aranhas recebe só um gerador. Este corredor passa por vários chunks, então o lugar depende de qual chunk é gerado primeiro. A seed sozinha não diz qual é. A % do título é a chance de este corredor ter um gerador; a % junto às coordenadas mostra com que frequência ele fica nesse lugar.", "dl": "A % ao lado do nome é a chance de o baú estar ali se a masmorra existir. Se o lugar ou o conteúdo dependerem da ordem em que os chunks são gerados, cada possibilidade aparece com sua proporção. Dos baús que não dependem da ordem, 1.782 foram comparados em mundos 26.4.", "cl": "A % ao lado do nome é a chance de o baú estar ali. Nos chunks por onde passa um corredor de aranhas, o baú pode faltar ou mudar de lugar ou de conteúdo conforme a ordem em que os chunks são gerados. Se mudar, cada possibilidade aparece com sua proporção. Dos baús que não dependem da ordem, 659 foram comparados em mundos 26.4."};
+const PROB_K = { 201: 543 / 545, 100: .9935, c201: .9908, c15: .9931 };   // 던전, 거미 생성기, 던전 상자, 수레 상자
+const pctTxt = p => new Intl.NumberFormat(document.documentElement.lang || "ko", { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(p);
+const pctTag = p => `<b class="pct ${p >= .9 ? "hi" : p >= .6 ? "mid" : "lo"}" title="${PROB_T.t}">${pctTxt(p)}</b>`;
+const splTag = p => `<b class="pct spl">${new Intl.NumberFormat(document.documentElement.lang || "ko", { style: "percent", maximumFractionDigits: 2 }).format(p)}</b>`;   // 후보 자리끼리 나뉘는 비율
+const probOK = st => can("prob", st) && !!hoverEx;
+function probRead(E, st, x, y, z) {   // 던전(201): [확률], 거미 생성기(100): 후보마다 [x, y, z, 확률]. 못 구하면 null
+  E.set_seed_dim(mapState.lo, mapState.hi, E.mc_wd(), 0);
+  if (st === 201) { javaBeard(E, x >> 8 << 8, z >> 8 << 8, 256); const n = E.java_dprob(x >> 4, z >> 4, 0), a = new Int32Array(E.memory.buffer, E.out_ptr(), Math.max(0, n) * 5);
+    for (let i = 0; i < a.length; i += 5) if (a[i] === x && a[i + 1] === y && a[i + 2] === z) return [[x, y, z, a[i + 4] / 1e6 * PROB_K[201]]]; return null; }
+  javaBeard(E, (x >> 8 << 8) - 128, (z >> 8 << 8) - 128, 512); const n = E.java_spat(x, y, z), a = new Int32Array(E.memory.buffer, E.feat_ptr(), Math.max(0, n) * 5), o = [];
+  for (let i = 0; i < a.length; i += 5) o.push([a[i], a[i + 1], a[i + 2], a[i + 3] / 1e6 * PROB_K[100]]); return o.length ? o : null;
+}
+async function probFill(pop, hit) {   // 설명 창을 먼저 띄우고 확률을 채움
+  const el = pop.querySelector(".probn"); if (!el) return;
+  await geoLoad(); await new Promise(r => setTimeout(r)); if (popHit !== hit || !el.isConnected) return;
+  const st = hit.st; let r = null; if (javaLand(hoverEx)) try { r = probRead(hoverEx, st, hit.x, hit.y, hit.z); } catch (e) {}
+  if (!r) return; const sure = st === 201 ? r[0][3] > .999 * PROB_K[201] : r.length < 2; el.textContent = PROB_T[st === 201 ? sure ? "dn" : "dx" : sure ? "sn" : "sx"];
+  const sum = r.reduce((a, c) => a + c[3], 0); pop.querySelector(".hd .pctn").innerHTML = pctTag(sum);   // 제목 옆 = 있을 확률, 좌표 옆 = 있다면 그 자리일 비율
+  if (r.length > 1) { const lab = (c, t) => `<span class="clab">${splTag(c[3] / sum)} ${t}</span>`, box = pop.querySelector(".cobox"); box.insertAdjacentHTML("beforebegin", lab(r[0], PROB_T.here));
+    const note = pop.querySelector(".co .ynote") || box; note.insertAdjacentHTML("afterend", r.slice(1).sort((a, b) => b[3] - a[3]).map(c => `<span class="cand">${lab(c, PROB_T.or)}${coordBtn([`X ${c[0]}`, `Y ${c[1]}`, `Z ${c[2]}`], `${c[0]} ${c[1]} ${c[2]}`)}</span>`).join("")); wireCoord(pop); }
+  placePop(pop);
+}
+// 상자의 확률. 엔진 줄 = 자리와 씨앗마다 하나. c.p = 있을 확률(던전 상자는 던전이 있을 때), c.cd = 순서에 따라 갈리는 후보 [그 후보일 비율, 상자]
+function probRows(st, x, z) {
+  const E = hoverEx; if (!javaLand(E)) return null; E.set_seed_dim(mapState.lo, mapState.hi, E.mc_wd(), 0); let n, w, s; const D = new Map();
+  if (st === 201) { javaBeard(E, x >> 8 << 8, z >> 8 << 8, 256); const k = E.java_dprob(x >> 4, z >> 4, 0), d = new Int32Array(E.memory.buffer, E.out_ptr(), Math.max(0, k) * 5); for (let i = 0; i < d.length; i += 5) D.set([d[i], d[i + 1], d[i + 2]].join(), d[i + 4]);
+    n = E.java_dcprob(x >> 4, z >> 4, -1); w = 9; s = 4; }
+  else { javaBeard(E, (x >> 8 << 8) - 128, (z >> 8 << 8) - 128, 512); n = E.java_cprob(x >> 4, z >> 4, 0); w = 7; s = 5; }
+  n = Math.max(0, n); const a = new Int32Array(E.memory.buffer, E.feat_ptr(), n * w), g = new Int32Array(E.memory.buffer, E.java_pgrp_ptr(), n * 2), L = [];
+  for (let i = 0; i < n; i++) { const o = i * w, sd = BigInt.asIntN(64, BigInt(a[o + s + 1]) << 32n | BigInt(a[o + s] >>> 0)), all = st === 201 ? D.get([a[o + 6], a[o + 7], a[o + 8]].join()) || 1e6 : 1e6;
+    L.push({ k: [a[o], a[o + 1], a[o + 2], sd].join(), x: a[o], y: a[o + 1], z: a[o + 2], sd, lo: a[o + s], hi: a[o + s + 1], g: g[i * 2], q: a[o + 3] / g[i * 2 + 1], p: Math.min(1, g[i * 2 + 1] / all) * PROB_K["c" + st] }); }
+  return L;
+}
+function probMore(st, L, txt, rdq) {   // 보여 줄 상자와 갈리는 다른 후보를 "q" 줄로 덧붙임 (내용물까지)
+  const T = st === 201 ? "chests/simple_dungeon" : "chests/abandoned_mineshaft", have = new Set(), out = [txt.trim()];
+  for (const l of txt.split("\n")) { const f = l.split("|"); if (f[0] === "C") have.add([f[2], f[8], f[3], f[4]].join()); }
+  const G = new Set(L.filter(r => have.has(r.k)).map(r => r.g)), E = hoverEx, nb = E.malloc(128);
+  for (const r of L) if (G.has(r.g) && !have.has(r.k)) { new Uint8Array(E.memory.buffer, nb, 128).set(new TextEncoder().encode(T + "\0")); out.push(`C|${T}|${r.x}|${r.z}|${r.sd}|q|0|0|${r.y}`, rdq(E.loot_named(nb, r.lo, r.hi)).trim()); }
+  E.free(nb); return out.join("\n");
+}
+function probChests(L, chests) {
+  const M = new Map(L.map(r => [r.k, r])), more = []; for (let i = chests.length - 1; i >= 0; i--) if (chests[i].q) more.unshift(...chests.splice(i, 1));
+  const at = c => M.get([c.x, c.y, c.z, c.sd].join());
+  for (const c of chests) { const r = at(c); if (!r) continue; c.p = r.p; const o = more.filter(q => at(q).g === r.g && at(q).q >= .005); if (o.length) c.cd = [[r.q, c], ...o.map(q => [at(q).q, q]).sort((a, b) => b[0] - a[0])]; }
+}
 async function lootChests(st, x, z) {
   if (J264) await l264Ready().catch(() => {});
   if (!ED && (st === 15 || st === 27 || st === 201)) await geoLoad();
@@ -4065,11 +4113,12 @@ async function lootChests(st, x, z) {
   else if (st === 201) txt = javaDungeonLoot(x, z, rdq);
   else if (J264 && st === 4 && l264Ex) txt = l264Read(l264Ex, l264Ex.igloo(mapState.lo, mapState.hi, x, z));   // 이글루 26.4 표 (음반 Flurry)
   else { javaNear(hoverEx, st, x, z); txt = rdq(hoverEx.loot_struct(st === 121 ? 21 : st, x, z, 60)); }
+  let PR = null; if (probOK(st) && st !== 100 && txt.trim()) try { const L = probRows(st, x, z); if (L) { txt = probMore(st, L, txt, rdq); PR = L; } } catch (e) {}
   const chests = []; let cur = null;   // "b" 줄은 앞 상자의 두 번째 후보
   for (const l of txt.split("\n")) {
     const f = l.split("|");
     if (f[0] === "C" && f[5] === "b" && cur) cur = cur.alt = { t: f[1], x: +f[2], z: +f[3], items: new Map() };
-    else if (f[0] === "C") chests.push(cur = { t: f[1], x: +f[2], z: +f[3], y: f[8], u: f[5] === "u", items: new Map() });
+    else if (f[0] === "C") chests.push(cur = { t: f[1], x: +f[2], z: +f[3], y: f[8], sd: f[4], q: f[5] === "q", u: f[5] === "u", items: new Map() });
     else if (f[0] === "I" && chests.length) {
       const id = f[1].replace("minecraft:", ""), cnt = +f[2];
       const ench = f[3] ? f[3].split(",").map(e => { const [k, lv] = e.split(":"); return koEnch(k) + (ONE_LV.has(k) ? "" : " " + (ROMAN[+lv] || lv)); }) : [];
@@ -4086,8 +4135,9 @@ async function lootChests(st, x, z) {
       (cur.rar || (cur.rar = new Map())).set(key, itemRarity(id, ench.length > 0));
     }
   }
+  if (PR) probChests(PR, chests);
   // 나란히 붙은 상자 두 칸은 게임에서 큰 상자 하나로 열려서 하나로 합침 (내용물도 합침)
-  const isCh = c => /^chests\//.test(c.t) && c.t !== "chests/simple_dungeon" && !/nether_bridge|stronghold_/.test(c.t) && !/barrel/.test(c.t) && c.y !== undefined;
+  const isCh = c => /^chests\//.test(c.t) && c.t !== "chests/simple_dungeon" && !/abandoned_mineshaft|nether_bridge|stronghold_/.test(c.t) && !/barrel/.test(c.t) && c.y !== undefined;
   for (let i = 0; i < chests.length; i++) { const a = chests[i]; if (!isCh(a) || a.big) continue;
     for (let j = i + 1; j < chests.length; j++) { const b = chests[j];
       if (!isCh(b) || b.big || +b.y !== +a.y || Math.abs(b.x - a.x) + Math.abs(b.z - a.z) !== 1) continue;
@@ -4116,7 +4166,11 @@ function itemRarity(id, enchanted) { const r = RARITY[id] || 0; if (!enchanted |
 function chestHtml(c) {
   const ul = o => { let r = "<ul>"; for (const [k, v] of o.items) { const rr = o.rar && o.rar.get(k) || 0; const kn = k.includes('<span class="d">→') ? k : escH(k); r += `<li${rr ? ` class="rar${rr}"` : ""}>${rr ? `<span class="nm">${kn}</span>` : kn}${v > 1 ? ` <span class="d">×${v}</span>` : ""}</li>`; }
     return r + (o.items.size ? "" : `<li class="d">${c.un ? "Conteúdo desconhecido porque uma planta foi colocada antes" : "Vazia"}</li>`) + `</ul>`; };
-  let r = `<div class="lc"><b>${c.big ? "Grande " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b> <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2} (baú duplo)` : ""}${c.u ? " · pode estar errado" : ""}${c.alt && ul(c) !== ul(c.alt) ? " · um dos dois" : ""}</span>`;
+  let r = `<div class="lc"><b>${c.big ? "Grande " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b>${c.p !== undefined ? " " + pctTag(c.p) : ""} <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2} (baú duplo)` : ""}${c.u && c.p === undefined ? " · pode estar errado" : ""}${c.alt && ul(c) !== ul(c.alt) ? " · um dos dois" : ""}</span>`;
+  if (c.cd) {   // 청크 순서에 따라 갈리는 상자: 있을 확률은 이름 옆, 갈리는 비율은 후보 옆
+    const xyz = q => `${q.x}, ${q.y}, ${q.z}`, H = c.cd.map(([, q]) => ul(q)), one = H.every(h => h === H[0]), pos = new Set(c.cd.map(([, q]) => xyz(q))).size < 2;
+    r = `<div class="lc"><b>${escH(TABLE_KO[c.t] || c.t)}</b> ${pctTag(c.p)}${pos ? ` <span class="d">${xyz(c)}</span>` : ""}`;
+    return r + c.cd.map(([p, q], i) => `<div class="cdr">${splTag(p)}${pos ? "" : ` ${PROB_T[i ? "or" : "here"]} <span class="d">${xyz(q)}</span>`}</div>${one && i < c.cd.length - 1 ? "" : H[i]}`).join("") + `</div>`; }
   const A = ul(c), B = c.alt ? ul(c.alt) : A;
   return r + (A === B ? A : [A, B].map((h, i) => `<div class="d">Opção ${i + 1}</div>${h}`).join("")) + `</div>`;
 }
@@ -4131,12 +4185,13 @@ async function lootHtml(st, x, z) {
   if (mn.length) h += `<details><summary class="d">Vasos decorados e dispensadores ${mn.length}</summary>${mn.map(one).join("")}</details>`;
   if (st === 27 && !ED) h += `<p class="d">Baús em salas que se sobrepõem a uma mina, um geodo de ametista ou uma masmorra podem estar errados (309 de 315 baús em mundos 26.4 bateram).</p>`;
   if (ED && st === 13) h += `<p class="d">Baús em um chunk onde o sculk foi colocado primeiro podem ter outro conteúdo.</p>`;
-  if (!ED && st === 201) h += `<p class="d">Baús de masmorra podem não existir ou errar quando o cálculo do terreno difere um pouco ou outra estrutura se sobrepõe (1.688 de 1.699 baús das masmorras encontradas em mundos 26.4 bateram em posição e conteúdo).</p>`;
+  if (probOK(st) && chests.some(c => c.p !== undefined)) h += `<p class="d">${PROB_T[st === 201 ? "dl" : "cl"]}</p>`;
+  else if (!ED && st === 201) h += `<p class="d">Baús de masmorra podem não existir ou errar quando o cálculo do terreno difere um pouco ou outra estrutura se sobrepõe (1.688 de 1.699 baús das masmorras encontradas em mundos 26.4 bateram em posição e conteúdo).</p>`;
   if (!ED && st === 7 && chests.some(c => c.alt)) h += `<p class="d">O conteúdo de um naufrágio na praia depende da ordem em que os chunks foram gerados, então cada baú tem um de dois resultados. Só pela seed não dá para saber qual, por isso os dois aparecem (todos os 161 baús do código do servidor bateram com um dos dois).</p>`;
   if (ED && st === 7) h += `<p class="d">A altura dos baús de naufrágio pode variar 1 ou 2 blocos. Em oceanos congelados os icebergs impedem de saber a altura, então só X e Z são mostrados.</p>`;
   if (ED && st === 201) h += `<p class="d">Baús de masmorra podem não existir ou errar quando o cálculo do terreno difere um pouco do real (1.065 de 1.080 baús das masmorras encontradas em mundos 26.71 bateram em posição e conteúdo).</p>`;
   if (ED) h += `<p class="d">Bedrock: o conteúdo bateu com baús abertos em mundos reais. Os encantamentos de livros e equipamentos são escolhidos pelo jogo ao abrir o baú, então não dá para prever. Baús já abertos ou quebrados podem ser diferentes.</p>`;
-  if (st === 15) h += `<p class="d">${!ED && verIn("1.18~") ? "Os baús em carrinho das minas são calculados junto com as cavernas e a água próximas. Em mundos 26.4, 322 de 331 bateram em posição e conteúdo." : "Os baús de carrinho das minas mudam com o terreno em volta, como cavernas e água, então só cerca de 3 em 4 bateram nos testes com mundos reais."}</p>`;
+  if (st === 15 && !chests.some(c => c.p !== undefined)) h += `<p class="d">${!ED && verIn("1.18~") ? "Os baús em carrinho das minas são calculados junto com as cavernas e a água próximas. Em mundos 26.4, 322 de 331 bateram em posição e conteúdo." : "Os baús de carrinho das minas mudam com o terreno em volta, como cavernas e água, então só cerca de 3 em 4 bateram nos testes com mundos reais."}</p>`;
   if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "Cidade Ancestral" : "Câmaras de Provação"} baús ${chests.length} (coordenadas em x, y, z). Baús que já foram abertos ou quebrados podem ser diferentes.</p>`;
   if (st === 5) h += `<p class="d">Baús da vila  ${chests.length} (coordenadas em x, y, z).${MCV < 22 ? " As vilas seguem a altura do terreno, então em morros íngremes a posição ou o conteúdo podem estar errados." : ""}${ED ? " O cálculo inclui como o jogo molda o terreno em volta das casas e as plantas colocadas antes dos baús. Baús colocados depois de um cacto ou de arbustos de frutas podem variar e são marcados." : jigFile("v5") ? " Os enfeites colocados antes do baú, como árvores e montes de feno, também são calculados. Se um baú depende do chunk vizinho, as duas opções aparecem." : " Baús em chunks onde árvores ou flores foram colocadas antes podem estar errados."}</p>`;
   return h + `</div>`;
@@ -5029,7 +5084,7 @@ function openPop(hit, px, py) {
   const yy = structY(hit); const yTxt = yy.y == null ? "~" : String(yy.y);
   const pop = $("pop");
   pop.innerHTML = `<button type="button" class="x" aria-label="Fechar">×</button>
-    <div class="hd">${iconTag(st, 16)}${SNAME[st]}</div>
+    <div class="hd">${iconTag(st, 16)}${SNAME[st]}<span class="pctn"></span></div>
     <div class="co">${hit.st === 27 && hit.flag & (1 << 18) ? '<span class="clab">Fortaleza</span>' : ""}${coordBtn([`X ${dx}`, `Y ${yTxt}`, `Z ${dz}`], `${dx} ${yTxt} ${dz}`)}${yy.note ? `<span class="d ynote">Y ${yy.note}</span>` : ""}${infoTxt(hit)}${linkTxt(x, z)}</div>
     <div class="row actrow"><label class="visb"><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>Visitado</label>${planOK(st) ? '<button type="button" class="planb" title="Ver planta">Planta</button>' : ""}${lootOK(st) ? '<button type="button" class="lootb" title="Ver conteúdo dos baús">Baú</button>' : ""}</div><div class="lootout"></div>${bmRowHtml(SNAME[st] || "")}`;
   pop.querySelector(".x").onclick = closePop;
@@ -5048,7 +5103,7 @@ function openPop(hit, px, py) {
     try { h = await lootHtml(st, x, z); } catch (e) { h = '<div class="loot"><span class="d">Algo deu errado no cálculo.</span></div>'; }
     if (popHit !== h0 || !out.isConnected) return;   // 계산하는 동안 창을 닫거나 다른 곳을 누름
     lb.disabled = false; lb.textContent = t0; lb.classList.add("on"); out.innerHTML = h; placePop(pop, px, py); };
-  placePop(pop, px, py);
+  placePop(pop, px, py); probFill(pop, hit);
 }
 function groundText(x, z, id, nm) {   // 지형 보기에서만: "강 물가 (평원 바이옴) · 물 깊이 3", "평원 · 높이 71"
   const p0 = nm ? " · " + nm : ""; if (!mapState.shade || mapState.dim !== 0) return p0;
@@ -5148,8 +5203,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.9";
+const SITE_VER = "1.48.0";
 const CHANGELOG = [
+  ["1.48.0", "2026-12-28", ["Adicionada a chance de cada masmorra e gerador de aranhas de caverna do Java 26.4 existir de verdade", "Nos corredores de aranhas em que o lugar do gerador depende da ordem dos chunks, todas as coordenadas possíveis aparecem com sua proporção", "Adicionada a chance de cada baú de masmorra e carrinho com baú do Java 26.4 existir de verdade, com a proporção de cada possibilidade quando o lugar ou o conteúdo muda", "Corrigidas as cavernas próximas da superfície que faltavam no Bedrock (mais cavernas aparecem sob oceanos, rios e pântanos)", "Masmorras do Bedrock mais precisas (1.065 das 1.097 mostradas em 8 mundos, 97%, existem)", "Corrigidas as minas mostradas nas Profundezas sombrias do Bedrock sem existirem", "Corrigidas as posições ligadas dos portais do dragão no Bedrock (1.003 de 1.024 geradas em um servidor conferem)", "Corrigida a forma das ilhas pequenas do End no Bedrock", "Fósseis do Nether do Bedrock mais precisos (1.150 dos 1.169 mostrados, 98%, existem)", "Melhorado o critério para avisar que o baú de um portal em ruínas do Nether do Bedrock pode estar errado", "Nova medição da precisão dos geradores de aranha de caverna, dos baús em carrinho das minas e dos baús de masmorra no Java com ordens diferentes de geração dos chunks, incluída no registro de precisão"]],
   ["1.47.9", "2026-12-28", ["Resumo, tabela de eficiência, autoria, datas e descrições das imagens adicionados ao estudo de farm de ferro", "Corrigida a eficiência da farm de 4 núcleos com interferência, que aparecia com dois valores no estudo (cerca de 35%)", "Adicionado à página Sobre quem faz o site e como ele é verificado"]],
   ["1.47.8", "2026-12-28", ["Ícone próprio para minas das terras áridas, com o tipo indicado ao selecionar (Java 1.10+, Bedrock)", "Os portais em ruínas do Bedrock agora mostram diretamente quando estão enterrados ou no fundo do oceano", "Altura do chão na visão de terreno adicionada ao registro de precisão (Java 26.4.1)"]],
   ["1.47.7", "2026-12-28", ["Os ícones das ruínas oceânicas agora seguem a forma das estruturas reais: oceano quente (arenito) ou frio (tijolos de pedra), grandes ou pequenas (as 1.040 verificadas no Java 26.4 conferem)", "Ao clicar em uma ruína oceânica, aparecem o tipo de oceano e o tamanho (no Bedrock, só o tipo de oceano)"]],

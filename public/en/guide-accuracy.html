@@ -43,7 +43,7 @@
   <tr><td>Trial Chambers</td><td>All 25,505 pieces at 101 sites matched.</td></tr>
   <tr><td>Biome borders</td><td>99.998% match with real blocks around Ancient Cities. On the map, borders at ground level match at 2,181,882 of 2,182,912 blocks in 3 worlds on 26.4.1; most misses are where villages reshape the ground.</td></tr>
   <tr><td>Dungeons</td><td>On land generated with the official 26.4.1 server code, 5,572 of the 5,788 dungeons shown (96.3%) really exist. Every miss depends on the order chunks are generated in.</td></tr>
-  <tr><td>Dungeon chests</td><td>On land generated with the official 26.4.1 server code, 8,723 of 8,753 chests (99.7%) match in position and contents. Every miss depends on the order chunks are generated in.</td></tr>
+  <tr><td>Dungeon chests</td><td>On land generated with the official 26.4.1 server code, 8,723 of 8,753 chests (99.7%) match in position and contents. Every miss depends on the order chunks are generated in. This is with chunks generated in one fixed order. When land from 80 new seeds is generated 20 times in random orders, an average of 97.7% of 3,580 match.</td></tr>
   <tr><td>Lava lakes</td><td>On land generated with the official 26.4.1 server code, 4,298 of the 4,325 shown (99.4%) really exist. Every miss depends on the order chunks are generated in.</td></tr>
   <tr><td>Amethyst geodes</td><td>On land generated with the official 26.4.1 server code, all 10,665 shown really exist.</td></tr>
   <tr><td>Surface fossils and desert wells</td><td>On land generated with the official 26.4.1 server code, all 1,811 fossils match, and 2,718 of 2,721 wells match. Every miss depends on the order chunks are generated in.</td></tr>
@@ -65,8 +65,8 @@
   <tr><td>Ravines and cave entrances</td><td>The paths of all 16,220 ravines match the server code’s results. For all 567 cave entrances, the cavern below matches in size, water and type. Checked the other way round, all 64 entrances found in 8 worlds from the 26.4.1 server are on the map.</td></tr>
   <tr><td>Spawn point and dragon gateways</td><td>The spawn point matches exactly in all 2,520 seeds calculated with the official 26.4.1 server code. The order of the 20 gateways that appear when the Ender Dragon is defeated matches in all 15 worlds. The linked positions you arrive at through a gateway match the server code’s results for 5,599 of 5,600.</td></tr>
   <tr><td>Abandoned Camp chests</td><td>All 23 chests and barrels in 4 worlds on the 26.4.1 server match in position, height and seed. All 3,590 in 10 seeds generated with the official server code match too.</td></tr>
-  <tr><td>Cave spider spawners</td><td>On land generated with the official 26.4.1 server code, 2,693 of the 2,711 shown (99.3%) match in position and height. Every miss depends on the order chunks are generated in.</td></tr>
-  <tr><td>Mineshaft minecart chests</td><td>On land generated with the official 26.4.1 server code, 4,482 of the 4,511 shown (99.4%) match in contents. Every miss depends on the order chunks are generated in.</td></tr>
+  <tr><td>Cave spider spawners</td><td>On land generated with the official 26.4.1 server code, 2,693 of the 2,711 shown (99.3%) match in position and height. Every miss depends on the order chunks are generated in. Every spider corridor gets one spawner, but when a corridor spans several chunks, its spot is one of two or three depending on which chunk is generated first. In 40 new worlds generated in 20 orders each, calculating with the same order put 8,791 of 8,807 (99.8%) in the exact spot. The seed alone does not tell the order, so on average 71.4% are at the one spot marked on the map. The info window lists the other possible spots.</td></tr>
+  <tr><td>Mineshaft minecart chests</td><td>On land generated with the official 26.4.1 server code, 4,482 of the 4,511 shown (99.4%) match in contents. Every miss depends on the order chunks are generated in. This is with chunks generated in one fixed order. When land from 80 new seeds is generated 20 times in random orders, an average of 97.1% of 1,491 match.</td></tr>
 </table>
 
 <h3>Java structure locations</h3>
@@ -112,7 +112,7 @@
   <tr><td>Spawn point</td><td>Exact in all 5 worlds.</td></tr>
   <tr><td>Nether biomes</td><td>Boundaries are calculated block by block the same way as the game; all 4,503,296 blocks in 14 worlds on 26.71 match.</td></tr>
   <tr><td>Caves and ravines</td><td>Underground empty space matches real worlds 96–98%. In 16 worlds on 26.71, 832 of the 837 cave entrances shown (99%) are open; of those, cavern size matches in 822, flooding in 824 and cave type in 816.</td></tr>
-  <tr><td>Dungeons</td><td>In 760 randomly chosen areas across 8 worlds on 26.71, 1,061 of 1,108 dungeons shown (96%) exist, and 1,117 of 1,142 real dungeons (98%) are found.</td></tr>
+  <tr><td>Dungeons</td><td>In 760 randomly chosen areas across 8 worlds on 26.71, 1,065 of 1,097 dungeons shown (97%) exist, and 1,121 of 1,142 real dungeons (98%) are found.</td></tr>
   <tr><td>Lava lakes</td><td>In 16 worlds on 26.71, 974 of the 1,012 shown (96%) exist.</td></tr>
   <tr><td>Amethyst geodes</td><td>In 760 randomly chosen areas across 8 worlds on 26.71, 1,692 of the 1,697 shown (99.7%) exist, and 1,691 of 1,692 real geodes are found.</td></tr>
   <tr><td>Surface fossils and desert wells</td><td>In deserts, swamps and mangrove swamps in 8 worlds on 26.71, 770 of the 779 fossils shown (99%) exist. Of the 729 wells shown, 705 (97%) exist.</td></tr>
@@ -121,7 +121,8 @@
   <tr><td>Terrain around villages</td><td>The ground height drawn on floor plans matches at about 98.4% of 90,417 blocks around houses in 2 worlds.</td></tr>
   <tr><td>Terrain around Ancient Cities</td><td>Horizontal slices around 2 Ancient Cities match at 109,948 of 113,402 blocks (about 97%).</td></tr>
   <tr><td>Nether terrain</td><td>Solid ground and open space match 99.9% and 98.8% in worlds from 2 seeds. Nether caves are calculated too.</td></tr>
-  <tr><td>Nether fossils</td><td>In the Soul Sand Valleys of 8 worlds on 26.71, 1,622 of 1,680 spots shown (97%) exist, and 1,721 of 1,783 real fossils (97%) are found.</td></tr>
+  <tr><td>Nether fossils</td><td>Compared only where the ground was fully generated, in the Soul Sand Valleys of 8 worlds on 26.71. 1,150 of 1,169 spots shown (98%) exist, and 1,150 of 1,152 real fossils are found. In 8 other worlds with many Nether Fortresses and bastions, 779 of 844 real fossils (92%) are found.</td></tr>
+  <tr><td>Linked positions of dragon gateways</td><td>In the End of 16 seeds generated with the 26.71 server, 1,003 of 1,024 positions (98%) match exactly. Of these, 315 of the 320 gateways that really appear in the game match. Most misses depend on when the game loads the surrounding chunks.</td></tr>
   <tr><td>Ruined Portals in the Nether</td><td>All 59 from 3 seeds match in position, shape, direction and height.</td></tr>
   <tr><td>Bastion type</td><td>All 131 from 3 seeds match.</td></tr>
   <tr><td>Bastion floor plans</td><td>All 5,731 pieces of 88 bastions from 2 seeds match in type, position and direction.</td></tr>
@@ -168,7 +169,7 @@
   <tr><td>Stronghold</td><td>All 296 chests in 36 strongholds match in position, type and seed, and in the contents collected on a server. 1 expected chest was gone because Trial Chambers were built over the same spot.</td></tr>
   <tr><td>Nether Fortress</td><td>All 235 chests in 50 fortresses match in position, seed and contents.</td></tr>
   <tr><td>Ruined Portal (Overworld)</td><td>Of 1,078 chests from 8 seeds, 1,077 match in position, 1,041 in height and 1,036 in seed. The seed matched for 780 of 789 chests without a “may be wrong” mark on the map and for 256 of 288 with one. The effect of nearby villages shaping the ground was worked out from these same worlds. The loot table is the same one used for Nether portals. The obsidian needed to light the frame matched at 59 of 73 portals on 2 unseen seeds. We cannot yet work out exactly whether the ground touching a portal is stone or dirt, so the 19 where that could change the answer are marked as estimates; of the other 54, 49 matched.</td></tr>
-  <tr><td>Ruined Portal (Nether)</td><td>All 59 chests from 3 seeds match in position and height, and 55 match in seed. None of the 16 emptied chests had an item that disagreed with the calculation (in 6, some items burned in lava while being taken out). Of the other 4, 1 overlaps a bastion, and 3 look like small errors in the ground nearby, which is not confirmed yet. On 16 other seeds, 2,075 of 2,084 chests match in position, 2,067 in height and 2,003 in seed. At some portals the contents depend on whether a neighboring chunk was generated first.</td></tr>
+  <tr><td>Ruined Portal (Nether)</td><td>All 59 chests from 3 seeds match in position and height, and 55 match in seed. None of the 16 emptied chests had an item that disagreed with the calculation (in 6, some items burned in lava while being taken out). Of the other 4, 1 overlaps a bastion, and 3 look like small errors in the ground nearby, which is not confirmed yet. On 16 other seeds, 2,075 of 2,084 chests match in position, 2,067 in height and 2,003 in seed. At some portals the contents depend on whether a neighboring chunk was generated first. Among the 2,043 whose surrounding ground was fully generated, the seed is right for 1,479 of 1,499 without the “may be wrong” mark and 495 of 544 with it.</td></tr>
   <tr><td>Bastion Remnant</td><td>All 663 chests in 79 bastions from 2 seeds match in position, type, seed and contents.</td></tr>
   <tr><td>End City</td><td>All 340 chests in 80 cities match in position, and 336 match in contents. In the other 4, two chests side by side had their contents swapped. 2 expected chests were missing because the game left part of a city unbuilt.</td></tr>
   <tr><td>Buried Treasure</td><td>Chest position and seed match at all 225 sites. Of 6 opened chests, 5 match slot by slot and 1 (with all 27 slots full) matches in items and counts.</td></tr>
@@ -190,12 +191,13 @@
 <h2>Still weak</h2>
 <ul>
   <li><b>Java village chests:</b> In 26.3, contents may be wrong for chests in chunks where trees or flowers were placed first. In 1.16.1, village layouts may be wrong on steep hills.</li>
+  <li><b>Java cave spider spawners:</b> The spawner exists, but its spot is one of two or three depending on the order chunks are generated in. If it is not at the marked spot, check the other possible spots in the info window.</li>
   <li><b>Java Ancient City chests:</b> Where there is a lot of sculk, some chests have different contents. This was the case for 8 of 683 chests.</li>
   <li><b>Java Abandoned Camp chests:</b> In 26.3, the coordinates still only show the middle of the chunk. In 26.4, the exact spot is shown.</li>
   <li><b>Structure chests in older Java versions:</b> The chest checks above were only done on 26.4.1. 1.18–26.3 use the same rules but have not been checked yet.</li>
   <li><b>Bedrock chests:</b> Not calculated yet for Ocean Ruins. Mineshaft chest minecarts cannot be predicted: in three worlds made with the same seed, their positions and contents were different every time.</li>
-  <li><b>Bedrock dungeons:</b> About 1 in 20 dungeons shown does not exist, and about 1 in 50 real ones is missing from the map. Errors are common where the result depends on whether a dungeon, geode or lava in the next chunk was placed first.</li>
-  <li><b>Bedrock Nether fossils:</b> About 3% of the fossils shown don’t exist. Those overlapping a bastion remnant or Nether fortress may be missing or at a different height.</li>
+  <li><b>Bedrock dungeons:</b> About 1 in 30 dungeons shown does not exist, and about 1 in 50 real ones is missing from the map. Errors are common where the result depends on whether a dungeon, geode or lava in the next chunk was placed first.</li>
+  <li><b>Bedrock Nether fossils:</b> About 2% of the fossils shown don’t exist. Those overlapping a bastion remnant may be missing or at a different height.</li>
 </ul>
 
 <h2>If you find a mistake</h2>

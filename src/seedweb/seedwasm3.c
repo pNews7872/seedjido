@@ -16,7 +16,8 @@ static Generator G;
 #include "bedrock.h"
 static int G_ED = 0;
 extern int g_tieDeepDark, g_bed264;
-void set_ed(int e) { G_ED = e; g_tieDeepDark = !e; g_bed264 = e; }
+extern int g_cvBedrock;
+void set_ed(int e) { G_ED = e; g_cvBedrock = e; g_tieDeepDark = !e; g_bed264 = e; }
 int ed_wd(void) { return G_ED; }
 static int edGetStructureConfig(int st, int mc, StructureConfig *sc) {
     int ok = getStructureConfig(st, mc, sc);
@@ -105,11 +106,14 @@ static int edEndIslands(EndIsland is[2], int mc, uint64_t seed, int cx, int cz) 
     return bedrockEndIslandsAt(&en.perlin, is, seed, cx, cz);
 }
 static int edNoIslands(EndIsland is[2], int mc, uint64_t seed, int cx, int cz) { (void)is; (void)mc; (void)seed; (void)cx; (void)cz; return 0; }
-/* 베드락 관문 연결 (월드 관문 11개로 맞춤: 3개 정확, 8개 5칸 안)
- *  방향 = 관문 블록 가운데(x+0.5, z+0.5), 1024칸에서 시작해 자바 1.12처럼 16칸씩 안/밖으로
- *  빈 청크 = 지형(작은 섬 제외) 표면이 있는 칸이 64칸 중 16칸 미만
- *  착지 후보 = 그 청크 안 표면(작은 섬 포함) 중 원점에서 가장 가까운 곳 (없으면 v+0.5)
- *  그 둘레 ±16칸에서 가장 높은 곳(x 먼저, 처음 나온 것) → 관문은 그 위 10칸. 아무것도 없으면 섬을 만들어 높이 75 */
+/* 베드락 관문 연결 (26.71 서버 실행 파일의 계산을 그대로 옮김, 2026-12-28. 새 시드 16개의 1,024곳 중 1,003곳이 좌표 셋 모두 같음)
+ *  1. 방향 = 관문의 정수 좌표(32비트 실수). 1024칸에서 시작, 땅이 있는 청크면 16칸씩 안으로(16번까지), 빈 청크면 16칸씩 밖으로(16번까지)
+ *     빈 청크 = 256칸 모두 땅(작은 섬 제외)이 없음
+ *  2. 그 점 P 둘레 ±16칸에서 맨 위가 엔드 돌인 칸 가운데, 옆 여덟 칸도 막힌 것 중 (P.x, 0, P.z)에서 가장 가까운 곳(높이 차도 셈).
+ *     그런 칸이 없으면 옆을 안 보고 가장 가까운 곳. 그것도 없으면 P의 높이 75에 섬을 만듦
+ *  3. 그 둘레 ±16칸에서 가장 높은 꽉 찬 블록(x 먼저, 처음 나온 것) 위 10칸에 관문
+ *  2번의 후보는 기둥마다 맨 위 땅만, 옆 여덟 칸은 그 높이의 실제 블록(처마 밑이 비었으면 빈 칸)
+ *  후렴초(꽃과 줄기)와 엔드 도시 지붕도 막힌 칸이고 꼭대기가 될 수 있음 */
 static int edGetEndSurfaceHeight(int mc, uint64_t seed, int x, int z);
 static int edEndTop(uint64_t seed, int x, int z) {
     int h = edGetEndSurfaceHeight(G.mc, seed, x, z); if (h <= 0) h = -1;
@@ -125,31 +129,72 @@ static int edEndTop(uint64_t seed, int x, int z) {
     }
     return h;
 }
-static int edChunkEmpty(uint64_t seed, int cx, int cz) {
-    int n = 0; for (int a = 0; a < 16; a += 2) for (int b = 0; b < 16; b += 2) if (edGetEndSurfaceHeight(G.mc, seed, cx * 16 + a, cz * 16 + b) > 0) n++;
-    return n < 16;
+/* P 둘레의 엔드 땅을 블록으로 (기둥마다 128비트). 처마 밑 바닥과 섬의 아래쪽까지 봄 */
+#define EV_R 18
+static uint64_t evB[2 * EV_R + 1][2 * EV_R + 1][2]; static int evX, evZ;
+static int evAt(int a, int y, int b) { return y >= 0 && y < 128 && (evB[a][b][y >> 6] >> (y & 63) & 1); }
+static void evFill(uint64_t seed, int px, int pz) {
+    evX = px; evZ = pz; memset(evB, 0, sizeof evB); edGetEndSurfaceHeight(G.mc, seed, px, pz);
+    static EndNoise en; static SurfaceNoise sn; bedrockEndNoise(&en.perlin, seed); bedrockEndSurfaceNoise(&sn, seed); en.mc = G.mc;
+    static double col[8][8][33]; int c0 = (px - EV_R) >> 3, d0 = (pz - EV_R) >> 3;
+    for (int i = 0; i < 7; i++) for (int j = 0; j < 7; j++) if ((c0 + i) * 8 <= px + EV_R + 8 && (d0 + j) * 8 <= pz + EV_R + 8) sampleNoiseColumnEnd(col[i][j], &sn, &en, c0 + i, d0 + j, 0, 32);
+    for (int a = 0; a <= 2 * EV_R; a++) for (int b = 0; b <= 2 * EV_R; b++) {
+        int x = px + a - EV_R, z = pz + b - EV_R, i = (x >> 3) - c0, j = (z >> 3) - d0; double dx = (x & 7) / 8.0, dz = (z & 7) / 8.0;
+        const double *c00 = col[i][j], *c01 = col[i][j + 1], *c10 = col[i + 1][j], *c11 = col[i + 1][j + 1];
+        for (int c = 0; c < 32; c++) for (int y = 0; y < 4; y++) { double v = lerp3(y / 4.0, dx, dz, c00[c], c00[c + 1], c10[c], c10[c + 1], c01[c], c01[c + 1], c11[c], c11[c + 1]); if (v > 0) evB[a][b][(c * 4 + y) >> 6] |= 1ULL << ((c * 4 + y) & 63); }
+    }
+    uint32_t A, B; BMT m; bmtSeed(&m, (uint32_t)seed); A = (bmtNext(&m) >> 1) | 1; B = (bmtNext(&m) >> 1) | 1;
+    for (int cx = (px - EV_R - 31) >> 4; cx <= (px + EV_R) >> 4; cx++) for (int cz = (pz - EV_R - 31) >> 4; cz <= (pz + EV_R) >> 4; cz++) {
+        EndIsland is[2]; if (!edEndIslands(is, G.mc, seed, cx, cz)) continue;
+        bmtSeed(&m, (A * (uint32_t)cx + B * (uint32_t)cz) ^ (uint32_t)seed); for (int k = 0; k < 5; k++) bmtNext(&m);
+        for (int n = 0;;) {
+            float f = (float)(bmtNext(&m) % 3) + 4;
+            for (int y = is[0].y; f > 0.5f; y--) { int R = (int)ceilf(f); for (int e = -R; e <= R; e++) for (int g = -R; g <= R; g++) if (e * e + g * g <= (f + 1) * (f + 1)) { int a = is[0].x + e - px + EV_R, b = is[0].z + g - pz + EV_R; if (a >= 0 && b >= 0 && a <= 2 * EV_R && b <= 2 * EV_R && y >= 0) evB[a][b][y >> 6] |= 1ULL << (y & 63); } f -= (float)(bmtNext(&m) % 2) + 0.5f; }
+            if (++n == 2 || bmtNext(&m) % 4 != 0) break;
+        }
+    }
 }
-static int edGateTopY = -1;
+static int evTopY(int a, int b) { for (int y = 127; y >= 0; y--) if (evAt(a, y, b)) return y; return -1; }
+static int edChunkEmpty(uint64_t seed, int cx, int cz) {
+    for (int a = 0; a < 16; a++) for (int b = 0; b < 16; b++) if (edGetEndSurfaceHeight(G.mc, seed, cx * 16 + a, cz * 16 + b) > 0) return 0;
+    return 1;
+}
+static uint64_t edFnv(int v) { uint64_t h = 0xcbf29ce484222325ULL; for (int i = 0; i < 4; i++) h = (h ^ ((uint32_t)v >> (i * 8) & 255)) * 0x100000001b3ULL; return h; }
+/* 섬을 만들 때의 난수 씨앗 = 좌표 셋의 해시 */
+static uint32_t edPosHash(int x, int y, int z) {
+    const uint64_t g = 0x9e3779b9; uint64_t h = edFnv(x) + g; h ^= edFnv(y) + g + (h << 6) + (h >> 2); h ^= edFnv(z) + g + (h << 6) + (h >> 2); return (uint32_t)h;
+}
+/* 둘레의 후렴초: 칸마다 맨 위 높이(bfTop)와 땅에서 위로 두 칸이 막혔는지(bfLow). 청크마다 따로 키움(옆 청크 순서는 모름) */
+#define BF_R 34
+static int16_t bfTop[2 * BF_R + 1][2 * BF_R + 1], bfLow[2 * BF_R + 1][2 * BF_R + 1]; static void bfFill(uint64_t seed, int px, int pz);
+static uint64_t bfB[41][41][2]; static int bfPX, bfPZ;
+static int bfHas(int x, int y, int z) { int a = x - bfPX + 20, b = z - bfPZ + 20; return a >= 0 && b >= 0 && a < 41 && b < 41 && y >= 0 && y < 128 && (bfB[a][b][y >> 6] >> (y & 63) & 1); }
+static int edGateTopY = -1, edLand[3];   /* 착지 자리 (확인용) */
 static Pos edLinkedGateway(const EndNoise *en, const SurfaceNoise *sn, uint64_t seed, Pos src) {
     if (!G_ED) return getLinkedGatewayPos(en, sn, seed, src);
-    double gx = src.x + 0.5, gz = src.z + 0.5, L = sqrt(gx * gx + gz * gz), dx = gx / L, dz = gz / L, vx = dx * 1024, vz = dz * 1024;
-    #define VCX ((int)floor(vx) >> 4)
-    #define VCZ ((int)floor(vz) >> 4)
-    for (int i = 16; !edChunkEmpty(seed, VCX, VCZ) && i-- > 0; ) { vx -= dx * 16; vz -= dz * 16; }
-    for (int j = 16; edChunkEmpty(seed, VCX, VCZ) && j-- > 0; ) { vx += dx * 16; vz += dz * 16; }
-    int cx = VCX, cz = VCZ, sx = 0, sy = -1, sz = 0; double sd = 0;
+    float fx = (float)src.x, fz = (float)src.z, L = sqrtf(fx * fx + fz * fz), dx = fx / L, dz = fz / L, vx = dx * 1024.f, vz = dz * 1024.f, tx = dx * 16.f, tz = dz * 16.f;
+    #define VCX ((int)floorf(vx) >> 4)
+    #define VCZ ((int)floorf(vz) >> 4)
+    for (int i = 16; !edChunkEmpty(seed, VCX, VCZ) && i-- > 0; ) { vx -= tx; vz -= tz; }
+    for (int j = 16; edChunkEmpty(seed, VCX, VCZ) && j-- > 0; ) { vx += tx; vz += tz; }
+    int px = (int)floorf(vx), pz = (int)floorf(vz), sx = 0, sy = -1, sz = 0, ax = 0, ay = -1, az = 0; long sd = 0, ad = 0;
     #undef VCX
     #undef VCZ
-    for (int a = 0; a < 16; a++) for (int b = 0; b < 16; b++) {
-        int x = cx * 16 + a, z = cz * 16 + b, y = edEndTop(seed, x, z); if (y < 0) continue;
-        double d = (x + .5) * (x + .5) + (y + .5) * (y + .5) + (z + .5) * (z + .5);
-        if (sy < 0 || d < sd) { sx = x; sy = y; sz = z; sd = d; }
+    bfFill(seed, px, pz); evFill(seed, px, pz);
+    for (int a = EV_R - 16; a <= EV_R + 16; a++) for (int b = EV_R - 16; b <= EV_R + 16; b++) for (int y = 1; y < 126; y++) {
+        if (!evAt(a, y, b) || evAt(a, y + 1, b) || evAt(a, y + 2, b) || bfHas(px + a - EV_R, y + 1, pz + b - EV_R) || bfHas(px + a - EV_R, y + 2, pz + b - EV_R)) continue;
+        if (evTopY(a, b) != y) continue;
+        long d = (long)(a - EV_R) * (a - EV_R) + (long)y * y + (long)(b - EV_R) * (b - EV_R); int ok = 1;
+        for (int e = -1; e <= 1 && ok; e++) for (int f = -1; f <= 1; f++) if (!evAt(a + e, y, b + f) && !bfHas(px + a + e - EV_R, y, pz + b + f - EV_R)) { ok = 0; break; }
+        if (ay < 0 || d < ad) { ax = px + a - EV_R; ay = y; az = pz + b - EV_R; ad = d; }
+        if (ok && (sy < 0 || d < sd)) { sx = px + a - EV_R; sy = y; sz = pz + b - EV_R; sd = d; }
     }
-    if (sy < 0) { sx = (int)floor(vx + 0.5); sz = (int)floor(vz + 0.5); }
-    Pos best = { sx, sz }; int by = -1;
-    for (int a = -16; a <= 16; a++) for (int b = -16; b <= 16; b++) { int h = edEndTop(seed, sx + a, sz + b); if (h > by) { by = h; best.x = sx + a; best.z = sz + b; } }
-    if (by < 0) { best.x = sx; best.z = sz; by = 75; }
-    edGateTopY = by; (void)en; (void)sn;
+    if (sy < 0) { sx = ax; sy = ay; sz = az; }
+    Pos best = { sx, sz }; int by = 0;
+    if (sy < 0) {   /* 높이 75에 섬: 맨 위 층의 반지름 4~6, 처음 나오는 칸은 (-반지름, -3) */
+        BMT m; bmtSeed(&m, edPosHash(px, 75, pz)); int r = (int)(bmtNext(&m) % 3u) + 4; sx = px; sy = by = 75; sz = pz; best.x = px - r; best.z = pz - 3;
+    } else for (int a = -16; a <= 16; a++) for (int b = -16; b <= 16; b++) { int h = edEndTop(seed, sx + a, sz + b), c = bfTop[sx + a - px + BF_R][sz + b - pz + BF_R]; if (c > h) h = c; if (h > by) { by = h; best.x = sx + a; best.z = sz + b; } }
+    edGateTopY = by; edLand[0] = sx; edLand[1] = sy; edLand[2] = sz; (void)en; (void)sn;
     return best;
 }
 #define getLinkedGatewayPos edLinkedGateway
@@ -1614,6 +1659,33 @@ static int bedEndGatewayList(int cx0, int cz0, int cx1, int cz1, int *gx, int *g
         }
     return found;
 }
+static int bchDecorate(BMT *m, int cx, int cz) {
+    bmtSeed(m, ((uint32_t)cx * bedChunkMul[0] + (uint32_t)cz * bedChunkMul[1]) ^ (uint32_t)G.seed);
+    bchN = 0; bmtNext(m);
+    int n = (int)(bmtNext(m) % 5u);
+    for (int a = 0; a < n; a++) {
+        int x = (int)(bmtNext(m) & 15) + (cx << 4 | 8), z = (int)(bmtNext(m) & 15) + (cz << 4 | 8);
+        int o = edEndTop(G.seed, x, z); if (o < 0) continue;
+        if (bchHas(x, o + 1, z)) continue;
+        bchAdd(x, o + 1, z);
+        bchGrow(m, x, o + 1, z, x, z, 0);
+    }
+    return bchN;
+}
+static void bfCity(int px, int pz);
+static void bfFill(uint64_t seed, int px, int pz) {
+    static EndNoise en; bedrockEndNoise(&en.perlin, seed); bedChunkMuls();
+    memset(bfB, 0, sizeof bfB); bfPX = px; bfPZ = pz; memset(bfTop, -1, sizeof bfTop); memset(bfLow, 0, sizeof bfLow);
+    for (int cx = (px - BF_R - 31) >> 4; cx <= (px + BF_R) >> 4; cx++) for (int cz = (pz - BF_R - 31) >> 4; cz <= (pz + BF_R) >> 4; cz++) {
+        if ((int64_t)cx * cx + (int64_t)cz * cz < 4097 || bedrockEndF(&en.perlin, 2 * cx + 1, 2 * cz + 1) <= 40.0) continue;
+        BMT m; int n = bchDecorate(&m, cx, cz);
+        for (int i = 0; i < n; i++) { int a = bchP[i][0] - px + BF_R, b = bchP[i][2] - pz + BF_R, y = bchP[i][1]; if (a < 0 || b < 0 || a > 2 * BF_R || b > 2 * BF_R) continue;
+            { int e = a - BF_R + 20, f = b - BF_R + 20; if (e >= 0 && f >= 0 && e < 41 && f < 41 && y < 128) bfB[e][f][y >> 6] |= 1ULL << (y & 63); }
+            if (y > bfTop[a][b]) bfTop[a][b] = (int16_t)y;
+            int h = edEndTop(seed, bchP[i][0], bchP[i][2]); if (y == h + 1 || y == h + 2) bfLow[a][b] = 1; }
+    }
+    bfCity(px, pz);
+}
 static void bedEndGateways(void) {
     int cx0 = rx0_ >> 4, cz0 = rz0_ >> 4, cx1 = rx1_ >> 4, cz1 = rz1_ >> 4;
     if ((int64_t)(cz1 - cz0 + 1) * (cx1 - cx0 + 1) > 40000) { rcnt = -1; return; }
@@ -2203,8 +2275,11 @@ static int blockAt(int x, int y, int z); static int noCarve;
 /* 베드락 폐광 빈 공간을 지형에 새김 (던전·동굴 입구 판정용) */
 typedef struct { int k, x0, y0, z0, x1, y1, z1, orient, rails, spider; } BMP;
 /* 조각 하나를 청크 하나만큼 놓음. 게임: 그 청크 안 조각 둘레(한 칸 밖까지)에 물·용암이 있으면 그 청크에는 안 놓음 */
+/* 깊은 어둠에는 안 놓음: 청크로 자른 상자(한 칸 넓힌 것)의 가운데 바이옴을 봄 (26.71 월드 8개: 깊은 어둠의 통로 조각 713개 중 666개가 없고, 다른 바이옴은 30,791개 중 63개만 없음) */
+static int bmDark(int a, int b, int c, int d, int e, int f) { return G.mc >= MC_1_19 && biome_at((a + b) / 2, (c + d) / 2, (e + f) / 2) == deep_dark; }
 static int bmpLiquid(const BMP *p, int ax, int az) {
     int a = p->x0 - 1 > ax ? p->x0 - 1 : ax, b = p->x1 + 1 < ax + 15 ? p->x1 + 1 : ax + 15, c = p->z0 - 1 > az ? p->z0 - 1 : az, d = p->z1 + 1 < az + 15 ? p->z1 + 1 : az + 15, e = p->y0 - 1, f = p->y1 + 1;
+    if (bmDark(a, b, c, d, e, f)) return 1;
     #define LQ(x, y, z) (blockAt(x, y, z) >= B_WATER)
     for (int x = a; x <= b; x++) for (int z = c; z <= d; z++) if (LQ(x, e, z) || LQ(x, f, z)) return 1;
     for (int x = a; x <= b; x++) for (int y = e; y <= f; y++) if (LQ(x, y, c) || LQ(x, y, d)) return 1;
@@ -2738,7 +2813,7 @@ static int tryDungeonB(BMT *m, int x, int y, int z, int *openOut) {
     for (int dx = k; dx <= l; dx++) for (int dz = j1; dz <= k1; dz++) if (blockAt(x + dx, y - 1, z + dz) != B_SOLID || blockAt(x + dx, y + 4, z + dz) != B_SOLID) return -1;
     for (int dx = k; dx <= l; dx++) for (int dz = j1; dz <= k1; dz++)
         if (blockAt(x + dx, y - 2, z + dz) == B_SOLID) bmtNext(m);
-    int wx = 1 << 30, wz = 0;   /* 앞 상자 자리 (상자도 막힌 블록으로 셈, 배포 엔진 복구) */
+    int wx = 1 << 30, wz = 0, w1x = 1 << 30, w1z = 0;   /* 앞 상자 자리 (상자도 막힌 블록으로 셈, 배포 엔진 복구) */
     for (int c = 0; c < 2; c++) for (int t = 0; t < 3; t++) {
         int pz = z + (int)(bmtNext(m) % (uint32_t)(i1 * 2 + 1)) - i1, px = x + (int)(bmtNext(m) % (uint32_t)(j * 2 + 1)) - j, n = 0;   /* 베드락: z 먼저 */
         if (px == wx && pz == wz) continue;   /* 방 안은 이미 비워져 있음 (앞 상자 자리만 빼고) */
@@ -2752,12 +2827,16 @@ static int tryDungeonB(BMT *m, int x, int y, int z, int *openOut) {
         if (n == 1) {
             uint32_t r = bmtNext(m);
             if (dchOn && x == dchX && z == dchZ && dchN < 8) { dchBuf[dchN * 4] = px; dchBuf[dchN * 4 + 1] = y; dchBuf[dchN * 4 + 2] = pz; dchBuf[dchN * 4 + 3] = (int)(r >> 1); dchN++; }
-            wx = px; wz = pz;
+            w1x = wx; w1z = wz; wx = px; wz = pz;
             break;
         }
     }
     *openOut = open;
-    for (int dx = -j; dx <= j; dx++) for (int dz = -i1; dz <= i1; dz++) for (int dy = 0; dy <= 3; dy++) bdig(x + dx, y + dy, z + dz);   /* 방 안은 공기가 됨 (다음 던전 판정에 영향) */
+    /* 다음 던전 판정에 영향: 벽·바닥 중 바로 아래가 비어 있던 칸은 지워지고(위에서 아래로), 방 안은 상자와 생성기만 빼고 공기가 됨 */
+    for (int dx = k; dx <= l; dx++) for (int dz = j1; dz <= k1; dz++) for (int dy = 3; dy >= -1; dy--) if ((dx == k || dx == l || dz == j1 || dz == k1 || dy == -1) && blockAt(x + dx, y + dy - 1, z + dz) != B_SOLID) bdig(x + dx, y + dy, z + dz);
+    for (int dx = -j; dx <= j; dx++) for (int dz = -i1; dz <= i1; dz++) for (int dy = 0; dy <= 3; dy++) {
+        if (!dy && ((!dx && !dz) || (x + dx == wx && z + dz == wz) || (x + dx == w1x && z + dz == w1z))) continue;
+        bdig(x + dx, y + dy, z + dz); }
     return (int)(bmtNext(m) % 4);
 }
 static const uint8_t *lakeCells;   /* 바로 전 호수의 모양 (16×16×8) */
@@ -4335,3 +4414,13 @@ signed char *bed_pc(void) { return &bpC[0][0][0]; }
 uint8_t *bed_pg(void) { return &bpG[0][0][0]; }
 #include "cave_full.h"
 
+
+/* 둘레에 걸친 엔드 도시의 지붕을 bfTop에 (조각 모양은 자바와 같음) */
+static void bfCity(int px, int pz) {
+    for (int rx = floorDiv(px - 200, 320); rx <= floorDiv(px + 200, 320); rx++) for (int rz = floorDiv(pz - 200, 320); rz <= floorDiv(pz + 200, 320); rz++) {
+        Pos p; int cy, sh, sx, sy, sz; if (!getStructurePos(End_City, G.mc, G.seed, rx, rz, &p) || !viableAt(End_City, p.x, p.z) || !bedrockEndCity(rx, rz, p.x >> 4, p.z >> 4, &cy, &sh, &sx, &sy, &sz)) continue;
+        for (int i = 0; i < ecN; i++) { ECP q = ecPcs[i].p; int T = -1; for (int j = 0; j < (int)(sizeof JE_T / sizeof *JE_T); j++) if (!strcmp(JE_T[j].n, ecPcs[i].name)) T = j; if (T < 0) continue;
+            for (int w = 0; w < JE_T[T].z; w++) for (int u = 0; u < JE_T[T].x; u++) { int v = JE_T[T].t[w * JE_T[T].x + u], dx, dz; if (!v) continue; ecRotPos(u, w, q.rot, &dx, &dz);
+                int a = q.x + dx - px + BF_R, b = q.z + dz - pz + BF_R, y = q.y + v - 1; if (a < 0 || b < 0 || a > 2 * BF_R || b > 2 * BF_R) continue; if (y > bfTop[a][b]) bfTop[a][b] = (int16_t)y; } }
+    }
+}

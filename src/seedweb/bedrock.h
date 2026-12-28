@@ -264,8 +264,9 @@ static int bedrockEndIslandsAt(const PerlinNoise *pn, EndIsland is[2], uint64_t 
     if (bmtNext(&m) % 14 != 0) return 0;
     if (bedrockIslandGate(pn, cx, cz) >= -20.0f) return 0;
     int n = 0;
-    for (;;) {
-        is[n].x = cx * 16 + 8 + (int)(bmtNext(&m) % 16); is[n].y = 55 + (int)(bmtNext(&m) % 16); is[n].z = cz * 16 + 8 + (int)(bmtNext(&m) % 16);
+    is[0].x = cx * 16 + 8 + (int)(bmtNext(&m) % 16); is[0].y = 55 + (int)(bmtNext(&m) % 16); is[0].z = cz * 16 + 8 + (int)(bmtNext(&m) % 16);
+    for (;;) {   /* 두 번째 섬은 자리를 새로 뽑지 않고 첫째와 같은 자리에 크기만 새로 뽑아 겹침 (26.71 월드 16개, 확인되는 11곳 모두 일치, 2026-12-28) */
+        if (n) { is[n].x = is[0].x; is[n].y = is[0].y; is[n].z = is[0].z; }
         is[n].r = (int)(bmtNext(&m) % 3) + 4;
         for (float f = (float)is[n].r; f > 0.5f; f -= (float)(bmtNext(&m) % 2) + 0.5f) {}
         n++;

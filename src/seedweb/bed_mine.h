@@ -17,6 +17,7 @@ static void bmPut(int x, int y, int z, int v) {
     bmB[y + 64][z & 15][x & 15] = (uint8_t)v;
 }
 static int bmSturdy(int b) { return b == BM_FULL || b == BM_PLANK || b == BM_WOOD; }
+static int bmFar(int x, int z, int g) { return x < bmCX * 16 - 16 - g || x > bmCX * 16 + 31 + g || z < bmCZ * 16 - 16 - g || z > bmCZ * 16 + 31 + g; }
 static int bmIn(int x, int z) { return (x >> 4) == bmCX && (z >> 4) == bmCZ; }
 static int bmInterior(int x, int y, int z) {
     if (!bmIn(x, z) || y + 1 < -63 || y + 1 > 319) return 0;
@@ -36,7 +37,8 @@ static void bmCorridor(BMT *r) {
     if (p->spider) for (int y = 0; y <= 1; y++) for (int x = 0; x <= 2; x++) for (int z = 0; z <= len; z++) {
         if (bmtFloat(r) > 0.6f) continue; int a, b, c; bmXYZ(x, y, z, &a, &b, &c); if (bmInterior(a, b, c)) bmS(x, y, z, BM_WEB); }
     for (int s = 0; s < ns; s++) { int z = 2 + s * 5;
-        int sq = 1; for (int q = 0; q < 3; q++) { int a, b, c; bmXYZ(q, 3, z, &a, &b, &c); if (bmIn(a, c) ? bmGet(a, b, c) == BM_AIR : bmBase(a, b, c) == B_AIR) sq = 0; }
+        /* 청크를 놓을 때 게임은 둘레 한 청크까지만 봄. 그보다 먼 마디는 기둥과 거미줄의 난수를 안 씀 (거미줄은 한 칸 더 멀리까지). 월드의 거미 통로로 확인 (2026-12-28) */
+        int sq = 1; for (int q = 0; q < 3; q++) { int a, b, c; bmXYZ(q, 3, z, &a, &b, &c); if (bmFar(a, c, 0) || (bmIn(a, c) ? bmGet(a, b, c) == BM_AIR : bmBase(a, b, c) == B_AIR)) sq = 0; }
         if (sq) {
             for (int y = 0; y <= 1; y++) { bmS(0, y, z, BM_FENCE); bmS(2, y, z, BM_FENCE); }
             if (bmtInt(r, 4) == 0) { bmS(0, 2, z, BM_PLANK); bmS(2, 2, z, BM_PLANK); }
@@ -47,7 +49,7 @@ static void bmCorridor(BMT *r) {
         static const int WX[8] = {0, 2, -1, -2, 0, 2, 0, 2}, WZ[8] = {-1, -2, -1, 1, -3, -3, 1, 1};
         for (int k = 0; k < 8; k++) { int a, b, c;
             if (WX[k] < 0) { if (bmtInt(r, 100) == 0) { bmXYZ(k == 2 ? 2 : 0, 0, z + WZ[k], &a, &b, &c); if (bmIn(a, c) && bmGet(a, b, c) == BM_AIR && bmGet(a, b - 1, c) != BM_AIR) bmPut(a, b, c, BM_THIN); } continue; }
-            bmXYZ(WX[k], 2, z + WZ[k], &a, &b, &c); int in = bmInterior(a, b, c); float f = bmtFloat(r); if (!in) continue;
+            bmXYZ(WX[k], 2, z + WZ[k], &a, &b, &c); if (bmFar(a, c, 1)) continue; int in = bmInterior(a, b, c); float f = bmtFloat(r); if (!in) continue;
             if (f < (k < 2 ? 0.1f : 0.05f)) { int n = 0; static const int D[6][3] = {{0,-1,0},{0,1,0},{0,0,-1},{0,0,1},{-1,0,0},{1,0,0}};
                 for (int d = 0; d < 6; d++) { int u = a + D[d][0], v = b + D[d][1], w = c + D[d][2]; if (bmIn(u, w) ? bmSturdy(bmGet(u, v, w)) : 0) n++; }
                 if (n >= 2) bmPut(a, b, c, BM_WEB); } }
@@ -68,6 +70,7 @@ static void bmCrossing(void) {
 static int bmBad(const BMP *p) {   /* 청크 안에서 1칸 넓힌 상자의 겉면에 물·용암이 있으면 그 청크에는 안 놓음 */
     int x0 = p->x0 - 1, x1 = p->x1 + 1, y0 = p->y0 - 1, y1 = p->y1 + 1, z0 = p->z0 - 1, z1 = p->z1 + 1;
     if (x0 < bmCX * 16) x0 = bmCX * 16; if (x1 > bmCX * 16 + 15) x1 = bmCX * 16 + 15; if (z0 < bmCZ * 16) z0 = bmCZ * 16; if (z1 > bmCZ * 16 + 15) z1 = bmCZ * 16 + 15;
+    if (bmDark(x0, x1, z0, z1, y0, y1)) return 1;
     #define LQ(x, y, z) do { int b_ = bmGet(x, y, z); if (b_ == BM_WATER || b_ == BM_LAVA) return 1; } while (0)
     for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) { LQ(x, y0, z); LQ(x, y1, z); }
     for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) { LQ(x, y, z0); LQ(x, y, z1); }

@@ -3075,7 +3075,7 @@ function structY(hit) {
   if (st === 210) return { y, note: "Рассадник" };
   if (st === 211 || st === 212) return { y, note: "Верх лавы" };
   if (st === 201) return { y, note: "Высота рассадника" };
-  if (st === 202) return { y, note: "" };
+  if (st === 202 || (st === 100 && probOK(100))) return { y, note: "" };
   if (st === 203) return { y, note: "" };
   if (st === 204) return { y, note: "Самое глубокое дно" };
   if (st === 13) return { y: -51, note: "" };
@@ -3198,6 +3198,7 @@ function featTxt(hit) {
   }
   if (hit.st === 19) return `<br><span class="d">Тип: ${["Жилые помещения", "Загоны хоглинов", "Сокровищница (лава и сундуки в центре)", "Мост"][hit.flag & 3]}</span>`;
   if (hit.st === 213) return `<br><span class="d">${["Позвоночник", "Позвоночник", "Позвоночник", "Позвоночник", "Череп", "Череп", "Череп", "Череп"][hit.flag & 7]} окаменелость ${(hit.flag & 7) % 4 + 1} · ${hit.flag & 8 ? "Глубокая окаменелость: есть  <b>Алмазная руда</b> вместо угля" : "Может быть с угольной рудой"}</span><br><span class="d">Закопана на 15–24 блока под землёй. Не появляется, если место сильно пересекается с пещерами или водой.</span>`;
+  if (hit.st === 100 && probOK(100)) return '<br><span class="d probn"></span>';
   if (hit.st === 16) return '<br><span class="d">Почистите кистью подозрительный песок в колодце, чтобы найти археологические предметы.</span>';
   if (hit.st === 210) {
     const mob = hit.flag, where = { zombie: "Данж", skeleton: "Данж", spider: "Данж", cave_spider: "Заброшенная шахта", silverfish: "Крепость (комната с порталом)", blaze: "Крепость Нижнего мира" }[mob];
@@ -3206,7 +3207,7 @@ function featTxt(hit) {
   if (hit.st === 211 || hit.st === 212) return `<br><span class="d">Источник лавы ${hit.flag} блоков${hit.st === 211 ? " · под открытым небом" : " · под землёй"}</span><br><span class="conf sure">Подтверждено (файл мира)</span>`;
   if (hit.st === 201) {
     const mob = (hit.flag >> 4) & 3, open = (hit.flag >> 8) & 15;
-    return `<br><span class="d">Рассадник монстров (${MOB_NAME[mob]}) (предположительно) · дыр в стене ${open}</span>${J(`<br><span class="conf likely">Вероятно</span><br><span class="d">По сравнению с файлами реальных миров около 96% предсказанных данжей существовали, найдено около 96% реальных данжей. Тип моба совпал в 953 из 958 данжей из миров 26.4.</span>`)}`;
+    return `<br><span class="d">Рассадник монстров (${MOB_NAME[mob]}) (предположительно) · дыр в стене ${open}</span>${probOK(201) ? '<br><span class="d probn"></span>' : J(`<br><span class="conf likely">Вероятно</span><br><span class="d">По сравнению с файлами реальных миров около 96% предсказанных данжей существовали, найдено около 96% реальных данжей. Тип моба совпал в 953 из 958 данжей из миров 26.4.</span>`)}`;
   }
   if (hit.st === 202) return `<br><span class="d">Закопанное лавовое озеро</span>${J(`<br><span class="conf sure">Почти точно</span><br><span class="d">Около 99% совпало с файлами реальных миров</span>`)}<br><span class="d">Не копайте прямо вниз.</span>`;
   if (hit.st === 203) return `<br><span class="d">Лавовая лужа на поверхности</span>${J(`<br><span class="conf sure">Почти точно</span><br><span class="d">По сравнению с файлами реальных миров совпало 18 из 18.</span>`)}`;
@@ -3222,7 +3223,7 @@ function drawEndCenter(v, b, iconPx) {
     for (const g of gates) { bctx.beginPath(); bctx.moveTo(X(g[0]), Z(g[1])); bctx.lineTo(X(g[2]), Z(g[3])); bctx.stroke(); }
     bctx.restore();
     gates.forEach((g, i) => {
-      icon(ICONS[22], g[0], g[1], { st: 208, y: 75, flag: i, label: `Портал дракона ${i + 1} (${g[0]}, ${g[1]}) → (${g[2]}, ${g[3]})${ED ? ' (примерно)' : ''}` });
+      icon(ICONS[22], g[0], g[1], { st: 208, y: 75, flag: i, label: `Портал дракона ${i + 1} (${g[0]}, ${g[1]}) → (${g[2]}, ${g[3]})` });
       icon(ICONS[22], g[2], g[3], { st: 209, y: g[4] > -9999 ? g[4] : null, flag: i, label: `${i + 1}-й портал ведёт сюда (${g[2]}, ${g[3]})` });
       if (b <= 2) { bctx.font = "bold 11px sans-serif"; bctx.fillStyle = "#fff"; bctx.strokeStyle = "#000"; bctx.lineWidth = 3; bctx.textAlign = "center"; const t = String(i + 1); bctx.strokeText(t, X(g[0]), Z(g[1]) - S / 2 - 2); bctx.fillText(t, X(g[0]), Z(g[1]) - S / 2 - 2); }
     });
@@ -3507,7 +3508,7 @@ function openPointPop(wx, wz, px, py, name) {
 /* 정확도 배지와 "실제 월드와 일치했어요" 같은 설명은 제목줄 ? 뒤로: 누르거나(PC는 마우스를 올리면) 창 크기는 그대로 두고 내용만 설명으로 바꿔 보여 줌 */
 function foldNotes(pop) {
   const co = pop.querySelector(".co"); if (!co) return;
-  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.classList.contains("keep") && !el.closest(".coord") && (el.classList.contains("conf") || el.textContent.trim().length > 24));
+  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.classList.contains("keep") && !el.closest(".coord") && (el.classList.contains("conf") || el.classList.contains("probn") || el.textContent.trim().length > 24));
   if (!els.length) return;
   const box = document.createElement("div"); box.className = "pnotes"; box.hidden = true;
   for (const el of els) {
@@ -3987,7 +3988,7 @@ function javaDungeonLoot(x, z, rdq) {
   const a = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), n * 5).slice(), nb = hoverEx.malloc(128), out = [];
   for (let i = 0; i < n * 5; i += 5) {
     new Uint8Array(hoverEx.memory.buffer, nb, 128).set(new TextEncoder().encode("chests/simple_dungeon\0"));
-    out.push(`C|chests/simple_dungeon|${a[i]}|${a[i + 2]}|0|0|0|0|${a[i + 1]}`, rdq(hoverEx.loot_named(nb, a[i + 3] >>> 0, a[i + 4] >>> 0)).trim());
+    out.push(`C|chests/simple_dungeon|${a[i]}|${a[i + 2]}|${BigInt.asIntN(64, BigInt(a[i + 4]) << 32n | BigInt(a[i + 3] >>> 0))}|0|0|0|${a[i + 1]}`, rdq(hoverEx.loot_named(nb, a[i + 3] >>> 0, a[i + 4] >>> 0)).trim());
   }
   hoverEx.free(nb);
   return out.join("\n");
@@ -4042,6 +4043,53 @@ function bedDug(L) {
   E.feat_win(1, 0, 0, 0);
   return L.filter(q => !D.some(f => Math.abs(q.x - f[0]) <= f[3] && Math.abs(q.z - f[2]) <= f[4] && q.y >= f[1] && q.y <= f[1] + 3));
 }
+/* 자리별 확률 (자바, 청크가 만들어지는 순서): 엔진이 계산한 확률 × 순서를 안 타는 자리의 대조 비율. 자바담당.md 19~23번 */
+const PROB_T = {"t": "Вероятность, что в настоящем игровом мире всё так и есть", "here": "здесь", "or": "или здесь", "dn": "Этот данж появляется независимо от того, какой чанк создан первым. В мирах, созданных официальным сервером, на месте оказались 542 из 543 таких данжей. Вид моба совпал у 953 из 958 данжей в мирах 26.4.", "dx": "Этот данж может не появиться: всё зависит от порядка создания чанков. Если соседний чанк создан раньше, его шахта или украшения пещеры меняют это место. По одному сиду нельзя узнать, какой чанк будет первым, поэтому показана вероятность.", "sn": "В этом паучьем коридоре у рассадника только одно возможное место. Значение получено сравнением 766 таких мест в мирах, созданных в 22 разных порядках чанков.", "sx": "В каждом паучьем коридоре появляется только один рассадник. Этот коридор проходит через несколько чанков, поэтому место зависит от того, какой чанк создан первым. По одному сиду это узнать нельзя. Процент в заголовке показывает вероятность того, что в коридоре есть рассадник, а процент у координат показывает, как часто он оказывается в этом месте.", "dl": "Процент рядом с названием показывает вероятность того, что сундук есть, если есть сам данж. Если место или содержимое зависит от порядка создания чанков, каждый вариант показан со своей долей. Из сундуков, не зависящих от порядка, в мирах 26.4 сравнили 1782.", "cl": "Процент рядом с названием показывает вероятность того, что сундук есть. В чанках, через которые проходит паучий коридор, сундук может отсутствовать либо сменить место или содержимое в зависимости от порядка создания чанков. Тогда каждый вариант показан со своей долей. Из сундуков, не зависящих от порядка, в мирах 26.4 сравнили 659."};
+const PROB_K = { 201: 543 / 545, 100: .9935, c201: .9908, c15: .9931 };   // 던전, 거미 생성기, 던전 상자, 수레 상자
+const pctTxt = p => new Intl.NumberFormat(document.documentElement.lang || "ko", { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(p);
+const pctTag = p => `<b class="pct ${p >= .9 ? "hi" : p >= .6 ? "mid" : "lo"}" title="${PROB_T.t}">${pctTxt(p)}</b>`;
+const splTag = p => `<b class="pct spl">${new Intl.NumberFormat(document.documentElement.lang || "ko", { style: "percent", maximumFractionDigits: 2 }).format(p)}</b>`;   // 후보 자리끼리 나뉘는 비율
+const probOK = st => can("prob", st) && !!hoverEx;
+function probRead(E, st, x, y, z) {   // 던전(201): [확률], 거미 생성기(100): 후보마다 [x, y, z, 확률]. 못 구하면 null
+  E.set_seed_dim(mapState.lo, mapState.hi, E.mc_wd(), 0);
+  if (st === 201) { javaBeard(E, x >> 8 << 8, z >> 8 << 8, 256); const n = E.java_dprob(x >> 4, z >> 4, 0), a = new Int32Array(E.memory.buffer, E.out_ptr(), Math.max(0, n) * 5);
+    for (let i = 0; i < a.length; i += 5) if (a[i] === x && a[i + 1] === y && a[i + 2] === z) return [[x, y, z, a[i + 4] / 1e6 * PROB_K[201]]]; return null; }
+  javaBeard(E, (x >> 8 << 8) - 128, (z >> 8 << 8) - 128, 512); const n = E.java_spat(x, y, z), a = new Int32Array(E.memory.buffer, E.feat_ptr(), Math.max(0, n) * 5), o = [];
+  for (let i = 0; i < a.length; i += 5) o.push([a[i], a[i + 1], a[i + 2], a[i + 3] / 1e6 * PROB_K[100]]); return o.length ? o : null;
+}
+async function probFill(pop, hit) {   // 설명 창을 먼저 띄우고 확률을 채움
+  const el = pop.querySelector(".probn"); if (!el) return;
+  await geoLoad(); await new Promise(r => setTimeout(r)); if (popHit !== hit || !el.isConnected) return;
+  const st = hit.st; let r = null; if (javaLand(hoverEx)) try { r = probRead(hoverEx, st, hit.x, hit.y, hit.z); } catch (e) {}
+  if (!r) return; const sure = st === 201 ? r[0][3] > .999 * PROB_K[201] : r.length < 2; el.textContent = PROB_T[st === 201 ? sure ? "dn" : "dx" : sure ? "sn" : "sx"];
+  const sum = r.reduce((a, c) => a + c[3], 0); pop.querySelector(".hd .pctn").innerHTML = pctTag(sum);   // 제목 옆 = 있을 확률, 좌표 옆 = 있다면 그 자리일 비율
+  if (r.length > 1) { const lab = (c, t) => `<span class="clab">${splTag(c[3] / sum)} ${t}</span>`, box = pop.querySelector(".cobox"); box.insertAdjacentHTML("beforebegin", lab(r[0], PROB_T.here));
+    const note = pop.querySelector(".co .ynote") || box; note.insertAdjacentHTML("afterend", r.slice(1).sort((a, b) => b[3] - a[3]).map(c => `<span class="cand">${lab(c, PROB_T.or)}${coordBtn([`X ${c[0]}`, `Y ${c[1]}`, `Z ${c[2]}`], `${c[0]} ${c[1]} ${c[2]}`)}</span>`).join("")); wireCoord(pop); }
+  placePop(pop);
+}
+// 상자의 확률. 엔진 줄 = 자리와 씨앗마다 하나. c.p = 있을 확률(던전 상자는 던전이 있을 때), c.cd = 순서에 따라 갈리는 후보 [그 후보일 비율, 상자]
+function probRows(st, x, z) {
+  const E = hoverEx; if (!javaLand(E)) return null; E.set_seed_dim(mapState.lo, mapState.hi, E.mc_wd(), 0); let n, w, s; const D = new Map();
+  if (st === 201) { javaBeard(E, x >> 8 << 8, z >> 8 << 8, 256); const k = E.java_dprob(x >> 4, z >> 4, 0), d = new Int32Array(E.memory.buffer, E.out_ptr(), Math.max(0, k) * 5); for (let i = 0; i < d.length; i += 5) D.set([d[i], d[i + 1], d[i + 2]].join(), d[i + 4]);
+    n = E.java_dcprob(x >> 4, z >> 4, -1); w = 9; s = 4; }
+  else { javaBeard(E, (x >> 8 << 8) - 128, (z >> 8 << 8) - 128, 512); n = E.java_cprob(x >> 4, z >> 4, 0); w = 7; s = 5; }
+  n = Math.max(0, n); const a = new Int32Array(E.memory.buffer, E.feat_ptr(), n * w), g = new Int32Array(E.memory.buffer, E.java_pgrp_ptr(), n * 2), L = [];
+  for (let i = 0; i < n; i++) { const o = i * w, sd = BigInt.asIntN(64, BigInt(a[o + s + 1]) << 32n | BigInt(a[o + s] >>> 0)), all = st === 201 ? D.get([a[o + 6], a[o + 7], a[o + 8]].join()) || 1e6 : 1e6;
+    L.push({ k: [a[o], a[o + 1], a[o + 2], sd].join(), x: a[o], y: a[o + 1], z: a[o + 2], sd, lo: a[o + s], hi: a[o + s + 1], g: g[i * 2], q: a[o + 3] / g[i * 2 + 1], p: Math.min(1, g[i * 2 + 1] / all) * PROB_K["c" + st] }); }
+  return L;
+}
+function probMore(st, L, txt, rdq) {   // 보여 줄 상자와 갈리는 다른 후보를 "q" 줄로 덧붙임 (내용물까지)
+  const T = st === 201 ? "chests/simple_dungeon" : "chests/abandoned_mineshaft", have = new Set(), out = [txt.trim()];
+  for (const l of txt.split("\n")) { const f = l.split("|"); if (f[0] === "C") have.add([f[2], f[8], f[3], f[4]].join()); }
+  const G = new Set(L.filter(r => have.has(r.k)).map(r => r.g)), E = hoverEx, nb = E.malloc(128);
+  for (const r of L) if (G.has(r.g) && !have.has(r.k)) { new Uint8Array(E.memory.buffer, nb, 128).set(new TextEncoder().encode(T + "\0")); out.push(`C|${T}|${r.x}|${r.z}|${r.sd}|q|0|0|${r.y}`, rdq(E.loot_named(nb, r.lo, r.hi)).trim()); }
+  E.free(nb); return out.join("\n");
+}
+function probChests(L, chests) {
+  const M = new Map(L.map(r => [r.k, r])), more = []; for (let i = chests.length - 1; i >= 0; i--) if (chests[i].q) more.unshift(...chests.splice(i, 1));
+  const at = c => M.get([c.x, c.y, c.z, c.sd].join());
+  for (const c of chests) { const r = at(c); if (!r) continue; c.p = r.p; const o = more.filter(q => at(q).g === r.g && at(q).q >= .005); if (o.length) c.cd = [[r.q, c], ...o.map(q => [at(q).q, q]).sort((a, b) => b[0] - a[0])]; }
+}
 async function lootChests(st, x, z) {
   if (J264) await l264Ready().catch(() => {});
   if (!ED && (st === 15 || st === 27 || st === 201)) await geoLoad();
@@ -4065,11 +4113,12 @@ async function lootChests(st, x, z) {
   else if (st === 201) txt = javaDungeonLoot(x, z, rdq);
   else if (J264 && st === 4 && l264Ex) txt = l264Read(l264Ex, l264Ex.igloo(mapState.lo, mapState.hi, x, z));   // 이글루 26.4 표 (음반 Flurry)
   else { javaNear(hoverEx, st, x, z); txt = rdq(hoverEx.loot_struct(st === 121 ? 21 : st, x, z, 60)); }
+  let PR = null; if (probOK(st) && st !== 100 && txt.trim()) try { const L = probRows(st, x, z); if (L) { txt = probMore(st, L, txt, rdq); PR = L; } } catch (e) {}
   const chests = []; let cur = null;   // "b" 줄은 앞 상자의 두 번째 후보
   for (const l of txt.split("\n")) {
     const f = l.split("|");
     if (f[0] === "C" && f[5] === "b" && cur) cur = cur.alt = { t: f[1], x: +f[2], z: +f[3], items: new Map() };
-    else if (f[0] === "C") chests.push(cur = { t: f[1], x: +f[2], z: +f[3], y: f[8], u: f[5] === "u", items: new Map() });
+    else if (f[0] === "C") chests.push(cur = { t: f[1], x: +f[2], z: +f[3], y: f[8], sd: f[4], q: f[5] === "q", u: f[5] === "u", items: new Map() });
     else if (f[0] === "I" && chests.length) {
       const id = f[1].replace("minecraft:", ""), cnt = +f[2];
       const ench = f[3] ? f[3].split(",").map(e => { const [k, lv] = e.split(":"); return koEnch(k) + (ONE_LV.has(k) ? "" : " " + (ROMAN[+lv] || lv)); }) : [];
@@ -4086,8 +4135,9 @@ async function lootChests(st, x, z) {
       (cur.rar || (cur.rar = new Map())).set(key, itemRarity(id, ench.length > 0));
     }
   }
+  if (PR) probChests(PR, chests);
   // 나란히 붙은 상자 두 칸은 게임에서 큰 상자 하나로 열려서 하나로 합침 (내용물도 합침)
-  const isCh = c => /^chests\//.test(c.t) && c.t !== "chests/simple_dungeon" && !/nether_bridge|stronghold_/.test(c.t) && !/barrel/.test(c.t) && c.y !== undefined;
+  const isCh = c => /^chests\//.test(c.t) && c.t !== "chests/simple_dungeon" && !/abandoned_mineshaft|nether_bridge|stronghold_/.test(c.t) && !/barrel/.test(c.t) && c.y !== undefined;
   for (let i = 0; i < chests.length; i++) { const a = chests[i]; if (!isCh(a) || a.big) continue;
     for (let j = i + 1; j < chests.length; j++) { const b = chests[j];
       if (!isCh(b) || b.big || +b.y !== +a.y || Math.abs(b.x - a.x) + Math.abs(b.z - a.z) !== 1) continue;
@@ -4116,7 +4166,11 @@ function itemRarity(id, enchanted) { const r = RARITY[id] || 0; if (!enchanted |
 function chestHtml(c) {
   const ul = o => { let r = "<ul>"; for (const [k, v] of o.items) { const rr = o.rar && o.rar.get(k) || 0; const kn = k.includes('<span class="d">→') ? k : escH(k); r += `<li${rr ? ` class="rar${rr}"` : ""}>${rr ? `<span class="nm">${kn}</span>` : kn}${v > 1 ? ` <span class="d">×${v}</span>` : ""}</li>`; }
     return r + (o.items.size ? "" : `<li class="d">${c.un ? "Содержимое неизвестно, так как сначала появилось растение" : "Пустой"}</li>`) + `</ul>`; };
-  let r = `<div class="lc"><b>${c.big ? "Большой " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b> <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2} (двойной сундук)` : ""}${c.u ? " · может быть неточно" : ""}${c.alt && ul(c) !== ul(c.alt) ? " · один из двух" : ""}</span>`;
+  let r = `<div class="lc"><b>${c.big ? "Большой " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b>${c.p !== undefined ? " " + pctTag(c.p) : ""} <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2} (двойной сундук)` : ""}${c.u && c.p === undefined ? " · может быть неточно" : ""}${c.alt && ul(c) !== ul(c.alt) ? " · один из двух" : ""}</span>`;
+  if (c.cd) {   // 청크 순서에 따라 갈리는 상자: 있을 확률은 이름 옆, 갈리는 비율은 후보 옆
+    const xyz = q => `${q.x}, ${q.y}, ${q.z}`, H = c.cd.map(([, q]) => ul(q)), one = H.every(h => h === H[0]), pos = new Set(c.cd.map(([, q]) => xyz(q))).size < 2;
+    r = `<div class="lc"><b>${escH(TABLE_KO[c.t] || c.t)}</b> ${pctTag(c.p)}${pos ? ` <span class="d">${xyz(c)}</span>` : ""}`;
+    return r + c.cd.map(([p, q], i) => `<div class="cdr">${splTag(p)}${pos ? "" : ` ${PROB_T[i ? "or" : "here"]} <span class="d">${xyz(q)}</span>`}</div>${one && i < c.cd.length - 1 ? "" : H[i]}`).join("") + `</div>`; }
   const A = ul(c), B = c.alt ? ul(c.alt) : A;
   return r + (A === B ? A : [A, B].map((h, i) => `<div class="d">Вариант ${i + 1}</div>${h}`).join("")) + `</div>`;
 }
@@ -4131,12 +4185,13 @@ async function lootHtml(st, x, z) {
   if (mn.length) h += `<details><summary class="d">Расписные горшки и раздатчики ${mn.length}</summary>${mn.map(one).join("")}</details>`;
   if (st === 27 && !ED) h += `<p class="d">Сундуки в комнатах, которые пересекаются с шахтой, аметистовой жеодой или данжем, могут быть неточными (в мирах 26.4 совпали 309 из 315).</p>`;
   if (ED && st === 13) h += `<p class="d">В сундуках чанка, где сначала был размещён скалк, содержимое может отличаться.</p>`;
-  if (!ED && st === 201) h += `<p class="d">Сундуки данжей могут отсутствовать или не совпасть, если расчёт рельефа немного отличается или данж перекрыт другой постройкой (1688 из 1699 сундуков в найденных данжах миров 26.4 совпали по месту и содержимому).</p>`;
+  if (probOK(st) && chests.some(c => c.p !== undefined)) h += `<p class="d">${PROB_T[st === 201 ? "dl" : "cl"]}</p>`;
+  else if (!ED && st === 201) h += `<p class="d">Сундуки данжей могут отсутствовать или не совпасть, если расчёт рельефа немного отличается или данж перекрыт другой постройкой (1688 из 1699 сундуков в найденных данжах миров 26.4 совпали по месту и содержимому).</p>`;
   if (!ED && st === 7 && chests.some(c => c.alt)) h += `<p class="d">Содержимое корабля, выброшенного на берег, зависит от порядка создания чанков: в каждом сундуке один из двух вариантов. По одному сиду нельзя узнать какой, поэтому показаны оба (все 161 сундук из кода сервера совпал с одним из двух).</p>`;
   if (ED && st === 7) h += `<p class="d">Высота сундуков на кораблях может отличаться на 1–2 блока. В замёрзших океанах её нельзя узнать из-за айсбергов, поэтому показаны только X и Z.</p>`;
   if (ED && st === 201) h += `<p class="d">Сундуки данжей могут отсутствовать или не совпасть, если расчёт рельефа немного отличается от реального (1065 из 1080 сундуков в найденных данжах миров 26.71 совпали по месту и содержимому).</p>`;
   if (ED) h += `<p class="d">Bedrock: содержимое совпало с сундуками, открытыми в реальных мирах. Чары книг и снаряжения игра выбирает отдельно при открытии сундука, поэтому их нельзя предсказать. Уже открытые или сломанные сундуки могут отличаться.</p>`;
-  if (st === 15) h += `<p class="d">${!ED && verIn("1.18~") ? "Сундуки в вагонетках шахт рассчитываются вместе с соседними пещерами и водой. В мирах 26.4 по месту и содержимому совпали 322 из 331." : "Вагонетки с сундуками в шахтах зависят от окружающего рельефа, например пещер и воды, поэтому в проверках на реальных мирах совпало лишь около 3 из 4."}</p>`;
+  if (st === 15 && !chests.some(c => c.p !== undefined)) h += `<p class="d">${!ED && verIn("1.18~") ? "Сундуки в вагонетках шахт рассчитываются вместе с соседними пещерами и водой. В мирах 26.4 по месту и содержимому совпали 322 из 331." : "Вагонетки с сундуками в шахтах зависят от окружающего рельефа, например пещер и воды, поэтому в проверках на реальных мирах совпало лишь около 3 из 4."}</p>`;
   if (st === 13 || st === 25) h += `<p class="d">${st === 13 ? "Древний город" : "Испытательные камеры"} сундуков ${chests.length} (координаты x, y, z). Уже открытые или сломанные сундуки могут отличаться.</p>`;
   if (st === 5) h += `<p class="d">Сундуков деревни  ${chests.length} (координаты x, y, z).${MCV < 22 ? " Деревни следуют высоте земли, поэтому на крутых холмах место или содержимое может быть неверным." : ""}${ED ? " Учитывается, как игра выравнивает землю вокруг домов и какие растения ставятся раньше сундуков. Сундуки, которые ставятся после кактуса или ягодных кустов, могут отличаться и помечены." : jigFile("v5") ? " Учитываются и украшения, которые ставятся раньше сундука, например деревья и стога сена. Если сундук зависит от соседнего чанка, показаны оба варианта." : " Сундуки в чанках, где сначала появились деревья или цветы, могут быть неверными."}</p>`;
   return h + `</div>`;
@@ -5029,7 +5084,7 @@ function openPop(hit, px, py) {
   const yy = structY(hit); const yTxt = yy.y == null ? "~" : String(yy.y);
   const pop = $("pop");
   pop.innerHTML = `<button type="button" class="x" aria-label="Закрыть">×</button>
-    <div class="hd">${iconTag(st, 16)}${SNAME[st]}</div>
+    <div class="hd">${iconTag(st, 16)}${SNAME[st]}<span class="pctn"></span></div>
     <div class="co">${hit.st === 27 && hit.flag & (1 << 18) ? '<span class="clab">Крепость</span>' : ""}${coordBtn([`X ${dx}`, `Y ${yTxt}`, `Z ${dz}`], `${dx} ${yTxt} ${dz}`)}${yy.note ? `<span class="d ynote">Y ${yy.note}</span>` : ""}${infoTxt(hit)}${linkTxt(x, z)}</div>
     <div class="row actrow"><label class="visb"><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>Посещено</label>${planOK(st) ? '<button type="button" class="planb" title="Посмотреть план">План</button>' : ""}${lootOK(st) ? '<button type="button" class="lootb" title="Посмотреть содержимое сундуков">Сундук</button>' : ""}</div><div class="lootout"></div>${bmRowHtml(SNAME[st] || "")}`;
   pop.querySelector(".x").onclick = closePop;
@@ -5048,7 +5103,7 @@ function openPop(hit, px, py) {
     try { h = await lootHtml(st, x, z); } catch (e) { h = '<div class="loot"><span class="d">При расчёте что-то пошло не так.</span></div>'; }
     if (popHit !== h0 || !out.isConnected) return;   // 계산하는 동안 창을 닫거나 다른 곳을 누름
     lb.disabled = false; lb.textContent = t0; lb.classList.add("on"); out.innerHTML = h; placePop(pop, px, py); };
-  placePop(pop, px, py);
+  placePop(pop, px, py); probFill(pop, hit);
 }
 function groundText(x, z, id, nm) {   // 지형 보기에서만: "강 물가 (평원 바이옴) · 물 깊이 3", "평원 · 높이 71"
   const p0 = nm ? " · " + nm : ""; if (!mapState.shade || mapState.dim !== 0) return p0;
@@ -5148,8 +5203,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.47.9";
+const SITE_VER = "1.48.0";
 const CHANGELOG = [
+  ["1.48.0", "2026-12-28", ["Для каждого данжа и рассадника пещерных пауков в Java 26.4 показана вероятность того, что он действительно есть", "Для паучьих коридоров, где место рассадника зависит от порядка чанков, показаны все возможные координаты с их долями", "Для сундуков данжей и грузовых вагонеток в Java 26.4 показана вероятность того, что они действительно есть, а если место или содержимое меняется, то и доля каждого варианта", "Исправлены пропадавшие пещеры у поверхности в Bedrock (под океанами, реками и болотами показывается больше пещер)", "Точнее данжи в Bedrock (существуют 1 065 из 1 097 показанных в 8 мирах, 97%)", "Исправлены несуществующие шахты, которые показывались в Тёмных подземельях Bedrock", "Исправлены связанные места порталов дракона в Bedrock (совпали 1 003 из 1 024 созданных на сервере)", "Исправлена форма малых островов Края в Bedrock", "Точнее окаменелости Нижнего мира в Bedrock (существуют 1 150 из 1 169 показанных, 98%)", "Улучшено правило, по которому сундук разрушенного портала в Нижнем мире Bedrock помечается как возможно неверный", "Точность рассадников пещерных пауков, сундуков в вагонетках шахт и сундуков данжей в Java измерена заново при разном порядке создания чанков и внесена в сводку точности"]],
   ["1.47.9", "2026-12-28", ["В исследование фермы железа добавлены краткие итоги, таблица эффективности, автор, даты и описания изображений", "Исправлена эффективность 4-ядерной фермы с помехами, указанная в исследовании двумя разными числами (около 35 %)", "На страницу о сайте добавлено, кто его делает и как он проверяется"]],
   ["1.47.8", "2026-12-28", ["Добавлен отдельный значок для шахт в бесплодных землях, тип указывается при выборе (Java 1.10+, Bedrock)", "Для разрушенных порталов Bedrock теперь сразу видно, что они закопаны под землёй или лежат на дне океана", "В данные о точности добавлена высота земли в режиме рельефа (Java 26.4.1)"]],
   ["1.47.7", "2026-12-28", ["Значки подводных руин теперь повторяют форму настоящих построек: тёплый океан (песчаник) или холодный (каменные кирпичи), большие или маленькие (все 1 040 проверенных в Java 26.4 совпали)", "При нажатии на подводные руины показываются тип океана и размер (в Bedrock только тип океана)"]],
