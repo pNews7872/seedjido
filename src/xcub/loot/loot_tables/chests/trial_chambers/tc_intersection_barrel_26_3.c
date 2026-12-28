@@ -60,7 +60,7 @@ static void create_loot_functions() {
     create_skip_calls(&(loot_pool__0->loot_functions[4]), 1);
     create_set_count(&(loot_pool__0->loot_functions[5]), 1, 3);
     create_set_count(&(loot_pool__0->loot_functions[6]), 1, 1);
-    create_skip_calls(&(loot_pool__0->loot_functions[7]), 1);
+    create_skip_calls(&(loot_pool__0->loot_functions[7]), 0);   /* 나침반은 내구도가 없어서 set_damage가 난수를 안 씀 (서버 뽑기와 대조, 2026-12-28) */
     create_set_count(&(loot_pool__0->loot_functions[8]), 1, 2);
     create_set_count(&(loot_pool__0->loot_functions[9]), 1, 1);
     create_skip_calls(&(loot_pool__0->loot_functions[10]), 1);

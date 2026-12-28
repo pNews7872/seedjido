@@ -661,7 +661,7 @@ function bedDch(E, x, z) { if (GEO_J) bedBeard(E, (x - 8) >> 8 << 8, (z - 8) >> 
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + " " + r.status); return r.json(); });
 function keepOK(box, key, make) { if (!box[key]) { const p = box[key] = make(); p.catch(() => { if (box[key] === p) delete box[key]; }); } return box[key]; }
 const geoFiles = () => ED && verIn({ b: "26.71~" }) && jigFile(25) && jigFile(13) ? Promise.all([jigFile(25), jigFile(13), jigFile(5), "inside_bedrock"].map(q => getJSON("../jigsaw/" + q + ".json"))).then(([tc, ac, vl, is]) => ({ tc, ac, vl, is })).catch(() => undefined)
-  : !ED && verIn({ j: "26.4~" }) && typeof AC_DATA !== "undefined" ? Promise.all([jigFile(25), jigFile(5), "java_land_26_4"].map(q => getJSON("../jigsaw/" + q + ".json"))).then(([tc, vl, land]) => ({ tc, vl, land, ac: AC_DATA })).catch(() => undefined) : Promise.resolve(null);
+  : !ED && verIn({ j: "26.3~" }) && typeof AC_DATA !== "undefined" ? Promise.all([jigFile(25), jigFile(5), "java_land_26_4"].map(q => getJSON("../jigsaw/" + q + ".json"))).then(([tc, vl, land]) => ({ tc, vl, land, ac: AC_DATA })).catch(() => undefined) : Promise.resolve(null);
 let geoP = null, geoV = -1;
 function geoLoad() { const v = VER.id; if (geoV !== v || !geoP) { geoV = v; const p = geoP = geoFiles(); p.then(g => { if (g === undefined && geoP === p) geoP = null; }); } return geoP.then(g => { if (VER.id === v) GEO_J = g; return g && { tc: g.tc, ac: g.ac, vl: g.vl, land: g.land, is: g.is }; }); }   // 일꾼에게는 자료만 보냄 (조립 함수는 못 보냄)
 const geoSend = w => { const v = VER.id; return geoLoad().then(g => { if (VER.id === v) w.postMessage({ type: "geo", ed: ED, g }); }); };   // 일꾼에게 조각 자료 (정동을 계산하기 전에 이것부터 기다림)
@@ -3115,8 +3115,9 @@ function entrTxt(hit) {
   const dep = hit.flag & 255, n = (hit.flag >> 8) & 4095, kind = (hit.flag >> 20) & 7;
   const found = [];
   if (hoverEx) for (let y = hit.y - 8; y >= -60; y -= 4) { const b = hoverEx.biome_at(hit.x, hit.z, y); if (UNDER[b] && !found.some(f => f.b === b)) found.push({ b, y }); }
-  const under = found.length ? found.map(f => `${UNDER[f.b]}(Y ${f.y}aufwärts)`).join(", ") : "Normale Höhle";
-  return `<br><span class="d">${["Kleiner", "Mittlerer", "Großer"][caveTier(hit.flag)]} Eingang${caveCalc(hit.flag) ? " · " + CAV_SIZE[Math.min(2, (hit.flag >> 23) & 3)] : ""} · ${CAVE_KIND[kind]}</span><br>${caveCalc(hit.flag) ? `<span class="d">${CAV_WATER[((hit.flag >> 25) & 1) * 2 + ((hit.flag >> 26) & 1)]}</span><br>` : ""}<span class="d">Tiefe  ${dep} Blöcke oder mehr · Fläche etwa ${n * 16} Blöcke²</span><br><span class="d">Darunter: ${under}</span><br><button type="button" class="cv" data-y="${hit.y - dep}">Schnitt in dieser Tiefe zeigen</button>`;
+  const f = hit.flag, cc = caveCalc(f), z = i => IV.sz[i];
+  return inf([["kind", CAVE_KIND[kind]], ["ent", `${z(caveTier(f))} (${n * 16} Blöcke²) · ${cc ? (f >> 25) & 1 ? IV.wet : IV.dry : ""}`.replace(/ · $/, "")], cc && ["cav", `${z(Math.min(2, (f >> 23) & 3))} · ${(f >> 26) & 1 ? IV.cw : IV.dry}`],
+    ["depth", ivN("more", dep)], found.length && ["below", found.map(f => ivN("dn", UNDER[f.b]).replace("#", f.y)).join("<br>")]]) + `<button type="button" class="cv" data-y="${hit.y - dep}">Schnitt in dieser Tiefe zeigen</button>`;
 }
 const MOB_NAME = ["Skelett", "Zombie", "Zombie", "Spinne"];
 const MOB_ICON = { zombie: "201_1", husk: "201_1", drowned: "201_1", skeleton: "201_0", stray: "201_0", spider: "201_3", cave_spider: 100, silverfish: 101, blaze: 102 };
@@ -3136,16 +3137,26 @@ function campType(x, z) {
   if (t === undefined) { if (!hoverEx) return -1; hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); t = ED ? hoverEx.bed_camp(x, z) : hoverEx.java_camp(x, z); if (campTypes.size > 2000) campTypes.clear(); campTypes.set(k, t); }
   return t;
 }
+/* 구조물 정보 표: [항목, 값]. 값이 없으면 그 줄은 뺌. 여러 곳에서 만든 표는 infoTidy가 하나로 합치고, 같은 항목은 나중 것이 이김 */
+const IL = {"kind": "Art", "ent": "Eingang", "cav": "Höhlenraum", "depth": "Tiefe", "below": "Darunter", "size": "Größe", "state": "Zustand", "base": "Keller", "shape": "Form", "place": "Lage", "chest": "Truhen", "wood": "Holz", "piece": "Teile", "ship": "Endschiff", "frame": "Anzünden", "ghast": "Ausgetrockneter Ghast", "len": "Länge", "hgt": "Höhe", "ends": "Enden", "ore": "Erz", "mob": "Mob", "hole": "Wandlöcher", "top": "Spitze", "rad": "Radius", "cage": "Eisengitter", "order": "Reihenfolge", "to": "Ziel", "from": "Start", "ep": "Endportal", "nether": "Nether", "over": "Oberwelt"};
+const IV = {"unk": "unbekannt", "sz": ["klein", "mittel", "groß"], "wet": "überflutet", "dry": "kein Wasser", "cw": "mit Wasser", "more": "mindestens @ Blöcke", "abt": "etwa @ Blöcke", "yes": "ja", "no": "nein", "bad": "Tafelberge (Schwarzeiche)", "norm": "normal (Eiche)", "dn": "@ (ab etwa Y #)", "cnt": "@", "acnt": "etwa @", "dia": "Diamanterz (tief)", "coal": "Steinkohle", "cy": "ja (Pfeile treffen nicht)", "nth": "@. Sieg", "gate": "Portal Nr. @ der Hauptinsel", "num": "Form Nr. @", "blk": "@ Blöcke"};
+const ivN = (k, n) => IV[k].replace("@", n);
+const inf = rows => `<dl class="inf">${rows.filter(r => r && r[1]).map(([k, v]) => `<dt data-k="${k}">${IL[k]}</dt><dd>${v}</dd>`).join("")}</dl>`;
+function infoTidy(pop) {
+  const co = pop.querySelector(".co"), all = co ? [...co.querySelectorAll("dl.inf")] : []; if (!all.length) return;
+  const M = new Map(); for (const d of all) for (const t of d.querySelectorAll("dt")) M.set(t.dataset.k, [t, t.nextElementSibling]);
+  const one = document.createElement("dl"); one.className = "inf"; for (const k of ["nether", "over"]) if (M.has(k)) { const v = M.get(k); M.delete(k); M.set(k, v); }   // 다른 차원 좌표는 맨 아래
+  for (const [t, v] of M.values()) one.append(t, v); for (const d of all) d.remove();
+  (co.querySelector(".ynote") || [...co.querySelectorAll(".cobox")].find(e => !e.closest(".shroom"))).after(one);
+}
 function subTxt(hit) {
-  if (hit.st === 26) { const t = campType(hit.x, hit.z), b = t >= 0 && BIOMES.find(v => v.en === BED_CAMP[t]), n = b && b.name; return n ? `<br><span class="d keep">${n} (Lager)</span>` : ""; }
-  if (hit.st === 5) return `<br><span class="d keep">${VILLAGE_KO[hit.flag & 7] || "?"} (Dorf)${hit.flag & 8 ? " · <b>Verlassenes Dorf</b>" : ""}</span>${hit.flag & 8 ? '<span class="d"> (Zombiedorfbewohner statt Dorfbewohner)</span>' : ""}`;   // 종류는 ? 뒤로 숨기지 않음
-  if (hit.st === 15) return hit.flag & 1 && can("kind", 15) ? `<br><span class="d keep">Mine in den Tafelbergen (Schwarzeiche) · kann an der Oberfläche freiliegen</span>` : "";
-  if (hit.st === 6) return `<br><span class="d keep">${hit.flag & 1 ? "Warmer Ozean (Sandstein)" : "Kalter Ozean (Steinziegel)"} · ${hit.flag & 4 ? "Größe unbekannt" : hit.flag & 2 ? "große Ruine" : "kleine Ruine"}</span>`;
-  if (hit.st === 4) return `<br><span class="d">${hit.flag & 1 ? "<b>Mit Keller</b> · Braustand, Truhe (goldener Apfel) und ein eingesperrter Zombiedorfbewohner und Dorfbewohner" : "Ohne Keller"}</span>`;
-  if (hit.st === 7) { const n = hit.flag & 31; const chests = n > 19 ? "" : "Truhen " + [3, 3, 2, 2, 3, 1, 2, 3, 1, 2][n % 10] + "";
-    const WP = ["Eiche & Fichte", "Tropenbaum & Fichte", "Schwarzeiche & Tropenbaum", "Schwarzeiche & Fichte", "Fichte & Eiche", "Fichte & Tropenbaum", "Fichte & Schwarzeiche", "Eiche & Birke", "Fichte & Akazie"];
-    const wood = ED && hit.flag >= 256 && !(hit.flag & 32) ? " · Holz: " + WP[(hit.flag >> 8) & 15] : "";
-    return `<br><span class="d">${SHIP_KO(n)}${hit.flag & 32 ? " · Schiff am Strand" : ""}${ED ? (chests ? " · Truhenplätze " + chests.replace("Truhen ", "") + " (von Vorrats- und Schatztruhen bleibt nur die Hälfte)" : "") : (chests ? " · " + chests : "")}${wood}</span>`; }
+  if (hit.st === 26) { const t = campType(hit.x, hit.z), b = t >= 0 && BIOMES.find(v => v.en === BED_CAMP[t]), n = b && b.name; return n ? inf([["kind", `${n} (Lager)`]]) : ""; }
+  if (hit.st === 5) return inf([["kind", `${VILLAGE_KO[hit.flag & 7] || "?"} (Dorf)`], hit.flag & 8 && ["state", "<b>Verlassenes Dorf</b> (Zombiedorfbewohner statt Dorfbewohner)"]]);   // 종류는 ? 뒤로 숨기지 않음
+  if (hit.st === 15) return can("kind", 15) ? inf([["kind", hit.flag & 1 ? IV.bad : IV.norm]]) + (hit.flag & 1 ? `<br><span class="d">Kann an der Oberfläche freiliegen</span>` : "") : "";
+  if (hit.st === 6) return inf([["kind", hit.flag & 1 ? "Warmer Ozean (Sandstein)" : "Kalter Ozean (Steinziegel)"], ["size", hit.flag & 4 ? IV.unk : IV.sz[hit.flag & 2]]]);
+  if (hit.st === 4) return inf([["base", hit.flag & 1 ? IV.yes : IV.no]]) + (hit.flag & 1 ? `<br><span class="d">Braustand, Truhe (goldener Apfel) und ein eingesperrter Zombiedorfbewohner und Dorfbewohner</span>` : "");
+  if (hit.st === 7) { const n = hit.flag & 31, WP = ["Eiche & Fichte", "Tropenbaum & Fichte", "Schwarzeiche & Tropenbaum", "Schwarzeiche & Fichte", "Fichte & Eiche", "Fichte & Tropenbaum", "Fichte & Schwarzeiche", "Eiche & Birke", "Fichte & Akazie"];
+    return inf([["shape", SHIP_KO(n)], hit.flag & 32 && ["place", "Schiff am Strand"], n < 20 && ["chest", ivN("cnt", [3, 3, 2, 2, 3, 1, 2, 3, 1, 2][n % 10])], ED && hit.flag >= 256 && !(hit.flag & 32) && ["wood", WP[(hit.flag >> 8) & 15]]]) + (ED && n < 20 ? `<br><span class="d">Von Vorrats- und Schatztruhen bleibt nur die Hälfte</span>` : ""); }
   return "";
 }
 // 자바·베드락 공용 정보 글: 판마다 다른 건 (1) 그 정보가 그 판에서 계산되는지(flagOK) (2) 정확도 설명(자바는 J(...), 베드락은 edNote)뿐
@@ -3157,7 +3168,7 @@ function portalTxt(hit) {
   if (hit.st !== 101 || !(hit.flag & 1024)) return "";
   const px = hit.x + (hit.flag & 31) - 16, pz = hit.z + ((hit.flag >> 5) & 31) - 16;
   const py = hit.y > -30000 ? `, Y ${hit.y}` : "";
-  return `<br>Mitte des Endportals: <b>X ${px}${py}, Z ${pz}</b><br><span class="d">Der Portalrahmen liegt auf derselben Höhe wie der Spawner. ${ED ? "Stimmte genau mit 2 Festungen in einer echten Bedrock-Welt überein." : "Koordinaten und Höhe von Spawner und Portal stimmten genau mit einer echten Welt überein (3 Festungen)."}</span>`;
+  return `${inf([["ep", `X ${px}${py}, Z ${pz}`]])}<br><span class="d">Der Portalrahmen liegt auf derselben Höhe wie der Spawner. ${ED ? "Stimmte genau mit 2 Festungen in einer echten Bedrock-Welt überein." : "Koordinaten und Höhe von Spawner und Portal stimmten genau mit einer echten Welt überein (3 Festungen)."}</span>`;
 }
 /* 자바 지하 요새: 차원문 방 좌표 = 차원문 가운데 → 몬스터 생성기 (좀벌레) → 계단을 잇는 줄에서 맨 아래 계단 2칸 뒤 (방 바닥, 밑에 용암 없음).
    차원문 방 안 좌표로 몬스터 생성기 (5,6), 차원문 가운데 (5,10), 계단 z 4~6 → 이 점은 (5,2) = 몬스터 생성기를 기준으로 차원문 가운데를 뒤집은 자리 */
@@ -3175,29 +3186,28 @@ function featTxt(hit) {
     if (k === 4) return `<br><span class="d keep">Hier stehen die 10 Obsidiansäulen, das Ausgangsportal und die Obsidianplattform. Beim Heranzoomen erscheinen sie einzeln.</span>`;
     if (k === 2) return `<br><span class="d">Das Ausgangsportal, das sich öffnet, wenn der Drache stirbt. Es bildet eine Grundgesteinsschale, auf der Mittelsäule liegt das Drachenei.</span><br><span class="d">Die Höhe ist ungefähr, nach der mittleren Oberfläche.</span>`;
     if (k === 3) return `<br><span class="d">Die 5×5-Obsidianplattform, auf der du beim ersten Betreten des Ends landest (Y 48, in jedem Seed an derselben Stelle). Der Raum darüber wird bei jedem Betreten freigeräumt.</span>`;
-    return `<br><span class="d">Obsidiansäule · Spitze Y  ${hit.y} · Radius ${hit.flag >> 4}${hit.flag & 1 ? " · der Kristall oben ist eingesperrt (mit dem Bogen nicht zu treffen)" : ""}</span><br><span class="d">Oben steht ein Enderkristall.</span>${J(`<br><span class="conf sure">Fast sicher</span><br><span class="d">Alle 10 stimmten mit einem echten End überein, samt Höhen und Käfigen.</span>`)}`;
+    return `${inf([["top", `Y ${hit.y}`], ["rad", ivN("blk", hit.flag >> 4)], ["cage", hit.flag & 1 ? IV.cy : IV.no]])}<br><span class="d">Oben steht ein Enderkristall.</span>${J(`<br><span class="conf sure">Fast sicher</span><br><span class="d">Alle 10 stimmten mit einem echten End überein, samt Höhen und Käfigen.</span>`)}`;
   }
-  if (hit.st === 208 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `<br><span class="d">Portal nach Drachensieg Nr.  ${hit.flag + 1}. Die Höhe ist immer Y 75.</span><br><span class="d">Führt zur äußeren Insel bei ${g[2]}, ${g[4] > -9999 ? g[4] : '?'}, ${g[3]}  (dort entsteht ein Rückportal).</span>`; }
-  if (hit.st === 209 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `<br><span class="d">Hier kommst du aus dem Portal der Hauptinsel an ${hit.flag + 1} (${g[0]}, 75, ${g[1]}).</span><br><span class="d">${g[4] > -9999 ? 'Das Rückportal entsteht 10 Blöcke über dem höchsten Boden in der Nähe.' : 'Im Umkreis von 16 Blöcken gibt es keinen Boden; beim Betreten baut das Spiel eine kleine Insel und setzt das Portal darauf (Höhe nicht berechnet).'}</span>`; }
+  if (hit.st === 208 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `${inf([["order", ivN("nth", hit.flag + 1)], ["to", `${g[2]}, ${g[4] > -9999 ? g[4] : "?"}, ${g[3]}`]])}<br><span class="d">Portal nach Drachensieg Nr.  ${hit.flag + 1}. Die Höhe ist immer Y 75.</span><br><span class="d">Führt zur äußeren Insel bei ${g[2]}, ${g[4] > -9999 ? g[4] : '?'}, ${g[3]}  (dort entsteht ein Rückportal).</span>`; }
+  if (hit.st === 209 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `${inf([["from", `${ivN("gate", hit.flag + 1)} (${g[0]}, 75, ${g[1]})`]])}<br><span class="d">Hier kommst du aus dem Portal der Hauptinsel an ${hit.flag + 1} (${g[0]}, 75, ${g[1]}).</span><br><span class="d">${g[4] > -9999 ? 'Das Rückportal entsteht 10 Blöcke über dem höchsten Boden in der Nähe.' : 'Im Umkreis von 16 Blöcken gibt es keinen Boden; beim Betreten baut das Spiel eine kleine Insel und setzt das Portal darauf (Höhe nicht berechnet).'}</span>`; }
   if (hit.st === 11 || hit.st === 12) {
     const f = hit.flag, env = ["Mittel", "Wüste", "Dschungel", "Sumpf", "Berge", "Ozean", "Nether"][f & 15];
     const kind = (f & 32) ? `Riesenportal (Form ${f >> 8})` : `Normale Größe (Form ${f >> 8})`;
     const where = (f & 16) ? ((f & 15) === 4 ? "In einem Berg" : "Unter der Erde vergraben") : (f & 15) === 5 ? "Meeresboden" : (f & 15) === 6 ? "Nether" : "An der Oberfläche";
-    const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">Fast sicher</span><br><span class="d">Portalruinen im Nether von Bedrock: In 26.71-Welten stimmte die Position bei 1.079 von 1.080 und die Höhe bei 1.075. Der Truheninhalt stimmte bei 738 von 752 Truhen ohne Hinweis auf mögliche Fehler und bei 299 von 327 mit Hinweis. Der Hinweis erscheint, wo der Boden uneben ist.</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">Fast sicher</span><br><span class="d">Portalruinen in der Oberwelt von Bedrock: In 26.71-Welten stimmte die Position bei 1.077 von 1.078 und die Höhe bei 1.041. Der Truheninhalt stimmte bei 780 von 789 Truhen ohne Hinweis auf mögliche Fehler und bei 256 von 288 mit Hinweis. Der Hinweis erscheint, wo der Boden uneben ist.</span>` : ED ? `<br><span class="d">Bedrock: Größe und Verschüttung stimmten bei 4 Portalruinen einer echten Welt. Die Formnummern sind nur für Portale im Nether geprüft.</span>` : verIn("26.3~") ? `<br><span class="conf sure">Fast sicher</span><br><span class="d">Größe, Form, Art und Verschüttung stimmten bei 98 Portalruinen einer echten Welt.</span>`
+    const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">Fast sicher</span><br><span class="d">Portalruinen im Nether von Bedrock: In 26.71-Welten stimmte die Position bei 1.079 von 1.080 und die Höhe bei 1.075. Der Truheninhalt stimmte bei 1.479 von 1.499 Truhen ohne Hinweis auf mögliche Fehler und bei 495 von 544 mit Hinweis. Der Hinweis erscheint, wo sich das Ergebnis ändern kann, wenn ein Nachbar-Chunk zuerst erzeugt wird.</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">Fast sicher</span><br><span class="d">Portalruinen in der Oberwelt von Bedrock: In 26.71-Welten stimmte die Position bei allen 1.094 und die Höhe bei 1.063. Der Truheninhalt stimmte bei 806 von 816 Truhen ohne Hinweis auf mögliche Fehler und bei 264 von 278 mit Hinweis. Der Hinweis erscheint, wo der Boden uneben ist.</span>` : ED ? `<br><span class="d">Bedrock: Größe und Verschüttung stimmten bei 4 Portalruinen einer echten Welt. Die Formnummern sind nur für Portale im Nether geprüft.</span>` : verIn("26.3~") ? `<br><span class="conf sure">Fast sicher</span><br><span class="d">Größe, Form, Art und Verschüttung stimmten bei 98 Portalruinen einer echten Welt.</span>`
       : MCV === 19 ? `<br><span class="conf sure">Fast sicher</span><br><span class="d">Form, Drehung und Höhe stimmten bei 8 Portalruinen einer echten 1.16.1-Welt.</span>` : "";
-    const odd = ED && hit.st === 11 && ((f & 16) || (f & 15) === 5) ? `<br><b>${where}</b>` : "";   // 보통은 땅 위라서, 땅속이나 바다 밑일 때만 ? 밖에 표시
-    return `${odd}<br><span class="d">${kind} · ${env} · ${where}</span>${conf}`;
+    return inf([["shape", kind], ["kind", `${env}`], ((f & 16) || (f & 15) === 5) && ["place", `<b>${where}</b>`]]) + conf;   // 위치는 보통과 다를 때만 (땅속, 산속, 바다 밑)
   }
   if (hit.st === 20) return hit.flag & 1
-    ? `<br><span class="d">Ausgetrockneter Ghast: ${hit.x + ((hit.flag >> 4) & 15)}, ${hit.y}, ${hit.z + ((hit.flag >> 8) & 15)}</span><br><span class="conf sure">Fast sicher</span><br><span class="d">Im Vergleich mit einem echten Nether wurden alle 778 ausgetrockneten Ghasts an der richtigen Stelle gefunden, 5 waren falsch. In Wasser gelegt wird daraus ein Ghastling.</span>`
-    : `<br><span class="d">Kein ausgetrockneter Ghast</span>`;
+    ? `${inf([["ghast", `${hit.x + ((hit.flag >> 4) & 15)}, ${hit.y}, ${hit.z + ((hit.flag >> 8) & 15)}`]])}<br><span class="conf sure">Fast sicher</span><br><span class="d">Im Vergleich mit einem echten Nether wurden alle 778 ausgetrockneten Ghasts an der richtigen Stelle gefunden, 5 waren falsch. In Wasser gelegt wird daraus ein Ghastling.</span>`
+    : inf([["ghast", IV.no]]);
   if (hit.st === 204) {
     const len = (hit.flag >> 4) & 4095, hi = ((hit.flag >> 16) & 0xffff) - 64, p = hit.path || [];
-    const ends = p.length ? `<br><span class="d">Ein Ende ${p[0][0]}, ${p[0][2]} · anderes Ende ${p[5][0]}, ${p[5][2]}</span>` : "";
-    return `<br><span class="d">Länge etwa ${len} Blöcke · Höhe Y ${hit.y} ~ ${hi}</span>${ends}${J(`<br><span class="conf sure">Fast sicher</span><br><span class="d">Im Vergleich mit echten Weltdateien waren 818 von 820 vorhergesagten Wegpunkten tatsächlich ausgehöhlt.</span>`)}<br><span class="d">Unter dem Meer oder im Grundwasser kann es mit Wasser oder Lava gefüllt sein.</span>`;
+    const ends = p.length ? `${p[0][0]}, ${p[0][2]}<br>${p[5][0]}, ${p[5][2]}` : "";
+    return `${inf([["len", ivN("abt", len)], ["hgt", `Y ${hit.y} ~ ${hi}`], ["ends", ends]])}${J(`<br><span class="conf sure">Fast sicher</span><br><span class="d">Im Vergleich mit echten Weltdateien waren 818 von 820 vorhergesagten Wegpunkten tatsächlich ausgehöhlt.</span>`)}<br><span class="d">Unter dem Meer oder im Grundwasser kann es mit Wasser oder Lava gefüllt sein.</span>`;
   }
-  if (hit.st === 19) return `<br><span class="d">Art: ${["Wohnquartier", "Hoglinställe", "Schatzraum (Lava und Truhen in der Mitte)", "Brücke"][hit.flag & 3]}</span>`;
-  if (hit.st === 213) return `<br><span class="d">${["Wirbelsäule", "Wirbelsäule", "Wirbelsäule", "Wirbelsäule", "Schädel", "Schädel", "Schädel", "Schädel"][hit.flag & 7]}-Fossil ${(hit.flag & 7) % 4 + 1} · ${hit.flag & 8 ? "Tiefes Fossil: hat  <b>Diamanterz</b> statt Kohle" : "Kann Kohleerz haben"}</span><br><span class="d">15–24 Blöcke tief vergraben. Entsteht nicht, wenn sich die Stelle zu sehr mit Höhlen oder Wasser überschneidet.</span>`;
+  if (hit.st === 19) return inf([["kind", ["Wohnquartier", "Hoglinställe", "Schatzraum (Lava und Truhen in der Mitte)", "Brücke"][hit.flag & 3]]]);
+  if (hit.st === 213) return `${inf([["shape", `${["Wirbelsäule", "Wirbelsäule", "Wirbelsäule", "Wirbelsäule", "Schädel", "Schädel", "Schädel", "Schädel"][hit.flag & 7]} · ${ivN("num", (hit.flag & 7) % 4 + 1)}`], ["ore", hit.flag & 8 ? IV.dia : IV.coal]])}<br><span class="d">15–24 Blöcke tief vergraben. Entsteht nicht, wenn sich die Stelle zu sehr mit Höhlen oder Wasser überschneidet.</span>`;
   if (hit.st === 100 && probOK(100)) return '<br><span class="d probn"></span>';
   if (hit.st === 16) return '<br><span class="d">Bürste den seltsamen Sand im Brunnen ab, um Archäologie-Gegenstände zu bekommen.</span>';
   if (hit.st === 210) {
@@ -3207,7 +3217,7 @@ function featTxt(hit) {
   if (hit.st === 211 || hit.st === 212) return `<br><span class="d">Lavaquelle ${hit.flag} Blöcke${hit.st === 211 ? " · unter freiem Himmel" : " · unterirdisch"}</span><br><span class="conf sure">Bestätigt (Weltdatei)</span>`;
   if (hit.st === 201) {
     const mob = (hit.flag >> 4) & 3, open = (hit.flag >> 8) & 15;
-    return `<br><span class="d">Spawner (${MOB_NAME[mob]}) (geschätzt) · Wandlöcher ${open}</span>${probOK(201) ? '<br><span class="d probn"></span>' : J(`<br><span class="conf likely">Wahrscheinlich</span><br><span class="d">Im Vergleich mit echten Weltdateien gab es etwa 96 % der vorhergesagten Verliese, und etwa 96 % der echten Verliese wurden gefunden. Die Mobart stimmte bei 953 von 958 Verliesen aus 26.4-Welten.</span>`)}`;
+    return `${inf([["mob", MOB_NAME[mob]], ["hole", ivN("cnt", open)]])}${probOK(201) ? '<br><span class="d probn"></span>' : J(`<br><span class="conf likely">Wahrscheinlich</span><br><span class="d">Im Vergleich mit echten Weltdateien gab es etwa 96 % der vorhergesagten Verliese, und etwa 96 % der echten Verliese wurden gefunden. Die Mobart stimmte bei 953 von 958 Verliesen aus 26.4-Welten.</span>`)}`;
   }
   if (hit.st === 202) return `<br><span class="d">Vergrabener Lavasee</span>${J(`<br><span class="conf sure">Fast sicher</span><br><span class="d">Etwa 99 % stimmten mit echten Weltdateien</span>`)}<br><span class="d">Grabe nicht senkrecht nach unten.</span>`;
   if (hit.st === 203) return `<br><span class="d">Offene Lavapfütze an der Oberfläche</span>${J(`<br><span class="conf sure">Fast sicher</span><br><span class="d">Im Vergleich mit echten Weltdateien stimmten 18 von 18.</span>`)}`;
@@ -3240,12 +3250,12 @@ function drawEndCenter(v, b, iconPx) {
 function cityTxt(hit) {
   if (hit.st !== 21 && hit.st !== 121) return "";
   const c = (hit.flag >>> 24) & 3, n = (hit.flag >>> 26) * 4;
-  return `<br><span class="d">${["Kleine Siedlung mit einem Gebäude", "Mittlere Siedlung (einige Brücken)", "Große Siedlung (mehrere Türme)", "Sehr große Siedlung"][c]} · etwa ${n}</span>`;
+  return inf([["size", ["Kleine Siedlung mit einem Gebäude", "Mittlere Siedlung (einige Brücken)", "Große Siedlung (mehrere Türme)", "Sehr große Siedlung"][c]], ["piece", ivN("acnt", n)]]);
 }
 function shipTxt(hit) {
   if (hit.st !== 121 || !hit.flag) return "";
   const dz = (hit.flag & 511) - 256, dx = ((hit.flag >> 9) & 511) - 256, by = hit.y + ((hit.flag >> 18) & 63) * 2 - 8;
-  return `<br><span class="d">Nahe dem Endschiff: X ${hit.x + dx}, Y etwa ${by}~${by + 23}, Z ${hit.z + dz}</span><br><span class="d">Die Elytren hängen in einem Rahmen an der Wand des Schatzraums hinten im Schiff. Die Höhe ist ungefähr und kann um 1–3 Blöcke abweichen.</span>`;
+  return `${inf([["ship", `X ${hit.x + dx}, Y etwa ${by}~${by + 23}, Z ${hit.z + dz}`]])}<br><span class="d">Die Elytren hängen in einem Rahmen an der Wand des Schatzraums hinten im Schiff. Die Höhe ist ungefähr und kann um 1–3 Blöcke abweichen.</span>`;
 }
 /* ---------- 즐겨찾기·이동·차원문 연결 ---------- */
 const DIMN = { 0: "Oberwelt", "-1": "Nether", 1: "Das Ende" };
@@ -3259,8 +3269,8 @@ function goTo(x, z, d, name, bmi) {   // bmi: 저장한 곳 번호 → 이름 �
   if (!v3.on) { const v = viewRect(); if (bmi !== undefined) openMemoPop(bmi, v.W / 2, v.H / 2); else openPointPop(x, z, v.W / 2, v.H / 2, name); }   // 이동한 곳(지도 가운데)의 좌표 창
 }
 function linkTxt(x, z) {   // 오버월드 ↔ 네더 같은 자리 (차원문 연결 기준)
-  if (mapState.dim === 0) return `<br><span class="d">Im Nether: X ${Math.floor(x / 8)}, Z ${Math.floor(z / 8)}</span>`;
-  if (mapState.dim === -1) return `<br><span class="d">In der Oberwelt: X ${x * 8}, Z ${z * 8}</span>`;
+  if (mapState.dim === 0) return inf([["nether", `X ${Math.floor(x / 8)}, Z ${Math.floor(z / 8)}`]]);
+  if (mapState.dim === -1) return inf([["over", `X ${x * 8}, Z ${z * 8}`]]);
   return "";
 }
 function renderBm() {
@@ -3507,8 +3517,9 @@ function openPointPop(wx, wz, px, py, name) {
 }
 /* 정확도 배지와 "실제 월드와 일치했어요" 같은 설명은 제목줄 ? 뒤로: 누르거나(PC는 마우스를 올리면) 창 크기는 그대로 두고 내용만 설명으로 바꿔 보여 줌 */
 function foldNotes(pop) {
+  infoTidy(pop);
   const co = pop.querySelector(".co"); if (!co) return;
-  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.classList.contains("keep") && !el.closest(".coord") && (el.classList.contains("conf") || el.classList.contains("probn") || el.textContent.trim().length > 24));
+  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.classList.contains("keep") && !el.closest(".coord"));
   if (!els.length) return;
   const box = document.createElement("div"); box.className = "pnotes"; box.hidden = true;
   for (const el of els) {
@@ -4985,7 +4996,7 @@ function bedRpTxt(hit) {
   if (hit.st !== 11 || !can("etc", "srPortal") || !hoverEx || mapState.dim !== 0) return "";
   bedOP(hoverEx, mapState.lo, mapState.hi, hit.x, hit.z);
   const o = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 20), need = o[11];
-  return `<br><b>Rahmen: ${rpNeedTxt({ need, cry: o[12] })}</b>${need < 99 && !o[15] ? '<br><span class="d">Dies ist ein Schätzwert: Er kann sich ändern, je nachdem, ob der Boden am Portal aus Stein oder Erde ist</span>' : ""}`;
+  return `${inf([["frame", rpNeedTxt({ need, cry: o[12] })]])}${need < 99 && !o[15] ? '<br><span class="d">Dies ist ein Schätzwert: Er kann sich ändern, je nachdem, ob der Boden am Portal aus Stein oder Erde ist</span>' : ""}`;
 }
 function rpTxt(hit) {
   if (ED) return bedRpTxt(hit);
@@ -4993,7 +5004,7 @@ function rpTxt(hit) {
   mainEx.set_seed(mapState.lo, mapState.hi, MCV); const r = rpInfo(mainEx, hit.x, hit.z); if (!r) return "";
   const t = rpNeedTxt(r);
   const rk = r.risk && r.need < 99 ? `<br><span class="d">Wenn Netherrack nachrutscht, können bis zu ${r.risk} weitere Obsidian verloren gehen</span>` : "";
-  return `<br><span class="d">Portal Y ${r.y} · ${RP_VP[r.vp]}</span><br><b>Rahmen: ${t}</b>${rk}`;
+  return inf([r.vp && ["place", `<b>${RP_VP[r.vp]}</b>`], ["frame", t]]) + rk;
 }
 function edNote(st, hit) {
   if (st === 12 || (st === 11 && lootOK(11))) return "";   // 설명은 subTxt에 있음
@@ -5018,7 +5029,7 @@ function edNote(st, hit) {
   if (st === 27) return '<br><span class="d">Festungen in Bedrock: 3 unter Dörfern + einige je 3200-Block-Zelle. 105 von 106 der Chunkbase-Liste stimmten, und 1 in einer echten Welt.</span>';
   if (st === 101) return '<br><span class="d">Silberfischspawner im Portalraum in Bedrock (1 in einer echten Welt stimmte in Lage und Höhe)</span>';
   if (st === 102) return '<br><span class="d">Lohenspawner in Bedrock (alle 40 einer echten Welt stimmten in Lage und Höhe)</span>';
-  if (st === 100) return (hit && hit.flag > 1 ? `<br><b>Einer von ${hit.flag} Kandidaten im selben Gang</b><span class="d"> (meist ein Spawner pro Gang, abhängig von der Reihenfolge, in der Chunks erzeugt werden)</span>` : '') + '<br><span class="d">Höhlenspinnenspawner in Bedrock: 95 % der echten Spawner liegen höchstens 2 Blöcke von der Markierung entfernt (Höhe exakt).</span>';
+  if (st === 100) return (hit && hit.flag > 1 ? inf([["place", `<b>Einer von ${hit.flag} Kandidaten im selben Gang</b>`]]) + `<br><span class="d">meist ein Spawner pro Gang, abhängig von der Reihenfolge, in der Chunks erzeugt werden</span>` : '') + '<br><span class="d">Höhlenspinnenspawner in Bedrock: 95 % der echten Spawner liegen höchstens 2 Blöcke von der Markierung entfernt (Höhe exakt).</span>';
   if (st === 22) return '<br><span class="conf sure">Fast sicher</span><br><span class="d">Kleine äußere Portale in Bedrock: bis hin zum Wachstum der Chorus-Pflanzen berechnet; alle 16 Portale eines echten Ends stimmten in Lage und Höhe (16 von 19 berechneten sind echt).</span>';
   return '<br><span class="d">Mit einer echten Bedrock-Welt bestätigt.</span>';
 }
@@ -5203,8 +5214,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.48.0";
+const SITE_VER = "1.49.0";
 const CHANGELOG = [
+  ["1.49.0", "2026-12-28", ["Angaben zu Strukturen als Tabelle geordnet (Art, Größe, Anzahl der Truhen usw.)", "Höhleneingänge zeigen Art, Größe von Eingang und Höhlenraum und ob sie überflutet sind in eigenen Zeilen", "Genauigkeit und Hinweise stehen jetzt gesammelt hinter dem ?", "Höhe und Truhenposition von Portalruinen in Sümpfen der Oberwelt von Bedrock korrigiert (richtige Höhen unter 1.094 in 8 Welten: 1.045 → 1.063)", "Genauigkeitswerte in der Beschreibung der Portalruinen in Bedrock durch neue Messwerte ersetzt", "Verliese, Höhlen, verlassene Lager und Dorftruhen in Java 26.3 jetzt so genau wie in 26.4, dazu die Wahrscheinlichkeit, mit der Verliese und Höhlenspinnen-Spawner wirklich da sind", "Manchmal falscher Inhalt der Fässer an Kreuzungen der Prüfungskammern in Java 26.3 und 26.4 korrigiert"]],
   ["1.48.0", "2026-12-28", ["Für Verliese und Höhlenspinnen-Spawner in Java 26.4 steht jetzt da, wie wahrscheinlich sie dort wirklich zu finden sind", "Bei Spinnengängen, in denen die Spawner-Stelle von der Chunk-Reihenfolge abhängt, stehen alle möglichen Koordinaten mit ihrem Anteil da", "Für Verliestruhen und Güterloren in Java 26.4 wird angezeigt, wie wahrscheinlich sie wirklich da sind, und bei wechselnder Stelle oder wechselndem Inhalt der Anteil jeder Möglichkeit", "Fehler behoben, durch den in Bedrock Höhlen nahe der Oberfläche fehlten (unter Ozeanen, Flüssen und Sümpfen werden mehr Höhlen angezeigt)", "Verliese in Bedrock genauer (1.065 von 1.097 in 8 Welten gezeigten, 97%, gibt es wirklich)", "Fehler behoben, durch den im Tiefen Dunkel von Bedrock Minen angezeigt wurden, die es nicht gibt", "Verbundene Positionen der Drachen-Transitportale in Bedrock korrigiert (1.003 von 1.024 auf einem Server erzeugten stimmen)", "Form der kleinen Inseln im Ende von Bedrock korrigiert", "Netherfossilien in Bedrock genauer (1.150 von 1.169 gezeigten, 98%, gibt es wirklich)", "Verbessert, wann Truhen von Portalruinen im Nether von Bedrock als möglicherweise falsch markiert werden", "Genauigkeit der Höhlenspinnen-Spawner, Lorentruhen in Minen und Verliestruhen in Java mit wechselnder Reihenfolge der Chunk-Erzeugung neu gemessen und in die Genauigkeitsübersicht übernommen"]],
   ["1.47.9", "2026-12-28", ["Eisenfarm-Studie um Zusammenfassung, Effizienztabelle, Autor, Datum und Bildbeschreibungen ergänzt", "Abweichende Effizienzangaben zur 4-Kern-Farm mit Überschneidung in der Eisenfarm-Studie korrigiert (etwa 35 %)", "Über-Seite um Angaben zum Macher und zur Prüfung ergänzt"]],
   ["1.47.8", "2026-12-28", ["Eigenes Symbol für Minen in den Tafelbergen hinzugefügt, beim Auswählen wird die Art angezeigt (Java ab 1.10, Bedrock)", "Bei Portalruinen in Bedrock wird jetzt direkt angezeigt, wenn sie unter der Erde oder am Meeresboden liegen", "Bodenhöhe in der Geländeansicht in die Genauigkeitsübersicht aufgenommen (Java 26.4.1)"]],

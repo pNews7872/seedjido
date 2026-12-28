@@ -661,7 +661,7 @@ function bedDch(E, x, z) { if (GEO_J) bedBeard(E, (x - 8) >> 8 << 8, (z - 8) >> 
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + " " + r.status); return r.json(); });
 function keepOK(box, key, make) { if (!box[key]) { const p = box[key] = make(); p.catch(() => { if (box[key] === p) delete box[key]; }); } return box[key]; }
 const geoFiles = () => ED && verIn({ b: "26.71~" }) && jigFile(25) && jigFile(13) ? Promise.all([jigFile(25), jigFile(13), jigFile(5), "inside_bedrock"].map(q => getJSON("../jigsaw/" + q + ".json"))).then(([tc, ac, vl, is]) => ({ tc, ac, vl, is })).catch(() => undefined)
-  : !ED && verIn({ j: "26.4~" }) && typeof AC_DATA !== "undefined" ? Promise.all([jigFile(25), jigFile(5), "java_land_26_4"].map(q => getJSON("../jigsaw/" + q + ".json"))).then(([tc, vl, land]) => ({ tc, vl, land, ac: AC_DATA })).catch(() => undefined) : Promise.resolve(null);
+  : !ED && verIn({ j: "26.3~" }) && typeof AC_DATA !== "undefined" ? Promise.all([jigFile(25), jigFile(5), "java_land_26_4"].map(q => getJSON("../jigsaw/" + q + ".json"))).then(([tc, vl, land]) => ({ tc, vl, land, ac: AC_DATA })).catch(() => undefined) : Promise.resolve(null);
 let geoP = null, geoV = -1;
 function geoLoad() { const v = VER.id; if (geoV !== v || !geoP) { geoV = v; const p = geoP = geoFiles(); p.then(g => { if (g === undefined && geoP === p) geoP = null; }); } return geoP.then(g => { if (VER.id === v) GEO_J = g; return g && { tc: g.tc, ac: g.ac, vl: g.vl, land: g.land, is: g.is }; }); }   // 일꾼에게는 자료만 보냄 (조립 함수는 못 보냄)
 const geoSend = w => { const v = VER.id; return geoLoad().then(g => { if (VER.id === v) w.postMessage({ type: "geo", ed: ED, g }); }); };   // 일꾼에게 조각 자료 (정동을 계산하기 전에 이것부터 기다림)
@@ -3115,8 +3115,9 @@ function entrTxt(hit) {
   const dep = hit.flag & 255, n = (hit.flag >> 8) & 4095, kind = (hit.flag >> 20) & 7;
   const found = [];
   if (hoverEx) for (let y = hit.y - 8; y >= -60; y -= 4) { const b = hoverEx.biome_at(hit.x, hit.z, y); if (UNDER[b] && !found.some(f => f.b === b)) found.push({ b, y }); }
-  const under = found.length ? found.map(f => `${UNDER[f.b]}(Y ${f.y}付近から)`).join(", ") : "普通の洞窟";
-  return `<br><span class="d">${["小さな", "中くらいの", "大きな"][caveTier(hit.flag)]}入口${caveCalc(hit.flag) ? " · " + CAV_SIZE[Math.min(2, (hit.flag >> 23) & 3)] : ""} · ${CAVE_KIND[kind]}</span><br>${caveCalc(hit.flag) ? `<span class="d">${CAV_WATER[((hit.flag >> 25) & 1) * 2 + ((hit.flag >> 26) & 1)]}</span><br>` : ""}<span class="d">深さ  ${dep}ブロック以上 · 広さ約${n * 16}ブロック²</span><br><span class="d">この下: ${under}</span><br><button type="button" class="cv" data-y="${hit.y - dep}">この深さの断面を見る</button>`;
+  const f = hit.flag, cc = caveCalc(f), z = i => IV.sz[i];
+  return inf([["kind", CAVE_KIND[kind]], ["ent", `${z(caveTier(f))} (${n * 16}ブロック²) · ${cc ? (f >> 25) & 1 ? IV.wet : IV.dry : ""}`.replace(/ · $/, "")], cc && ["cav", `${z(Math.min(2, (f >> 23) & 3))} · ${(f >> 26) & 1 ? IV.cw : IV.dry}`],
+    ["depth", ivN("more", dep)], found.length && ["below", found.map(f => ivN("dn", UNDER[f.b]).replace("#", f.y)).join("<br>")]]) + `<button type="button" class="cv" data-y="${hit.y - dep}">この深さの断面を見る</button>`;
 }
 const MOB_NAME = ["スケルトン", "ゾンビ", "ゾンビ", "クモ"];
 const MOB_ICON = { zombie: "201_1", husk: "201_1", drowned: "201_1", skeleton: "201_0", stray: "201_0", spider: "201_3", cave_spider: 100, silverfish: 101, blaze: 102 };
@@ -3136,16 +3137,26 @@ function campType(x, z) {
   if (t === undefined) { if (!hoverEx) return -1; hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); t = ED ? hoverEx.bed_camp(x, z) : hoverEx.java_camp(x, z); if (campTypes.size > 2000) campTypes.clear(); campTypes.set(k, t); }
   return t;
 }
+/* 구조물 정보 표: [항목, 값]. 값이 없으면 그 줄은 뺌. 여러 곳에서 만든 표는 infoTidy가 하나로 합치고, 같은 항목은 나중 것이 이김 */
+const IL = {"kind": "種類", "ent": "入口", "cav": "空洞", "depth": "深さ", "below": "下", "size": "大きさ", "state": "状態", "base": "地下室", "shape": "形", "place": "場所", "chest": "チェスト", "wood": "木", "piece": "パーツ", "ship": "エンドシップ", "frame": "点火", "ghast": "乾燥したガスト", "len": "長さ", "hgt": "高さ", "ends": "両端", "ore": "鉱石", "mob": "モブ", "hole": "壁の穴", "top": "てっぺん", "rad": "半径", "cage": "鉄格子", "order": "順番", "to": "行き先", "from": "出発", "ep": "エンドポータル", "nether": "ネザー", "over": "オーバーワールド"};
+const IV = {"unk": "不明", "sz": ["小", "中", "大"], "wet": "水没", "dry": "水なし", "cw": "水あり", "more": "@ブロック以上", "abt": "約@ブロック", "yes": "あり", "no": "なし", "bad": "荒野 (ダークオーク)", "norm": "通常 (オーク)", "dn": "@ (Y #あたりから)", "cnt": "@個", "acnt": "約@個", "dia": "ダイヤモンド鉱石 (深い場所)", "coal": "石炭鉱石", "cy": "あり (弓では当たらない)", "nth": "@回目の討伐", "gate": "中央の島の@番ゲートウェイ", "num": "@番の形", "blk": "@ブロック"};
+const ivN = (k, n) => IV[k].replace("@", n);
+const inf = rows => `<dl class="inf">${rows.filter(r => r && r[1]).map(([k, v]) => `<dt data-k="${k}">${IL[k]}</dt><dd>${v}</dd>`).join("")}</dl>`;
+function infoTidy(pop) {
+  const co = pop.querySelector(".co"), all = co ? [...co.querySelectorAll("dl.inf")] : []; if (!all.length) return;
+  const M = new Map(); for (const d of all) for (const t of d.querySelectorAll("dt")) M.set(t.dataset.k, [t, t.nextElementSibling]);
+  const one = document.createElement("dl"); one.className = "inf"; for (const k of ["nether", "over"]) if (M.has(k)) { const v = M.get(k); M.delete(k); M.set(k, v); }   // 다른 차원 좌표는 맨 아래
+  for (const [t, v] of M.values()) one.append(t, v); for (const d of all) d.remove();
+  (co.querySelector(".ynote") || [...co.querySelectorAll(".cobox")].find(e => !e.closest(".shroom"))).after(one);
+}
 function subTxt(hit) {
-  if (hit.st === 26) { const t = campType(hit.x, hit.z), b = t >= 0 && BIOMES.find(v => v.en === BED_CAMP[t]), n = b && b.name; return n ? `<br><span class="d keep">${n}のキャンプ</span>` : ""; }
-  if (hit.st === 5) return `<br><span class="d keep">${VILLAGE_KO[hit.flag & 7] || "?"}の村${hit.flag & 8 ? " · <b>廃村</b>" : ""}</span>${hit.flag & 8 ? '<span class="d"> (村人の代わりに村人ゾンビ)</span>' : ""}`;   // 종류는 ? 뒤로 숨기지 않음
-  if (hit.st === 15) return hit.flag & 1 && can("kind", 15) ? `<br><span class="d keep">荒野の廃坑（ダークオーク）· 地上に露出していることがあります</span>` : "";
-  if (hit.st === 6) return `<br><span class="d keep">${hit.flag & 1 ? "暖かい海（砂岩）" : "冷たい海（石レンガ）"} · ${hit.flag & 4 ? "大きさは不明" : hit.flag & 2 ? "大きい遺跡" : "小さい遺跡"}</span>`;
-  if (hit.st === 4) return `<br><span class="d">${hit.flag & 1 ? "<b>地下室あり</b> · 醸造台、チェスト(金のリンゴ)、閉じ込められた村人ゾンビと村人" : "地下室なし"}</span>`;
-  if (hit.st === 7) { const n = hit.flag & 31; const chests = n > 19 ? "" : "チェスト " + [3, 3, 2, 2, 3, 1, 2, 3, 1, 2][n % 10] + "個";
-    const WP = ["オークとトウヒ", "ジャングルとトウヒ", "ダークオークとジャングル", "ダークオークとトウヒ", "トウヒとオーク", "トウヒとジャングル", "トウヒとダークオーク", "オークとシラカバ", "トウヒとアカシア"];
-    const wood = ED && hit.flag >= 256 && !(hit.flag & 32) ? " · 木材:" + WP[(hit.flag >> 8) & 15] : "";
-    return `<br><span class="d">${SHIP_KO(n)}${hit.flag & 32 ? " · 浜辺に乗り上げた船" : ""}${ED ? (chests ? " · チェストの場所 " + chests.replace("チェスト ", "") + "(補給チェストと宝のチェストは半分だけ残ります)" : "") : (chests ? " · " + chests : "")}${wood}</span>`; }
+  if (hit.st === 26) { const t = campType(hit.x, hit.z), b = t >= 0 && BIOMES.find(v => v.en === BED_CAMP[t]), n = b && b.name; return n ? inf([["kind", `${n}のキャンプ`]]) : ""; }
+  if (hit.st === 5) return inf([["kind", `${VILLAGE_KO[hit.flag & 7] || "?"}の村`], hit.flag & 8 && ["state", "<b>廃村</b> (村人の代わりに村人ゾンビ)"]]);   // 종류는 ? 뒤로 숨기지 않음
+  if (hit.st === 15) return can("kind", 15) ? inf([["kind", hit.flag & 1 ? IV.bad : IV.norm]]) + (hit.flag & 1 ? `<br><span class="d">地上に露出していることがあります</span>` : "") : "";
+  if (hit.st === 6) return inf([["kind", hit.flag & 1 ? "暖かい海（砂岩）" : "冷たい海（石レンガ）"], ["size", hit.flag & 4 ? IV.unk : IV.sz[hit.flag & 2]]]);
+  if (hit.st === 4) return inf([["base", hit.flag & 1 ? IV.yes : IV.no]]) + (hit.flag & 1 ? `<br><span class="d">醸造台、チェスト(金のリンゴ)、閉じ込められた村人ゾンビと村人</span>` : "");
+  if (hit.st === 7) { const n = hit.flag & 31, WP = ["オークとトウヒ", "ジャングルとトウヒ", "ダークオークとジャングル", "ダークオークとトウヒ", "トウヒとオーク", "トウヒとジャングル", "トウヒとダークオーク", "オークとシラカバ", "トウヒとアカシア"];
+    return inf([["shape", SHIP_KO(n)], hit.flag & 32 && ["place", "浜辺に乗り上げた船"], n < 20 && ["chest", ivN("cnt", [3, 3, 2, 2, 3, 1, 2, 3, 1, 2][n % 10])], ED && hit.flag >= 256 && !(hit.flag & 32) && ["wood", WP[(hit.flag >> 8) & 15]]]) + (ED && n < 20 ? `<br><span class="d">補給チェストと宝のチェストは半分だけ残ります</span>` : ""); }
   return "";
 }
 // 자바·베드락 공용 정보 글: 판마다 다른 건 (1) 그 정보가 그 판에서 계산되는지(flagOK) (2) 정확도 설명(자바는 J(...), 베드락은 edNote)뿐
@@ -3157,7 +3168,7 @@ function portalTxt(hit) {
   if (hit.st !== 101 || !(hit.flag & 1024)) return "";
   const px = hit.x + (hit.flag & 31) - 16, pz = hit.z + ((hit.flag >> 5) & 31) - 16;
   const py = hit.y > -30000 ? `, Y ${hit.y}` : "";
-  return `<br>エンドポータルの中心: <b>X ${px}${py}, Z ${pz}</b><br><span class="d">ポータルの枠はスポナーと同じ高さです。 ${ED ? "統合版の実際のワールドの要塞2か所と完全に一致しました。" : "スポナーとポータルの座標と高さが実際のワールドと完全に一致しました(要塞3か所)。"}</span>`;
+  return `${inf([["ep", `X ${px}${py}, Z ${pz}`]])}<br><span class="d">ポータルの枠はスポナーと同じ高さです。 ${ED ? "統合版の実際のワールドの要塞2か所と完全に一致しました。" : "スポナーとポータルの座標と高さが実際のワールドと完全に一致しました(要塞3か所)。"}</span>`;
 }
 /* 자바 지하 요새: 차원문 방 좌표 = 차원문 가운데 → 몬스터 생성기 (좀벌레) → 계단을 잇는 줄에서 맨 아래 계단 2칸 뒤 (방 바닥, 밑에 용암 없음).
    차원문 방 안 좌표로 몬스터 생성기 (5,6), 차원문 가운데 (5,10), 계단 z 4~6 → 이 점은 (5,2) = 몬스터 생성기를 기준으로 차원문 가운데를 뒤집은 자리 */
@@ -3175,29 +3186,28 @@ function featTxt(hit) {
     if (k === 4) return `<br><span class="d keep">黒曜石の柱10本、出口ポータル、黒曜石の足場がある場所です。地図を拡大すると1つずつ表示されます。</span>`;
     if (k === 2) return `<br><span class="d">ドラゴンを倒すと開く出口ポータルです。岩盤のお椀の形になり、中央の柱の上にドラゴンの卵が乗ります。</span><br><span class="d">高さは中央の地表をもとにしたおおよその値です。</span>`;
     if (k === 3) return `<br><span class="d">初めてエンドに入ったときに立つ5×5の黒曜石の足場です(Y 48、どのシードでも同じ場所)。入るたびに上の空間が片付けられます。</span>`;
-    return `<br><span class="d">黒曜石の柱 · 頂上 Y  ${hit.y} · 半径 ${hit.flag >> 4}${hit.flag & 1 ? " · 頂上のクリスタルは檻の中(弓では当たりません)" : ""}</span><br><span class="d">頂上にエンドクリスタルがあります。</span>${J(`<br><span class="conf sure">ほぼ確実</span><br><span class="d">10本すべてが高さと檻まで実際のエンドと一致しました。</span>`)}`;
+    return `${inf([["top", `Y ${hit.y}`], ["rad", ivN("blk", hit.flag >> 4)], ["cage", hit.flag & 1 ? IV.cy : IV.no]])}<br><span class="d">頂上にエンドクリスタルがあります。</span>${J(`<br><span class="conf sure">ほぼ確実</span><br><span class="d">10本すべてが高さと檻まで実際のエンドと一致しました。</span>`)}`;
   }
-  if (hit.st === 208 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `<br><span class="d">ドラゴン討伐 ${hit.flag + 1}回目に出るゲートウェイ。高さは常にY 75です。</span><br><span class="d">入ると外側の島の近く ${g[2]}, ${g[4] > -9999 ? g[4] : '?'}, ${g[3]}  に出ます(そこに帰りのゲートウェイができます)。</span>`; }
-  if (hit.st === 209 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `<br><span class="d">中央の島のゲートウェイ ${hit.flag + 1} (${g[0]}, 75, ${g[1]})から入るとここに出ます。</span><br><span class="d">${g[4] > -9999 ? '帰りのゲートウェイはこの近くで一番高い地面の10ブロック上にできます。' : 'ここから16ブロック以内に地面がないため、入るとゲームが小さな島を作ってゲートウェイを置きます(高さは未計算)。'}</span>`; }
+  if (hit.st === 208 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `${inf([["order", ivN("nth", hit.flag + 1)], ["to", `${g[2]}, ${g[4] > -9999 ? g[4] : "?"}, ${g[3]}`]])}<br><span class="d">ドラゴン討伐 ${hit.flag + 1}回目に出るゲートウェイ。高さは常にY 75です。</span><br><span class="d">入ると外側の島の近く ${g[2]}, ${g[4] > -9999 ? g[4] : '?'}, ${g[3]}  に出ます(そこに帰りのゲートウェイができます)。</span>`; }
+  if (hit.st === 209 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `${inf([["from", `${ivN("gate", hit.flag + 1)} (${g[0]}, 75, ${g[1]})`]])}<br><span class="d">中央の島のゲートウェイ ${hit.flag + 1} (${g[0]}, 75, ${g[1]})から入るとここに出ます。</span><br><span class="d">${g[4] > -9999 ? '帰りのゲートウェイはこの近くで一番高い地面の10ブロック上にできます。' : 'ここから16ブロック以内に地面がないため、入るとゲームが小さな島を作ってゲートウェイを置きます(高さは未計算)。'}</span>`; }
   if (hit.st === 11 || hit.st === 12) {
     const f = hit.flag, env = ["中", "砂漠", "ジャングル", "沼地", "山", "海洋", "ネザー"][f & 15];
     const kind = (f & 32) ? `巨大ポータル(形 ${f >> 8})` : `普通サイズ(形 ${f >> 8})`;
     const where = (f & 16) ? ((f & 15) === 4 ? "山の中" : "地中に埋まっている") : (f & 15) === 5 ? "海底" : (f & 15) === 6 ? "ネザー" : "地表";
-    const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">ほぼ確実</span><br><span class="d">統合版ネザーの荒廃したポータル：26.71のワールドの1,080か所中、位置は1,079か所、高さは1,075か所が一致しました。チェストの中身は「違うかもしれません」の表示がないもので752個中738個、表示があるもので327個中299個が一致しました。周りの地面がでこぼこした場所に表示します。</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">ほぼ確実</span><br><span class="d">統合版オーバーワールドの荒廃したポータル：26.71のワールドの1,078か所中、位置は1,077か所、高さは1,041か所が一致しました。チェストの中身は「違うかもしれません」の表示がないもので789個中780個、表示があるもので288個中256個が一致しました。周りの地面がでこぼこした場所に表示します。</span>` : ED ? `<br><span class="d">Bedrock:実際のワールドの荒廃したポータル4個で大きさと埋まり方が一致しました。形の番号はネザーにあるポータルだけ確認しました。</span>` : verIn("26.3~") ? `<br><span class="conf sure">ほぼ確実</span><br><span class="d">実際のワールドの荒廃したポータル98個で大きさ・形・種類・埋まり方が一致しました。</span>`
+    const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">ほぼ確実</span><br><span class="d">統合版ネザーの荒廃したポータル：26.71のワールドの1,080か所中、位置は1,079か所、高さは1,075か所が一致しました。チェストの中身は「違うかもしれません」の表示がないもので1,499個中1,479個、表示があるもので544個中495個が一致しました。隣のチャンクが先に生成されると変わる可能性がある場所に表示します。</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">ほぼ確実</span><br><span class="d">統合版オーバーワールドの荒廃したポータル：26.71のワールドの1,094か所中、位置はすべて、高さは1,063か所が一致しました。チェストの中身は「違うかもしれません」の表示がないもので816個中806個、表示があるもので278個中264個が一致しました。周りの地面がでこぼこした場所に表示します。</span>` : ED ? `<br><span class="d">Bedrock:実際のワールドの荒廃したポータル4個で大きさと埋まり方が一致しました。形の番号はネザーにあるポータルだけ確認しました。</span>` : verIn("26.3~") ? `<br><span class="conf sure">ほぼ確実</span><br><span class="d">実際のワールドの荒廃したポータル98個で大きさ・形・種類・埋まり方が一致しました。</span>`
       : MCV === 19 ? `<br><span class="conf sure">ほぼ確実</span><br><span class="d">実際の1.16.1ワールドの荒廃したポータル8個で形・向き・高さが一致しました。</span>` : "";
-    const odd = ED && hit.st === 11 && ((f & 16) || (f & 15) === 5) ? `<br><b>${where}</b>` : "";   // 보통은 땅 위라서, 땅속이나 바다 밑일 때만 ? 밖에 표시
-    return `${odd}<br><span class="d">${kind} · ${env} · ${where}</span>${conf}`;
+    return inf([["shape", kind], ["kind", `${env}`], ((f & 16) || (f & 15) === 5) && ["place", `<b>${where}</b>`]]) + conf;   // 위치는 보통과 다를 때만 (땅속, 산속, 바다 밑)
   }
   if (hit.st === 20) return hit.flag & 1
-    ? `<br><span class="d">乾燥したガスト: ${hit.x + ((hit.flag >> 4) & 15)}, ${hit.y}, ${hit.z + ((hit.flag >> 8) & 15)}</span><br><span class="conf sure">ほぼ確実</span><br><span class="d">実際のネザーと比べ、乾燥したガスト778個すべてを正しい場所で見つけ、誤りは5個でした。水に入れるとガストの子どもになります。</span>`
-    : `<br><span class="d">乾燥したガストなし</span>`;
+    ? `${inf([["ghast", `${hit.x + ((hit.flag >> 4) & 15)}, ${hit.y}, ${hit.z + ((hit.flag >> 8) & 15)}`]])}<br><span class="conf sure">ほぼ確実</span><br><span class="d">実際のネザーと比べ、乾燥したガスト778個すべてを正しい場所で見つけ、誤りは5個でした。水に入れるとガストの子どもになります。</span>`
+    : inf([["ghast", IV.no]]);
   if (hit.st === 204) {
     const len = (hit.flag >> 4) & 4095, hi = ((hit.flag >> 16) & 0xffff) - 64, p = hit.path || [];
-    const ends = p.length ? `<br><span class="d">片方の端 ${p[0][0]}, ${p[0][2]} · もう片方の端 ${p[5][0]}, ${p[5][2]}</span>` : "";
-    return `<br><span class="d">長さ約 ${len}ブロック · 高さ Y ${hit.y} ~ ${hi}</span>${ends}${J(`<br><span class="conf sure">ほぼ確実</span><br><span class="d">実際のワールドファイルと比べ、予測した経路の点820個中818個が実際に掘られていました。</span>`)}<br><span class="d">海の下や帯水層では水や溶岩で満ちていることがあります。</span>`;
+    const ends = p.length ? `${p[0][0]}, ${p[0][2]}<br>${p[5][0]}, ${p[5][2]}` : "";
+    return `${inf([["len", ivN("abt", len)], ["hgt", `Y ${hit.y} ~ ${hi}`], ["ends", ends]])}${J(`<br><span class="conf sure">ほぼ確実</span><br><span class="d">実際のワールドファイルと比べ、予測した経路の点820個中818個が実際に掘られていました。</span>`)}<br><span class="d">海の下や帯水層では水や溶岩で満ちていることがあります。</span>`;
   }
-  if (hit.st === 19) return `<br><span class="d">種類: ${["居住区", "ホグリンの厩舎", "宝物庫(中央に溶岩とチェスト)", "橋"][hit.flag & 3]}</span>`;
-  if (hit.st === 213) return `<br><span class="d">${["背骨", "背骨", "背骨", "背骨", "頭骨", "頭骨", "頭骨", "頭骨"][hit.flag & 7]}の化石 ${(hit.flag & 7) % 4 + 1} · ${hit.flag & 8 ? "深い化石:石炭の代わりに <b>ダイヤモンド鉱石</b>があります" : "石炭鉱石が付いていることがあります"}</span><br><span class="d">地下15〜24ブロックに埋まっています。洞窟や水と重なりすぎると生成されません。</span>`;
+  if (hit.st === 19) return inf([["kind", ["居住区", "ホグリンの厩舎", "宝物庫(中央に溶岩とチェスト)", "橋"][hit.flag & 3]]]);
+  if (hit.st === 213) return `${inf([["shape", `${["背骨", "背骨", "背骨", "背骨", "頭骨", "頭骨", "頭骨", "頭骨"][hit.flag & 7]} · ${ivN("num", (hit.flag & 7) % 4 + 1)}`], ["ore", hit.flag & 8 ? IV.dia : IV.coal]])}<br><span class="d">地下15〜24ブロックに埋まっています。洞窟や水と重なりすぎると生成されません。</span>`;
   if (hit.st === 100 && probOK(100)) return '<br><span class="d probn"></span>';
   if (hit.st === 16) return '<br><span class="d">井戸の怪しげな砂をブラシで掘ると考古学のアイテムが出ます。</span>';
   if (hit.st === 210) {
@@ -3207,7 +3217,7 @@ function featTxt(hit) {
   if (hit.st === 211 || hit.st === 212) return `<br><span class="d">溶岩源 ${hit.flag}ブロック${hit.st === 211 ? " · 空が見える" : " · 地下"}</span><br><span class="conf sure">確定(ワールドファイル)</span>`;
   if (hit.st === 201) {
     const mob = (hit.flag >> 4) & 3, open = (hit.flag >> 8) & 15;
-    return `<br><span class="d">モンスタースポナー（${MOB_NAME[mob]}）（推定） · 壁の穴 ${open}個</span>${probOK(201) ? '<br><span class="d probn"></span>' : J(`<br><span class="conf likely">おそらく</span><br><span class="d">実際のワールドファイルと比べ、予測したダンジョンの約96%が実在し、実在するダンジョンの約96%を見つけました。モブの種類は26.4のワールドのダンジョン958個のうち953個で一致しました。</span>`)}`;
+    return `${inf([["mob", MOB_NAME[mob]], ["hole", ivN("cnt", open)]])}${probOK(201) ? '<br><span class="d probn"></span>' : J(`<br><span class="conf likely">おそらく</span><br><span class="d">実際のワールドファイルと比べ、予測したダンジョンの約96%が実在し、実在するダンジョンの約96%を見つけました。モブの種類は26.4のワールドのダンジョン958個のうち953個で一致しました。</span>`)}`;
   }
   if (hit.st === 202) return `<br><span class="d">地中に埋まった溶岩湖</span>${J(`<br><span class="conf sure">ほぼ確実</span><br><span class="d">実際のワールドファイルと約99%一致</span>`)}<br><span class="d">真下に掘らないでください。</span>`;
   if (hit.st === 203) return `<br><span class="d">地表に出た溶岩だまり</span>${J(`<br><span class="conf sure">ほぼ確実</span><br><span class="d">実際のワールドファイルと比べ、18個中18個が一致しました。</span>`)}`;
@@ -3240,12 +3250,12 @@ function drawEndCenter(v, b, iconPx) {
 function cityTxt(hit) {
   if (hit.st !== 21 && hit.st !== 121) return "";
   const c = (hit.flag >>> 24) & 3, n = (hit.flag >>> 26) * 4;
-  return `<br><span class="d">${["建物1つの小さな都市", "中くらいの都市(橋がいくつか)", "大きな都市(塔がいくつも)", "とても大きな都市"][c]} · 約${n}個</span>`;
+  return inf([["size", ["建物1つの小さな都市", "中くらいの都市(橋がいくつか)", "大きな都市(塔がいくつも)", "とても大きな都市"][c]], ["piece", ivN("acnt", n)]]);
 }
 function shipTxt(hit) {
   if (hit.st !== 121 || !hit.flag) return "";
   const dz = (hit.flag & 511) - 256, dx = ((hit.flag >> 9) & 511) - 256, by = hit.y + ((hit.flag >> 18) & 63) * 2 - 8;
-  return `<br><span class="d">エンドシップの近く:X ${hit.x + dx}、Y 約${by}~${by + 23}, Z ${hit.z + dz}</span><br><span class="d">エリトラは船の後ろの宝物庫の壁の額縁にかかっています。高さはおおよそで、1〜3ブロックずれることがあります。</span>`;
+  return `${inf([["ship", `X ${hit.x + dx}、Y 約${by}~${by + 23}, Z ${hit.z + dz}`]])}<br><span class="d">エリトラは船の後ろの宝物庫の壁の額縁にかかっています。高さはおおよそで、1〜3ブロックずれることがあります。</span>`;
 }
 /* ---------- 즐겨찾기·이동·차원문 연결 ---------- */
 const DIMN = { 0: "オーバーワールド", "-1": "ネザー", 1: "ジ・エンド" };
@@ -3259,8 +3269,8 @@ function goTo(x, z, d, name, bmi) {   // bmi: 저장한 곳 번호 → 이름 �
   if (!v3.on) { const v = viewRect(); if (bmi !== undefined) openMemoPop(bmi, v.W / 2, v.H / 2); else openPointPop(x, z, v.W / 2, v.H / 2, name); }   // 이동한 곳(지도 가운데)의 좌표 창
 }
 function linkTxt(x, z) {   // 오버월드 ↔ 네더 같은 자리 (차원문 연결 기준)
-  if (mapState.dim === 0) return `<br><span class="d">ネザーでは:X ${Math.floor(x / 8)}, Z ${Math.floor(z / 8)}</span>`;
-  if (mapState.dim === -1) return `<br><span class="d">オーバーワールドでは:X ${x * 8}, Z ${z * 8}</span>`;
+  if (mapState.dim === 0) return inf([["nether", `X ${Math.floor(x / 8)}, Z ${Math.floor(z / 8)}`]]);
+  if (mapState.dim === -1) return inf([["over", `X ${x * 8}, Z ${z * 8}`]]);
   return "";
 }
 function renderBm() {
@@ -3507,8 +3517,9 @@ function openPointPop(wx, wz, px, py, name) {
 }
 /* 정확도 배지와 "실제 월드와 일치했어요" 같은 설명은 제목줄 ? 뒤로: 누르거나(PC는 마우스를 올리면) 창 크기는 그대로 두고 내용만 설명으로 바꿔 보여 줌 */
 function foldNotes(pop) {
+  infoTidy(pop);
   const co = pop.querySelector(".co"); if (!co) return;
-  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.classList.contains("keep") && !el.closest(".coord") && (el.classList.contains("conf") || el.classList.contains("probn") || el.textContent.trim().length > 24));
+  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.classList.contains("keep") && !el.closest(".coord"));
   if (!els.length) return;
   const box = document.createElement("div"); box.className = "pnotes"; box.hidden = true;
   for (const el of els) {
@@ -4985,7 +4996,7 @@ function bedRpTxt(hit) {
   if (hit.st !== 11 || !can("etc", "srPortal") || !hoverEx || mapState.dim !== 0) return "";
   bedOP(hoverEx, mapState.lo, mapState.hi, hit.x, hit.z);
   const o = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 20), need = o[11];
-  return `<br><b>枠: ${rpNeedTxt({ need, cry: o[12] })}</b>${need < 99 && !o[15] ? '<br><span class="d">ポータルに接する地面が石か土かによって変わることがある、おおよその値です</span>' : ""}`;
+  return `${inf([["frame", rpNeedTxt({ need, cry: o[12] })]])}${need < 99 && !o[15] ? '<br><span class="d">ポータルに接する地面が石か土かによって変わることがある、おおよその値です</span>' : ""}`;
 }
 function rpTxt(hit) {
   if (ED) return bedRpTxt(hit);
@@ -4993,7 +5004,7 @@ function rpTxt(hit) {
   mainEx.set_seed(mapState.lo, mapState.hi, MCV); const r = rpInfo(mainEx, hit.x, hit.z); if (!r) return "";
   const t = rpNeedTxt(r);
   const rk = r.risk && r.need < 99 ? `<br><span class="d">ネザーラックが崩れると最大 ${r.risk}個の黒曜石がさらに失われることがあります</span>` : "";
-  return `<br><span class="d">ポータル Y ${r.y} · ${RP_VP[r.vp]}</span><br><b>枠: ${t}</b>${rk}`;
+  return inf([r.vp && ["place", `<b>${RP_VP[r.vp]}</b>`], ["frame", t]]) + rk;
 }
 function edNote(st, hit) {
   if (st === 12 || (st === 11 && lootOK(11))) return "";   // 설명은 subTxt에 있음
@@ -5018,7 +5029,7 @@ function edNote(st, hit) {
   if (st === 27) return '<br><span class="d">Bedrockの要塞:村の下に3つ + 3200ブロックの区画ごとにいくつか。Chunkbaseのリスト106個中105個、実際のワールドの1個が一致しました。</span>';
   if (st === 101) return '<br><span class="d">Bedrockのポータルの部屋のシルバーフィッシュのスポナー(実際のワールドの1個が位置と高さで一致)</span>';
   if (st === 102) return '<br><span class="d">Bedrockのブレイズスポナー(実際のワールドの40個すべてが位置と高さで一致)</span>';
-  if (st === 100) return (hit && hit.flag > 1 ? `<br><b>同じ通路の候補 ${hit.flag}個のうちの1つ</b><span class="d"> (ふつうは通路ごとにスポナー1つ。チャンクが生成される順番で決まります)</span>` : '') + '<br><span class="d">Bedrockの洞窟グモのスポナー:実在するスポナーの95%が印から2ブロック以内にあります(高さは正確)。</span>';
+  if (st === 100) return (hit && hit.flag > 1 ? inf([["place", `<b>同じ通路の候補 ${hit.flag}個のうちの1つ</b>`]]) + `<br><span class="d">ふつうは通路ごとにスポナー1つ。チャンクが生成される順番で決まります</span>` : '') + '<br><span class="d">Bedrockの洞窟グモのスポナー:実在するスポナーの95%が印から2ブロック以内にあります(高さは正確)。</span>';
   if (st === 22) return '<br><span class="conf sure">ほぼ確実</span><br><span class="d">Bedrockの外側の小さなゲートウェイ:コーラスプラントの成長まで計算し、実際のエンドのゲートウェイ16個すべてが位置と高さで一致しました(計算した19個中16個が実在)。</span>';
   return '<br><span class="d">実際のBedrockワールドで確認済みです。</span>';
 }
@@ -5203,8 +5214,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.48.0";
+const SITE_VER = "1.49.0";
 const CHANGELOG = [
+  ["1.49.0", "2026-12-28", ["構造物の説明を項目ごとの表に整理 (種類、大きさ、チェストの数など)", "洞窟の入口に種類、入口と空洞の大きさ、水没しているかを分けて表示", "精度と補足の説明は ? の中にまとめて表示", "統合版オーバーワールドの荒廃したポータルが沼地にある場合に、高さとチェストの位置がずれていた問題を修正 (ワールド8個の1,094か所のうち高さが一致したもの1,045→1,063)", "統合版の荒廃したポータルの説明にある精度の数値を、新しく測った値に変更", "Java版26.3のダンジョン、洞窟、廃キャンプ、村のチェストの精度を26.4と同じ水準に改善し、ダンジョンと洞窟グモのスポナーに実際にある確率を表示", "Java版26.3と26.4で、トライアルチャンバーの交差点の樽の中身が時々違っていた問題を修正"]],
   ["1.48.0", "2026-12-28", ["Java版26.4のダンジョンと洞窟グモのスポナーに、実際にある確率を場所ごとに表示", "チャンクの順番によってスポナーの場所が分かれるクモの通路では、候補ごとに座標と割合を表示", "Java版26.4のダンジョンのチェストと廃坑のチェスト付きトロッコに実際にある確率を表示し、場所や中身が分かれる場合は候補ごとに割合を表示", "統合版の洞窟の計算で、地表近くの洞窟が抜けていた問題を修正 (海、川、沼地の下の洞窟がより多く表示)", "統合版のダンジョンの精度を改善 (ワールド8個で表示した1,097個のうち1,065個、97%が実在)", "統合版のディープダークに、実際にはない廃坑が表示されていた問題を修正", "統合版のドラゴンのゲートウェイのつながる位置の計算を修正 (サーバーで作った1,024か所のうち1,003か所が一致)", "統合版のエンドの小さな島の形を修正", "統合版のネザーの化石の精度を改善 (表示した1,169か所のうち1,150か所、98%が実在)", "統合版のネザーにある荒廃したポータルのチェストに付く「違うかもしれません」の表示の基準を改善", "Java版の洞窟グモのスポナー、廃坑のトロッコのチェスト、ダンジョンのチェストの精度を、チャンクの生成順が変わる場合も含めて測り直し、精度の記録に反映"]],
   ["1.47.9", "2026-12-28", ["鉄トラップの研究に要約、効率の表、執筆者と日付、画像の説明を追加", "鉄トラップの研究で干渉のある4コアの効率が2か所で違っていた問題を修正（約35%）", "紹介ページに作っている人と検証方法を追加"]],
   ["1.47.8", "2026-12-28", ["荒野の廃坑を区別するアイコンを追加、選択すると荒野の廃坑と表示 (Java版1.10以降、統合版)", "統合版の荒廃したポータルが地中や海底にある場合、すぐ分かるように表示", "予測精度の記録に地形表示の地面の高さを追加 (Java版26.4.1)"]],

@@ -74,10 +74,11 @@ static uint8_t jpCol(int gx, int gz) {
     for (int y = -16; y < 64; y += 3) { int b = sampleColumnBiome(&G.bn, np, columnDepth(&G.bn, off, y)); v |= b == dripstone_caves ? 1 : b == ice_caves ? 2 : b == sulfur_caves ? 4 : 0; }
     C[h].x = gx; C[h].z = gz; C[h].s = G.seed; C[h].v = v; C[h].ok = 1; return v;
 }
-static int jpFrozen(int cx, int cz) { int v = 0; if (G.mc < MC_26_4) return 0; for (int a = 0; a <= 2; a++) for (int b = 0; b <= 2; b++) { int q = getBiomeAt(&G, 4, cx * 4 + a * 2, 63 >> 2, cz * 4 + b * 2); if (q == frozen_ocean || q == deep_frozen_ocean) v |= 1; else if (q == eroded_badlands) v |= 2; else if (q == swamp || q == mangrove_swamp) v |= 4; else if (q == badlands || q == wooded_badlands) v |= getBiomeAt(&G, 4, cx * 4 + a * 2, 100 >> 2, cz * 4 + b * 2) == eroded_badlands ? 2 : 0; } return v; }
+static int jpFrozen(int cx, int cz) { int v = 0; if (G.mc < MC_26_3) return 0; for (int a = 0; a <= 2; a++) for (int b = 0; b <= 2; b++) { int q = getBiomeAt(&G, 4, cx * 4 + a * 2, 63 >> 2, cz * 4 + b * 2); if (q == frozen_ocean || q == deep_frozen_ocean) v |= 1; else if (q == eroded_badlands) v |= 2; else if (q == swamp || q == mangrove_swamp) v |= 4; else if (q == badlands || q == wooded_badlands) v |= getBiomeAt(&G, 4, cx * 4 + a * 2, 100 >> 2, cz * 4 + b * 2) == eroded_badlands ? 2 : 0; } return v; }
 static int jpNear(int cx, int cz) { int v = 0; for (int a = 0; a <= 2; a++) for (int b = 0; b <= 2; b++) v |= jpCol(cx * 2 + a, cz * 2 + b); return v; }
-static float mthSin(double i) { long k = (long)(int64_t)(fabs(i) * 10430.378350470453 + 0.5) & 65535; float s = k ? (float)sin(k / 10430.378350470453) : 0; return i >= 0 ? s : -s; }
-static float mthCos(double i) { long k = (long)(int64_t)(fabs(i) * 10430.378350470453 + 16384.0 + 0.5) & 65535; return k ? (float)sin(k / 10430.378350470453) : 0; }
+float mth_sin3(double v); float mth_cos3(double v);
+static float mthSin(double i) { if (G.mc < MC_26_4) return mth_sin3(i); long k = (long)(int64_t)(fabs(i) * 10430.378350470453 + 0.5) & 65535; float s = k ? (float)sin(k / 10430.378350470453) : 0; return i >= 0 ? s : -s; }
+static float mthCos(double i) { if (G.mc < MC_26_4) return mth_cos3(i); long k = (long)(int64_t)(fabs(i) * 10430.378350470453 + 16384.0 + 0.5) & 65535; return k ? (float)sin(k / 10430.378350470453) : 0; }
 /* ---- 큰 점적석·큰 고드름 (LargeSpeleothemFeature) ---- */
 typedef struct { int x, y, z, up, r; double bl, sc; } JpS;
 static int jpW, jpWY, jpWM; static double jpWX, jpWZ;
@@ -110,7 +111,7 @@ static int jpEdge(int x, int y, int z, int ice) {   /* 기둥 끝이 바탕 돌�
     if (v) return 0; b = blockBiome(x, y, z); if (b == sulfur_caves) return !jpBand(x, y, z); return ice || b != ice_caves || !iceBand2(x, y, z);
 }
 static void jpSpeleo(int cx, int cz, uint64_t pop, int ice) {
-    Xoroshiro r; xSetSeed(&r, pop + 20000 + (ice ? 3 : 4)); int c = ice ? xNextIntJ(&r, 17) + 48 : xNextIntJ(&r, 39) + 10, want = ice ? ice_caves : dripstone_caves;
+    Xoroshiro r; xSetSeed(&r, pop + 20000 + (ice || G.mc < MC_26_4 ? 3 : 4)); int c = ice ? xNextIntJ(&r, 17) + 48 : xNextIntJ(&r, 39) + 10, want = ice ? ice_caves : dripstone_caves;
     while (c-- > 0) {
         int x = cx * 16 + xNextIntJ(&r, 16), z = cz * 16 + xNextIntJ(&r, 16), y = xNextIntJ(&r, 321) - 64, b = jpAt(x, y, z);
         if ((b != B_AIR && b != B_WATER) || blockBiome(x, y, z) != want) continue;
@@ -174,7 +175,7 @@ static void jpSprings(int cx, int cz, uint64_t pop) {
 /* 청크 하나: 용암 호수(jdLakes)와 정동(jdGeo)을 구한 뒤에 부름 */
 static void jpChunk(int cx, int cz) {
     while (jpN) jpB[jpT[--jpN]] = 0;
-    jpX = cx * 16 - 16; jpZ = cz * 16 - 16; jpGeoOn = 0; jpStep = 0; if (G.mc < MC_26_4) return; int m = jpNear(cx, cz); if (!m) return;
+    jpX = cx * 16 - 16; jpZ = cz * 16 - 16; jpGeoOn = 0; jpStep = 0; if (G.mc < MC_26_3) return; int m = jpNear(cx, cz); if (!m) return;
     uint64_t pop = getPopulationSeed(G.mc, G.seed, cx * 16, cz * 16);
     if (m & 4) { jpSprings(cx, cz, pop); jpPools(cx, cz, pop); }
     jpGeoOn = 1; jpStep = 1; if (m & 2) jpSpeleo(cx, cz, pop, 1); if (m & 1) jpSpeleo(cx, cz, pop, 0);

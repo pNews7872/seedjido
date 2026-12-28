@@ -3447,7 +3447,7 @@ static void doFossils(void) {
                 /* 화석이 덮는 넓이에서 가장 낮은 땅 (맨 위 단단한 칸 + 1) */
                 static const int SZ[8][3] = {{3,3,13},{5,4,13},{7,4,13},{9,5,13},{6,5,7},{7,5,5},{5,4,5},{4,4,4}};
                 int sx = SZ[shape][rot & 1 ? 2 : 0], sz = SZ[shape][rot & 1 ? 0 : 2], X0 = x - sx / 2, Z0 = z - sz / 2, mn = y;
-                int nw = G.mc >= MC_26_4; if (nw) jwlOn(x, z);   /* 게임은 동굴·협곡이 판 뒤의 땅을 봄. 먼저 놓인 폐광·회당도 빈칸으로 셈 (2026-12-27) */
+                int nw = G.mc >= MC_26_3; if (nw) jwlOn(x, z);   /* 게임은 동굴·협곡이 판 뒤의 땅을 봄. 먼저 놓인 폐광·회당도 빈칸으로 셈 (2026-12-27) */
                 for (int i = 0; i < sx; i++) for (int k = 0; k < sz; k++) { int h = nw ? joTop(X0 + i, Z0 + k, 0) + 1 : oceanFloorWG(X0 + i, Z0 + k); if (h < mn) mn = h; }
                 int a = xNextIntJ(&xr, 10);
                 int yy = mn - a - 15; if (yy < -54) yy = -54;
@@ -4350,7 +4350,7 @@ int bed_oportal(int px, int pz) {
     static const double J[14] = { 1, 1, 1, 1, 1, 1, 1, .9, .9, .8, .7, .6, .4, .2 };
     int cx = px >> 4, cz = pz >> 4, X = cx * 16, Z = cz * 16, *o = outBuf;
     ensureTN(); int nc = noCarve, ba = bActive, cb = g_carveBedrock; g_carveBedrock = 1;   /* 마을 옆이면 부르기 전에 beard_set으로 마을 땅 다듬기를 넣어 둠 */
-    int bio = getBiomeAt(&G, 4, (X + 8) >> 2, surfaceY(X + 8, Z + 8) >> 2, (Z + 8) >> 2), oc = bedIsOcean(bio), de = bio == desert;
+    int bio = getBiomeAt(&G, 4, (X + 8) >> 2, surfaceY(X + 8, Z + 8) >> 2, (Z + 8) >> 2), sea = bedIsOcean(bio), oc = sea || bio == swamp, de = bio == desert;   /* 늪도 바다처럼 물 밑바닥이 땅. 맹그로브 늪은 아님 */
     BMT m; bedChunkMT(&m, cx, cz);
     int ug = bmtFloat(&m) < .5f, r = bmtInt(&m, 4), mi = bmtFloat(&m) >= .5f, gi = bmtFloat(&m) < .05f, sh = bmtInt(&m, gi ? 3 : 10), t = gi ? 10 + sh : sh;
     int sx = BRP_S[t][0], sz = BRP_S[t][1], sy = BOP_H[t], M = 8 - (sx + sz + 2) / 4, C[4][2]; if (M < 1) M = 1;
@@ -4388,7 +4388,7 @@ int bed_oportal(int px, int pz) {
     float uAir = low ? (ug ? 0 : 1) : bmtFloat(&m);   /* 설계의 빈칸을 공기로 팔지 */
     { const uint8_t *q = BRP_C[t]; int x = q[0], z = mi ? -q[2] : q[2]; o[6] = X + (r == 0 ? x : r == 1 ? -z : r == 2 ? -x : z); o[7] = y + q[1]; o[8] = Z + (r == 0 ? z : r == 1 ? x : r == 2 ? -z : -x); }
     static int16_t D[27][27]; for (int a = 0; a < 27; a++) for (int b = 0; b < 27; b++) D[a][b] = T[a + 1][b + 1] == -999 ? -999 : T[a + 1][b + 1] - y;
-    o[0] = gi; o[1] = sh + 1; o[2] = r; o[3] = mi; o[4] = y; o[5] = (int)(bmtNext(&m) >> 1); o[9] = ug; o[10] = oc ? 5 : de ? 1 : 0;
+    o[0] = gi; o[1] = sh + 1; o[2] = r; o[3] = mi; o[4] = y; o[5] = (int)(bmtNext(&m) >> 1); o[9] = ug; o[10] = sea ? 5 : de ? 1 : 0;
     /* 틀: 범위 안의 자연 지형 → 퍼진 네더랙 → 설계 순으로 채우고 낡음 처리 */
     int nx = x1 - x0 + 1, nz = z1 - z0 + 1;
     static const signed char VR[5][2] = { {0,0}, {-1,-3}, {1,3}, {1,0}, {0,2} }; static uint8_t cv[5][18][18][20]; int same = 1; memset(cv, 0, sizeof cv);
@@ -4400,7 +4400,7 @@ int bed_oportal(int px, int pz) {
         if (v && (Q[3] < 0 || !same || !memcmp(cv[v], cv[0], sizeof cv[0]))) continue;
         for (int a = 0; a < nx; a++) for (int b = 0; b < nz; b++) for (int q = 0; q <= sy; q++) bpG[a][q][b] = cv[v][a][b][q];
         for (int i = 0; i < nsp; i++) bpG[sp[i][0]][sp[i][1]][sp[i][2]] = sp[i][3];
-        m = m0; bpAge(&m, t, Q, r, mi, x0, z0, nx, nz, uAir < .5f, oc, cold); if (!v) memcpy(keep, bpC, sizeof bpC);
+        m = m0; bpAge(&m, t, Q, r, mi, x0, z0, nx, nz, uAir < .5f, sea, cold); if (!v) memcpy(keep, bpC, sizeof bpC);
         if (Q[3] < 0) { o[11] = 99; continue; }
         static signed char good[24][24], risk[24][24]; memset(good, 0, sizeof good); memset(risk, 0, sizeof risk); int ng = 0;
         for (int q = 0; q < Q[1]; q++) for (int b = 0; b < Q[2]; b++) { good[q][b] = bpC[Q[3]][q][b]; ng += good[q][b] == 1; }

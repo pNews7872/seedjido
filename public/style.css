@@ -281,6 +281,9 @@ body.mapfull .mapstage { position: fixed; inset: 0; z-index: 60; height: auto; m
 .pct.hi { background: #2a8a4c; color: #fff; } .pct.mid { background: #f3e6b8; color: #6b4e00; } .pct.lo { background: #d6a01a; color: #2a1d00; } .pct.spl { background: transparent; color: inherit; border: 1px solid currentColor; line-height: 16px; }
 .lc .cdr { margin-top: 4px; } .pop .cand { display: block; margin-top: 8px; } .pop .co .cand + br { display: none; }
 .pop .conf.likely { background: #f3e6b8; color: #6b4e00; border: 1px solid #c9a646; }
+.pop .inf { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 7px 0 2px; font-family: var(--font-body, inherit); font-size: 12.5px; line-height: 1.45; }
+.pop .inf dt { color: var(--pmut); max-width: 110px; } .pop .inf dd { margin: 0; color: var(--pfg); font-weight: 500; overflow-wrap: anywhere; }
+.pop .co .cv { margin-top: 6px; }
 .pop .row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .pop .qbtn { margin-left: auto; width: 18px; height: 18px; flex: none; padding: 0; border-radius: 50%; border: 1px solid var(--pline); background: transparent; color: var(--pmut); font: 700 11px/16px system-ui, sans-serif; cursor: pointer; }
 .pop .qbtn:hover, .pop .qbtn.on { background: var(--dmaind, #4f9a55); border-color: var(--dmaind, #4f9a55); color: #fff; }

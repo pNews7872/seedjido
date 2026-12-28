@@ -16,7 +16,7 @@ static int jsStand(int x, int z) {
 /* 스폰: 기후로 고른 청크부터 나선으로 11×11청크. 청크 안은 x, z 차례로 한 칸씩 보고 처음 설 수 있는 칸 */
 static Pos javaSpawn(void) {
     Pos s = estimateSpawn(&G, 0); int bx = fdiv(s.x, 16) * 16, bz = fdiv(s.z, 16) * 16, j = 0, k = 0, u = 0, v = -1;
-    jbChk(); int nw = G.mc >= MC_26_4, bd = nw && jbNR + jbNJ > 0; if (nw) ensureTN(); if (bd) beard_set(jbRig, jbNR, jbJn, jbNJ, 0);
+    jbChk(); int nw = G.mc >= MC_26_3, bd = nw && jbNR + jbNJ > 0; if (nw) ensureTN(); if (bd) beard_set(jbRig, jbNR, jbJn, jbNJ, 0);
     for (int i = 0; i < 121; i++) {
         if (j >= -5 && j <= 5 && k >= -5 && k <= 5) {
             int cx = bx + j * 16, cz = bz + k * 16;
@@ -116,7 +116,7 @@ static int jwlCand = 0; __attribute__((export_name("well_cand"))) void well_cand
 static int javaWellOK(int x, int z) {
     int h = wg_height(x, z) - 1, ok; if (getBiomeAt(&G, 4, x >> 2, h >> 2, z >> 2) != desert && blockBiome(x, h, z) != desert) return 0;
     if (jwlCand) return 1;
-    if (G.mc >= MC_26_4) return jwlWell(x, z);
+    if (G.mc >= MC_26_3) return jwlWell(x, z);
     jsTile(x, z); int t = joTop(x, z, 1); ok = blockAt(x, t, z) == B_SOLID && h - t <= jsDepth(x, z);
     for (int a = -2; a <= 2 && ok; a++) for (int b = -2; b <= 2 && ok; b++) for (int y = t - 2; y <= t - 1 && ok; y++) ok = blockAt(x + a, y, z + b) != B_AIR;
     jsEnd(); return ok && blockBiome(x, t, z) == desert;

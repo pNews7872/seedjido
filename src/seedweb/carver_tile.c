@@ -16,8 +16,11 @@ static float SINT[65536]; static int sinOn = 0, sinTab = 0;
 static void sinInit(void) { if (sinOn) return; for (int i = 0; i < 65536; i++) SINT[i] = (float)sin(i / 10430.378350470453); SINT[0] = 0; sinOn = 1; }
 float mth_sin(double v) { if (!sinOn) sinInit(); return v >= 0 ? SINT[(int)((long long)(v * 10430.378350470453 + 0.5) & 65535)] : -SINT[(int)((long long)(-v * 10430.378350470453 + 0.5) & 65535)]; }
 float mth_cos(double v) { if (!sinOn) sinInit(); return SINT[(int)((long long)(fabs(v) * 10430.378350470453 + 16384.0 + 0.5) & 65535)]; }
-static inline double SN(double v) { return sinTab ? mth_sin(v) : sin(v); }
-static inline double CS(double v) { return sinTab ? mth_cos(v) : cos(v); }
+/* 자바 26.3: 같은 표를 쓰지만 반올림하지 않고 버림 (서버 코드의 Mth.sin, 2026-12-28) */
+float mth_sin3(double v) { if (!sinOn) sinInit(); return SINT[(int)((long long)(v * 10430.378350470453) & 65535)]; }
+float mth_cos3(double v) { if (!sinOn) sinInit(); return SINT[(int)((long long)(v * 10430.378350470453 + 16384.0) & 65535)]; }
+static inline double SN(double v) { return sinTab == 2 ? mth_sin3(v) : sinTab ? mth_sin(v) : sin(v); }
+static inline double CS(double v) { return sinTab == 2 ? mth_cos3(v) : sinTab ? mth_cos(v) : cos(v); }
 /* 게임은 float끼리 곱한 뒤 double에 더함 */
 static inline double FM(double a, double b) { return sinTab ? (double)((float)a * (float)b) : a * b; }
 static uint8_t *TM;
@@ -181,7 +184,7 @@ extern int g_carveBedrock; static void bedrock_carve_tile(uint64_t seed64, int x
 /* 타일 [x0, x0+size) × [z0, z0+size)에 닿는 모든 카버를 판다. sliceY가 NOSLICE면 3D 비트맵 */
 void carve_tile_into(uint64_t seed, int mc, int x0, int z0, int size, int sliceY, uint8_t *mask) {
     TX0 = x0; TZ0 = z0; TS = size; SLICEY = sliceY; TM = mask;
-    sinTab = !g_carveBedrock && mc >= MC_26_4;
+    sinTab = g_carveBedrock ? 0 : mc >= MC_26_4 ? 1 : mc >= MC_26_3 ? 2 : 0;
     long bytes = sliceY != NOSLICE ? ((long)size * size + 7) / 8 : ((long)size * size * 384 + 7) / 8;
     memset(mask, 0, bytes);
     if (g_carveBedrock) { bedrock_carve_tile(seed, x0, z0, size); return; }
@@ -200,7 +203,7 @@ void carve_tile_into(uint64_t seed, int mc, int x0, int z0, int size, int sliceY
 /* 협곡 경로: (cx,cz) 청크에서 협곡이 시작하면 경로 위 6개 점(시작~끝)과 중심 높이를 out에 넣고 길이(단계 수)를 돌려줌. out[6]은 가운데 점.
  * 게임은 4번에 한 번꼴로 걸음을 건너뛰고, 양 끝은 폭이 좁아 가운데 칸도 안 파일 때가 있음 → 가운데 칸이 실제로 파이는 걸음만 점으로 씀 (2026-12-24) */
 int canyon_trace(uint64_t seed, int mc, int cx, int cz, int out[7][3], int *ymin, int *ymax) {
-    sinTab = mc >= MC_26_4;
+    sinTab = mc >= MC_26_4 ? 1 : mc >= MC_26_3 ? 2 : 0;
     CanyonCarverConfig c; getCanyonCarverConfig(CANYON_CARVER, mc, &c);
     uint64_t rnd;
     if (!checkCanyonStart(seed, cx, cz, c, &rnd)) return 0;

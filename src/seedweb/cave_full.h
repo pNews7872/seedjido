@@ -43,7 +43,7 @@ __attribute__((export_name("cave_full"))) int cave_full(int tx, int tz) {
     if (!cfOK()) return -1;
     ensureTN(); tileMargin(32); if (!G_ED) c3Raw = 1;   /* 자바: 폐광은 나중에 놓이므로 뺀 땅. 베드락은 폐광까지 파인 땅 */
     if (!G_ED) jbChk();
-    int bury = !G_ED && G.mc >= MC_26_4 && jbNR > 0; if (bury) jdBury(tx * 256, tz * 256);   /* 마을·회당·고대 도시가 메우거나 비운 땅 (jb_set으로 알려 준 것) */
+    int bury = !G_ED && G.mc >= MC_26_3 && jbNR > 0; if (bury) jdBury(tx * 256, tz * 256);   /* 마을·회당·고대 도시가 메우거나 비운 땅 (jb_set으로 알려 준 것) */
     ensureCarve3D(tx * 256, tz * 256); if (ccx0 != tx * 64 - CCB || ccz0 != tz * 64 - CCB) cornerReset(tx * 64, tz * 64);
     cfX0 = tx * 256 - CF_E * 4; cfZ0 = tz * 256 - CF_E * 4; memset(cfKind, 255, sizeof cfKind); memset(seen, 0, sizeof seen);
     for (int c0 = 0; c0 < 4096 && cnt < 1024; c0++) {

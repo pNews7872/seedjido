@@ -661,7 +661,7 @@ function bedDch(E, x, z) { if (GEO_J) bedBeard(E, (x - 8) >> 8 << 8, (z - 8) >> 
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + " " + r.status); return r.json(); });
 function keepOK(box, key, make) { if (!box[key]) { const p = box[key] = make(); p.catch(() => { if (box[key] === p) delete box[key]; }); } return box[key]; }
 const geoFiles = () => ED && verIn({ b: "26.71~" }) && jigFile(25) && jigFile(13) ? Promise.all([jigFile(25), jigFile(13), jigFile(5), "inside_bedrock"].map(q => getJSON("jigsaw/" + q + ".json"))).then(([tc, ac, vl, is]) => ({ tc, ac, vl, is })).catch(() => undefined)
-  : !ED && verIn({ j: "26.4~" }) && typeof AC_DATA !== "undefined" ? Promise.all([jigFile(25), jigFile(5), "java_land_26_4"].map(q => getJSON("jigsaw/" + q + ".json"))).then(([tc, vl, land]) => ({ tc, vl, land, ac: AC_DATA })).catch(() => undefined) : Promise.resolve(null);
+  : !ED && verIn({ j: "26.3~" }) && typeof AC_DATA !== "undefined" ? Promise.all([jigFile(25), jigFile(5), "java_land_26_4"].map(q => getJSON("jigsaw/" + q + ".json"))).then(([tc, vl, land]) => ({ tc, vl, land, ac: AC_DATA })).catch(() => undefined) : Promise.resolve(null);
 let geoP = null, geoV = -1;
 function geoLoad() { const v = VER.id; if (geoV !== v || !geoP) { geoV = v; const p = geoP = geoFiles(); p.then(g => { if (g === undefined && geoP === p) geoP = null; }); } return geoP.then(g => { if (VER.id === v) GEO_J = g; return g && { tc: g.tc, ac: g.ac, vl: g.vl, land: g.land, is: g.is }; }); }   // 일꾼에게는 자료만 보냄 (조립 함수는 못 보냄)
 const geoSend = w => { const v = VER.id; return geoLoad().then(g => { if (VER.id === v) w.postMessage({ type: "geo", ed: ED, g }); }); };   // 일꾼에게 조각 자료 (정동을 계산하기 전에 이것부터 기다림)
@@ -3115,8 +3115,9 @@ function entrTxt(hit) {
   const dep = hit.flag & 255, n = (hit.flag >> 8) & 4095, kind = (hit.flag >> 20) & 7;
   const found = [];
   if (hoverEx) for (let y = hit.y - 8; y >= -60; y -= 4) { const b = hoverEx.biome_at(hit.x, hit.z, y); if (UNDER[b] && !found.some(f => f.b === b)) found.push({ b, y }); }
-  const under = found.length ? found.map(f => `${UNDER[f.b]}(Y ${f.y}쯤부터)`).join(", ") : "일반 동굴";
-  return `<br><span class="d">${["작은", "중간", "큰"][caveTier(hit.flag)]} 입구${caveCalc(hit.flag) ? " · " + CAV_SIZE[Math.min(2, (hit.flag >> 23) & 3)] : ""} · ${CAVE_KIND[kind]}</span><br>${caveCalc(hit.flag) ? `<span class="d">${CAV_WATER[((hit.flag >> 25) & 1) * 2 + ((hit.flag >> 26) & 1)]}</span><br>` : ""}<span class="d">깊이 ${dep}칸 이상 · 넓이 약 ${n * 16}칸²</span><br><span class="d">이 아래: ${under}</span><br><button type="button" class="cv" data-y="${hit.y - dep}">이 깊이 단면 보기</button>`;
+  const f = hit.flag, cc = caveCalc(f), z = i => IV.sz[i];
+  return inf([["kind", CAVE_KIND[kind]], ["ent", `${z(caveTier(f))} (${n * 16}칸²) · ${cc ? (f >> 25) & 1 ? IV.wet : IV.dry : ""}`.replace(/ · $/, "")], cc && ["cav", `${z(Math.min(2, (f >> 23) & 3))} · ${(f >> 26) & 1 ? IV.cw : IV.dry}`],
+    ["depth", ivN("more", dep)], found.length && ["below", found.map(f => ivN("dn", UNDER[f.b]).replace("#", f.y)).join("<br>")]]) + `<button type="button" class="cv" data-y="${hit.y - dep}">이 깊이 단면 보기</button>`;
 }
 const MOB_NAME = ["스켈레톤", "좀비", "좀비", "거미"];
 const MOB_ICON = { zombie: "201_1", husk: "201_1", drowned: "201_1", skeleton: "201_0", stray: "201_0", spider: "201_3", cave_spider: 100, silverfish: 101, blaze: 102 };
@@ -3136,16 +3137,26 @@ function campType(x, z) {
   if (t === undefined) { if (!hoverEx) return -1; hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); t = ED ? hoverEx.bed_camp(x, z) : hoverEx.java_camp(x, z); if (campTypes.size > 2000) campTypes.clear(); campTypes.set(k, t); }
   return t;
 }
+/* 구조물 정보 표: [항목, 값]. 값이 없으면 그 줄은 뺌. 여러 곳에서 만든 표는 infoTidy가 하나로 합치고, 같은 항목은 나중 것이 이김 */
+const IL = {"kind": "종류", "ent": "입구", "cav": "동공", "depth": "깊이", "below": "아래쪽", "size": "크기", "state": "상태", "base": "지하실", "shape": "모양", "place": "위치", "chest": "상자", "wood": "나무", "piece": "조각", "ship": "엔드 함선", "frame": "점화", "ghast": "마른 가스트", "len": "길이", "hgt": "높이", "ends": "양 끝", "ore": "광석", "mob": "몹", "hole": "벽 구멍", "top": "꼭대기", "rad": "반지름", "cage": "철 창살", "order": "순서", "to": "도착", "from": "출발", "ep": "엔드 차원문", "nether": "네더", "over": "오버월드"};
+const IV = {"unk": "알 수 없음", "sz": ["작음", "중간", "큼"], "wet": "물에 잠김", "dry": "물 없음", "cw": "물 있음", "more": "@칸 이상", "abt": "약 @칸", "yes": "있음", "no": "없음", "bad": "악지 (짙은 참나무)", "norm": "일반 (참나무)", "dn": "@ (Y #쯤부터)", "cnt": "@개", "acnt": "약 @개", "dia": "다이아몬드 광석 (깊은 곳)", "coal": "석탄 광석", "cy": "있음 (활로 못 맞힘)", "nth": "@번째 처치", "gate": "중앙 섬 @번 관문", "num": "@번 모양", "blk": "@칸"};
+const ivN = (k, n) => IV[k].replace("@", n);
+const inf = rows => `<dl class="inf">${rows.filter(r => r && r[1]).map(([k, v]) => `<dt data-k="${k}">${IL[k]}</dt><dd>${v}</dd>`).join("")}</dl>`;
+function infoTidy(pop) {
+  const co = pop.querySelector(".co"), all = co ? [...co.querySelectorAll("dl.inf")] : []; if (!all.length) return;
+  const M = new Map(); for (const d of all) for (const t of d.querySelectorAll("dt")) M.set(t.dataset.k, [t, t.nextElementSibling]);
+  const one = document.createElement("dl"); one.className = "inf"; for (const k of ["nether", "over"]) if (M.has(k)) { const v = M.get(k); M.delete(k); M.set(k, v); }   // 다른 차원 좌표는 맨 아래
+  for (const [t, v] of M.values()) one.append(t, v); for (const d of all) d.remove();
+  (co.querySelector(".ynote") || [...co.querySelectorAll(".cobox")].find(e => !e.closest(".shroom"))).after(one);
+}
 function subTxt(hit) {
-  if (hit.st === 26) { const t = campType(hit.x, hit.z), b = t >= 0 && BIOMES.find(v => v.en === BED_CAMP[t]), n = b && b.name; return n ? `<br><span class="d keep">${n} 야영지</span>` : ""; }
-  if (hit.st === 5) return `<br><span class="d keep">${VILLAGE_KO[hit.flag & 7] || "?"} 마을${hit.flag & 8 ? " · <b>버려진 마을</b>" : ""}</span>${hit.flag & 8 ? '<span class="d"> (주민 대신 좀비 주민)</span>' : ""}`;   // 종류는 ? 뒤로 숨기지 않음
-  if (hit.st === 15) return hit.flag & 1 && can("kind", 15) ? `<br><span class="d keep">악지 폐광 (짙은 참나무) · 땅 위로 드러나 있을 수 있음</span>` : "";
-  if (hit.st === 6) return `<br><span class="d keep">${hit.flag & 1 ? "따뜻한 바다 (사암)" : "차가운 바다 (석재 벽돌)"} · ${hit.flag & 4 ? "크기는 알 수 없음" : hit.flag & 2 ? "큰 폐허" : "작은 폐허"}</span>`;
-  if (hit.st === 4) return `<br><span class="d">${hit.flag & 1 ? "<b>지하실 있음</b> · 양조대, 상자(황금 사과), 좀비 주민과 주민이 갇혀 있어요" : "지하실 없음"}</span>`;
-  if (hit.st === 7) { const n = hit.flag & 31; const chests = n > 19 ? "" : "상자 " + [3, 3, 2, 2, 3, 1, 2, 3, 1, 2][n % 10] + "개";
-    const WP = ["참나무·가문비나무", "정글·가문비나무", "짙은 참나무·정글", "짙은 참나무·가문비나무", "가문비나무·참나무", "가문비나무·정글", "가문비나무·짙은 참나무", "참나무·자작나무", "가문비나무·아카시아"];
-    const wood = ED && hit.flag >= 256 && !(hit.flag & 32) ? " · 나무: " + WP[(hit.flag >> 8) & 15] : "";
-    return `<br><span class="d">${SHIP_KO(n)}${hit.flag & 32 ? " · 해변에 걸친 배" : ""}${ED ? (chests ? " · 상자 자리 " + chests.replace("상자 ", "") + " (보급·보물 상자는 반씩만 남음)" : "") : (chests ? " · " + chests : "")}${wood}</span>`; }
+  if (hit.st === 26) { const t = campType(hit.x, hit.z), b = t >= 0 && BIOMES.find(v => v.en === BED_CAMP[t]), n = b && b.name; return n ? inf([["kind", `${n} 야영지`]]) : ""; }
+  if (hit.st === 5) return inf([["kind", `${VILLAGE_KO[hit.flag & 7] || "?"} 마을`], hit.flag & 8 && ["state", "<b>버려진 마을</b> (주민 대신 좀비 주민)"]]);   // 종류는 ? 뒤로 숨기지 않음
+  if (hit.st === 15) return can("kind", 15) ? inf([["kind", hit.flag & 1 ? IV.bad : IV.norm]]) + (hit.flag & 1 ? `<br><span class="d">땅 위로 드러나 있을 수 있음</span>` : "") : "";
+  if (hit.st === 6) return inf([["kind", hit.flag & 1 ? "따뜻한 바다 (사암)" : "차가운 바다 (석재 벽돌)"], ["size", hit.flag & 4 ? IV.unk : IV.sz[hit.flag & 2]]]);
+  if (hit.st === 4) return inf([["base", hit.flag & 1 ? IV.yes : IV.no]]) + (hit.flag & 1 ? `<br><span class="d">양조대, 상자(황금 사과), 좀비 주민과 주민이 갇혀 있어요</span>` : "");
+  if (hit.st === 7) { const n = hit.flag & 31, WP = ["참나무·가문비나무", "정글·가문비나무", "짙은 참나무·정글", "짙은 참나무·가문비나무", "가문비나무·참나무", "가문비나무·정글", "가문비나무·짙은 참나무", "참나무·자작나무", "가문비나무·아카시아"];
+    return inf([["shape", SHIP_KO(n)], hit.flag & 32 && ["place", "해변에 걸친 배"], n < 20 && ["chest", ivN("cnt", [3, 3, 2, 2, 3, 1, 2, 3, 1, 2][n % 10])], ED && hit.flag >= 256 && !(hit.flag & 32) && ["wood", WP[(hit.flag >> 8) & 15]]]) + (ED && n < 20 ? `<br><span class="d">보급·보물 상자는 반씩만 남음</span>` : ""); }
   return "";
 }
 // 자바·베드락 공용 정보 글: 판마다 다른 건 (1) 그 정보가 그 판에서 계산되는지(flagOK) (2) 정확도 설명(자바는 J(...), 베드락은 edNote)뿐
@@ -3157,7 +3168,7 @@ function portalTxt(hit) {
   if (hit.st !== 101 || !(hit.flag & 1024)) return "";
   const px = hit.x + (hit.flag & 31) - 16, pz = hit.z + ((hit.flag >> 5) & 31) - 16;
   const py = hit.y > -30000 ? `, Y ${hit.y}` : "";
-  return `<br>엔드 차원문 가운데: <b>X ${px}${py}, Z ${pz}</b><br><span class="d">엔드 차원문 틀은 몬스터 생성기와 같은 높이예요. ${ED ? "베드락 실제 월드의 지하 요새 2곳과 정확히 일치했어요." : "몬스터 생성기·차원문 좌표와 높이가 실제 월드와 정확히 일치했어요 (요새 3곳)."}</span>`;
+  return `${inf([["ep", `X ${px}${py}, Z ${pz}`]])}<br><span class="d">엔드 차원문 틀은 몬스터 생성기와 같은 높이예요. ${ED ? "베드락 실제 월드의 지하 요새 2곳과 정확히 일치했어요." : "몬스터 생성기·차원문 좌표와 높이가 실제 월드와 정확히 일치했어요 (요새 3곳)."}</span>`;
 }
 /* 자바 지하 요새: 차원문 방 좌표 = 차원문 가운데 → 몬스터 생성기 (좀벌레) → 계단을 잇는 줄에서 맨 아래 계단 2칸 뒤 (방 바닥, 밑에 용암 없음).
    차원문 방 안 좌표로 몬스터 생성기 (5,6), 차원문 가운데 (5,10), 계단 z 4~6 → 이 점은 (5,2) = 몬스터 생성기를 기준으로 차원문 가운데를 뒤집은 자리 */
@@ -3175,29 +3186,28 @@ function featTxt(hit) {
     if (k === 4) return `<br><span class="d keep">흑요석 기둥 10개, 출구 차원문, 흑요석 발판이 모여 있는 곳이에요. 지도를 확대하면 하나씩 따로 보여요.</span>`;
     if (k === 2) return `<br><span class="d">드래곤을 잡으면 열리는 출구 차원문이에요. 기반암 그릇 모양으로 생기고, 가운데 기둥 위에 드래곤 알이 놓여요.</span><br><span class="d">높이는 중앙 지표 기준 근사값이에요.</span>`;
     if (k === 3) return `<br><span class="d">엔드에 처음 들어오면 서는 5×5 흑요석 발판이에요 (Y 48, 모든 시드에서 같은 자리). 들어올 때마다 발판 위 공간이 비워져요.</span>`;
-    return `<br><span class="d">흑요석 기둥 · 꼭대기 Y ${hit.y} · 반지름 ${hit.flag >> 4}${hit.flag & 1 ? " · 꼭대기 수정이 철 창살에 갇혀 있음 (활로 못 맞힘)" : ""}</span><br><span class="d">꼭대기에 엔드 수정이 있어요.</span>${J(`<br><span class="conf sure">거의 확실</span><br><span class="d">실제 엔드 월드와 비교해 10개 모두 높이와 철 창살까지 맞았어요.</span>`)}`;
+    return `${inf([["top", `Y ${hit.y}`], ["rad", ivN("blk", hit.flag >> 4)], ["cage", hit.flag & 1 ? IV.cy : IV.no]])}<br><span class="d">꼭대기에 엔드 수정이 있어요.</span>${J(`<br><span class="conf sure">거의 확실</span><br><span class="d">실제 엔드 월드와 비교해 10개 모두 높이와 철 창살까지 맞았어요.</span>`)}`;
   }
-  if (hit.st === 208 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `<br><span class="d">드래곤을 ${hit.flag + 1}번째로 잡을 때 생기는 관문이에요. 높이는 언제나 Y 75예요.</span><br><span class="d">들어가면 바깥 섬 ${g[2]}, ${g[4] > -9999 ? g[4] : '?'}, ${g[3]} 근처로 이어져요 (그곳에 돌아오는 관문이 생겨요).</span>`; }
-  if (hit.st === 209 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `<br><span class="d">중앙 섬 ${hit.flag + 1}번 관문(${g[0]}, 75, ${g[1]})으로 들어오면 나오는 곳이에요.</span><br><span class="d">${g[4] > -9999 ? '돌아오는 관문은 이 근처에서 가장 높은 땅보다 10칸 위에 생겨요.' : '이 근처 16칸 안에 땅이 없어서, 들어가면 게임이 작은 섬을 새로 만들고 그 위에 관문을 놓아요 (높이 계산 안 됨).'}</span>`; }
+  if (hit.st === 208 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `${inf([["order", ivN("nth", hit.flag + 1)], ["to", `${g[2]}, ${g[4] > -9999 ? g[4] : "?"}, ${g[3]}`]])}<br><span class="d">드래곤을 ${hit.flag + 1}번째로 잡을 때 생기는 관문이에요. 높이는 언제나 Y 75예요.</span><br><span class="d">들어가면 바깥 섬 ${g[2]}, ${g[4] > -9999 ? g[4] : '?'}, ${g[3]} 근처로 이어져요 (그곳에 돌아오는 관문이 생겨요).</span>`; }
+  if (hit.st === 209 && mapState.endc) { const g = mapState.endc.gates[hit.flag]; return `${inf([["from", `${ivN("gate", hit.flag + 1)} (${g[0]}, 75, ${g[1]})`]])}<br><span class="d">중앙 섬 ${hit.flag + 1}번 관문(${g[0]}, 75, ${g[1]})으로 들어오면 나오는 곳이에요.</span><br><span class="d">${g[4] > -9999 ? '돌아오는 관문은 이 근처에서 가장 높은 땅보다 10칸 위에 생겨요.' : '이 근처 16칸 안에 땅이 없어서, 들어가면 게임이 작은 섬을 새로 만들고 그 위에 관문을 놓아요 (높이 계산 안 됨).'}</span>`; }
   if (hit.st === 11 || hit.st === 12) {
     const f = hit.flag, env = ["보통", "사막", "정글", "늪", "산", "바다", "네더"][f & 15];
     const kind = (f & 32) ? `거대 차원문 (${f >> 8}번 모양)` : `보통 크기 (${f >> 8}번 모양)`;
     const where = (f & 16) ? ((f & 15) === 4 ? "산속" : "땅속에 묻힘") : (f & 15) === 5 ? "바다 밑바닥" : (f & 15) === 6 ? "네더" : "땅 위";
-    const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 네더의 폐허 차원문: 26.71 월드 1,080곳 중 1,079곳의 자리와 1,075곳의 높이가 맞았어요. 상자 내용물은 '틀릴 수 있음' 표시가 없는 752개 중 738개, 표시가 있는 327개 중 299개가 맞았어요. 둘레 땅이 울퉁불퉁한 곳에 표시해요.</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 오버월드의 폐허 차원문: 26.71 월드 1,078곳 중 1,077곳의 자리와 1,041곳의 높이가 맞았어요. 상자 내용물은 '틀릴 수 있음' 표시가 없는 789개 중 780개, 표시가 있는 288개 중 256개가 맞았어요. 둘레 땅이 울퉁불퉁한 곳에 표시해요.</span>` : ED ? `<br><span class="d">베드락: 실제 월드의 폐허 차원문 4개와 크기·묻힘 여부가 맞았어요. 모양 번호는 네더에 있는 차원문만 대조했어요.</span>` : verIn("26.3~") ? `<br><span class="conf sure">거의 확실</span><br><span class="d">실제 월드의 폐허 차원문 98개와 크기·모양·종류·묻힘 여부까지 모두 맞았어요.</span>`
+    const conf = ED && hit.st === 12 && lootOK(12) ? `<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 네더의 폐허 차원문: 26.71 월드 1,080곳 중 1,079곳의 자리와 1,075곳의 높이가 맞았어요. 상자 내용물은 '틀릴 수 있음' 표시가 없는 1,499개 중 1,479개, 표시가 있는 544개 중 495개가 맞았어요. 이웃 청크가 먼저 만들어지면 달라질 수 있는 곳에 표시해요.</span>` : ED && hit.st === 11 && lootOK(11) ? `<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 오버월드의 폐허 차원문: 26.71 월드 1,094곳 모두 자리가 맞고 1,063곳은 높이도 맞았어요. 상자 내용물은 '틀릴 수 있음' 표시가 없는 816개 중 806개, 표시가 있는 278개 중 264개가 맞았어요. 둘레 땅이 울퉁불퉁한 곳에 표시해요.</span>` : ED ? `<br><span class="d">베드락: 실제 월드의 폐허 차원문 4개와 크기·묻힘 여부가 맞았어요. 모양 번호는 네더에 있는 차원문만 대조했어요.</span>` : verIn("26.3~") ? `<br><span class="conf sure">거의 확실</span><br><span class="d">실제 월드의 폐허 차원문 98개와 크기·모양·종류·묻힘 여부까지 모두 맞았어요.</span>`
       : MCV === 19 ? `<br><span class="conf sure">거의 확실</span><br><span class="d">1.16.1 실제 월드의 폐허 차원문 8개와 모양·회전·높이까지 맞았어요.</span>` : "";
-    const odd = ED && hit.st === 11 && ((f & 16) || (f & 15) === 5) ? `<br><b>${where}</b>` : "";   // 보통은 땅 위라서, 땅속이나 바다 밑일 때만 ? 밖에 표시
-    return `${odd}<br><span class="d">${kind} · ${env}형 · ${where}</span>${conf}`;
+    return inf([["shape", kind], ["kind", `${env}형`], ((f & 16) || (f & 15) === 5) && ["place", `<b>${where}</b>`]]) + conf;   // 위치는 보통과 다를 때만 (땅속, 산속, 바다 밑)
   }
   if (hit.st === 20) return hit.flag & 1
-    ? `<br><span class="d">마른 가스트: ${hit.x + ((hit.flag >> 4) & 15)}, ${hit.y}, ${hit.z + ((hit.flag >> 8) & 15)}</span><br><span class="conf sure">거의 확실</span><br><span class="d">실제 네더 월드와 비교했을 때 마른 가스트 778곳을 위치까지 모두 맞췄고, 틀린 건 5곳이었어요. 물에 담가 두면 아기 가스트가 돼요.</span>`
-    : `<br><span class="d">마른 가스트 없음</span>`;
+    ? `${inf([["ghast", `${hit.x + ((hit.flag >> 4) & 15)}, ${hit.y}, ${hit.z + ((hit.flag >> 8) & 15)}`]])}<br><span class="conf sure">거의 확실</span><br><span class="d">실제 네더 월드와 비교했을 때 마른 가스트 778곳을 위치까지 모두 맞췄고, 틀린 건 5곳이었어요. 물에 담가 두면 아기 가스트가 돼요.</span>`
+    : inf([["ghast", IV.no]]);
   if (hit.st === 204) {
     const len = (hit.flag >> 4) & 4095, hi = ((hit.flag >> 16) & 0xffff) - 64, p = hit.path || [];
-    const ends = p.length ? `<br><span class="d">한쪽 끝 ${p[0][0]}, ${p[0][2]} · 다른 끝 ${p[5][0]}, ${p[5][2]}</span>` : "";
-    return `<br><span class="d">길이 약 ${len}칸 · 높이 Y ${hit.y} ~ ${hi}</span>${ends}${J(`<br><span class="conf sure">거의 확실</span><br><span class="d">실제 월드 파일과 비교했을 때 예측한 경로 820곳 중 818곳이 실제로 파여 있었어요.</span>`)}<br><span class="d">바다 밑이나 지하수층에서는 물·용암으로 차 있을 수 있어요.</span>`;
+    const ends = p.length ? `${p[0][0]}, ${p[0][2]}<br>${p[5][0]}, ${p[5][2]}` : "";
+    return `${inf([["len", ivN("abt", len)], ["hgt", `Y ${hit.y} ~ ${hi}`], ["ends", ends]])}${J(`<br><span class="conf sure">거의 확실</span><br><span class="d">실제 월드 파일과 비교했을 때 예측한 경로 820곳 중 818곳이 실제로 파여 있었어요.</span>`)}<br><span class="d">바다 밑이나 지하수층에서는 물·용암으로 차 있을 수 있어요.</span>`;
   }
-  if (hit.st === 19) return `<br><span class="d">종류: ${["주거 구역", "호글린 우리", "보물 방 (가운데 용암·상자)", "다리"][hit.flag & 3]}</span>`;
-  if (hit.st === 213) return `<br><span class="d">${["척추", "척추", "척추", "척추", "해골", "해골", "해골", "해골"][hit.flag & 7]} 화석 ${(hit.flag & 7) % 4 + 1}번 · ${hit.flag & 8 ? "깊은 곳 화석: 석탄 대신 <b>다이아몬드 광석</b>이 붙어 있어요" : "석탄 광석이 붙어 있을 수 있어요"}</span><br><span class="d">땅 밑 15~24칸에 묻혀 있어요. 그 자리가 동굴·물과 많이 겹치면 생기지 않아요.</span>`;
+  if (hit.st === 19) return inf([["kind", ["주거 구역", "호글린 우리", "보물 방 (가운데 용암·상자)", "다리"][hit.flag & 3]]]);
+  if (hit.st === 213) return `${inf([["shape", `${["척추", "척추", "척추", "척추", "해골", "해골", "해골", "해골"][hit.flag & 7]} · ${ivN("num", (hit.flag & 7) % 4 + 1)}`], ["ore", hit.flag & 8 ? IV.dia : IV.coal]])}<br><span class="d">땅 밑 15~24칸에 묻혀 있어요. 그 자리가 동굴·물과 많이 겹치면 생기지 않아요.</span>`;
   if (hit.st === 100 && probOK(100)) return '<br><span class="d probn"></span>';
   if (hit.st === 16) return '<br><span class="d">우물 안 의심스러운 모래를 붓으로 털면 고고학 아이템이 나와요.</span>';
   if (hit.st === 210) {
@@ -3207,7 +3217,7 @@ function featTxt(hit) {
   if (hit.st === 211 || hit.st === 212) return `<br><span class="d">용암 원천 ${hit.flag}칸${hit.st === 211 ? " · 하늘이 보이는 곳" : " · 땅속"}</span><br><span class="conf sure">확인됨 (월드 파일)</span>`;
   if (hit.st === 201) {
     const mob = (hit.flag >> 4) & 3, open = (hit.flag >> 8) & 15;
-    return `<br><span class="d">몬스터 생성기 (${MOB_NAME[mob]})로 추정 · 벽 구멍 ${open}개</span>${probOK(201) ? '<br><span class="d probn"></span>' : J(`<br><span class="conf likely">높은 확률</span><br><span class="d">실제 월드 파일과 비교했을 때 예측한 던전의 약 96%가 실제로 있었고, 실제 던전의 약 96%를 찾았어요. 몹 종류는 26.4 월드의 던전 958개 중 953개가 일치.</span>`)}`;
+    return `${inf([["mob", MOB_NAME[mob]], ["hole", ivN("cnt", open)]])}${probOK(201) ? '<br><span class="d probn"></span>' : J(`<br><span class="conf likely">높은 확률</span><br><span class="d">실제 월드 파일과 비교했을 때 예측한 던전의 약 96%가 실제로 있었고, 실제 던전의 약 96%를 찾았어요. 몹 종류는 26.4 월드의 던전 958개 중 953개가 일치.</span>`)}`;
   }
   if (hit.st === 202) return `<br><span class="d">땅속에 묻힌 용암 호수</span>${J(`<br><span class="conf sure">거의 확실</span><br><span class="d">실제 월드 파일과 비교해 약 99%가 맞았어요</span>`)}<br><span class="d">곧장 아래로 파 내려가지 마세요.</span>`;
   if (hit.st === 203) return `<br><span class="d">땅 위에 드러난 용암 웅덩이</span>${J(`<br><span class="conf sure">거의 확실</span><br><span class="d">실제 월드 파일과 비교했을 때 18곳 중 18곳이 맞았어요.</span>`)}`;
@@ -3240,12 +3250,12 @@ function drawEndCenter(v, b, iconPx) {
 function cityTxt(hit) {
   if (hit.st !== 21 && hit.st !== 121) return "";
   const c = (hit.flag >>> 24) & 3, n = (hit.flag >>> 26) * 4;
-  return `<br><span class="d">${["건물 하나짜리 작은 도시", "중간 도시 (다리 몇 개)", "큰 도시 (탑 여러 개)", "아주 큰 도시"][c]} · 조각 약 ${n}개</span>`;
+  return inf([["size", ["건물 하나짜리 작은 도시", "중간 도시 (다리 몇 개)", "큰 도시 (탑 여러 개)", "아주 큰 도시"][c]], ["piece", ivN("acnt", n)]]);
 }
 function shipTxt(hit) {
   if (hit.st !== 121 || !hit.flag) return "";
   const dz = (hit.flag & 511) - 256, dx = ((hit.flag >> 9) & 511) - 256, by = hit.y + ((hit.flag >> 18) & 63) * 2 - 8;
-  return `<br><span class="d">엔드 함선 근처: X ${hit.x + dx}, Y 약 ${by}~${by + 23}, Z ${hit.z + dz}</span><br><span class="d">겉날개는 배 뒤쪽 보물 방 벽의 아이템 액자에 걸려 있어요. 높이는 근사값이라 1~3칸 정도 차이 날 수 있어요.</span>`;
+  return `${inf([["ship", `X ${hit.x + dx}, Y 약 ${by}~${by + 23}, Z ${hit.z + dz}`]])}<br><span class="d">겉날개는 배 뒤쪽 보물 방 벽의 아이템 액자에 걸려 있어요. 높이는 근사값이라 1~3칸 정도 차이 날 수 있어요.</span>`;
 }
 /* ---------- 즐겨찾기·이동·차원문 연결 ---------- */
 const DIMN = { 0: "오버월드", "-1": "네더", 1: "엔드" };
@@ -3259,8 +3269,8 @@ function goTo(x, z, d, name, bmi) {   // bmi: 저장한 곳 번호 → 이름 �
   if (!v3.on) { const v = viewRect(); if (bmi !== undefined) openMemoPop(bmi, v.W / 2, v.H / 2); else openPointPop(x, z, v.W / 2, v.H / 2, name); }   // 이동한 곳(지도 가운데)의 좌표 창
 }
 function linkTxt(x, z) {   // 오버월드 ↔ 네더 같은 자리 (차원문 연결 기준)
-  if (mapState.dim === 0) return `<br><span class="d">네더에서는 X ${Math.floor(x / 8)}, Z ${Math.floor(z / 8)}</span>`;
-  if (mapState.dim === -1) return `<br><span class="d">오버월드에서는 X ${x * 8}, Z ${z * 8}</span>`;
+  if (mapState.dim === 0) return inf([["nether", `X ${Math.floor(x / 8)}, Z ${Math.floor(z / 8)}`]]);
+  if (mapState.dim === -1) return inf([["over", `X ${x * 8}, Z ${z * 8}`]]);
   return "";
 }
 function renderBm() {
@@ -3507,8 +3517,9 @@ function openPointPop(wx, wz, px, py, name) {
 }
 /* 정확도 배지와 "실제 월드와 일치했어요" 같은 설명은 제목줄 ? 뒤로: 누르거나(PC는 마우스를 올리면) 창 크기는 그대로 두고 내용만 설명으로 바꿔 보여 줌 */
 function foldNotes(pop) {
+  infoTidy(pop);
   const co = pop.querySelector(".co"); if (!co) return;
-  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.classList.contains("keep") && !el.closest(".coord") && (el.classList.contains("conf") || el.classList.contains("probn") || el.textContent.trim().length > 24));
+  const els = [...co.querySelectorAll(".conf, span.d")].filter(el => !el.classList.contains("ynote") && !el.classList.contains("keep") && !el.closest(".coord"));
   if (!els.length) return;
   const box = document.createElement("div"); box.className = "pnotes"; box.hidden = true;
   for (const el of els) {
@@ -4985,7 +4996,7 @@ function bedRpTxt(hit) {
   if (hit.st !== 11 || !can("etc", "srPortal") || !hoverEx || mapState.dim !== 0) return "";
   bedOP(hoverEx, mapState.lo, mapState.hi, hit.x, hit.z);
   const o = new Int32Array(hoverEx.memory.buffer, hoverEx.out_ptr(), 20), need = o[11];
-  return `<br><b>틀: ${rpNeedTxt({ need, cry: o[12] })}</b>${need < 99 && !o[15] ? '<br><span class="d">차원문에 닿은 땅이 돌인지 흙인지에 따라 달라질 수 있는 어림값이에요</span>' : ""}`;
+  return `${inf([["frame", rpNeedTxt({ need, cry: o[12] })]])}${need < 99 && !o[15] ? '<br><span class="d">차원문에 닿은 땅이 돌인지 흙인지에 따라 달라질 수 있는 어림값이에요</span>' : ""}`;
 }
 function rpTxt(hit) {
   if (ED) return bedRpTxt(hit);
@@ -4993,7 +5004,7 @@ function rpTxt(hit) {
   mainEx.set_seed(mapState.lo, mapState.hi, MCV); const r = rpInfo(mainEx, hit.x, hit.z); if (!r) return "";
   const t = rpNeedTxt(r);
   const rk = r.risk && r.need < 99 ? `<br><span class="d">네더랙이 흘러내리면서 흑요석이 최대 ${r.risk}개 더 없어질 수 있어요</span>` : "";
-  return `<br><span class="d">차원문 Y ${r.y} · ${RP_VP[r.vp]}</span><br><b>틀: ${t}</b>${rk}`;
+  return inf([r.vp && ["place", `<b>${RP_VP[r.vp]}</b>`], ["frame", t]]) + rk;
 }
 function edNote(st, hit) {
   if (st === 12 || (st === 11 && lootOK(11))) return "";   // 설명은 subTxt에 있음
@@ -5018,7 +5029,7 @@ function edNote(st, hit) {
   if (st === 27) return '<br><span class="d">베드락 지하 요새: 마을 밑 3개 + 3200블록 칸마다 일부. 청크베이스 목록 106곳 중 105곳 일치, 실제 월드 1곳 일치.</span>';
   if (st === 101) return '<br><span class="d">베드락 차원문 방 몬스터 생성기 (좀벌레) · 실제 월드 1곳 좌표·높이 일치</span>';
   if (st === 102) return '<br><span class="d">베드락 몬스터 생성기 (블레이즈) · 실제 월드 40개 모두 좌표·높이 일치</span>';
-  if (st === 100) return (hit && hit.flag > 1 ? `<br><b>같은 통로의 후보 ${hit.flag}곳 중 한 곳</b><span class="d"> (보통 통로마다 몬스터 생성기 하나, 청크가 만들어지는 순서에 따라 정해짐)</span>` : '') + '<br><span class="d">베드락 몬스터 생성기 (동굴 거미): 실제 몬스터 생성기의 95%가 표시한 곳 2칸 안 (높이 정확).</span>';
+  if (st === 100) return (hit && hit.flag > 1 ? inf([["place", `<b>같은 통로의 후보 ${hit.flag}곳 중 한 곳</b>`]]) + `<br><span class="d">보통 통로마다 몬스터 생성기 하나, 청크가 만들어지는 순서에 따라 정해짐</span>` : '') + '<br><span class="d">베드락 몬스터 생성기 (동굴 거미): 실제 몬스터 생성기의 95%가 표시한 곳 2칸 안 (높이 정확).</span>';
   if (st === 22) return '<br><span class="conf sure">거의 확실</span><br><span class="d">베드락 바깥 작은 관문: 코러스 나무가 자라는 것까지 계산해서, 실제 엔드 월드 관문 16곳이 위치·높이까지 정확히 맞았어요 (계산한 19곳 중 16곳이 실제).</span>';
   return '<br><span class="d">베드락 실제 월드와 대조해서 맞는 걸 확인했어요.</span>';
 }
@@ -5203,8 +5214,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.48.0";
+const SITE_VER = "1.49.0";
 const CHANGELOG = [
+  ["1.49.0", "2026-12-28", ["구조물 설명을 항목별 표로 정리 (종류, 크기, 상자 수 등)", "동굴 입구에 종류, 입구와 동공의 크기, 물에 잠겼는지를 나눠서 표시", "정확도와 참고 설명은 ? 안에 모아서 표시", "베드락 오버월드의 폐허가 된 차원문이 늪에 있을 때 높이와 상자 위치가 틀리던 문제 수정 (월드 8개의 1,094곳 중 높이가 맞은 곳 1,045 → 1,063)", "베드락 폐허가 된 차원문 설명의 정확도 숫자를 새로 잰 값으로 변경", "자바 26.3의 던전, 동굴, 버려진 야영지, 마을 상자의 정확도를 26.4 수준으로 개선하고, 던전과 동굴 거미 생성기에 실제로 있을 확률 표시", "자바 26.3과 26.4에서 시련의 회당 교차로 통의 내용물이 가끔 틀리던 문제 수정"]],
   ["1.48.0", "2026-12-28", ["자바 26.4 던전과 동굴 거미 생성기에 자리마다 실제로 있을 확률 표시", "동굴 거미 생성기의 자리가 청크 순서에 따라 갈리는 통로는 후보 자리마다 좌표와 비율을 표시", "자바 26.4 던전 상자와 폐광 수레 상자에 실제로 있을 확률을 표시하고, 자리나 내용물이 갈리는 상자는 후보마다 비율을 표시", "베드락 동굴 계산에서 지표 가까이의 동굴이 빠지던 문제 수정 (바다, 강, 늪 아래의 동굴이 더 많이 표시됨)", "베드락 던전 정확도 개선 (월드 8개에서 표시한 1,097개 중 1,065개, 97%가 실제로 있음)", "베드락의 깊은 어둠에 실제로 없는 폐광이 표시되던 문제 수정", "베드락 드래곤 관문의 연결 위치 계산 수정 (서버에서 만든 1,024곳 중 1,003곳 일치)", "베드락 엔드의 작은 섬 모양 수정", "베드락 네더 화석 정확도 개선 (표시한 1,169곳 중 1,150곳, 98%가 실제로 있음)", "베드락 네더의 폐허가 된 차원문 상자에 붙는 '틀릴 수 있음' 표시의 기준 개선", "자바 동굴 거미 몬스터 생성기, 폐광 수레 상자, 던전 상자의 정확도를 청크 생성 순서가 바뀌는 경우까지 다시 측정해 정확도 기록에 반영"]],
   ["1.47.9", "2026-12-28", ["철공장 연구에 결과 요약과 공장별 효율 표, 글쓴이와 작성일, 그림 설명 추가", "철공장 연구에서 간섭이 있는 4코어의 효율이 두 군데에서 다르게 적혀 있던 문제 수정 (약 35%)", "소개 페이지에 만든 사람과 검증 방법 추가"]],
   ["1.47.8", "2026-12-28", ["악지 폐광을 따로 구분하는 아이콘 추가, 누르면 악지 폐광이라고 표시 (자바 1.10 이상, 베드락)", "베드락의 폐허가 된 차원문이 땅속이나 바다 밑바닥에 있으면 바로 보이도록 표시", "예측 정확도 기록에 지형 보기의 땅 높이 추가 (자바 26.4.1)"]],

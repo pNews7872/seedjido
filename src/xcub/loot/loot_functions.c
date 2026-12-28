@@ -1209,7 +1209,7 @@ void create_enchant_randomly_tag(LootFunction* lf, const int version, const Item
 
 void create_enchant_with_levels(LootFunction* lf, const int version, const char* item_name, const ItemType item_type, const int min_level, const int max_level, const int isTreasure)
 {
-    g_cost264 = version >= MC_26_4;
+    g_cost264 = version >= MC_26_3;
     fill_incompatible_enchantments(); // only need this if we're using the enchant_with_levels function
 
     // need 2*maxLevel vectors for enchantment instances
@@ -1222,7 +1222,7 @@ void create_enchant_with_levels(LootFunction* lf, const int version, const char*
 
     // basic data vector
     lf->varparams_int_arr[0] = (int*)malloc(4 * sizeof(int));
-    lf->varparams_int_arr[0][3] = version >= MC_26_4;
+    lf->varparams_int_arr[0][3] = version >= MC_26_3;
     lf->varparams_int_arr[0][0] = get_enchantability(item_name);
     lf->varparams_int_arr[0][1] = min_level;
     lf->varparams_int_arr[0][2] = max_level;
@@ -1256,7 +1256,7 @@ void create_enchant_with_levels(LootFunction* lf, const int version, const char*
 
 void create_enchant_with_levels_tag(LootFunction* lf, const int version, const char* item_name, const ItemType item_type, const int min_level, const int max_level, const char* tag, const int allowTreasure)
 {
-    g_cost264 = version >= MC_26_4;
+    g_cost264 = version >= MC_26_3;
     fill_incompatible_enchantments();
 
     init_function(lf);
@@ -1265,7 +1265,7 @@ void create_enchant_with_levels_tag(LootFunction* lf, const int version, const c
     lf->params = (void*)lf->varparams_int_arr;
 
     lf->varparams_int_arr[0] = (int*)malloc(4 * sizeof(int));
-    lf->varparams_int_arr[0][3] = version >= MC_26_4;
+    lf->varparams_int_arr[0][3] = version >= MC_26_3;
     lf->varparams_int_arr[0][0] = get_enchantability(item_name);
     lf->varparams_int_arr[0][1] = min_level;
     lf->varparams_int_arr[0][2] = max_level;

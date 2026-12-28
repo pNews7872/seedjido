@@ -31,7 +31,7 @@ static void jmOther(void) { uint8_t *b = &jmB[0][0][0]; for (int q = 0; q < 384 
 static int jmIn(int x, int z) { return (x >> 4) == jmX && (z >> 4) == jmZ; }
 static int jmInterior(int x, int y, int z) {   /* 한 칸 위가 땅(바다 바닥 기준)보다 아래인지 */
     if (!jmIn(x, z) || y + 1 < -63 || y + 1 > 319) return 0;
-    int *h = &jmH[z & 15][x & 15]; if (*h == -9999) *h = jmTileMode && (fdiv(x, 256) * 256 != c3x || fdiv(z, 256) * 256 != c3z) ? surfaceY(x, z) : G.mc >= MC_26_4 ? joTop(x, z, 0) + 1 : oceanFloorWG(x, z);   /* 게임은 동굴이 판 뒤의 높이를 봄 */
+    int *h = &jmH[z & 15][x & 15]; if (*h == -9999) *h = jmTileMode && (fdiv(x, 256) * 256 != c3x || fdiv(z, 256) * 256 != c3z) ? surfaceY(x, z) : G.mc >= MC_26_3 ? joTop(x, z, 0) + 1 : oceanFloorWG(x, z);   /* 게임은 동굴이 판 뒤의 높이를 봄 */
     return y + 1 < *h;
 }
 static int jmBad(const Piece *p) {   /* isInInvalidLocation: 가운데가 깊은 어둠이거나, 청크 안에서 1칸 넓힌 상자의 겉면에 물·용암 */
