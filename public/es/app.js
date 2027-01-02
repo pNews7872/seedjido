@@ -2911,7 +2911,7 @@ function draw3D() {
   gl.drawElements(gl.TRIANGLES, v3.count, v3.itype ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
   // 구조물 아이콘을 지형 위에 띄움 (2D 지도에서 계산된 것 중 이 범위 안)
   const o = $("ov3d").getContext("2d"); o.clearRect(0, 0, W, H); o.imageSmoothingEnabled = false;
-  const d = v3.data; if (!d) return; const N = d.n, M = N + 1, S = mapState.iconPx * dpr;
+  const d = v3.data; if (!d || !ICON_3D) return; const N = d.n, M = N + 1, S = mapState.iconPx * dpr;
   const pts = [];
   for (const h of mapState.hits) {
     const i = (h.x - d.x0) / d.s, j = (h.z - d.z0) / d.s; if (i < 0 || j < 0 || i > N || j > N) continue;
@@ -2923,6 +2923,7 @@ function draw3D() {
   pts.sort((a, b) => b[2] - a[2]);
   for (const [px, py, , h] of pts) { const im = h.img || ICONS[h.st]; if (im && im._tall) { const w = S * 27 / 25, t = w * im.height / im.width; o.drawImage(im, px - w / 2, py - t, w, t); } else if (im) { const k = im._wide || 1; o.drawImage(im, px - S / 2 - S * 27 / 50 * (k - 1), py - S, S * 27 / 25 * k, S * 27 / 25); } }
 }
+var ICON_3D = false;   // 3D에서는 아이콘을 누를 수 없어 숨김. 누를 수 있게 되면 켜기
 function req3D() {
   if (!mapWorkers.length) return;
   // 넓게: 큰 번호 묶음을 쓸 수 있으면 한 변 448점(4칸 단위면 약 1,800칸), 아니면 224점. 계산은 일꾼들이 줄을 나눠 맡음
@@ -3000,7 +3001,7 @@ function setCave3D(on) {
 }
 function set3D(on) {
   if (on && mapState.dim !== 0) on = false;
-  v3.on = on;
+  v3.on = on; if (on) closePop();
   for (const b of $("viewSeg").children) b.setAttribute("aria-pressed", String(on ? b.dataset.v === "3d" : b.dataset.v === viewMode));
   $("gl3d").hidden = !on; $("ov3d").hidden = !on; $("v3dNote").hidden = !on; $("zcave").hidden = !on; if (!on) { v3.caveOn = false; $("zcave").setAttribute("aria-pressed", "false"); } $("bigmap").style.visibility = on ? "hidden" : ""; $("cursorInfo").style.visibility = on ? "hidden" : "";
   if (on) { if (!v3.gl) v3.gl = initGL(); if (!v3.gl) { $("v3dNote").textContent = "Este navegador no puede usar 3D (WebGL)."; return; } req3D(); }
@@ -3192,7 +3193,7 @@ function infoTidy(pop) {
 }
 function subTxt(hit) {
   if (hit.st === 26) { const t = campType(hit.x, hit.z), b = t >= 0 && BIOMES.find(v => v.en === BED_CAMP[t]), n = b && b.name; return n ? inf([["kind", `${n} (campamento)`]]) : ""; }
-  if (hit.st === 5) return inf([["kind", `${VILLAGE_KO[hit.flag & 7] || "?"} (aldea)`], hit.flag & 8 && ["state", "<b>Aldea abandonada</b> (aldeanos zombi en vez de aldeanos)"]]);   // 종류는 ? 뒤로 숨기지 않음
+  if (hit.st === 5) return inf([["kind", `${VILLAGE_KO[hit.flag & 7] || "?"} (aldea)`], hit.flag & 8 && ["state", "<b>Aldea abandonada</b>"]]);   // 종류는 ? 뒤로 숨기지 않음
   if (hit.st === 15) return can("kind", 15) ? inf([["kind", hit.flag & 1 ? IV.bad : IV.norm]]) + (hit.flag & 1 ? `<br><span class="d">Puede quedar a la vista en la superficie</span>` : "") : "";
   if (hit.st === 6) return inf([["kind", hit.flag & 1 ? "Océano cálido (arenisca)" : "Océano frío (ladrillos de piedra)"], ["size", hit.flag & 4 ? IV.unk : IV.sz[hit.flag & 2]]]);
   if (hit.st === 4) return inf([["base", hit.flag & 1 ? IV.yes : IV.no]]) + (hit.flag & 1 ? `<br><span class="d">Soporte para pociones, cofre (manzana dorada) y un aldeano zombi y un aldeano atrapados</span>` : "");
@@ -3375,8 +3376,9 @@ function linkSet(on) {
   if (on) { linkState("wait"); linkMsg("Conectando…"); linkPoll(); link.last = performance.now(); link.raf = requestAnimationFrame(linkFrame); } else { linkMsg(""); scheduleDraw(); }
 }
 // 게임 연동은 자바 모드만 있어서 베드락을 고르면 버튼을 숨기고 잠시 끔 (켜 둔 설정은 기억했다가 자바로 돌아오면 다시 켬)
+const IS_PHONE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);   // 휴대폰·태블릿에서는 자바판 게임을 켤 수 없어 연동을 쓸 수 없음 (창을 줄인 PC는 그대로)
 function linkEdUI() {
-  const hide = !!ED; $("linkBtn").hidden = hide; $("linkTip").hidden = hide; if (hide) $("linkFolLab").hidden = true;
+  const hide = !!ED || IS_PHONE; $("linkBtn").hidden = hide; $("linkTip").hidden = hide; if (hide) $("linkFolLab").hidden = true;
   let want = false; try { want = localStorage.getItem("gameLink") === "1"; } catch (e) {}
   if (hide && link.on) { linkSet(false); try { localStorage.setItem("gameLink", "1"); } catch (e) {} }
   else if (!hide && !link.on && want) linkSet(true);
@@ -4215,10 +4217,11 @@ const RARITY = (() => { const m = {};
   for (const k of ["elytra", "silence_armor_trim_smithing_template", "heavy_core", "dragon_egg", "mace"]) m[k] = 3;
   return m; })();
 function itemRarity(id, enchanted) { const r = RARITY[id] || 0; if (!enchanted || id === "book" || id === "enchanted_book") return id === "book" && enchanted ? 1 : r; return r >= 2 ? 3 : 2; }
+const SECRET_T = /secret_chest$/;   // 야영지의 숨겨진 상자: 눈에 띄는 색으로, 목록 맨 뒤에
 function chestHtml(c) {
   const ul = o => { let r = "<ul>"; for (const [k, v] of o.items) { const rr = o.rar && o.rar.get(k) || 0; const kn = k.includes('<span class="d">→') ? k : escH(k); r += `<li${rr ? ` class="rar${rr}"` : ""}>${rr ? `<span class="nm">${kn}</span>` : kn}${v > 1 ? ` <span class="d">×${v}</span>` : ""}</li>`; }
     return r + (o.items.size ? "" : `<li class="d">${c.un ? "Contenido desconocido porque antes se colocó una planta" : "Vacío"}</li>`) + `</ul>`; };
-  let r = `<div class="lc"><b>${c.big ? "Grande " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b>${c.p !== undefined ? " " + pctTag(c.p) : ""} <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2} (cofre doble)` : ""}${c.u && c.p === undefined ? " · puede estar mal" : ""}${c.alt && ul(c) !== ul(c.alt) ? " · uno de los dos" : ""}</span>`;
+  let r = `<div class="lc${SECRET_T.test(c.t) ? " secret" : ""}"><b>${c.big ? "Grande " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b>${c.p !== undefined ? " " + pctTag(c.p) : ""} <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2} (cofre doble)` : ""}${c.u && c.p === undefined ? " · puede estar mal" : ""}${c.alt && ul(c) !== ul(c.alt) ? " · uno de los dos" : ""}</span>`;
   if (c.cd) {   // 청크 순서에 따라 갈리는 상자: 있을 확률은 이름 옆, 갈리는 비율은 후보 옆
     const xyz = q => `${q.x}, ${q.y}, ${q.z}`, H = c.cd.map(([, q]) => ul(q)), one = H.every(h => h === H[0]), pos = new Set(c.cd.map(([, q]) => xyz(q))).size < 2;
     r = `<div class="lc"><b>${escH(TABLE_KO[c.t] || c.t)}</b> ${pctTag(c.p)}${pos ? ` <span class="d">${xyz(c)}</span>` : ""}`;
@@ -4232,7 +4235,8 @@ async function lootHtml(st, x, z) {
   let h = `<div class="loot">`;
   const one = chestHtml;
   const minor = c => /^(pots|dispensers)\//.test(c.t);   // 시련의 회당 항아리·발사기는 접어 둠
-  chests.filter(c => !minor(c)).forEach(c => h += one(c));
+  const main = chests.filter(c => !minor(c)), sec = c => SECRET_T.test(c.t);
+  [...main.filter(c => !sec(c)), ...main.filter(sec)].forEach(c => h += one(c));
   const mn = chests.filter(minor);
   if (mn.length) h += `<details><summary class="d">Vasijas decoradas y dispensadores ${mn.length}</summary>${mn.map(one).join("")}</details>`;
   if (st === 27 && !ED) h += `<p class="d">Los cofres de salas que se superponen con una mina, una geoda de amatista o una mazmorra pueden fallar (coincidieron 309 de 315 cofres en mundos 26.4).</p>`;
@@ -5190,6 +5194,7 @@ const endPointer = (e) => {
     if (mouse && e.button !== 2 && !icon && !memo) { popWasOpen = false; closePop(); showInfoAt(px, py, false);   // 마우스 왼쪽, 빈 곳: 압정 꽂기 (아이콘·메모지는 아래에서 정보 열기)
       if (mapState.loaded && !v3.on) { const v = viewRect(); openPointPop(Math.floor(v.x0 + px * mapState.bpp), Math.floor(v.z0 + py * mapState.bpp), px, py); mapState.pin.fx = v.x0 + px * mapState.bpp; mapState.pin.fz = v.z0 + py * mapState.bpp; } return; }
     if (memo && !(hit && hit.st !== undefined)) { popWasOpen = false; $("tip").style.display = "none"; openMemoPop(memo.i, px, py); return; }   // 메모지: 정보·이름 고치기
+    if (popWasOpen && icon && popHit && popHit.st === hit.st && popHit.x === hit.x && popHit.z === hit.z) { popWasOpen = false; $("tip").style.display = "none"; closePop(); return; }   // 설명이 열린 그 구조물을 다시 누름: 닫기
     if (popWasOpen) { popWasOpen = false; if (!icon) { closePop(); if (mouse) clearPin(); return; } }   // 설명 창이 떠 있었으면 빈 곳은 닫기만, 다른 구조물은 그 설명으로 바꿈
     if (!mouse && hit && hit.st !== undefined) {   // 손가락: 아이콘이 붙어 있으면 근처 아이콘 목록에서 고르기
       const seen = new Set(), near = [];
@@ -5255,8 +5260,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.49.1";
+const SITE_VER = "1.49.2";
 const CHANGELOG = [
+  ["1.49.2", "2027-01-02", ["Los cofres secretos de los campamentos abandonados tienen color propio y aparecen al final de la lista de cofres", "Al pulsar de nuevo una estructura con su descripción abierta, ahora se cierra", "En la vista 3D se ocultan los iconos de estructuras que no se podían pulsar, y al cambiar a 3D se cierra la descripción", "Botón «Conectar con el juego» oculto en móviles y tabletas (solo funciona con Java Edition en PC)", "Corregido: el texto de botones y títulos de la pantalla del mapa se seleccionaba al mantener pulsado", "Añadidos los botones «Volver a la lista de estudios» y «Volver arriba» en los artículos de estudios", "Corregida la guía de cofres: lo que decía sobre los encantamientos y las vagonetas con cofre de las minas no coincidía con lo que muestra la página"]],
   ["1.49.1", "2026-12-28", ["Mejora de la lentitud al completar el mapa en la primera carga (primero se dibuja el mapa y después se calcula la lista de estructuras cercanas)", "Cálculo más rápido de geodas de amatista, generadores de arañas de cueva y fósiles del Nether en la lista de estructuras cercanas", "Corregido: las zonas nuevas aparecían tarde al arrastrar el mapa mientras se calculaba la lista", "Corregido: en Java a veces faltaban geodas de amatista y fósiles del Nether cerca de los límites de zona", "Búsqueda de semillas más rápida para geodas de amatista y generadores de arañas de cueva", "Montaje más rápido de las piezas de aldeas y cámaras de desafío", "Cálculo más rápido de las mazmorras de Bedrock en zonas con minas abandonadas"]],
   ["1.49.0", "2026-12-28", ["Datos de las estructuras ordenados en una tabla (tipo, tamaño, número de cofres, etc.)", "Las entradas de cueva muestran por separado el tipo, el tamaño de la entrada y de la cavidad y si están inundadas", "La precisión y las notas quedan ahora reunidas en el ?", "Corregidas la altura y la posición del cofre de los portales en ruinas en pantanos del Overworld de Bedrock (alturas correctas de 1.094 en 8 mundos: 1.045 → 1.063)", "Actualizadas con nuevas mediciones las cifras de precisión en la descripción de los portales en ruinas de Bedrock", "Mazmorras, cuevas, campamentos abandonados y cofres de aldea de Java 26.3 con la misma precisión que en 26.4, y añadida la probabilidad de que existan de verdad las mazmorras y los generadores de araña de cueva", "Corregido el contenido de los barriles de las intersecciones de las cámaras de prueba, que a veces era incorrecto en Java 26.3 y 26.4"]],
   ["1.48.0", "2026-12-28", ["Añadida la probabilidad de que cada mazmorra y cada generador de arañas de cueva de Java 26.4 exista de verdad", "En los pasillos de arañas donde el lugar del generador depende del orden de los chunks se muestran todas las coordenadas posibles con su proporción", "Añadida la probabilidad de que cada cofre de mazmorra y vagón con cofre de Java 26.4 exista de verdad, con la proporción de cada posibilidad si cambian el lugar o el contenido", "Corregidas las cuevas cercanas a la superficie que faltaban en Bedrock (se muestran más cuevas bajo océanos, ríos y pantanos)", "Mazmorras de Bedrock más precisas (existen 1.065 de las 1.097 mostradas en 8 mundos, 97%)", "Corregidas las minas que se mostraban en la oscuridad profunda de Bedrock sin existir", "Corregidas las posiciones enlazadas de los portales del dragón en Bedrock (coinciden 1.003 de 1.024 generadas en un servidor)", "Corregida la forma de las islas pequeñas del End en Bedrock", "Fósiles del Nether de Bedrock más precisos (existen 1.150 de los 1.169 mostrados, 98%)", "Mejorado el criterio para avisar de que el cofre de un portal en ruinas del Nether de Bedrock puede ser incorrecto", "Nueva medición de la precisión de los generadores de araña de cueva, los cofres en vagoneta de minas y los cofres de mazmorra en Java con distintos órdenes de generación de chunks, añadida al registro de precisión"]],
@@ -5560,7 +5566,7 @@ let lastView = null; try { lastView = JSON.parse(localStorage.getItem("lastView"
     sk.setAttribute("aria-selected", "false"); rk.setAttribute("aria-selected", "true"); [sk, rk].forEach(b => b.style.transition = "none"); void rk.offsetWidth; requestAnimationFrame(() => [sk, rk].forEach(b => b.style.transition = "")); }
   else showTab("map");
   placePill(false); }
-{ let on = false; try { on = localStorage.getItem("gameLink") === "1"; } catch (e) {} if (on && !ED) linkSet(true); linkEdUI(); }   // 게임 연동을 켜 둔 채 새로고침하면 다시 켬
+{ let on = false; try { on = localStorage.getItem("gameLink") === "1"; } catch (e) {} if (on && !ED && !IS_PHONE) linkSet(true); linkEdUI(); }   // 게임 연동을 켜 둔 채 새로고침하면 다시 켬
 
 // 조각 조립식(지그소) 구조물 조립기 — 자바 에디션 JigsawPlacement를 그대로 따라 함.
 // 지금은 고대 도시(모든 조각 rigid, 높이 고정)에 필요한 부분만 구현.

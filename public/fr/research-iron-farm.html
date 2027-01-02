@@ -371,14 +371,20 @@ article .date { margin-top: 56px; }
 
 
 <p class="date">Dernière modification : 28/12/2026</p>
+<p class="endgo"><a class="go" href="./#research" onclick="try{sessionStorage.setItem('openTab','research')}catch(e){}">Retour à la liste des études</a></p>
 </article>
+<button type="button" class="totop" id="toTop" hidden>Haut de page</button>
 <div class="adslot" id="adslot" aria-label="ad"></div>
 <footer>
   <nav><a href="about">À propos</a> · <a href="guide-map">Guide de la carte</a> · <a href="guide-search">Guide du chercheur</a> · <a href="guide-loot">Guide du butin</a> · <a href="guide-accuracy">Précision</a> · <a href="research-iron-farm">Étude de ferme à fer</a> · <a href="privacy">Confidentialité</a> · <a href="mailto:sunny.seption@gmail.com">Contact</a></nav>
   La Carte des graines est un outil de fan non officiel, sans lien avec Mojang Studios ni Microsoft. Minecraft est une marque de Mojang Synergies AB.<br>
+  <span lang="en" translate="no">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</span><br>
   Génération du terrain et des structures: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (licence MIT, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (licence MIT)
 </footer>
 <script>
+{ const b = document.getElementById("toTop"), f = () => { b.hidden = scrollY < innerHeight; };   // 화면 하나만큼 내려가면 보임
+  addEventListener("scroll", f, { passive: true }); f();
+  b.onclick = () => scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
 { const imgs = [...document.querySelectorAll('article img[loading="lazy"]')];
   const next = i => { if (i >= imgs.length) return; const im = imgs[i]; im.loading = "eager";
     if (im.complete) next(i + 1); else { im.addEventListener("load", () => next(i + 1), { once: true }); im.addEventListener("error", () => next(i + 1), { once: true }); } };

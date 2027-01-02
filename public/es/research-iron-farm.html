@@ -371,14 +371,20 @@ article .date { margin-top: 56px; }
 
 
 <p class="date">Última modificación: 28/12/2026</p>
+<p class="endgo"><a class="go" href="./#research" onclick="try{sessionStorage.setItem('openTab','research')}catch(e){}">Volver a la lista de estudios</a></p>
 </article>
+<button type="button" class="totop" id="toTop" hidden>Volver arriba</button>
 <div class="adslot" id="adslot" aria-label="ad"></div>
 <footer>
   <nav><a href="about">Acerca de</a> · <a href="guide-map">Guía del mapa</a> · <a href="guide-search">Guía del buscador</a> · <a href="guide-loot">Guía del botín</a> · <a href="guide-accuracy">Precisión</a> · <a href="research-iron-farm">Estudio de granja de hierro</a> · <a href="privacy">Política de privacidad</a> · <a href="mailto:sunny.seption@gmail.com">Contacto</a></nav>
   Mapa de Semillas es una herramienta no oficial hecha por fans, sin relación con Mojang Studios ni Microsoft. Minecraft es una marca de Mojang Synergies AB.<br>
+  <span lang="en" translate="no">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</span><br>
   Generación de terreno y estructuras: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (licencia MIT, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (licencia MIT)
 </footer>
 <script>
+{ const b = document.getElementById("toTop"), f = () => { b.hidden = scrollY < innerHeight; };   // 화면 하나만큼 내려가면 보임
+  addEventListener("scroll", f, { passive: true }); f();
+  b.onclick = () => scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
 { const imgs = [...document.querySelectorAll('article img[loading="lazy"]')];
   const next = i => { if (i >= imgs.length) return; const im = imgs[i]; im.loading = "eager";
     if (im.complete) next(i + 1); else { im.addEventListener("load", () => next(i + 1), { once: true }); im.addEventListener("error", () => next(i + 1), { once: true }); } };

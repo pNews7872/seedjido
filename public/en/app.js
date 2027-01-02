@@ -2911,7 +2911,7 @@ function draw3D() {
   gl.drawElements(gl.TRIANGLES, v3.count, v3.itype ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
   // 구조물 아이콘을 지형 위에 띄움 (2D 지도에서 계산된 것 중 이 범위 안)
   const o = $("ov3d").getContext("2d"); o.clearRect(0, 0, W, H); o.imageSmoothingEnabled = false;
-  const d = v3.data; if (!d) return; const N = d.n, M = N + 1, S = mapState.iconPx * dpr;
+  const d = v3.data; if (!d || !ICON_3D) return; const N = d.n, M = N + 1, S = mapState.iconPx * dpr;
   const pts = [];
   for (const h of mapState.hits) {
     const i = (h.x - d.x0) / d.s, j = (h.z - d.z0) / d.s; if (i < 0 || j < 0 || i > N || j > N) continue;
@@ -2923,6 +2923,7 @@ function draw3D() {
   pts.sort((a, b) => b[2] - a[2]);
   for (const [px, py, , h] of pts) { const im = h.img || ICONS[h.st]; if (im && im._tall) { const w = S * 27 / 25, t = w * im.height / im.width; o.drawImage(im, px - w / 2, py - t, w, t); } else if (im) { const k = im._wide || 1; o.drawImage(im, px - S / 2 - S * 27 / 50 * (k - 1), py - S, S * 27 / 25 * k, S * 27 / 25); } }
 }
+var ICON_3D = false;   // 3D에서는 아이콘을 누를 수 없어 숨김. 누를 수 있게 되면 켜기
 function req3D() {
   if (!mapWorkers.length) return;
   // 넓게: 큰 번호 묶음을 쓸 수 있으면 한 변 448점(4칸 단위면 약 1,800칸), 아니면 224점. 계산은 일꾼들이 줄을 나눠 맡음
@@ -3000,7 +3001,7 @@ function setCave3D(on) {
 }
 function set3D(on) {
   if (on && mapState.dim !== 0) on = false;
-  v3.on = on;
+  v3.on = on; if (on) closePop();
   for (const b of $("viewSeg").children) b.setAttribute("aria-pressed", String(on ? b.dataset.v === "3d" : b.dataset.v === viewMode));
   $("gl3d").hidden = !on; $("ov3d").hidden = !on; $("v3dNote").hidden = !on; $("zcave").hidden = !on; if (!on) { v3.caveOn = false; $("zcave").setAttribute("aria-pressed", "false"); } $("bigmap").style.visibility = on ? "hidden" : ""; $("cursorInfo").style.visibility = on ? "hidden" : "";
   if (on) { if (!v3.gl) v3.gl = initGL(); if (!v3.gl) { $("v3dNote").textContent = "This browser cannot use 3D (WebGL)."; return; } req3D(); }
@@ -3192,7 +3193,7 @@ function infoTidy(pop) {
 }
 function subTxt(hit) {
   if (hit.st === 26) { const t = campType(hit.x, hit.z), b = t >= 0 && BIOMES.find(v => v.en === BED_CAMP[t]), n = b && b.name; return n ? inf([["kind", `${n} camp`]]) : ""; }
-  if (hit.st === 5) return inf([["kind", `${VILLAGE_KO[hit.flag & 7] || "?"} village`], hit.flag & 8 && ["state", "<b>Abandoned village</b> (zombie villagers instead of villagers)"]]);   // 종류는 ? 뒤로 숨기지 않음
+  if (hit.st === 5) return inf([["kind", `${VILLAGE_KO[hit.flag & 7] || "?"} village`], hit.flag & 8 && ["state", "<b>Abandoned village</b>"]]);   // 종류는 ? 뒤로 숨기지 않음
   if (hit.st === 15) return can("kind", 15) ? inf([["kind", hit.flag & 1 ? IV.bad : IV.norm]]) + (hit.flag & 1 ? `<br><span class="d">May be exposed above ground</span>` : "") : "";
   if (hit.st === 6) return inf([["kind", hit.flag & 1 ? "Warm ocean (sandstone)" : "Cold ocean (stone bricks)"], ["size", hit.flag & 4 ? IV.unk : IV.sz[hit.flag & 2]]]);
   if (hit.st === 4) return inf([["base", hit.flag & 1 ? IV.yes : IV.no]]) + (hit.flag & 1 ? `<br><span class="d">Brewing stand, chest (golden apple), and a trapped zombie villager and villager</span>` : "");
@@ -3375,8 +3376,9 @@ function linkSet(on) {
   if (on) { linkState("wait"); linkMsg("Connecting…"); linkPoll(); link.last = performance.now(); link.raf = requestAnimationFrame(linkFrame); } else { linkMsg(""); scheduleDraw(); }
 }
 // 게임 연동은 자바 모드만 있어서 베드락을 고르면 버튼을 숨기고 잠시 끔 (켜 둔 설정은 기억했다가 자바로 돌아오면 다시 켬)
+const IS_PHONE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);   // 휴대폰·태블릿에서는 자바판 게임을 켤 수 없어 연동을 쓸 수 없음 (창을 줄인 PC는 그대로)
 function linkEdUI() {
-  const hide = !!ED; $("linkBtn").hidden = hide; $("linkTip").hidden = hide; if (hide) $("linkFolLab").hidden = true;
+  const hide = !!ED || IS_PHONE; $("linkBtn").hidden = hide; $("linkTip").hidden = hide; if (hide) $("linkFolLab").hidden = true;
   let want = false; try { want = localStorage.getItem("gameLink") === "1"; } catch (e) {}
   if (hide && link.on) { linkSet(false); try { localStorage.setItem("gameLink", "1"); } catch (e) {} }
   else if (!hide && !link.on && want) linkSet(true);
@@ -4215,10 +4217,11 @@ const RARITY = (() => { const m = {};
   for (const k of ["elytra", "silence_armor_trim_smithing_template", "heavy_core", "dragon_egg", "mace"]) m[k] = 3;
   return m; })();
 function itemRarity(id, enchanted) { const r = RARITY[id] || 0; if (!enchanted || id === "book" || id === "enchanted_book") return id === "book" && enchanted ? 1 : r; return r >= 2 ? 3 : 2; }
+const SECRET_T = /secret_chest$/;   // 야영지의 숨겨진 상자: 눈에 띄는 색으로, 목록 맨 뒤에
 function chestHtml(c) {
   const ul = o => { let r = "<ul>"; for (const [k, v] of o.items) { const rr = o.rar && o.rar.get(k) || 0; const kn = k.includes('<span class="d">→') ? k : escH(k); r += `<li${rr ? ` class="rar${rr}"` : ""}>${rr ? `<span class="nm">${kn}</span>` : kn}${v > 1 ? ` <span class="d">×${v}</span>` : ""}</li>`; }
     return r + (o.items.size ? "" : `<li class="d">${c.un ? "Contents unknown because a plant was placed first" : "Empty"}</li>`) + `</ul>`; };
-  let r = `<div class="lc"><b>${c.big ? "Large " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b>${c.p !== undefined ? " " + pctTag(c.p) : ""} <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2} (double chest)` : ""}${c.u && c.p === undefined ? " · may be wrong" : ""}${c.alt && ul(c) !== ul(c.alt) ? " · one of two" : ""}</span>`;
+  let r = `<div class="lc${SECRET_T.test(c.t) ? " secret" : ""}"><b>${c.big ? "Large " : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b>${c.p !== undefined ? " " + pctTag(c.p) : ""} <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2} (double chest)` : ""}${c.u && c.p === undefined ? " · may be wrong" : ""}${c.alt && ul(c) !== ul(c.alt) ? " · one of two" : ""}</span>`;
   if (c.cd) {   // 청크 순서에 따라 갈리는 상자: 있을 확률은 이름 옆, 갈리는 비율은 후보 옆
     const xyz = q => `${q.x}, ${q.y}, ${q.z}`, H = c.cd.map(([, q]) => ul(q)), one = H.every(h => h === H[0]), pos = new Set(c.cd.map(([, q]) => xyz(q))).size < 2;
     r = `<div class="lc"><b>${escH(TABLE_KO[c.t] || c.t)}</b> ${pctTag(c.p)}${pos ? ` <span class="d">${xyz(c)}</span>` : ""}`;
@@ -4232,7 +4235,8 @@ async function lootHtml(st, x, z) {
   let h = `<div class="loot">`;
   const one = chestHtml;
   const minor = c => /^(pots|dispensers)\//.test(c.t);   // 시련의 회당 항아리·발사기는 접어 둠
-  chests.filter(c => !minor(c)).forEach(c => h += one(c));
+  const main = chests.filter(c => !minor(c)), sec = c => SECRET_T.test(c.t);
+  [...main.filter(c => !sec(c)), ...main.filter(sec)].forEach(c => h += one(c));
   const mn = chests.filter(minor);
   if (mn.length) h += `<details><summary class="d">Decorated pots & dispensers ${mn.length}</summary>${mn.map(one).join("")}</details>`;
   if (st === 27 && !ED) h += `<p class="d">Chests in rooms that overlap a mineshaft, amethyst geode or dungeon may be wrong (309 of 315 chests in 26.4 worlds matched).</p>`;
@@ -5190,6 +5194,7 @@ const endPointer = (e) => {
     if (mouse && e.button !== 2 && !icon && !memo) { popWasOpen = false; closePop(); showInfoAt(px, py, false);   // 마우스 왼쪽, 빈 곳: 압정 꽂기 (아이콘·메모지는 아래에서 정보 열기)
       if (mapState.loaded && !v3.on) { const v = viewRect(); openPointPop(Math.floor(v.x0 + px * mapState.bpp), Math.floor(v.z0 + py * mapState.bpp), px, py); mapState.pin.fx = v.x0 + px * mapState.bpp; mapState.pin.fz = v.z0 + py * mapState.bpp; } return; }
     if (memo && !(hit && hit.st !== undefined)) { popWasOpen = false; $("tip").style.display = "none"; openMemoPop(memo.i, px, py); return; }   // 메모지: 정보·이름 고치기
+    if (popWasOpen && icon && popHit && popHit.st === hit.st && popHit.x === hit.x && popHit.z === hit.z) { popWasOpen = false; $("tip").style.display = "none"; closePop(); return; }   // 설명이 열린 그 구조물을 다시 누름: 닫기
     if (popWasOpen) { popWasOpen = false; if (!icon) { closePop(); if (mouse) clearPin(); return; } }   // 설명 창이 떠 있었으면 빈 곳은 닫기만, 다른 구조물은 그 설명으로 바꿈
     if (!mouse && hit && hit.st !== undefined) {   // 손가락: 아이콘이 붙어 있으면 근처 아이콘 목록에서 고르기
       const seen = new Set(), near = [];
@@ -5255,8 +5260,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.49.1";
+const SITE_VER = "1.49.2";
 const CHANGELOG = [
+  ["1.49.2", "2027-01-02", ["Secret chests in abandoned camps now have their own color and appear last in the chest list", "Pressing a structure again while its details are open now closes them", "Structure icons that could not be pressed are hidden in 3D view, and switching to 3D closes the details window", "Game link button hidden on phones and tablets (it only works with Java Edition on a PC)", "Fixed button and heading text on the map screen being selected on long press", "Added 'Back to research list' and 'Back to top' buttons to research articles", "Fixed the chest guide, whose notes on enchantments and mineshaft minecart chests did not match what the site shows"]],
   ["1.49.1", "2026-12-28", ["Improved slow map completion on first load (the map is drawn first, then the nearby structures list is calculated)", "Faster amethyst geode, cave spider spawner and nether fossil results in the nearby structures list", "Fixed newly visible areas appearing late when dragging the map while the list was being calculated", "Fixed Java amethyst geodes and nether fossils sometimes missing near area boundaries", "Faster seed search for amethyst geodes and cave spider spawners", "Faster assembly of village and trial chambers pieces", "Faster Bedrock dungeon calculation in areas with mineshafts"]],
   ["1.49.0", "2026-12-28", ["Structure details are now a table of items (type, size, number of chests and so on)", "Cave entrances show the type, the size of the entrance and the cavern, and whether each is flooded, on separate lines", "Accuracy and notes are now all behind the ?", "Fixed the height and chest position of Bedrock Overworld Ruined Portals in swamps (correct heights among 1,094 in 8 worlds: 1,045 → 1,063)", "Updated the accuracy figures in the Bedrock Ruined Portal details with new measurements", "Brought Java 26.3 dungeons, caves, Abandoned Camps and village chests up to the accuracy of 26.4, and added the chance of really being there for dungeons and cave spider spawners", "Fixed Trial Chambers intersection barrel contents that were sometimes wrong in Java 26.3 and 26.4"]],
   ["1.48.0", "2026-12-28", ["Added the chance of really being there for each dungeon and cave spider spawner in Java 26.4", "Spider corridors where the spawner spot depends on chunk order now show every possible spot with its share", "Added the chance of really being there for each dungeon chest and minecart chest in Java 26.4, with the share of each possibility when the spot or contents vary", "Fixed Bedrock caves near the surface being left out (more caves now show under oceans, rivers and swamps)", "More accurate Bedrock dungeons (1,065 of 1,097 shown in 8 worlds, 97%, exist)", "Fixed mineshafts being shown in the Bedrock Deep Dark where none exist", "Fixed the linked positions of Bedrock dragon gateways (1,003 of 1,024 generated on a server match)", "Fixed the shape of small End islands in Bedrock", "More accurate Bedrock Nether fossils (1,150 of 1,169 shown, 98%, exist)", "Improved when chests of Ruined Portals in the Bedrock Nether are marked as possibly wrong", "Re-measured the accuracy of Java cave spider spawners, mineshaft minecart chests and dungeon chests with varying chunk generation order, and updated the accuracy record"]],
@@ -5560,7 +5566,7 @@ let lastView = null; try { lastView = JSON.parse(localStorage.getItem("lastView"
     sk.setAttribute("aria-selected", "false"); rk.setAttribute("aria-selected", "true"); [sk, rk].forEach(b => b.style.transition = "none"); void rk.offsetWidth; requestAnimationFrame(() => [sk, rk].forEach(b => b.style.transition = "")); }
   else showTab("map");
   placePill(false); }
-{ let on = false; try { on = localStorage.getItem("gameLink") === "1"; } catch (e) {} if (on && !ED) linkSet(true); linkEdUI(); }   // 게임 연동을 켜 둔 채 새로고침하면 다시 켬
+{ let on = false; try { on = localStorage.getItem("gameLink") === "1"; } catch (e) {} if (on && !ED && !IS_PHONE) linkSet(true); linkEdUI(); }   // 게임 연동을 켜 둔 채 새로고침하면 다시 켬
 
 // 조각 조립식(지그소) 구조물 조립기 — 자바 에디션 JigsawPlacement를 그대로 따라 함.
 // 지금은 고대 도시(모든 조각 rigid, 높이 고정)에 필요한 부분만 구현.

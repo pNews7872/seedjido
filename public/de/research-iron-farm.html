@@ -371,14 +371,20 @@ article .date { margin-top: 56px; }
 
 
 <p class="date">Zuletzt geändert: 28.12.2026</p>
+<p class="endgo"><a class="go" href="./#research" onclick="try{sessionStorage.setItem('openTab','research')}catch(e){}">Zur Studienliste</a></p>
 </article>
+<button type="button" class="totop" id="toTop" hidden>Nach oben</button>
 <div class="adslot" id="adslot" aria-label="ad"></div>
 <footer>
   <nav><a href="about">Über</a> · <a href="guide-map">Karten-Anleitung</a> · <a href="guide-search">Seed-Finder-Anleitung</a> · <a href="guide-loot">Truheninhalte</a> · <a href="guide-accuracy">Genauigkeit</a> · <a href="research-iron-farm">Eisenfarm-Studie</a> · <a href="privacy">Datenschutz</a> · <a href="mailto:sunny.seption@gmail.com">Kontakt</a></nav>
   Seed-Karte ist ein inoffizielles Fan-Tool und steht in keiner Verbindung zu Mojang Studios oder Microsoft. Minecraft ist eine Marke von Mojang Synergies AB.<br>
+  <span lang="en" translate="no">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</span><br>
   Gelände- und Bauwerksgenerierung: <a href="https://github.com/Cubitect/cubiomes">Cubiomes</a> (MIT-Lizenz, © Cubitect) · <a href="https://github.com/xpple/cubiomes">xpple/cubiomes</a> (MIT-Lizenz)
 </footer>
 <script>
+{ const b = document.getElementById("toTop"), f = () => { b.hidden = scrollY < innerHeight; };   // 화면 하나만큼 내려가면 보임
+  addEventListener("scroll", f, { passive: true }); f();
+  b.onclick = () => scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
 { const imgs = [...document.querySelectorAll('article img[loading="lazy"]')];
   const next = i => { if (i >= imgs.length) return; const im = imgs[i]; im.loading = "eager";
     if (im.complete) next(i + 1); else { im.addEventListener("load", () => next(i + 1), { once: true }); im.addEventListener("error", () => next(i + 1), { once: true }); } };

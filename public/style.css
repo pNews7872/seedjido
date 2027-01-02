@@ -683,3 +683,13 @@ select.dd-native { display: none !important; }
 .htitle.pill button, .htitle.pill button[aria-selected] { background: none !important; color: transparent; -webkit-text-fill-color: transparent; transition: none; }
 .htitle.pill button[aria-selected="false"]:hover { filter: none; }
 @media (prefers-reduced-motion: reduce) { .htitle.pill { transition: none; } }
+
+/* 지도 화면: 길게 누르거나 끌 때 버튼과 제목이 파랗게 선택되지 않게. 좌표·시드·설명 글·입력 칸은 그대로 선택됨 */
+body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+input, textarea, .pop, .tip, .tablewrap, .siteintro, .sitefoot, .clb, .hdesc, .hint, .tipbox, #nearList, #bmList, #planBox { -webkit-user-select: text; user-select: text; }
+.pop .hd, button, summary, label, canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* 야영지의 숨겨진 상자 */
+.loot .lc.secret { margin-top: 8px; padding: 6px 8px 2px; border-radius: 8px; border: 1px solid #a67c1e; background: color-mix(in srgb, #e0a82e 16%, transparent); }
+.loot .lc.secret > b:first-child { color: #8a6100; }
+:root[data-theme="dark"] .loot .lc.secret > b:first-child { color: #f2c14e; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .loot .lc.secret > b:first-child { color: #f2c14e; } }

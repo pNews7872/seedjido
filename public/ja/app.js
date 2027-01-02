@@ -2911,7 +2911,7 @@ function draw3D() {
   gl.drawElements(gl.TRIANGLES, v3.count, v3.itype ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
   // 구조물 아이콘을 지형 위에 띄움 (2D 지도에서 계산된 것 중 이 범위 안)
   const o = $("ov3d").getContext("2d"); o.clearRect(0, 0, W, H); o.imageSmoothingEnabled = false;
-  const d = v3.data; if (!d) return; const N = d.n, M = N + 1, S = mapState.iconPx * dpr;
+  const d = v3.data; if (!d || !ICON_3D) return; const N = d.n, M = N + 1, S = mapState.iconPx * dpr;
   const pts = [];
   for (const h of mapState.hits) {
     const i = (h.x - d.x0) / d.s, j = (h.z - d.z0) / d.s; if (i < 0 || j < 0 || i > N || j > N) continue;
@@ -2923,6 +2923,7 @@ function draw3D() {
   pts.sort((a, b) => b[2] - a[2]);
   for (const [px, py, , h] of pts) { const im = h.img || ICONS[h.st]; if (im && im._tall) { const w = S * 27 / 25, t = w * im.height / im.width; o.drawImage(im, px - w / 2, py - t, w, t); } else if (im) { const k = im._wide || 1; o.drawImage(im, px - S / 2 - S * 27 / 50 * (k - 1), py - S, S * 27 / 25 * k, S * 27 / 25); } }
 }
+var ICON_3D = false;   // 3D에서는 아이콘을 누를 수 없어 숨김. 누를 수 있게 되면 켜기
 function req3D() {
   if (!mapWorkers.length) return;
   // 넓게: 큰 번호 묶음을 쓸 수 있으면 한 변 448점(4칸 단위면 약 1,800칸), 아니면 224점. 계산은 일꾼들이 줄을 나눠 맡음
@@ -3000,7 +3001,7 @@ function setCave3D(on) {
 }
 function set3D(on) {
   if (on && mapState.dim !== 0) on = false;
-  v3.on = on;
+  v3.on = on; if (on) closePop();
   for (const b of $("viewSeg").children) b.setAttribute("aria-pressed", String(on ? b.dataset.v === "3d" : b.dataset.v === viewMode));
   $("gl3d").hidden = !on; $("ov3d").hidden = !on; $("v3dNote").hidden = !on; $("zcave").hidden = !on; if (!on) { v3.caveOn = false; $("zcave").setAttribute("aria-pressed", "false"); } $("bigmap").style.visibility = on ? "hidden" : ""; $("cursorInfo").style.visibility = on ? "hidden" : "";
   if (on) { if (!v3.gl) v3.gl = initGL(); if (!v3.gl) { $("v3dNote").textContent = "このブラウザでは3D(WebGL)を使えません。"; return; } req3D(); }
@@ -3192,7 +3193,7 @@ function infoTidy(pop) {
 }
 function subTxt(hit) {
   if (hit.st === 26) { const t = campType(hit.x, hit.z), b = t >= 0 && BIOMES.find(v => v.en === BED_CAMP[t]), n = b && b.name; return n ? inf([["kind", `${n}のキャンプ`]]) : ""; }
-  if (hit.st === 5) return inf([["kind", `${VILLAGE_KO[hit.flag & 7] || "?"}の村`], hit.flag & 8 && ["state", "<b>廃村</b> (村人の代わりに村人ゾンビ)"]]);   // 종류는 ? 뒤로 숨기지 않음
+  if (hit.st === 5) return inf([["kind", `${VILLAGE_KO[hit.flag & 7] || "?"}の村`], hit.flag & 8 && ["state", "<b>廃村</b>"]]);   // 종류는 ? 뒤로 숨기지 않음
   if (hit.st === 15) return can("kind", 15) ? inf([["kind", hit.flag & 1 ? IV.bad : IV.norm]]) + (hit.flag & 1 ? `<br><span class="d">地上に露出していることがあります</span>` : "") : "";
   if (hit.st === 6) return inf([["kind", hit.flag & 1 ? "暖かい海（砂岩）" : "冷たい海（石レンガ）"], ["size", hit.flag & 4 ? IV.unk : IV.sz[hit.flag & 2]]]);
   if (hit.st === 4) return inf([["base", hit.flag & 1 ? IV.yes : IV.no]]) + (hit.flag & 1 ? `<br><span class="d">醸造台、チェスト(金のリンゴ)、閉じ込められた村人ゾンビと村人</span>` : "");
@@ -3375,8 +3376,9 @@ function linkSet(on) {
   if (on) { linkState("wait"); linkMsg("接続中…"); linkPoll(); link.last = performance.now(); link.raf = requestAnimationFrame(linkFrame); } else { linkMsg(""); scheduleDraw(); }
 }
 // 게임 연동은 자바 모드만 있어서 베드락을 고르면 버튼을 숨기고 잠시 끔 (켜 둔 설정은 기억했다가 자바로 돌아오면 다시 켬)
+const IS_PHONE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);   // 휴대폰·태블릿에서는 자바판 게임을 켤 수 없어 연동을 쓸 수 없음 (창을 줄인 PC는 그대로)
 function linkEdUI() {
-  const hide = !!ED; $("linkBtn").hidden = hide; $("linkTip").hidden = hide; if (hide) $("linkFolLab").hidden = true;
+  const hide = !!ED || IS_PHONE; $("linkBtn").hidden = hide; $("linkTip").hidden = hide; if (hide) $("linkFolLab").hidden = true;
   let want = false; try { want = localStorage.getItem("gameLink") === "1"; } catch (e) {}
   if (hide && link.on) { linkSet(false); try { localStorage.setItem("gameLink", "1"); } catch (e) {} }
   else if (!hide && !link.on && want) linkSet(true);
@@ -4215,10 +4217,11 @@ const RARITY = (() => { const m = {};
   for (const k of ["elytra", "silence_armor_trim_smithing_template", "heavy_core", "dragon_egg", "mace"]) m[k] = 3;
   return m; })();
 function itemRarity(id, enchanted) { const r = RARITY[id] || 0; if (!enchanted || id === "book" || id === "enchanted_book") return id === "book" && enchanted ? 1 : r; return r >= 2 ? 3 : 2; }
+const SECRET_T = /secret_chest$/;   // 야영지의 숨겨진 상자: 눈에 띄는 색으로, 목록 맨 뒤에
 function chestHtml(c) {
   const ul = o => { let r = "<ul>"; for (const [k, v] of o.items) { const rr = o.rar && o.rar.get(k) || 0; const kn = k.includes('<span class="d">→') ? k : escH(k); r += `<li${rr ? ` class="rar${rr}"` : ""}>${rr ? `<span class="nm">${kn}</span>` : kn}${v > 1 ? ` <span class="d">×${v}</span>` : ""}</li>`; }
     return r + (o.items.size ? "" : `<li class="d">${c.un ? "先に置かれた植物のため中身は不明" : "空"}</li>`) + `</ul>`; };
-  let r = `<div class="lc"><b>${c.big ? "大きな" : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b>${c.p !== undefined ? " " + pctTag(c.p) : ""} <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2}と隣り合う2マス(ラージチェスト)` : ""}${c.u && c.p === undefined ? " · 違うかもしれません" : ""}${c.alt && ul(c) !== ul(c.alt) ? " · 2つのうちどちらか" : ""}</span>`;
+  let r = `<div class="lc${SECRET_T.test(c.t) ? " secret" : ""}"><b>${c.big ? "大きな" : ""}${escH(TABLE_KO[c.t] || c.t)}${c.t2 ? " + " + escH(TABLE_KO[c.t2] || c.t2) : ""}</b>${c.p !== undefined ? " " + pctTag(c.p) : ""} <span class="d">${c.y !== undefined ? `${c.x}, ${c.y}, ${c.z}` : `${c.x}, ${c.z}`}${c.big ? ` · ${c.x2}, ${c.z2}と隣り合う2マス(ラージチェスト)` : ""}${c.u && c.p === undefined ? " · 違うかもしれません" : ""}${c.alt && ul(c) !== ul(c.alt) ? " · 2つのうちどちらか" : ""}</span>`;
   if (c.cd) {   // 청크 순서에 따라 갈리는 상자: 있을 확률은 이름 옆, 갈리는 비율은 후보 옆
     const xyz = q => `${q.x}, ${q.y}, ${q.z}`, H = c.cd.map(([, q]) => ul(q)), one = H.every(h => h === H[0]), pos = new Set(c.cd.map(([, q]) => xyz(q))).size < 2;
     r = `<div class="lc"><b>${escH(TABLE_KO[c.t] || c.t)}</b> ${pctTag(c.p)}${pos ? ` <span class="d">${xyz(c)}</span>` : ""}`;
@@ -4232,7 +4235,8 @@ async function lootHtml(st, x, z) {
   let h = `<div class="loot">`;
   const one = chestHtml;
   const minor = c => /^(pots|dispensers)\//.test(c.t);   // 시련의 회당 항아리·발사기는 접어 둠
-  chests.filter(c => !minor(c)).forEach(c => h += one(c));
+  const main = chests.filter(c => !minor(c)), sec = c => SECRET_T.test(c.t);
+  [...main.filter(c => !sec(c)), ...main.filter(sec)].forEach(c => h += one(c));
   const mn = chests.filter(minor);
   if (mn.length) h += `<details><summary class="d">飾り壺とディスペンサー ${mn.length}個</summary>${mn.map(one).join("")}</details>`;
   if (st === 27 && !ED) h += `<p class="d">廃坑、アメジストジオード、ダンジョンと重なった部屋のチェストは中身が違うことがあります（26.4のワールドのチェスト315個のうち309個が一致）。</p>`;
@@ -5190,6 +5194,7 @@ const endPointer = (e) => {
     if (mouse && e.button !== 2 && !icon && !memo) { popWasOpen = false; closePop(); showInfoAt(px, py, false);   // 마우스 왼쪽, 빈 곳: 압정 꽂기 (아이콘·메모지는 아래에서 정보 열기)
       if (mapState.loaded && !v3.on) { const v = viewRect(); openPointPop(Math.floor(v.x0 + px * mapState.bpp), Math.floor(v.z0 + py * mapState.bpp), px, py); mapState.pin.fx = v.x0 + px * mapState.bpp; mapState.pin.fz = v.z0 + py * mapState.bpp; } return; }
     if (memo && !(hit && hit.st !== undefined)) { popWasOpen = false; $("tip").style.display = "none"; openMemoPop(memo.i, px, py); return; }   // 메모지: 정보·이름 고치기
+    if (popWasOpen && icon && popHit && popHit.st === hit.st && popHit.x === hit.x && popHit.z === hit.z) { popWasOpen = false; $("tip").style.display = "none"; closePop(); return; }   // 설명이 열린 그 구조물을 다시 누름: 닫기
     if (popWasOpen) { popWasOpen = false; if (!icon) { closePop(); if (mouse) clearPin(); return; } }   // 설명 창이 떠 있었으면 빈 곳은 닫기만, 다른 구조물은 그 설명으로 바꿈
     if (!mouse && hit && hit.st !== undefined) {   // 손가락: 아이콘이 붙어 있으면 근처 아이콘 목록에서 고르기
       const seen = new Set(), near = [];
@@ -5255,8 +5260,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.49.1";
+const SITE_VER = "1.49.2";
 const CHANGELOG = [
+  ["1.49.2", "2027-01-02", ["廃キャンプの隠しチェストを別の色で表示し、チェスト一覧の最後に移動", "説明が開いている構造物をもう一度押すと説明が閉じるように変更", "3D表示で押せなかった構造物アイコンを非表示にし、3Dに切り替えると説明ウィンドウが閉じるように変更", "スマートフォンとタブレットでゲーム連携ボタンを非表示（連携はPCのJava版専用）", "地図画面のボタンや見出しの文字が長押しで選択される問題を修正", "研究記事に「研究一覧へ」と「一番上へ」ボタンを追加", "チェスト案内で、エンチャントと廃坑のチェスト付きトロッコの説明が実際の機能と違っていた問題を修正"]],
   ["1.49.1", "2026-12-28", ["最初の画面で地図の完成が遅れる問題を改善（地図を先に描き、近くの構造物リストはその後に計算）", "近くの構造物リストのアメジストジオード、洞窟グモのスポナー、ネザーの化石の計算速度を改善", "リストの計算中に地図を動かすと、新しく見える場所の表示が遅れる問題を修正", "Java版のアメジストジオードとネザーの化石が区画の境界付近で抜けることがある問題を修正", "シード検索でアメジストジオードと洞窟グモのスポナーを探す速度を改善", "村とトライアルチャンバーのパーツを組み立てる速度を改善", "廃坑がある場所での統合版ダンジョンの計算速度を改善"]],
   ["1.49.0", "2026-12-28", ["構造物の説明を項目ごとの表に整理 (種類、大きさ、チェストの数など)", "洞窟の入口に種類、入口と空洞の大きさ、水没しているかを分けて表示", "精度と補足の説明は ? の中にまとめて表示", "統合版オーバーワールドの荒廃したポータルが沼地にある場合に、高さとチェストの位置がずれていた問題を修正 (ワールド8個の1,094か所のうち高さが一致したもの1,045→1,063)", "統合版の荒廃したポータルの説明にある精度の数値を、新しく測った値に変更", "Java版26.3のダンジョン、洞窟、廃キャンプ、村のチェストの精度を26.4と同じ水準に改善し、ダンジョンと洞窟グモのスポナーに実際にある確率を表示", "Java版26.3と26.4で、トライアルチャンバーの交差点の樽の中身が時々違っていた問題を修正"]],
   ["1.48.0", "2026-12-28", ["Java版26.4のダンジョンと洞窟グモのスポナーに、実際にある確率を場所ごとに表示", "チャンクの順番によってスポナーの場所が分かれるクモの通路では、候補ごとに座標と割合を表示", "Java版26.4のダンジョンのチェストと廃坑のチェスト付きトロッコに実際にある確率を表示し、場所や中身が分かれる場合は候補ごとに割合を表示", "統合版の洞窟の計算で、地表近くの洞窟が抜けていた問題を修正 (海、川、沼地の下の洞窟がより多く表示)", "統合版のダンジョンの精度を改善 (ワールド8個で表示した1,097個のうち1,065個、97%が実在)", "統合版のディープダークに、実際にはない廃坑が表示されていた問題を修正", "統合版のドラゴンのゲートウェイのつながる位置の計算を修正 (サーバーで作った1,024か所のうち1,003か所が一致)", "統合版のエンドの小さな島の形を修正", "統合版のネザーの化石の精度を改善 (表示した1,169か所のうち1,150か所、98%が実在)", "統合版のネザーにある荒廃したポータルのチェストに付く「違うかもしれません」の表示の基準を改善", "Java版の洞窟グモのスポナー、廃坑のトロッコのチェスト、ダンジョンのチェストの精度を、チャンクの生成順が変わる場合も含めて測り直し、精度の記録に反映"]],
@@ -5560,7 +5566,7 @@ let lastView = null; try { lastView = JSON.parse(localStorage.getItem("lastView"
     sk.setAttribute("aria-selected", "false"); rk.setAttribute("aria-selected", "true"); [sk, rk].forEach(b => b.style.transition = "none"); void rk.offsetWidth; requestAnimationFrame(() => [sk, rk].forEach(b => b.style.transition = "")); }
   else showTab("map");
   placePill(false); }
-{ let on = false; try { on = localStorage.getItem("gameLink") === "1"; } catch (e) {} if (on && !ED) linkSet(true); linkEdUI(); }   // 게임 연동을 켜 둔 채 새로고침하면 다시 켬
+{ let on = false; try { on = localStorage.getItem("gameLink") === "1"; } catch (e) {} if (on && !ED && !IS_PHONE) linkSet(true); linkEdUI(); }   // 게임 연동을 켜 둔 채 새로고침하면 다시 켬
 
 // 조각 조립식(지그소) 구조물 조립기 — 자바 에디션 JigsawPlacement를 그대로 따라 함.
 // 지금은 고대 도시(모든 조각 rigid, 높이 고정)에 필요한 부분만 구현.
