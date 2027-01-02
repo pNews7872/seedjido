@@ -5738,8 +5738,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.54.0";
+const SITE_VER = "1.54.1";
 const CHANGELOG = [
+  ["1.54.1", "2027-01-02", ["Corregido: cerca del 3 % de los naufragios de Java mostraban mal el tipo de barco y si estaban en la playa"]],
   ["1.54.0", "2027-01-02", ["Las cuevas en 3D ahora continúan al moverse (solo se calcula lo que aparece de nuevo; 512 bloques de ancho en PC y 256 en móvil)", "Las cuevas en 3D ahora aparecen por partes, empezando por el centro"]],
   ["1.53.1", "2027-01-02", ["Buscar un objeto: elegir de una lista, buscar aunque haya erratas y ver objetos de otras dimensiones", "El porcentaje de la ventana de detalles pasa a la fila «Precisión» y las coordenadas se separan con espacios", "Corregido: al abrir otro plano o aldea en 3D se veía un momento el anterior; ahora aparece un indicador mientras se calcula"]],
   ["1.53.0", "2027-01-02", ["Añadida la probabilidad de que la estructura exista de verdad junto a su nombre en Java 26.3, 26.4 y Bedrock 26.71, con el número de lugares comparados en la descripción", "Añadidos planos de minas abandonadas, puestos de saqueadores, ruinas de sendero, campamentos abandonados, templos del desierto, templos de la jungla, cabañas de bruja, iglús y naufragios en Java 26.3 y 26.4", "Las aldeas de Java 26.3 y 26.4 se pueden ver en 3D en la ventana del plano (baja la capa para quitar los tejados y pulsa un cofre para ver su contenido)", "Añadido «Buscar un objeto»: busca cofres por nombre de objeto o encantamiento, empezando por los más cercanos al centro del mapa", "Mejorado: la línea de costa cambiaba de forma al alejar el mapa en la vista de relieve"]],

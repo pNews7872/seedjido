@@ -5738,8 +5738,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.54.0";
+const SITE_VER = "1.54.1";
 const CHANGELOG = [
+  ["1.54.1", "2027-01-02", ["Corrigido: cerca de 3% dos naufrágios do Java mostravam errado o tipo de navio e se estavam na praia"]],
   ["1.54.0", "2027-01-02", ["As cavernas em 3D agora continuam ao mover (só as áreas que aparecem são calculadas; 512 blocos de largura no PC, 256 no celular)", "As cavernas em 3D agora aparecem aos poucos, a partir do centro"]],
   ["1.53.1", "2027-01-02", ["Procurar um item: escolher em uma lista, procurar mesmo com erros de digitação e ver itens de outras dimensões", "A porcentagem da janela de detalhes foi para a linha \"Precisão\" e as coordenadas agora são separadas por espaços", "Corrigido: ao abrir outra planta ou vila em 3D, a anterior aparecia por um momento; agora há um indicador durante o cálculo"]],
   ["1.53.0", "2027-01-02", ["Adicionada a probabilidade de a estrutura realmente existir ao lado do nome no Java 26.3, 26.4 e no Bedrock 26.71, com o número de locais comparados na descrição", "Adicionadas plantas de minas abandonadas, postos avançados de saqueadores, ruínas de trilha, acampamentos abandonados, templos do deserto, templos da selva, cabanas de bruxa, iglus e naufrágios no Java 26.3 e 26.4", "As vilas do Java 26.3 e 26.4 podem ser vistas em 3D na janela da planta (baixe a camada para tirar os telhados e toque em um baú para ver o conteúdo)", "Adicionado “Procurar um item”: busca baús pelo nome do item ou encantamento, começando pelos mais próximos do centro do mapa", "Melhorado: a linha costeira mudava de forma ao afastar o mapa na visão de relevo"]],

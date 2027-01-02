@@ -5738,8 +5738,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.54.0";
+const SITE_VER = "1.54.1";
 const CHANGELOG = [
+  ["1.54.1", "2027-01-02", ["Behoben: Bei etwa 3 % der Schiffswracks in Java wurden Schiffstyp und Strandlage falsch angezeigt"]],
   ["1.54.0", "2027-01-02", ["3D-Höhlen gehen beim Verschieben jetzt nahtlos weiter (nur neu sichtbare Bereiche werden berechnet; 512 Blöcke breit am PC, 256 auf dem Handy)", "3D-Höhlen erscheinen jetzt Stück für Stück von der Mitte aus"]],
   ["1.53.1", "2027-01-02", ["Gegenstand suchen: aus einer Liste wählen, auch mit Tippfehlern suchen und Gegenstände aus anderen Dimensionen sehen", "Prozentwert im Infofenster in die Zeile „Genauigkeit“ verschoben, Koordinaten werden jetzt durch Leerzeichen getrennt", "Beim Öffnen eines Grundrisses oder einer 3D-Dorfansicht war kurz noch die vorherige zu sehen; behoben, während der Berechnung erscheint jetzt eine Ladeanzeige"]],
   ["1.53.0", "2027-01-02", ["Wahrscheinlichkeit, dass ein Bauwerk wirklich existiert, neben den Namen in Java 26.3, 26.4 und Bedrock 26.71 ergänzt, mit der Zahl der verglichenen Orte in der Beschreibung", "Grundrisse für verlassene Minen, Plünderer-Außenposten, Pfadruinen, verlassene Lager, Wüstentempel, Dschungeltempel, Hexenhütten, Iglus und Schiffswracks in Java 26.3 und 26.4 hinzugefügt", "Dörfer in Java 26.3 und 26.4 lassen sich im Grundrissfenster in 3D ansehen (Ebene senken, um Dächer abzunehmen, Truhe drücken für den Inhalt)", "„Gegenstand suchen“ hinzugefügt: sucht Truhen nach Gegenstand oder Verzauberung, die der Kartenmitte nächsten zuerst", "Verbessert: Die Küstenlinie änderte in der Geländeansicht beim Herauszoomen ihre Form"]],

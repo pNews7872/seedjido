@@ -5738,8 +5738,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.54.0";
+const SITE_VER = "1.54.1";
 const CHANGELOG = [
+  ["1.54.1", "2027-01-02", ["Fixed about 3% of Java shipwrecks showing the wrong ship type and whether they are beached"]],
   ["1.54.0", "2027-01-02", ["3D caves now continue as you move (only newly visible areas are calculated; 512 blocks across on PC, 256 on phones)", "3D caves now appear piece by piece, starting from the center"]],
   ["1.53.1", "2027-01-02", ["Item finder: pick from a list, search with typos, and see items found in other dimensions", "Moved the percentage in the details window to an 'Accuracy' row, and coordinates are now separated by spaces", "Fixed the previous floor plan or village 3D view showing briefly when opening another one; a loading indicator now appears while it is computed"]],
   ["1.53.0", "2027-01-02", ["Added the chance of really being there next to structure names in Java 26.3, 26.4 and Bedrock 26.71, with the number of places compared in the details", "Added floor plans for mineshafts, pillager outposts, trail ruins, abandoned camps, desert pyramids, jungle temples, witch huts, igloos and shipwrecks in Java 26.3 and 26.4", "Villages in Java 26.3 and 26.4 can now be viewed in 3D in the floor plan window (lower the layer to lift off the roofs, press a chest to see its contents)", "Added 'Find an item', which searches chests by item or enchantment name, nearest to the map center first", "Improved the coastline changing shape when zooming out in terrain view"]],

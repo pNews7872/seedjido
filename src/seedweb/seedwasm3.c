@@ -714,6 +714,8 @@ static int surfaceY(int x, int z) {
     if (G.mc < MC_1_18) return 64;   /* 1.18 전 지형은 계산하지 않음 (바이옴 확인용 높이만) */
     float y = 0; mapApproxHeight(&y, NULL, &G, NULL, x >> 2, z >> 2, 1, 1); return (int)y;
 }
+/* 구조물의 종류를 정하는 바이옴. 자바 난파선은 청크 가운데를 봄: 바다 배 20가지, 해변 배 11가지 (26.4.1 게임 코드의 2,100척 모두 일치. 모서리로 보면 59척이 틀림) */
+static int structBiome(int st, int x, int z) { if (st == Shipwreck && !G_ED) { x = (x & ~15) + 8; z = (z & ~15) + 8; } return getBiomeAt(&G, 4, x >> 2, surfaceY(x, z) >> 2, z >> 2); }
 /* y offset applied by the game after the pieces are laid out */
 static int mineshaftYOffset(int n, int mesa) {
     int minY = 1 << 30, maxY = -(1 << 30), minX = 1 << 30, maxX = -(1 << 30), minZ = 1 << 30, maxZ = -(1 << 30);
@@ -1505,7 +1507,7 @@ static inline int bedIsOcean(int b) { return b >= 0 && b < 64 && ((BED_OCEAN_MAS
 static const int BED_SHIP_TO_JAVA[20] = {0,10,4,5,6,14,15,16,7,8,9,17,18,19,1,2,3,11,12,13};   /* 베드락 난파선 번호 → SHIP_NAMES 번호 (앞 14개가 해변용) */
 /* 마을: 바이옴 종류 | 버려짐(지역 난수 6번째 값 < 0.02) */
 static int bedVillageFlag(int x, int z) {
-    int bid = getBiomeAt(&G, 4, x >> 2, surfaceY(x, z) >> 2, z >> 2);
+    int bid = structBiome(0, x, z);
     int t = bid == desert ? 1 : (bid == savanna || bid == savanna_plateau) ? 2 : (bid == taiga || bid == snowy_taiga) ? 3 : bid == snowy_tundra ? 4 : 0;
     BMT m; bedRegionMT(&m, floorDiv(x >> 4, 34), floorDiv(z >> 4, 34), 10387312u);
     uint32_t v = 0; for (int i = 0; i < 6; i++) v = bmtNext(&m);
@@ -3124,7 +3126,7 @@ static void jcFix(int st, int x, int z, const StructureVariant *sv, const Struct
 char *loot_struct(int st, int x, int z, int maxChests) {
     lootLen = 0; lootBuf[0] = 0;
     int biome = getBiomeAt(&G, 4, x >> 2, 320 >> 2, z >> 2);
-    if (curDim == 0) biome = getBiomeAt(&G, 4, x >> 2, surfaceY(x, z) >> 2, z >> 2);
+    if (curDim == 0) biome = structBiome(st, x, z);
     if (lootBiomeOv >= 0) biome = lootBiomeOv; else biome = jcBiome(st, x, z, biome);
     if (st == Mineshaft && !G_ED && G.mc >= MC_1_19) { int m; if (!mineshaftBiome(x >> 4, z >> 4, &m)) return lootBuf; biome = m ? badlands : plains; }   /* 악지 폐광인지는 폐광이 놓일 높이에서 정해짐 */
     StructureSaltConfig ssc; if (!getStructureSaltConfig(st, G.mc, biome, &ssc)) return lootBuf;
@@ -3254,7 +3256,7 @@ int subtypeFlag(int st, int x, int z) {
     if (st == Ocean_Ruin) return ruinFlag(x, z);
     if (G_ED) return st == Village ? bedVillageFlag(x, z) : st == Igloo ? bedIglooFlag(x, z) : st == Shipwreck ? bedShipFlag(x, z) : 0;
     if (st == Village && G.mc >= MC_1_18) { StructureVariant v; int t = javaVillage(x, z, &v); if (t >= 0) return t | (v.abandoned ? 8 : 0); }
-    int bid = getBiomeAt(&G, 4, x >> 2, surfaceY(x, z) >> 2, z >> 2);
+    int bid = structBiome(st, x, z);
     StructureVariant sv; memset(&sv, 0, sizeof sv); getVariant(&sv, st, G.mc, G.seed, x, z, bid);
     if (st == Village) {
         int b = sv.biome, t = b == desert ? 1 : b == savanna ? 2 : b == taiga ? 3 : b == snowy_tundra ? 4 : 0;
@@ -3272,7 +3274,7 @@ int subtypeFlag(int st, int x, int z) {
 }
 int subtype_flag(int st, int x, int z) { return subtypeFlag(st, x, z); }
 int dbg_variant(int st, int x, int z) {
-    int bid = getBiomeAt(&G, 4, x >> 2, surfaceY(x, z) >> 2, z >> 2);
+    int bid = structBiome(st, x, z);
     StructureVariant sv; memset(&sv, 0, sizeof sv); getVariant(&sv, st, G.mc, G.seed, x, z, bid);
     return sv.rotation | (sv.mirror << 4) | (sv.sx << 8) | (sv.sz << 16);
 }
@@ -4053,7 +4055,7 @@ char *pieces_struct(int st, int x, int z) {
         return lootBuf;
     }
     int biome = getBiomeAt(&G, 4, x >> 2, 320 >> 2, z >> 2);
-    if (curDim == 0) biome = getBiomeAt(&G, 4, x >> 2, surfaceY(x, z) >> 2, z >> 2);
+    if (curDim == 0) biome = structBiome(st, x, z);
     StructureSaltConfig ssc; if (!getStructureSaltConfig(st, G.mc, biome, &ssc)) return lootBuf;
     StructureVariant sv; memset(&sv, 0, sizeof sv); getVariant(&sv, st, G.mc, G.seed, x, z, biome);
     int n = getStructurePieces(lootPieces, 1100, st, ssc, &sv, G.mc, G.seed, x, z);

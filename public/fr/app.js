@@ -5738,8 +5738,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.54.0";
+const SITE_VER = "1.54.1";
 const CHANGELOG = [
+  ["1.54.1", "2027-01-02", ["Corrigé : environ 3 % des épaves de Java affichaient un mauvais type de navire et une mauvaise indication d’échouage"]],
   ["1.54.0", "2027-01-02", ["Les grottes en 3D se prolongent quand on se déplace (seules les zones nouvellement visibles sont calculées ; 512 blocs de large sur PC, 256 sur téléphone)", "Les grottes en 3D apparaissent morceau par morceau, en partant du centre"]],
   ["1.53.1", "2027-01-02", ["Chercher un objet : choix dans une liste, recherche malgré les fautes de frappe et objets des autres dimensions", "Le pourcentage de la fenêtre de détails passe dans la ligne « Précision » et les coordonnées sont séparées par des espaces", "Corrigé : l’ancien plan ou l’ancienne vue 3D restait visible un instant à l’ouverture d’un autre ; un indicateur s’affiche pendant le calcul"]],
   ["1.53.0", "2027-01-02", ["Ajout de la probabilité que la structure existe vraiment à côté de son nom dans Java 26.3, 26.4 et Bedrock 26.71, avec le nombre de lieux comparés dans la description", "Ajout des plans des mines abandonnées, avant-postes de pillards, ruines de piste, campements abandonnés, temples du désert, temples de la jungle, cabanes de sorcière, igloos et épaves dans Java 26.3 et 26.4", "Les villages de Java 26.3 et 26.4 peuvent être vus en 3D dans la fenêtre du plan (baissez la couche pour retirer les toits, appuyez sur un coffre pour voir son contenu)", "Ajout de « Chercher un objet » : recherche les coffres par nom d’objet ou d’enchantement, les plus proches du centre de la carte d’abord", "Amélioré : la côte changeait de forme en dézoomant dans la vue du relief"]],
