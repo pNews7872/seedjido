@@ -5674,7 +5674,7 @@ function edNote(st, hit) {
   if (st === 208) return '<br><span class="d">Bedrock gateway order was checked with a world. For the linked outer gateways, 10 of 11 world gateways match within 10 blocks.</span>';
   if (st === 209) return '<br><span class="d">Bedrock outer gateway positions usually match within 10 blocks (10 of 11 world gateways). Occasionally they can be about 30 blocks off.</span>';
   if (st === 5) return '<br><span class="d">Bedrock village spot and type: matched the house chest types of all 28 villages in real worlds · Abandoned or not also matched all 58 villages in real worlds (19 abandoned)' + (planOK(5) ? (hit && hit.flag & 8 ? " · Floor plans of abandoned villages matched in all 14 villages and all 197 houses" : " · Floor plans matched all 74 villages and all 1,053 houses from 3 new seeds") : "") + (lootOK(5) ? " · Village chests: all 184 in real worlds match in position, and 172 of the 174 with calculated contents match" : "") + '</span>';
-  if (st === 4) return '<br><span class="conf likely">Likely</span><br><span class="d">Bedrock igloo basements: all 11 igloos in a real world matched</span>';
+  if (st === 4) return (measOf(4) ? '' : '<br><span class="conf likely">Likely</span>') + '<br><span class="d">Bedrock igloo basements: all 11 igloos in a real world matched</span>';
   if (st === 17) return (verIn({ b: "26.71~" }) ? '<br><span class="conf sure">Almost certain</span>' : '<br><span class="conf likely">Likely</span>') + '<br><span class="d">Bedrock geodes: in 26.71 worlds on 8 seeds, 1,692 of the 1,697 shown (99.7%) really exist, and 1,691 of 1,692 real geodes are found. Spots the game skips because of caves or water, or because they overlap a mineshaft, trial chambers or an ancient city, are left out. Results inside ice caves can be wrong.</span>';
   if (st === 201) return '<br><span class="conf likely">Likely</span><br><span class="d">Compared with 8 Bedrock 26.71 worlds, 97% of the dungeons shown existed and 98% of real dungeons were found.</span>';
   if (st === 20) return '<br><span class="conf likely">Likely</span><br><span class="d">Bedrock Nether fossils: 98% of marked spots are real, and 97% of real fossils are found (checked against 1,996 fossils in 26.71 worlds). Spots overlapping a bastion remnant or Nether fortress may be missing.</span>';
@@ -5690,6 +5690,7 @@ function edNote(st, hit) {
   if (st === 101) return '<br><span class="d">Bedrock portal room silverfish spawner (1 in a real world matched in position and height)</span>';
   if (st === 102) return '<br><span class="d">Bedrock blaze spawners (all 40 in a real world matched in position and height)</span>';
   if (st === 100) return (hit && hit.flag > 1 ? inf([["place", `<b>One of ${hit.flag} candidates in the same corridor</b>`]]) + `<br><span class="d">usually one spawner per corridor, decided by the order chunks are generated</span>` : '') + '<br><span class="d">Bedrock cave spider spawners: 95% of real spawners are within 2 blocks of the marked spot (height exact).</span>';
+  if (st === 22 && measOf(22)) return '<br><span class="d">Some end gateways depend on whether chorus plants in a neighboring chunk grew first.</span>';
   if (st === 22) return '<br><span class="conf sure">Almost certain</span><br><span class="d">Bedrock outer small gateways: computed down to chorus tree growth, and all 16 gateways in a real End world matched in position and height (16 of 19 computed are real).</span>';
   return '<br><span class="d">Confirmed against a real Bedrock world.</span>';
 }
@@ -5876,8 +5877,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.56.0";
+const SITE_VER = "1.56.1";
 const CHANGELOG = [
+  ["1.56.1", "2027-01-03", ["Added accuracy in %, measured against real worlds, to the details of 20 Bedrock 26.71 structures (villages, shipwrecks, strongholds, bastion remnants and more)", "Updated the accuracy record for Bedrock structure positions: confirmed 1,335 of 1,336 shipwrecks, all 1,000 strongholds, all 1,932 igloos, and 943 of 944 End Cities without a ship", "Fixed outdated accuracy text in the details of Bedrock End gateways and igloos"]],
   ["1.56.0", "2027-01-02", ["Beached shipwrecks in Java now show how likely each of the two possible contents is for every chest, and 'Find an item' takes both into account", "Beached shipwrecks in Java that fit within a single chunk (about 3%) now show one definite set of chest contents"]],
   ["1.55.0", "2027-01-02", ["Added floor plans for woodland mansions, ocean monuments, ocean ruins and ruined portals in Java 26.3 and 26.4", "Added chest contents for woodland mansions and ocean ruins in Java 26.3 and 26.4"]],
   ["1.54.1", "2027-01-02", ["Fixed about 3% of Java shipwrecks showing the wrong ship type and whether they are beached"]],

@@ -5674,7 +5674,7 @@ function edNote(st, hit) {
   if (st === 208) return '<br><span class="d">El orden de los portales en Bedrock se comprobó con un mundo. En los portales exteriores enlazados, 10 de 11 portales del mundo coinciden a menos de 10 bloques.</span>';
   if (st === 209) return '<br><span class="d">En Bedrock, la posición de los portales exteriores suele coincidir a menos de 10 bloques (10 de 11 portales del mundo). A veces puede desviarse unos 30 bloques.</span>';
   if (st === 5) return '<br><span class="d">Lugar y tipo de aldea en Bedrock: coincidieron con los tipos de cofre de las casas de las 28 aldeas en mundos reales · Si está abandonada también coincidió con las 58 aldeas (19 abandonadas)' + (planOK(5) ? (hit && hit.flag & 8 ? " · Los planos de aldeas abandonadas coincidieron en las 14 aldeas y en las 197 casas" : " · Los planos coincidieron en las 74 aldeas y en las 1.053 casas de 3 semillas nuevas") : "") + (lootOK(5) ? " · Cofres de aldea: los 184 de mundos reales coinciden en posición, y 172 de los 174 con contenido calculado coinciden" : "") + '</span>';
-  if (st === 4) return '<br><span class="conf likely">Probable</span><br><span class="d">Sótanos de iglú en Bedrock: coincidieron los 11 iglús de un mundo real</span>';
+  if (st === 4) return (measOf(4) ? '' : '<br><span class="conf likely">Probable</span>') + '<br><span class="d">Sótanos de iglú en Bedrock: coincidieron los 11 iglús de un mundo real</span>';
   if (st === 17) return (verIn({ b: "26.71~" }) ? '<br><span class="conf sure">Casi seguro</span>' : '<br><span class="conf likely">Probable</span>') + '<br><span class="d">Geodas en Bedrock: en mundos de la 26.71 con 8 semillas, existen de verdad 1692 de las 1697 mostradas (99,7%) y se encuentran 1691 de las 1692 geodas reales. Se quitan los sitios que el juego omite por cuevas o agua, o por coincidir con una mina abandonada, cámaras de desafío o una ciudad antigua. Dentro de cuevas de hielo puede fallar.</span>';
   if (st === 201) return '<br><span class="conf likely">Probable</span><br><span class="d">Comparado con 8 mundos de Bedrock 26.71, existía el 97% de las mazmorras mostradas y se encontró el 98% de las reales.</span>';
   if (st === 20) return '<br><span class="conf likely">Probable</span><br><span class="d">Fósiles del Nether en Bedrock: el 98% de los puntos marcados son reales y se encuentra el 97% de los fósiles reales (comprobado con 1.996 fósiles de mundos 26.71). Junto a un bastión en ruinas o una fortaleza del Nether pueden faltar.</span>';
@@ -5690,6 +5690,7 @@ function edNote(st, hit) {
   if (st === 101) return '<br><span class="d">Generador de lepismas de la sala del portal en Bedrock (1 de un mundo real coincidió en posición y altura)</span>';
   if (st === 102) return '<br><span class="d">Generadores de blazes en Bedrock (los 40 de un mundo real coincidieron en posición y altura)</span>';
   if (st === 100) return (hit && hit.flag > 1 ? inf([["place", `<b>Uno de ${hit.flag} candidatos en el mismo pasillo</b>`]]) + `<br><span class="d">normalmente un generador por pasillo, según el orden en que se generan los chunks</span>` : '') + '<br><span class="d">Generadores de arañas de cueva en Bedrock: el 95% de los generadores reales están a menos de 2 bloques del punto marcado (altura exacta).</span>';
+  if (st === 22 && measOf(22)) return '<br><span class="d">Algunos nexos del End dependen de si las plantas de chorus del chunk vecino crecieron antes.</span>';
   if (st === 22) return '<br><span class="conf sure">Casi seguro</span><br><span class="d">Pequeños portales exteriores en Bedrock: calculado hasta el crecimiento de las plantas de coro, y los 16 portales de un End real coincidieron en posición y altura (16 de 19 calculados son reales).</span>';
   return '<br><span class="d">Confirmado con un mundo Bedrock real.</span>';
 }
@@ -5876,8 +5877,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.56.0";
+const SITE_VER = "1.56.1";
 const CHANGELOG = [
+  ["1.56.1", "2027-01-03", ["Añadida la precisión en %, comparada con mundos reales, en los datos de 20 estructuras de Bedrock 26.71 (aldeas, naufragios, fortalezas, bastiones en ruinas, etc.)", "Actualizado el registro de precisión de las posiciones de estructuras de Bedrock: confirmados 1.335 de 1.336 naufragios, las 1.000 fortalezas, los 1.932 iglús y 943 de 944 ciudades del End sin barco", "Corregidos los textos de precisión antiguos en los datos de los nexos del End y los iglús de Bedrock"]],
   ["1.56.0", "2027-01-02", ["Los naufragios varados de Java muestran en cada cofre la probabilidad de los dos contenidos posibles, y «Buscar un objeto» tiene en cuenta ambos", "Los naufragios varados de Java que caben en un solo chunk (cerca del 3 %) muestran ahora un único contenido de los cofres"]],
   ["1.55.0", "2027-01-02", ["Añadidos planos de mansiones del bosque, monumentos oceánicos, ruinas oceánicas y portales en ruinas en Java 26.3 y 26.4", "Añadido el contenido de los cofres de mansiones del bosque y ruinas oceánicas en Java 26.3 y 26.4"]],
   ["1.54.1", "2027-01-02", ["Corregido: cerca del 3 % de los naufragios de Java mostraban mal el tipo de barco y si estaban en la playa"]],

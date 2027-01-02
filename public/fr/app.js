@@ -5674,7 +5674,7 @@ function edNote(st, hit) {
   if (st === 208) return '<br><span class="d">L’ordre des portails en Bedrock a été vérifié avec un monde. Pour les portails extérieurs reliés, 10 sur 11 portails du monde correspondent à moins de 10 blocs.</span>';
   if (st === 209) return '<br><span class="d">En Bedrock, la position des portails extérieurs correspond en général à moins de 10 blocs (10 sur 11 portails du monde). Parfois elle peut dévier d’environ 30 blocs.</span>';
   if (st === 5) return '<br><span class="d">Emplacement et type de village Bedrock : correspondent aux types de coffres des maisons des 28 villages de vrais mondes · Abandonné ou non correspond aussi aux 58 villages (19 abandonnés)' + (planOK(5) ? (hit && hit.flag & 8 ? " · Plans des villages abandonnés : les 14 villages et les 197 maisons concordent" : " · Plans : les 74 villages et les 1 053 maisons de 3 nouvelles graines concordent") : "") + (lootOK(5) ? " · Coffres de village : les 184 de mondes réels concordent en position, et 172 des 174 au contenu calculé concordent" : "") + '</span>';
-  if (st === 4) return '<br><span class="conf likely">Probable</span><br><span class="d">Sous-sols d’igloo en Bedrock : les 11 igloos d’un vrai monde correspondaient</span>';
+  if (st === 4) return (measOf(4) ? '' : '<br><span class="conf likely">Probable</span>') + '<br><span class="d">Sous-sols d’igloo en Bedrock : les 11 igloos d’un vrai monde correspondaient</span>';
   if (st === 17) return (verIn({ b: "26.71~" }) ? '<br><span class="conf sure">Presque certain</span>' : '<br><span class="conf likely">Probable</span>') + '<br><span class="d">Géodes Bedrock : dans des mondes 26.71 sur 8 graines, 1 692 des 1 697 affichées (99,7 %) existent vraiment, et 1 691 des 1 692 géodes réelles sont trouvées. Les endroits que le jeu ignore à cause d’une grotte ou de l’eau, ou parce qu’ils chevauchent une mine abandonnée, des chambres des épreuves ou une cité antique, sont retirés. Dans les grottes de glace, le résultat peut être faux.</span>';
   if (st === 201) return '<br><span class="conf likely">Probable</span><br><span class="d">Comparé à 8 mondes Bedrock 26.71, 97 % des donjons affichés existaient et 98 % des donjons réels ont été trouvés.</span>';
   if (st === 20) return '<br><span class="conf likely">Probable</span><br><span class="d">Fossiles du Nether en Bedrock : 98 % des points marqués sont réels et 97 % des vrais fossiles sont trouvés (vérifié sur 1 996 fossiles de mondes 26.71). Près de vestiges de bastion ou d’une forteresse du Nether, ils peuvent manquer.</span>';
@@ -5690,6 +5690,7 @@ function edNote(st, hit) {
   if (st === 101) return '<br><span class="d">Générateur de poissons d’argent de la salle du portail en Bedrock (1 dans un vrai monde correspondait en position et hauteur)</span>';
   if (st === 102) return '<br><span class="d">Générateurs de blazes en Bedrock (les 40 d’un vrai monde correspondaient en position et hauteur)</span>';
   if (st === 100) return (hit && hit.flag > 1 ? inf([["place", `<b>Un des ${hit.flag} candidats dans le même couloir</b>`]]) + `<br><span class="d">en général un générateur par couloir, selon l’ordre de génération des tronçons</span>` : '') + '<br><span class="d">Générateurs d’araignées venimeuses en Bedrock : 95 % des générateurs réels sont à moins de 2 blocs du point marqué (hauteur exacte).</span>';
+  if (st === 22 && measOf(22)) return '<br><span class="d">Certaines passerelles de l’End dépendent du fait que les plantes de chorus du chunk voisin aient poussé avant.</span>';
   if (st === 22) return '<br><span class="conf sure">Presque certain</span><br><span class="d">Petits portails extérieurs en Bedrock : calculés jusqu’à la pousse des plantes de chorus ; les 16 portails d’un vrai End correspondaient en position et hauteur (16 sur 19 calculés sont réels).</span>';
   return '<br><span class="d">Confirmé avec un vrai monde Bedrock.</span>';
 }
@@ -5876,8 +5877,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.56.0";
+const SITE_VER = "1.56.1";
 const CHANGELOG = [
+  ["1.56.1", "2027-01-03", ["Ajout de la précision en %, comparée à de vrais mondes, dans les informations de 20 structures de Bedrock 26.71 (villages, épaves, forts, vestiges de bastion, etc.)", "Mise à jour du relevé de précision des positions de structures en Bedrock : 1 335 épaves sur 1 336, les 1 000 forts, les 1 932 igloos et 943 cités de l’End sans navire sur 944 confirmés", "Correction d’anciens textes de précision dans les informations des passerelles de l’End et des igloos en Bedrock"]],
   ["1.56.0", "2027-01-02", ["Les épaves échouées de Java affichent pour chaque coffre la probabilité des deux contenus possibles, et « Chercher un objet » tient compte des deux", "Les épaves échouées de Java contenues dans un seul chunk (environ 3 %) affichent désormais un seul contenu de coffre"]],
   ["1.55.0", "2027-01-02", ["Ajout des plans des manoirs des bois, monuments sous-marins, ruines sous-marines et portails en ruine dans Java 26.3 et 26.4", "Ajout du contenu des coffres des manoirs des bois et des ruines sous-marines dans Java 26.3 et 26.4"]],
   ["1.54.1", "2027-01-02", ["Corrigé : environ 3 % des épaves de Java affichaient un mauvais type de navire et une mauvaise indication d’échouage"]],

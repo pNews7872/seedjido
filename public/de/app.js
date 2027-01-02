@@ -5674,7 +5674,7 @@ function edNote(st, hit) {
   if (st === 208) return '<br><span class="d">Die Reihenfolge der Portale in Bedrock wurde mit einer Welt geprüft. Bei den verbundenen äußeren Portalen stimmen 10 von 11 Portalen der Welt auf 10 Blöcke genau.</span>';
   if (st === 209) return '<br><span class="d">In Bedrock stimmt die Lage der äußeren Portale meist auf 10 Blöcke genau (10 von 11 Portalen der Welt). Gelegentlich weicht sie etwa 30 Blöcke ab.</span>';
   if (st === 5) return '<br><span class="d">Bedrock-Dorfort und -typ: stimmten mit den Truhentypen der Häuser aller 28 Dörfer in echten Welten überein · Ob verlassen, stimmte ebenfalls bei allen 58 Dörfern (19 verlassen)' + (planOK(5) ? (hit && hit.flag & 8 ? " · Grundrisse verlassener Dörfer stimmten bei allen 14 Dörfern und allen 197 Häusern" : " · Grundrisse stimmten bei allen 74 Dörfern und allen 1.053 Häusern aus 3 neuen Seeds") : "") + (lootOK(5) ? " · Dorftruhen: Alle 184 in echten Welten stimmen bei der Position, und 172 der 174 mit berechnetem Inhalt stimmen" : "") + '</span>';
-  if (st === 4) return '<br><span class="conf likely">Wahrscheinlich</span><br><span class="d">Iglukeller in Bedrock: alle 11 Iglus einer echten Welt stimmten</span>';
+  if (st === 4) return (measOf(4) ? '' : '<br><span class="conf likely">Wahrscheinlich</span>') + '<br><span class="d">Iglukeller in Bedrock: alle 11 Iglus einer echten Welt stimmten</span>';
   if (st === 17) return (verIn({ b: "26.71~" }) ? '<br><span class="conf sure">Fast sicher</span>' : '<br><span class="conf likely">Wahrscheinlich</span>') + '<br><span class="d">Bedrock-Geoden: In 26.71-Welten mit 8 Seeds gibt es 1.692 der 1.697 gezeigten (99,7 %) wirklich, und 1.691 von 1.692 echten Geoden werden gefunden. Stellen, die das Spiel wegen Höhlen oder Wasser auslässt oder weil sie eine verlassene Mine, Prüfungskammern oder eine antike Stätte überlappen, fehlen hier. In Eishöhlen kann das Ergebnis falsch sein.</span>';
   if (st === 201) return '<br><span class="conf likely">Wahrscheinlich</span><br><span class="d">Im Vergleich mit 8 Bedrock-Welten der 26.71 gab es 97 % der gezeigten Verliese, und 98 % der echten wurden gefunden.</span>';
   if (st === 20) return '<br><span class="conf likely">Wahrscheinlich</span><br><span class="d">Netherfossilien in Bedrock: 98 % der markierten Stellen sind echt, 97 % der echten Fossilien werden gefunden (mit 1.996 Fossilien aus 26.71-Welten geprüft). Neben Bastionsruinen und Netherfestungen können sie fehlen.</span>';
@@ -5690,6 +5690,7 @@ function edNote(st, hit) {
   if (st === 101) return '<br><span class="d">Silberfischspawner im Portalraum in Bedrock (1 in einer echten Welt stimmte in Lage und Höhe)</span>';
   if (st === 102) return '<br><span class="d">Lohenspawner in Bedrock (alle 40 einer echten Welt stimmten in Lage und Höhe)</span>';
   if (st === 100) return (hit && hit.flag > 1 ? inf([["place", `<b>Einer von ${hit.flag} Kandidaten im selben Gang</b>`]]) + `<br><span class="d">meist ein Spawner pro Gang, abhängig von der Reihenfolge, in der Chunks erzeugt werden</span>` : '') + '<br><span class="d">Höhlenspinnenspawner in Bedrock: 95 % der echten Spawner liegen höchstens 2 Blöcke von der Markierung entfernt (Höhe exakt).</span>';
+  if (st === 22 && measOf(22)) return '<br><span class="d">Manche Endtransitportale hängen davon ab, ob Choruspflanzen im Nachbar-Chunk zuerst gewachsen sind.</span>';
   if (st === 22) return '<br><span class="conf sure">Fast sicher</span><br><span class="d">Kleine äußere Portale in Bedrock: bis hin zum Wachstum der Chorus-Pflanzen berechnet; alle 16 Portale eines echten Ends stimmten in Lage und Höhe (16 von 19 berechneten sind echt).</span>';
   return '<br><span class="d">Mit einer echten Bedrock-Welt bestätigt.</span>';
 }
@@ -5876,8 +5877,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.56.0";
+const SITE_VER = "1.56.1";
 const CHANGELOG = [
+  ["1.56.1", "2027-01-03", ["Genauigkeit in %, geprüft an echten Welten, in den Angaben zu 20 Strukturen von Bedrock 26.71 ergänzt (Dörfer, Schiffswracks, Festungen, Bastionsruinen usw.)", "Genauigkeitsübersicht für Bedrock-Strukturpositionen aktualisiert: 1.335 von 1.336 Schiffswracks, alle 1.000 Festungen, alle 1.932 Iglus und 943 von 944 Endsiedlungen ohne Schiff bestätigt", "Veraltete Genauigkeitsangaben bei Endtransitportalen und Iglus in Bedrock korrigiert"]],
   ["1.56.0", "2027-01-02", ["Gestrandete Schiffswracks in Java zeigen jetzt für jede Truhe, wie wahrscheinlich die beiden möglichen Inhalte sind; „Gegenstand suchen“ berücksichtigt beide", "Gestrandete Schiffswracks in Java, die in einem einzigen Chunk liegen (etwa 3 %), zeigen jetzt einen eindeutigen Truheninhalt"]],
   ["1.55.0", "2027-01-02", ["Grundrisse für Waldanwesen, Ozeanmonumente, Ozeanruinen und Portalruinen in Java 26.3 und 26.4 hinzugefügt", "Truheninhalte für Waldanwesen und Ozeanruinen in Java 26.3 und 26.4 hinzugefügt"]],
   ["1.54.1", "2027-01-02", ["Behoben: Bei etwa 3 % der Schiffswracks in Java wurden Schiffstyp und Strandlage falsch angezeigt"]],
