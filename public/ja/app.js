@@ -2318,7 +2318,7 @@ function resizeMap() {
 window.addEventListener("resize", () => { if (!$("viewMap").hidden) resizeMap(); });
 let drawPending = false;
 /* 지도 쪽에서 가운데가 바뀌면(이동·가까운 구조물·검색 결과 등) 3D도 그 자리로 */
-function v3caveUnit() { return v3.caveOn ? 4 : (v3.data ? v3.data.s : 4); }
+function v3caveUnit() { return v3.unit ? v3.unit : v3.caveOn ? 4 : (v3.data ? v3.data.s : 4); }
 let sync3DT = 0;
 function sync3D() {
   if (typeof v3 === "undefined" || !v3 || !v3.on || !v3.c0) return;
@@ -2432,16 +2432,18 @@ function drawMap() {
   // 아이콘 겹침 순서: 흔한 구조물을 먼저(뒤에) 그리고 드문 구조물을 나중(앞)에 그림. 생성 간격·빈도·바이옴 제한으로 매긴 대략적 순위
   const RARE = [204, 202, 203, 210, 211, 212, 15, 17, 200, 201, 100, 101, 102, 14, 7, 6, 20, 25, 5, 11, 12, 26, 1, 3, 4, 2, 24, 8, 10, 22, 19, 18, 13, 21, 121, 9, 27, 207, 208];
   const rank = st => { const i = RARE.indexOf(st); return i < 0 ? RARE.length / 2 : i; };
+  KS.n.clear(); const kn = k => KS.n.set(k, (KS.n.get(k) || 0) + 1);
   for (const st of [...mapState.show].sort((a, c) => rank(a) - rank(c))) {
-    const img = ICONS[st]; const name = SNAME[st];
+    const img = ICONS[st]; const name = SNAME[st], K = kindOf(st), kSee = K && (KS.open === String(st) || kindAnyOff(st));
     if (st >= 401 && st <= 403) continue;   // 던전 몹 칩은 201을 그릴 때 거름
     if (!SBY[st] || (SBY[st].dim !== mapState.dim && !SBY[st].anyDim)) continue;
     const size = iconPx;
     const put = (x, y, z, flag) => {
       const [ix, iz] = dispXZ(st, x, z), px = (ix - v.x0) / b, py = (iz - v.z0) / b;
       if (px < -20 || py < -20 || px > v.W + 20 || py > v.H + 20) return;
+      if (kSee) { const k = K.f(flag, x, z); if (k >= 0) { kn(st + ":" + k); if (KS.off.has(st + ":" + k)) return; } } else if (!K && st !== 201) kn(String(st));
       const vis = visited.has(`${st}:${x}:${z}`);
-      const im = st === 201 ? ICONS["201_" + ([0, 1, 1, 3][(flag >> 4) & 3])] : st === 210 ? ICONS[MOB_ICON[flag] || 210]
+      const im = KS.plain && st !== 210 ? (st === 201 ? ICONS["201_1"] : st === 121 ? ICONS[21] : img) : st === 201 ? ICONS["201_" + ([0, 1, 1, 3][(flag >> 4) & 3])] : st === 210 ? ICONS[MOB_ICON[flag] || 210]
         : st === 19 && flagOK(19) ? ICONS["19_" + (flag & 3)] : st === 5 ? villageIcon(flag) : st === 4 ? iglooIcon(flag) : st === 200 ? caveIcon(flag) : st === 26 ? campIcon(x, z) : st === 7 ? shipIcon(flag) : st === 6 ? ruinIcon(flag) : st === 15 ? mineIcon(flag) : st === 213 ? fossilIcon(flag) : st === 20 && (flag & 1) ? ICONS["20_g"] : (st === 21 || st === 121) ? (ICONS[`ec_${(flag >>> 24) & 3}${st === 121 ? "s" : ""}`] || img) : (st === 11 || st === 12) && flagOK(st) ? (ICONS[`rp_${((flag >> 5) & 1) * 10 + (flag >> 8)}_${flag & 15}_${(flag >> 4) & 1}`] || img) : img;
       { const S = Math.round(iconS(size) * (im._wide || 1)), H = Math.round(S * im.height / im.width); bctx.globalAlpha = vis ? 0.35 : 1; bctx.drawImage(im, Math.round(px - S / 2), Math.round(py - H / 2), S, H); bctx.globalAlpha = 1; }
       mapState.hits.push({ px, py, r: size / 2 + 2, label: `${name} (${ix}, ${iz})${vis ? " · 訪問済み" : ""}`, st, x, y, z, flag, img: im });
@@ -2476,7 +2478,7 @@ function drawMap() {
       for (let tz = Math.floor(v.z0 / 256) - 1; tz <= Math.floor(v.z1 / 256) + 1; tz++) for (let tx = Math.floor(v.x0 / 256) - 1; tx <= Math.floor(v.x1 / 256) + 1; tx++) {
         const a = mapState.sc.get(`f:${tx}:${tz}`); if (!a) continue;
         for (let i = 0; i < a.length; i += 4) { const kind = a[i + 3] & 15; if (kind !== st - 200) continue;
-          if (st === 201 && !mapState.show.has([401, 402, 402, 403][(a[i + 3] >> 4) & 3])) continue;   // 몹 종류 칩이 꺼져 있으면 건너뜀
+          if (st === 201) { const m = [401, 402, 402, 403][(a[i + 3] >> 4) & 3], X = (a[i] - v.x0) / b, Y = (a[i + 2] - v.z0) / b; if (X > -20 && Y > -20 && X < v.W + 20 && Y < v.H + 20) kn(String(m)); if (!mapState.show.has(m)) continue; }   // 몹 종류 칩이 꺼져 있으면 건너뜀
           put(a[i], a[i + 1], a[i + 2], a[i + 3]); }
       }
       continue;
@@ -2496,6 +2498,7 @@ function drawMap() {
       for (let i = 0; i < arr.length; i += 4) put(arr[i], arr[i + 1], arr[i + 2], arr[i + 3]);
     }
   }
+  kindCounts();
   $("hiddenNote").textContent = hidden.length ? `拡大すると表示: ${hidden.join(", ")}` : "";
   $("caveHint").style.color = "var(--warn, #b45309)";
   $("caveHint").textContent = caveOn() && s > 16 ? "洞窟の断面はもっと拡大すると表示されます(1:16まで)。" : "";
@@ -2632,37 +2635,96 @@ $("nearList").addEventListener("click", (e) => { const bt = e.target.closest("bu
 // 칩 묶음: [제목, [[칩 이름(없으면 구조물 이름), 대표 id, 같이 켜고 끌 id들...], ...]]
 const CHIP_LAYOUT = [
   ["構造物", [[null, 5], [null, 9], [null, 8], [null, 7], [null, 6], [null, 14], [null, 2], [null, 1], [null, 3], [null, 4], [null, 10], [null, 11], [null, 24], [null, 26], [null, 16], [null, 206],
-    [null, 18], [null, 19], [null, 12], [null, 20], [null, 21], [null, 121], [null, 22], [null, 207], [null, 208]]],
+    [null, 18], [null, 19], [null, 12], [null, 20], [SBY[21].name, 21, 121], [null, 22], [null, 207], [null, 208]]],
   ["地下", [[null, 13], [null, 25], [null, 27], [null, 200], ["溶岩湖", 202, 203], [null, 15], [null, 17], [null, 213]]],
-  ["ダンジョン/スポナー", [[null, 402], [null, 401], [null, 403], ["スポナー(洞窟グモ)", 100], ["スポナー(シルバーフィッシュ)", 101], ["スポナー(ブレイズ)", 102]], "keep"],   // keep: 이름순으로 섞지 않음
+  ["ダンジョン/スポナー", [[SBY[201].name, 402, 401, 403], ["スポナー(洞窟グモ)", 100], ["スポナー(シルバーフィッシュ)", 101], ["スポナー(ブレイズ)", 102]], "keep"],   // keep: 이름순으로 섞지 않음
   ["地形", [[null, 204], [null, 205]]],
 ];
+// 종류: 구조물 버튼의 화살표로 펼쳐서 따로 켜고 끔. f = 지도 값(flag)에서 종류 번호(-1이면 모름: 늘 보임), nm = 이름, ic = 그림
+const KT = {"sw": "種類別アイコン", "swt": "オフにすると、同じ構造物はすべて同じアイコンで表示されます", "pick": "種類を選ぶ", "nob": "イグルー(地下室なし)", "warm": "暖かい海", "cold": "冷たい海", "pn": "普通サイズ", "pg": "巨大ポータル", "b0": "居住区", "b1": "ホグリンの厩舎", "b2": "宝物庫", "b3": "橋", "north": "北を上にする", "top": "真上から見る", "tilt": "斜めから見る", "dry": "水を抜いて底を見る", "wet": "水を戻す", "n3": "ドラッグ:移動 · 右(Ctrl)ドラッグ:回転と傾き · 2本指:拡大、回転、傾き", "nc": "ドラッグで移動"};
+const shipBase = i => SHIP_KO(i).split(" · ")[0];
+const KIND = {
+  5: { n: 6, f: f => f & 8 ? 5 : f & 7, nm: i => SUB_SEARCH[i + 1].name, ic: i => villageIcon(i === 5 ? 8 : i) },
+  7: { n: 4, f: f => { const n = (f & 31) % 10; return (f & 31) > 19 ? -1 : n === 0 ? 0 : n > 6 ? 1 : n > 3 ? 2 : 3; }, nm: i => shipBase([0, 7, 4, 1][i]), ic: i => shipIcon([0, 7, 4, 1][i]) },
+  6: { n: 2, f: f => f & 1 ? 0 : 1, nm: i => i ? KT.cold : KT.warm, ic: i => ruinIcon(i ? 0 : 1) },
+  4: { n: 2, f: f => f & 1 ? 0 : 1, nm: i => i ? KT.nob : SUB_SEARCH[0].name, ic: i => iglooIcon(i ? 0 : 1) },
+  11: { n: 2, f: f => f & 32 ? 1 : 0, nm: i => i ? KT.pg : KT.pn, ic: i => ICONS[i ? "rp_11_0_0" : "rp_1_0_0"] || ICONS[11] },
+  12: { n: 2, f: f => f & 32 ? 1 : 0, nm: i => i ? KT.pg : KT.pn, ic: i => ICONS[i ? "rp_11_6_0" : "rp_1_6_0"] || ICONS[12] },
+  26: { n: 18, f: (f, x, z) => campType(x, z), nm: i => (BIOMES.find(v => v.en === BED_CAMP[i]) || {}).name || BED_CAMP[i], ic: i => campKindIcon(i) },
+  15: { n: 2, ok: () => can("kind", 15), f: f => f & 1, nm: i => i ? IV.bad : IV.norm, ic: i => mineIcon(i) },
+  213: { n: 2, f: f => f & 8 ? 1 : 0, nm: i => i ? IV.dia : IV.coal, ic: i => fossilIcon(i * 8) },
+  200: { n: 6, f: f => Math.min(5, (f >> 20) & 7), nm: i => CAVE_KIND[i], ic: i => ICONS[`200_1_${i}`] || ICONS[200] },
+  19: { n: 4, f: f => f & 3, nm: i => KT["b" + i], ic: i => ICONS["19_" + i] || ICONS[19] },
+  20: { n: 2, f: f => f & 1 ? 0 : 1, nm: i => `${IL.ghast}: ${i ? IV.no : IV.yes}`, ic: i => i ? ICONS[20] : ICONS["20_g"] },
+};
+function campKindIcon(i) { const w = CAMP_USE[i][0], key = "camp_" + w + "_0"; if (!ICONS[key]) icon25(key, CAMP_ROWS.map(v => v.replace(/[fcC]/g, "x")), { ...CAMP_PAL, P: CAMP_WOOD[w] }); return ICONS[key]; }
+const kindOf = st => { const K = KIND[st]; return K && !(ED && st === 20) && (!K.ok || K.ok()) ? K : null; };
+const KS = { off: new Set(), open: null, plain: false, n: new Map(), last: {} };   // off: 꺼 둔 종류 "구조물:번호", open: 펼친 버튼, plain: 종류별 아이콘 끔, n: 화면에 있는 개수
+try { const a = JSON.parse(localStorage.getItem("kindOff") || "[]"); if (Array.isArray(a)) KS.off = new Set(a.filter(v => typeof v === "string")); KS.plain = localStorage.getItem("kindIcon") === "0"; } catch (e) {}
+const kindSave = () => { try { localStorage.setItem("kindOff", JSON.stringify([...KS.off])); } catch (e) {} };
+const kindAnyOff = st => { for (const v of KS.off) if (v.startsWith(st + ":")) return true; return false; };
+// (이름과 그림은 펼칠 때만 만듦: 처음 그릴 때는 아직 준비되지 않은 표가 있음)
+// 버튼 하나의 종류들: [{ key, name, url, on, set(켜기) }]. 구조물 번호가 여럿인 버튼(던전, 용암 호수, 엔드 도시)은 번호마다 한 종류
+function kindRows(it) {
+  const url = im => (im._url = im._url || (im._core || im).toDataURL());
+  if (it.ids.length > 1) return it.ids.map(id => ({ key: String(id), name: SBY[id].name, url: ICON_URL[id], on: mapState.show.has(id), set: v => v ? mapState.show.add(id) : mapState.show.delete(id) }));
+  const st = it.ids[0], K = kindOf(st); if (!K) return null;
+  const live = mapState.show.has(st);
+  return Array.from({ length: K.n }, (_, i) => { const key = st + ":" + i; return { key, get name() { return K.nm(i); }, get url() { return url(K.ic(i)); }, on: live && !KS.off.has(key), set: v => v ? KS.off.delete(key) : KS.off.add(key) }; });
+}
+function kindToggle(it, i) {
+  const rows = kindRows(it), one = it.ids.length === 1 && it.ids[0], fresh = one && !mapState.show.has(one);
+  if (fresh) { mapState.show.add(one); rows.forEach((r, k) => r.set(k === i)); }   // 꺼져 있던 구조물: 고른 종류만 켬
+  else rows[i].set(!rows[i].on);
+  if (one && kindRows(it).every(r => !r.on)) { mapState.show.delete(one); rows.forEach(r => r.set(true)); }   // 모두 끄면 구조물을 끔
+  kindSave(); syncDungeon(); saveShow(); renderMapChips(); scheduleDraw();
+}
+function kindCounts() {   // 지금 화면에 있는 개수를 펼친 목록에 적음
+  if (KS.open === null) return;
+  document.querySelectorAll("#mchips .kn").forEach(e => { const n = KS.n.get(e.dataset.k), t = n ? n.toLocaleString() : ""; if (e.textContent !== t) e.textContent = t; });
+}
 function renderMapChips() {
-  const el = $("mchips"); el.innerHTML = "";
+  const el = $("mchips"), fo = el.contains(document.activeElement) && document.activeElement.dataset.f; el.innerHTML = "";   // 다시 그려도 누르던 자리에 초점이 남게
   const ow = mapState.dim === 0; // 네더·엔드는 몇 개 안 되니 묶음 제목 없이, 월드 파일 칩도 빼고
   for (const [title, items, keep] of CHIP_LAYOUT) {
     if (!ow && title.startsWith("ワールドファイル")) continue;
     const vis = items.map(it => ({ name: it[0], ids: it.slice(1).filter(id => SBY[id] && (SBY[id].dim === mapState.dim || SBY[id].anyDim) && verOK(id)) })).filter(it => it.ids.length);
-    const nm = it => it.name || SBY[it.ids[0]].name;
+    const nm = it => it.ids.length > 1 && it.name || (it.name && it.ids[0] < 200 ? it.name : SBY[it.ids[0]].name);   // 이 판에 한 종류만 있으면 그 이름으로
     if (!keep) vis.sort((a, b) => (b.ids[0] === 206) - (a.ids[0] === 206) || nm(a).localeCompare(nm(b), "ko"));
     if (!vis.length) continue;
     if (ow) { const h = document.createElement("div"); h.className = "cgrp-h"; h.textContent = title; el.appendChild(h); }
     for (const it of vis) {
-      const on = it.ids.every(id => mapState.show.has(id));
-      const c = document.createElement("button"); c.type = "button"; c.className = "chip";
+      const on = it.ids.some(id => mapState.show.has(id)), rows = kindRows(it), key = it.ids.join(), name = nm(it), nOn = rows ? rows.filter(r => r.on).length : 0;
+      const c = document.createElement("button"); c.type = "button"; c.className = "chip"; c.dataset.f = "c" + key;
       c.setAttribute("aria-pressed", on ? "true" : "false");
-      c.innerHTML = `${iconTag(it.ids[0], 16)}${it.name || SBY[it.ids[0]].name}`;
-      c.addEventListener("click", () => { for (const id of it.ids) on ? mapState.show.delete(id) : mapState.show.add(id); syncDungeon(); saveShow(); renderMapChips(); scheduleDraw(); });
-      el.appendChild(c);
+      c.innerHTML = `${iconTag(it.ids[0], 16)}${name}${on && rows && nOn < rows.length ? `<span class="kfr">${nOn}/${rows.length}</span>` : ""}`;   // 일부 종류만 켰으면 3/5처럼
+      c.addEventListener("click", () => {
+        if (on) { KS.last[key] = it.ids.filter(id => mapState.show.has(id)); for (const id of it.ids) mapState.show.delete(id); }
+        else for (const id of KS.last[key] || it.ids) mapState.show.add(id);   // 다시 켜면 아까 골라 둔 종류 그대로
+        syncDungeon(); saveShow(); renderMapChips(); scheduleDraw(); });
+      if (!rows) { el.appendChild(c); continue; }
+      const w = document.createElement("span"), a = document.createElement("button"), open = KS.open === key; w.className = "chipw";
+      a.type = "button"; a.className = "karr"; a.dataset.f = "a" + key; a.setAttribute("aria-expanded", String(open)); a.setAttribute("aria-label", `${name}: ${KT.pick}`); a.title = KT.pick; if (on) a.classList.add("on");
+      a.innerHTML = '<svg viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      a.addEventListener("click", () => { KS.open = open ? null : key; renderMapChips(); scheduleDraw(); });
+      w.append(c, a); el.appendChild(w);
+      if (!open) continue;
+      const b = document.createElement("div"); b.className = "kbox"; b.setAttribute("role", "group"); b.setAttribute("aria-label", `${name}: ${KT.pick}`);
+      rows.forEach((r, i) => { const l = document.createElement("label"); l.innerHTML = `<input type="checkbox"${r.on ? " checked" : ""} data-f="k${r.key}"><img alt="" src="${r.url}"><span class="kt"></span><span class="kn" data-k="${r.key}"></span>`;
+        l.querySelector(".kt").textContent = r.name; l.querySelector("input").addEventListener("change", () => kindToggle(it, i)); b.appendChild(l); });
+      el.appendChild(b);
     }
   }
+  kindCounts(); if (fo) { const e = el.querySelector(`[data-f="${fo}"]`); if (e) e.focus({ preventScroll: true }); }
 }
 renderMapChips();
 // 던전 몹 칩(401~403) 중 하나라도 켜져 있으면 던전 계산(201)을 켬
 function syncDungeon() { if ([401, 402, 403].some(id => mapState.show.has(id))) mapState.show.add(201); else mapState.show.delete(201); }
 function saveShow() { try { localStorage.setItem("showSet2", JSON.stringify([...mapState.show])); } catch (e) {} }
 try { const t = localStorage.getItem("showSet2"); if (t) { const a = JSON.parse(t); if (Array.isArray(a)) { mapState.show = new Set(a.filter(Number.isFinite)); if (mapState.show.has(201) && ![401, 402, 403].some(id => mapState.show.has(id))) for (const id of [401, 402, 403]) mapState.show.add(id); renderMapChips(); } } } catch (e) {}
-$("mAll").addEventListener("click", () => { for (const st of STRUCTS) if ((st.dim === mapState.dim || st.anyDim) && verOK(st.id)) mapState.show.add(st.id); syncDungeon(); saveShow(); renderMapChips(); scheduleDraw(); });
+{ const l = document.createElement("label"); l.className = "ksw"; l.title = KT.swt; l.innerHTML = `<input type="checkbox" id="kindIcon"${KS.plain ? "" : " checked"}>${KT.sw}`; $("mNone").after(l);   // 17번: 종류별 아이콘 끄고 켜기
+  $("kindIcon").addEventListener("change", e => { KS.plain = !e.target.checked; try { localStorage.setItem("kindIcon", KS.plain ? "0" : "1"); } catch (x) {} scheduleDraw(); }); }
+$("mAll").addEventListener("click", () => { for (const st of STRUCTS) if ((st.dim === mapState.dim || st.anyDim) && verOK(st.id)) mapState.show.add(st.id); for (const v of [...KS.off]) if ((SBY[v.split(":")[0]] || {}).dim === mapState.dim) KS.off.delete(v); kindSave(); syncDungeon(); saveShow(); renderMapChips(); scheduleDraw(); });
 $("mNone").addEventListener("click", () => { for (const st of STRUCTS) if (st.dim === mapState.dim || st.anyDim) mapState.show.delete(st.id); syncDungeon(); saveShow(); renderMapChips(); scheduleDraw(); });
 // 시드를 입력하면 잠깐(0.5초) 멈춘 뒤 자동으로 지도를 다시 계산. 엔터는 바로
 var seedTimer = 0, lastSeedText = null;
@@ -2841,7 +2903,7 @@ function setPalette(pl) {
 for (const b of $("palSeg").children) b.setAttribute("aria-pressed", String(b.dataset.pal === mapState.palette));
 $("palSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setPalette(b.dataset.pal); });
 // ---------- 3D 보기 (WebGL, 지금 보던 곳 가운데를 중심으로 지형을 입체로)
-var v3 = { on: false, req: 0, creq: 0, caveOn: false, gl: null, yaw: 0.7, pitch: 0.8, dist: 1.25, data: null, n: 0, tx: 0, tz: 0 };
+var v3 = { on: false, req: 0, creq: 0, caveOn: false, dry: false, reqT: [0, 0], gl: null, yaw: 0, pitch: 0.85, dist: 1.25, data: null, n: 0, tx: 0, tz: 0 };
 function hex3(h) { return [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255]; }
 function initGL() {
   const gl = $("gl3d").getContext("webgl", { antialias: true }); if (!gl) return null;
@@ -2859,15 +2921,19 @@ function initGL() {
 }
 const RELIEF_MAX = 16;   // 이 축척까지 정밀 땅 높이 (일꾼 쪽과 같은 값)
 const VEX = 1.4; // 높이 과장
+// 새로 계산한 땅으로 바꿀 때: 계산하는 동안 더 끌어 옮긴 만큼은 남겨서 화면이 되돌아가지 않게
+function v3Moved(unit) { const u = v3.unit || unit; v3.tx = (v3.tx - v3.reqT[0]) * u / unit; v3.tz = (v3.tz - v3.reqT[1]) * u / unit; v3.reqT = [0, 0]; v3.unit = unit; v3.c0 = v3.pendC; }
 function build3D(d) {
-  v3.data = d; v3.tx = 0; v3.tz = 0; v3.c0 = v3.pendC; const N = d.n, M = N + 1, s = d.s, sea = s <= RELIEF_MAX && mainEx && mainEx.relief_area ? 62 : 62.5;
+  if (d !== v3.data) { v3.data = d; v3Moved(d.s); }   // 색이나 물만 바꿀 때는 보던 자리 그대로
+  const dry = v3.dry, N = d.n, M = N + 1, s = d.s, sea = s <= RELIEF_MAX && mainEx && mainEx.relief_area ? 62 : 62.5;
   const P = new Float32Array(M * M * 3), C = new Float32Array(M * M * 3), Nn = new Float32Array(M * M * 3);
-  const Y = (h) => (Math.max(h, sea) - 64) / s * VEX;
+  const Y = (h) => ((dry ? h : Math.max(h, sea)) - 64) / s * VEX;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
     const k = j * M + i, h = d.hs[k];
     P[k * 3] = i - N / 2; P[k * 3 + 1] = Y(h); P[k * 3 + 2] = j - N / 2;
     let col = hex3(tileColor(d.ids[k])); if (sea === 62 && h >= 62 && AQUA.has(d.ids[k])) col = [col[0] * .28 + .553, col[1] * .28 + .525, col[2] * .28 + .4];
-    if (h < sea) { const w = hex3(GAME_COLORS[d.ids[k]] && [0,24,44,47,45,48,46,49,10,50,7,11].includes(d.ids[k]) ? GAME_COLORS[d.ids[k]] : "3f76e4"); const f = Math.max(0.55, 1 - (sea - h) / 60); col = [w[0] * f, w[1] * f, w[2] * f]; }
+    if (h < sea && dry) { const f = Math.min(1, (sea - h) / 40); col = [.82 - .5 * f, .76 - .38 * f, .55 - .1 * f]; }   // 물을 뺀 바닥: 얕으면 모래색, 깊을수록 푸른 회색
+    else if (h < sea) { const w = hex3(GAME_COLORS[d.ids[k]] && [0,24,44,47,45,48,46,49,10,50,7,11].includes(d.ids[k]) ? GAME_COLORS[d.ids[k]] : "3f76e4"); const f = Math.max(0.55, 1 - (sea - h) / 60); col = [w[0] * f, w[1] * f, w[2] * f]; }
     C[k * 3] = col[0]; C[k * 3 + 1] = col[1]; C[k * 3 + 2] = col[2];
     const hx = Y(d.hs[j * M + Math.min(N, i + 1)]) - Y(d.hs[j * M + Math.max(0, i - 1)]), hz = Y(d.hs[Math.min(N, j + 1) * M + i]) - Y(d.hs[Math.max(0, j - 1) * M + i]);
     Nn[k * 3] = -hx / 2; Nn[k * 3 + 1] = 1; Nn[k * 3 + 2] = -hz / 2;
@@ -2877,7 +2943,7 @@ function build3D(d) {
   const gl = v3.gl;
   for (const [buf, arr] of [[v3.bp, P], [v3.bc, C], [v3.bn, Nn]]) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); }
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, v3.bi); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I, gl.STATIC_DRAW); v3.count = t; v3.n = N;
-  $("v3dNote").textContent = `中心 X ${d.x0 + N * s / 2}, Z ${d.z0 + N * s / 2} · ${N * s}ブロック · ドラッグ:回転 · 右(Shift)ドラッグか2本指:移動 · ホイールかピンチ:近づく/離れる`;
+  $("v3dNote").textContent = `中心 X ${d.x0 + N * s / 2}, Z ${d.z0 + N * s / 2} · ${N * s}ブロック · ドラッグ:移動 · 右(Ctrl)ドラッグ:回転と傾き · 2本指:拡大、回転、傾き`;
   draw3D();
 }
 function mat4mul(a, b) { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let v = 0; for (let k = 0; k < 4; k++) v += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = v; } return o; }
@@ -2895,6 +2961,7 @@ function camMatrix(W, H) {
 }
 function draw3D() {
   if (!v3.on || !v3.gl) return;
+  v3Btns();
   const gl = v3.gl, cv = $("gl3d"), q = stagePx(), dpr = q.dpr, W = q.W, H = q.H;
   fitCanvas(cv, q); fitCanvas($("ov3d"), q);
   gl.viewport(0, 0, W, H); gl.clearColor(0.55, 0.72, 0.9, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -2929,7 +2996,7 @@ function req3D() {
   // 넓게: 큰 번호 묶음을 쓸 수 있으면 한 변 448점(4칸 단위면 약 1,800칸), 아니면 224점. 계산은 일꾼들이 줄을 나눠 맡음
   const b = mapState.bpp, s = b <= .5 && v3.u32 ? 1 : b <= 6 ? 4 : b <= 24 ? 16 : 64, N = v3.u32 ? 448 : 224, M = N + 1;
   const x0 = Math.round((mapState.cx - N * s / 2) / s) * s, z0 = Math.round((mapState.cz - N * s / 2) / s) * s;
-  v3.req++; v3.pendC = [mapState.cx, mapState.cz]; $("v3dNote").textContent = "3D地形を計算中…"; draw3D();
+  v3.req++; v3.pendC = [mapState.cx, mapState.cz]; v3.reqT = [v3.tx, v3.tz]; $("v3dNote").textContent = "3D地形を計算中…"; draw3D();
   const K = Math.max(1, Math.min(mapWorkers.length, 6)), per = Math.ceil(M / K);
   v3.parts = { req: v3.req, got: 0, ids: new Int32Array(M * M), hs: new Float32Array(M * M) };
   let parts = 0; for (let r0 = 0; r0 < M; r0 += per) parts++;
@@ -2941,7 +3008,7 @@ const CAVE3_COL = { 175: "7fd451", 174: "c4884e", 183: "1f8f9e", 187: "e0cf45", 
 function reqCave3D() {
   const R = 2, W = 256 / R, x0 = Math.round(mapState.cx / 4) * 4 - 128, z0 = Math.round(mapState.cz / 4) * 4 - 128, y0 = -64;
   const ny = Math.ceil(264 / R); // -64 ~ 200
-  v3.creq++; v3.pendC = [mapState.cx, mapState.cz]; v3.cparts = []; v3.cgot = 0; v3.cmeta = { W, R, x0, z0, y0, ny }; v3.ccount = 0;
+  v3.creq++; v3.pendC = [mapState.cx, mapState.cz]; v3.reqT = [v3.tx, v3.tz]; v3.cparts = []; v3.cgot = 0; v3.cmeta = { W, R, x0, z0, y0, ny }; v3.ccount = 0;
   $("v3dNote").textContent = "3D洞窟を計算中…(数秒かかります)"; draw3D();
   // 층을 작은 묶음으로 나눠 일꾼들에게 돌아가며 맡김 (일꾼 하나가 한 번에 72층까지)
   const nw = Math.max(1, Math.min(6, mapWorkers.length)), per = Math.min(24, Math.ceil(ny / nw));
@@ -2980,8 +3047,8 @@ function buildCave() {
   }
   const gl = v3.gl;
   for (const [buf, arr] of [[v3.cb.p, P], [v3.cb.c, C], [v3.cb.n, Nn]]) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); }
-  v3.ccount = o / 3; v3.tx = 0; v3.tz = 0; v3.c0 = v3.pendC;
-  $("v3dNote").textContent = `洞窟 · 中心 X ${x0 + 128}, Z ${z0 + 128} · 256ブロック · ${R}ブロック単位 · 空洞 ${empty.toLocaleString()}ブロック · 右ドラッグで移動`;
+  v3.ccount = o / 3; v3Moved(4);
+  $("v3dNote").textContent = `洞窟 · 中心 X ${x0 + 128}, Z ${z0 + 128} · 256ブロック · ${R}ブロック単位 · 空洞 ${empty.toLocaleString()}ブロック · ドラッグで移動`;
   draw3D();
 }
 function buildSurf(d) {
@@ -3003,43 +3070,57 @@ function set3D(on) {
   if (on && mapState.dim !== 0) on = false;
   v3.on = on; if (on) closePop();
   for (const b of $("viewSeg").children) b.setAttribute("aria-pressed", String(on ? b.dataset.v === "3d" : b.dataset.v === viewMode));
-  $("gl3d").hidden = !on; $("ov3d").hidden = !on; $("v3dNote").hidden = !on; $("zcave").hidden = !on; if (!on) { v3.caveOn = false; $("zcave").setAttribute("aria-pressed", "false"); } $("bigmap").style.visibility = on ? "hidden" : ""; $("cursorInfo").style.visibility = on ? "hidden" : "";
+  $("gl3d").hidden = !on; $("ov3d").hidden = !on; $("v3dNote").hidden = !on; $("z3").hidden = !on; $("zcave").hidden = !on; if (!on) { v3.caveOn = false; $("zcave").setAttribute("aria-pressed", "false"); } $("bigmap").style.visibility = on ? "hidden" : ""; $("cursorInfo").style.visibility = on ? "hidden" : "";
   if (on) { if (!v3.gl) v3.gl = initGL(); if (!v3.gl) { $("v3dNote").textContent = "このブラウザでは3D(WebGL)を使えません。"; return; } req3D(); }
   else scheduleDraw();
 }
 $("zcave").addEventListener("click", () => setCave3D(!v3.caveOn));
+// 3D에서만 보이는 버튼(왼쪽 위): 나침반(북쪽을 위로), 위에서·비스듬히 보기, 물 빼기
+{ const d = document.createElement("div"), S = p => `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+  d.className = "zoom z3"; d.id = "z3"; d.hidden = true;
+  d.innerHTML = `<button type="button" id="z3n">${S('<g id="z3g"><path d="M10 2l3.2 8H6.800z" fill="#e5484d" stroke="#e5484d"/><path d="M10 18l3.200-8H6.800z" fill="#fff" stroke="#fff"/></g>')}</button><button type="button" id="z3t"></button><button type="button" id="z3w" aria-pressed="false">${S('<path d="M10 2.500s5.500 6 5.500 9.700a5.500 5.500 0 0 1-11 0C4.500 8.500 10 2.500 10 2.500z"/><path d="M3 17L17 3"/>')}</button>`;
+  $("stage").appendChild(d); const lab = (id, t) => { $(id).title = t; $(id).setAttribute("aria-label", t); };
+  lab("z3n", KT.north);
+  $("z3n").onclick = () => { v3.yaw = 0; draw3D(); }; $("z3t").onclick = () => { v3.pitch = v3.pitch > 1.3 ? 0.85 : 1.5; draw3D(); };
+  $("z3w").onclick = () => { v3.dry = !v3.dry; if (v3.data) build3D(v3.data); };
+  const flat = S('<path d="M3 4h14v12H3z"/>'), tilt = S('<path d="M6 6h8l4 9H2z"/>'); let last = null;
+  var v3Btns = () => { $("z3g").setAttribute("transform", `rotate(${v3.yaw * 180 / Math.PI} 10 10)`); $("z3w").hidden = v3.caveOn;
+    const k = [v3.pitch > 1.3, v3.dry].join(); if (k === last) return; last = k;
+    $("z3t").innerHTML = v3.pitch > 1.3 ? tilt : flat; lab("z3t", v3.pitch > 1.3 ? KT.tilt : KT.top); $("z3w").setAttribute("aria-pressed", String(v3.dry)); lab("z3w", v3.dry ? KT.wet : KT.dry); }; }
 $("viewSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setViewMode(b.dataset.v); });
 setViewMode(viewMode);
 (() => {
   const cv = $("gl3d"); let drag = null;
-  // 왼쪽 끌기: 돌리기 / 오른쪽 끌기·Shift+끌기: 옮기기 (놓으면 그 자리를 중심으로 다시 계산)
-  let pan = false;
+  // 지도와 같게: 왼쪽 끌기·한 손가락은 옮기기(놓으면 그 자리를 중심으로 다시 계산), 오른쪽 끌기나 Ctrl·Shift+끌기는 돌리기와 기울이기
+  let pan = false, moved = false;
+  const move = (dx, dy) => {   // 잡은 땅이 손가락을 따라오게: 화면 1px이 땅에서 몇 칸인지로 계산
+    const k = ((v3.caveOn ? 64 : v3.n) || 200) * v3.dist * 0.966 / (cv.clientHeight || 500), kz = k / Math.max(0.35, Math.sin(v3.pitch)), cy = Math.cos(v3.yaw), sy = Math.sin(v3.yaw);
+    v3.tx -= dx * cy * k + dy * sy * kz; v3.tz -= -dx * sy * k + dy * cy * kz; moved = true; };
+  const turn = (a, p) => { v3.yaw += a; v3.pitch = Math.max(0.12, Math.min(1.5, v3.pitch + p)); };
   cv.addEventListener("contextmenu", (e) => e.preventDefault());
   // 손가락 두 개: 벌리고 오므리면 가까이·멀리, 같이 끌면 옮기기 (휴대폰)
   const pts = new Map(); let pinch = null;
-  const two = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; };
+  const two = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; };
   cv.addEventListener("pointerdown", (e) => {
     cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
-    if (pts.size === 2) { pinch = two(); drag = null; pan = true; return; }
-    drag = [e.clientX, e.clientY]; pan = e.button === 2 || e.shiftKey; cv.style.cursor = pan ? "move" : "grabbing"; });
+    if (pts.size === 2) { pinch = two(); drag = null; return; }
+    drag = [e.clientX, e.clientY]; pan = !(e.button === 2 || e.shiftKey || e.ctrlKey || e.metaKey); cv.style.cursor = pan ? "grabbing" : "move"; });
   cv.addEventListener("pointermove", (e) => {
     if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pts.size === 2 && pinch) {
       const t = two(); if (t.d > 0 && pinch.d > 0) v3.dist = Math.max(0.35, Math.min(3, v3.dist * pinch.d / t.d));
-      const dx = t.m[0] - pinch.m[0], dy = t.m[1] - pinch.m[1], k = (v3.n || 200) * v3.dist / 500, cy = Math.cos(v3.yaw), sy = Math.sin(v3.yaw);
-      v3.tx -= (dx * cy + dy * sy) * k; v3.tz -= (-dx * sy + dy * cy) * k; pinch = t; draw3D(); return; }
+      let da = t.a - pinch.a; if (da > Math.PI) da -= 2 * Math.PI; else if (da < -Math.PI) da += 2 * Math.PI;
+      turn(da, (t.m[1] - pinch.m[1]) * -0.006); pinch = t; draw3D(); return; }   // 두 손가락: 벌리면 확대, 비틀면 돌리기, 위로 같이 끌면 눕히기
     if (!drag) return; const dx = e.clientX - drag[0], dy = e.clientY - drag[1]; drag = [e.clientX, e.clientY];
-    if (pan) { const k = (v3.n || 200) * v3.dist / 500, cy = Math.cos(v3.yaw), sy = Math.sin(v3.yaw);
-      v3.tx -= (dx * cy + dy * sy) * k; v3.tz -= (-dx * sy + dy * cy) * k; }
-    else { v3.yaw -= dx * 0.008; v3.pitch = Math.max(0.12, Math.min(1.5, v3.pitch + dy * 0.006)); }
+    if (pan) move(dx, dy); else turn(-dx * 0.008, dy * 0.006);
     draw3D();
   });
   const up = (e) => {
     pts.delete(e.pointerId);
-    if (pts.size === 1) { pinch = null; const [p] = [...pts.values()]; drag = [p[0], p[1]]; return; }   // 한 손가락 남으면 이어서 돌리기는 하지 않고 옮기기 유지
+    if (pts.size === 1) { pinch = null; const [p] = [...pts.values()]; drag = [p[0], p[1]]; pan = true; return; }   // 한 손가락 남으면 이어서 옮기기
     if (pts.size > 0) return;
     pinch = null; drag = null; cv.style.cursor = "grab";
-    if (pan && v3.c0) {
+    if (moved && v3.c0) { moved = false;
       // 3D에서 옮긴 만큼 지도 가운데도 같이 옮김 (조금만 옮겨도), 많이 옮기면 새로 계산
       const u = v3caveUnit(); mapState.cx = v3.c0[0] + v3.tx * u; mapState.cz = v3.c0[1] + v3.tz * u;
       if (Math.hypot(v3.tx, v3.tz) > 2) { if (v3.caveOn) reqCave3D(); else req3D(); }
@@ -3052,7 +3133,7 @@ setViewMode(viewMode);
 })();
 $("zin").addEventListener("click", () => { if (v3.on) { v3.dist = Math.max(0.35, v3.dist / 1.25); draw3D(); return; } const v = viewRect(); zoomAt(0.5, v.W / 2, v.H / 2); });
 $("zout").addEventListener("click", () => { if (v3.on) { v3.dist = Math.min(3, v3.dist * 1.25); draw3D(); return; } const v = viewRect(); zoomAt(2, v.W / 2, v.H / 2); });
-$("zhome").addEventListener("click", () => { if (v3.on) { v3.yaw = 0.7; v3.pitch = 0.8; v3.dist = 1.25; draw3D(); return; } const h = homeOf(mapState.dim); mapState.cx = h[0]; mapState.cz = h[1]; mapState.bpp = mapState.dim === 1 ? 8 : 4; scheduleDraw(); });
+$("zhome").addEventListener("click", () => { if (v3.on) { v3.yaw = 0; v3.pitch = 0.85; v3.dist = 1.25; draw3D(); return; } const h = homeOf(mapState.dim); mapState.cx = h[0]; mapState.cz = h[1]; mapState.bpp = mapState.dim === 1 ? 8 : 4; scheduleDraw(); });
 
 // 손가락/마우스 조작: 손가락 수가 바뀔 때마다 기준점을 다시 잡아서, 확대 뒤 손을 떼도 지도가 튀지 않게 함
 const pointers = new Map(); let gesture = null;
@@ -4400,7 +4481,7 @@ async function openPlan(st, x, z) {
     box.querySelector(".pdx").onclick = () => planDetail(null);
     box.querySelector(".pgrp").onchange = e => { const all = PLAN.allMembers || []; PLAN.showSet = new Set(e.target.checked ? all.map((m, i) => i) : [0]); try { localStorage.setItem("planGrp", e.target.checked ? "1" : "0"); } catch (x) {} planDetail(null); planSetup(); };
     let pyRaf = 0; box.querySelector(".py").oninput = () => { box.querySelector(".pall").checked = false; if (!pyRaf) pyRaf = requestAnimationFrame(() => { pyRaf = 0; drawPlan(); }); };   // 막대를 빨리 끌어도 화면 한 번에 한 번만 그림
-    box.querySelector(".pall").onchange = drawPlan; box.querySelector(".pol").onchange = () => { drawPlan(); planLegend(); }; box.querySelector(".pic").checked = lsGet("planIcon") === "1"; box.querySelector(".plb").checked = lsGet("planLbl") !== "0"; box.querySelector(".plb").onchange = e => { try { localStorage.setItem("planLbl", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pter").checked = lsGet("planTerr") === "1"; box.querySelector(".pter").onchange = e => { try { localStorage.setItem("planTerr", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pic").onchange = e => { try { localStorage.setItem("planIcon", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); };
+    box.querySelector(".pall").onchange = drawPlan; box.querySelector(".pol").onchange = e => { if (PLAN.st0 === 5) try { localStorage.setItem("planOutV", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); planLegend(); }; box.querySelector(".pic").checked = lsGet("planIcon") === "1"; box.querySelector(".plb").checked = lsGet("planLbl") !== "0"; box.querySelector(".plb").onchange = e => { try { localStorage.setItem("planLbl", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pter").checked = lsGet("planTerr") === "1"; box.querySelector(".pter").onchange = e => { try { localStorage.setItem(PLAN.st0 === 5 ? "planTerrV" : "planTerr", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pic").onchange = e => { try { localStorage.setItem("planIcon", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); };
     const cv = box.querySelector("canvas"), pts = new Map();
     let drag = null, moved = false, pinch = 0;
     let planMulti = false, pmid = null;
@@ -4440,6 +4521,8 @@ async function openPlan(st, x, z) {
     else if (st === 21) sub = members[0].pcs.some(p => /ship/.test(p.el.l || "")) ? "エンドシップあり" : "エンドシップなし";
     box.querySelector(".pt").textContent = (PLAN_NAME[st] || "") + (sub ? " - " + sub : "") + "の平面図"; }
   box.querySelector(".pter").parentNode.style.display = st === 27 || mapState.dim !== 0 ? "none" : "";   // 주변 지형은 오버월드만
+  box.querySelector(".pter").checked = lsGet(st === 5 ? "planTerrV" : "planTerr") === "1" || (st === 5 && lsGet("planTerrV") === null);   // 마을은 처음부터 켬 (따로 기억)
+  box.querySelector(".pol").checked = st === 5 && lsGet("planOutV") !== "0";
   box.querySelector(".pgrpc").style.display = members.length > 1 ? "" : "none";
   PLAN.showSet = new Set([0]); if (lsGet("planGrp") === "1") members.forEach((m, i) => PLAN.showSet.add(i));
   const tsize = {}, topsBy = {};
@@ -4517,7 +4600,7 @@ function planObjects() {
 // 색 안내: 조각 테두리 색은 테두리를 켰을 때만. 블록 그림 없이 색 칸으로 그리는 구조물(지하 요새·네더 요새·폐광)은 늘 보여 줌
 function planLegend() {
   const box = $("planBox"), ol = box.querySelector(".pol").checked, ras = !!planRaster(), used = new Set(PLAN.pcs.map(p => planColor(p._st, p))), wart = PLAN.pcs.some(p => p.el.l === "NeCSR");
-  const L = (PLAN.lg || []).map(([c, n, t]) => [c, n, !ras || t === 15 || t === 18 || t === 27]).filter(([c, , fill]) => (fill || ol) && (c === "#9a7444" || (c === "#c0263a" ? wart : used.has(c))));
+  const L = (PLAN.lg || []).map(([c, n, t]) => [c, n, !ras || t === 15 || t === 18 || t === 27]).filter(([c, , fill], i) => !(ras && (PLAN.lg[i] || [])[2] === 5) && (fill || ol) && (c === "#9a7444" || (c === "#c0263a" ? wart : used.has(c))));
   box.querySelector(".lgs").hidden = !L.length;
   box.querySelector(".lg").innerHTML = L.map(([c, n, fill]) => `<span><i${fill ? "" : ' class="ol"'} style="--c:${c}"></i>${n}</span>`).join("");
 }
@@ -4821,6 +4904,21 @@ function planGrid(g, w, h, sx, sz) {
   g.strokeStyle = "rgba(0,0,0," + Math.min(0.45, (s - 6) * 0.05) + ")"; g.stroke(hard);
   g.restore();
 }
+const isHouse = p => p._st === 5 && /\/houses\/|town_centers/.test(pieceName(p).raw);
+// 마을 건물 이름: 집 가운데에, 칸보다 길면 띄어쓰기에서 줄을 바꿈. 서로 겹치면 나중 것은 뺌 (확대하면 나옴)
+function planHouseNames(g, sx, sz, on) {
+  const H = PLAN.pcs.filter(p => isHouse(p) && on(p)); if (!H.length || PLAN.s < 1.6) return;
+  const px = Math.max(10, Math.min(15, PLAN.s * 2)), put = []; g.font = `bold ${px}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 3.5; g.strokeStyle = "rgba(0,0,0,.85)"; g.fillStyle = "#fff";
+  const rank = p => /small_|medium_|big_house|accessory/.test(pieceName(p).raw) ? 1 : 0;   // 직업 건물 먼저
+  for (const p of H.sort((a, b) => rank(a) - rank(b))) {
+    const s = pieceName(p).nm, W = Math.max((p.bb[3] - p.bb[0] + 1) * PLAN.s, 44), L = [];
+    for (const w of s.split(" ")) { const q = L.length ? L[L.length - 1] + " " + w : w; if (L.length && g.measureText(q).width > W) L.push(w); else L[Math.max(0, L.length - 1)] = q; }
+    const x = (sx(p.bb[0]) + sx(p.bb[3] + 1)) / 2, y = (sz(p.bb[2]) + sz(p.bb[5] + 1)) / 2, w = Math.max(...L.map(t => g.measureText(t).width)) / 2 + 2, h = L.length * px * 0.6;
+    if (put.some(q => Math.abs(q[0] - x) < q[2] + w && Math.abs(q[1] - y) < q[3] + h)) continue; put.push([x, y, w, h]);
+    L.forEach((t, i) => { const yy = y + (i - (L.length - 1) / 2) * px * 1.15; g.strokeText(t, x, yy); g.fillText(t, x, yy); });
+  }
+  g.textBaseline = "alphabetic";
+}
 function drawPlan() {
   planLootCount();
   if (!PLAN.on || !PLAN.pcs) return;
@@ -4850,6 +4948,10 @@ function drawPlan() {
   if (ras) { g.imageSmoothingEnabled = false; g.drawImage(ras, sx(PLAN.box[0]), sz(PLAN.box[1]), PLAN.ext[0] * PLAN.s, PLAN.ext[1] * PLAN.s); planGrid(g, w, h, sx, sz); }
   const order = ras && !outline ? [] : [...PLAN.pcs].sort((a, b) => (on(a) - on(b)) || (a.bb[1] - b.bb[1]));
   for (const p of order) {
+    if (ras && p._st === 5) {   // 마을: 어두운 선 위에 밝은 선. 집은 굵게, 길과 장식은 가늘게
+      if (!on(p)) continue; const hs = isHouse(p), x = sx(p.bb[0]) + .5, y = sz(p.bb[2]) + .5, ww = (p.bb[3] - p.bb[0] + 1) * PLAN.s - 1, hh = (p.bb[5] - p.bb[2] + 1) * PLAN.s - 1; if (!hs && ww < 8 && hh < 8) continue;
+      g.globalAlpha = hs ? 0.9 : 0.35; g.strokeStyle = "#101418"; g.lineWidth = hs ? 4.5 : 2; g.strokeRect(x, y, ww, hh);
+      g.globalAlpha = hs ? 1 : 0.5; g.strokeStyle = hs ? "#ffe08a" : "#fff"; g.lineWidth = hs ? 2 : 0.8; g.strokeRect(x, y, ww, hh); continue; }
     if (ras) { if (!on(p)) continue; g.globalAlpha = 0.8; g.strokeStyle = planColor(p._st, p); g.lineWidth = 1.5; g.strokeRect(sx(p.bb[0]) + .5, sz(p.bb[2]) + .5, (p.bb[3] - p.bb[0] + 1) * PLAN.s - 1, (p.bb[5] - p.bb[2] + 1) * PLAN.s - 1); continue; }
     const a = sx(p.bb[0]), b = sz(p.bb[2]), ww = (p.bb[3] - p.bb[0] + 1) * PLAN.s, hh = (p.bb[5] - p.bb[2] + 1) * PLAN.s;
     const street = p._st === 5 && /streets|terminators/.test(p.el.l || "");
@@ -4858,6 +4960,7 @@ function drawPlan() {
     g.globalAlpha = on(p) ? 0.9 : 0.15; g.strokeStyle = "#0b0f12"; g.lineWidth = 1; g.strokeRect(a + .5, b + .5, ww - 1, hh - 1);
   }
   g.globalAlpha = 1;
+  if ($("planBox").querySelector(".plb").checked) planHouseNames(g, sx, sz, on);
   if ($("planBox").querySelector(".plb").checked) for (const p of PLAN.pcs) {   // 방 이름: 자바·베드락 같은 표(PLAN_LABEL)에서 꺼내 씀. 모든 칸을 다 그린 뒤 맨 위에
     const s = planLabel(p); if (!s || !on(p)) continue;
     const ww = (p.bb[3] - p.bb[0] + 1) * PLAN.s, hh = (p.bb[5] - p.bb[2] + 1) * PLAN.s, x = sx(p.bb[0]) + ww / 2, y = sz(p.bb[2]) + hh / 2;
@@ -4937,7 +5040,7 @@ function pieceName(p) {
   const last = n.split("/").pop(), size = /small/.test(last) ? "小さな" : /medium/.test(last) ? "中くらいの" : /big|large/.test(last) ? "大きな" : "";
   const hit = PIECE_KO.find(([k]) => last.includes(k)) || PIECE_KO.find(([k]) => n.includes(k));
   const num = (last.match(/_(\d+)$/) || [])[1];
-  return { ko: hit ? size + hit[1] + (num ? " " + num : "") : last, raw: n };
+  return { ko: hit ? size + hit[1] + (num ? " " + num : "") : last, nm: hit ? hit[1] : last, raw: n };
 }
 function pieceAt(px, py) {
   const v = planView(), X = Math.floor((px - v.w / 2) / PLAN.s + PLAN.cx), Z = Math.floor((py - v.h / 2) / PLAN.s + PLAN.cz), fy = planFloor();
@@ -5260,8 +5363,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.49.2";
+const SITE_VER = "1.50.0";
 const CHANGELOG = [
+  ["1.50.0", "2027-01-02", ["構造物ボタンに種類の一覧を追加（矢印を押すと、村、沈没船、砦の遺跡、廃キャンプ、洞窟の入口などを種類ごとにオン・オフでき、画面内の数も表示）", "ゾンビ・スケルトン・クモのダンジョンのボタンとエンドシティのボタンをそれぞれ一つにまとめ、種類は一覧から選ぶように変更", "「種類別アイコン」をオフにして、同じ構造物をすべて同じアイコンで表示する機能を追加", "村の平面図の家の輪郭を見やすくし、建物の名前を追加、周りの地形を最初から表示", "3Dの操作を地図と同じに変更（ドラッグで移動、右ボタンか2本指で回転と傾き）、方位磁針と真上から見るボタンを追加", "3Dで水を抜いて海や川の底を見る機能を追加", "3Dを続けてドラッグすると画面が戻る問題と、3Dの洞窟で動きすぎる問題を修正"]],
   ["1.49.2", "2027-01-02", ["廃キャンプの隠しチェストを別の色で表示し、チェスト一覧の最後に移動", "説明が開いている構造物をもう一度押すと説明が閉じるように変更", "3D表示で押せなかった構造物アイコンを非表示にし、3Dに切り替えると説明ウィンドウが閉じるように変更", "スマートフォンとタブレットでゲーム連携ボタンを非表示（連携はPCのJava版専用）", "地図画面のボタンや見出しの文字が長押しで選択される問題を修正", "研究記事に「研究一覧へ」と「一番上へ」ボタンを追加", "チェスト案内で、エンチャントと廃坑のチェスト付きトロッコの説明が実際の機能と違っていた問題を修正"]],
   ["1.49.1", "2026-12-28", ["最初の画面で地図の完成が遅れる問題を改善（地図を先に描き、近くの構造物リストはその後に計算）", "近くの構造物リストのアメジストジオード、洞窟グモのスポナー、ネザーの化石の計算速度を改善", "リストの計算中に地図を動かすと、新しく見える場所の表示が遅れる問題を修正", "Java版のアメジストジオードとネザーの化石が区画の境界付近で抜けることがある問題を修正", "シード検索でアメジストジオードと洞窟グモのスポナーを探す速度を改善", "村とトライアルチャンバーのパーツを組み立てる速度を改善", "廃坑がある場所での統合版ダンジョンの計算速度を改善"]],
   ["1.49.0", "2026-12-28", ["構造物の説明を項目ごとの表に整理 (種類、大きさ、チェストの数など)", "洞窟の入口に種類、入口と空洞の大きさ、水没しているかを分けて表示", "精度と補足の説明は ? の中にまとめて表示", "統合版オーバーワールドの荒廃したポータルが沼地にある場合に、高さとチェストの位置がずれていた問題を修正 (ワールド8個の1,094か所のうち高さが一致したもの1,045→1,063)", "統合版の荒廃したポータルの説明にある精度の数値を、新しく測った値に変更", "Java版26.3のダンジョン、洞窟、廃キャンプ、村のチェストの精度を26.4と同じ水準に改善し、ダンジョンと洞窟グモのスポナーに実際にある確率を表示", "Java版26.3と26.4で、トライアルチャンバーの交差点の樽の中身が時々違っていた問題を修正"]],
