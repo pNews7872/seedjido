@@ -3629,6 +3629,20 @@ int cave_vox(int tx, int tz, int cs, int y0, int ys, int ny) {
     return n;
 }
 
+/* 3D 동굴 조각: (tx,tz)에서 cs칸 간격으로 n×n칸, 층은 ny개. 값은 cave_vox와 같음. 굴은 이 조각의 가운데가 든 256칸 타일로 파므로,
+ * 둘레 한 칸을 더해 불러도 됨 (같은 타일 안의 조각은 파 둔 것을 같이 씀) */
+int cave_voxt(int tx, int tz, int cs, int y0, int ny, int n) {
+    if (G.mc < MC_1_18 || n < 1 || ny < 1 || (size_t)n * n * ny > sizeof voxBuf) return 0;
+    ensureTN(); int rx = fdiv(tx + n * cs / 2, 256) * 256, rz = fdiv(tz + n * cs / 2, 256) * 256, h2 = cs / 2;
+    if (ensureCarve3D(rx, rz) || ccx0 != rx / 4 - CCB || ccz0 != rz / 4 - CCB) cornerReset(rx / 4, rz / 4);
+    int nc = noCarve, ba = bActive; noCarve = 0; bActive = 0; unsigned char *L = voxBuf;
+    for (int q = 0; q < ny; q++) for (int k = 0; k < n; k++) for (int i = 0; i < n; i++) {
+        int h = blockAt(h2 + tx + i * cs, h2 + y0 + q * cs, h2 + tz + k * cs);
+        *L++ = !h ? 0 : lastFin <= 0.0 && lastTer <= 0.0 ? 1 : h == 2 ? 2 : h == 3 ? 3 : 4;
+    }
+    noCarve = nc; bActive = ba; return n;
+}
+
 /* 베드락 던전 (x,z)의 상자 위치·상자 씨앗 (배포 엔진 복구). out = (x,y,z,씨앗)×개수 */
 int bed_dchests(int x, int z) {
     if (!G_ED) return 0;

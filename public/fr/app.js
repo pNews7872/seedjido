@@ -969,21 +969,27 @@ onmessage = async (ev) => {
     postMessage({ type: "pv", req: d.req, j0: d.j0, ids }, [ids.buffer]);
   }
   else if (d.type === "v3c") {
-    // 3D 동굴: 블록 단위 보간으로 res칸 간격 칸마다 0 돌 / 1 지표 위 / 2 물 / 3 용암 / 10+바이옴 = 빈 동굴
+    // 3D 동굴 조각(64칸): 2칸 간격 칸마다 돌과 맞닿은 빈 곳의 면을 만듦. 둘레 한 칸을 더 계산해서 옆 조각과 이어짐. 땅 위 지형(4칸 간격)도 같이
     ex.set_seed_dim(d.lo, d.hi, MC, 0);
-    const R = d.res, W = ex.cave_vox(d.x0, d.z0, R, d.y0, d.k0, d.ny), out = new Int16Array(W * W * d.ny);
-    if (W) {
-      const v = new Uint8Array(ex.memory.buffer, ex.vox_ptr(), W * W * d.ny).slice(), bc = new Map();
-      for (let k = 0; k < d.ny; k++) { const y = d.y0 + (d.k0 + k) * R + (R >> 1);
-        for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-          const n = (k * W + j) * W + i, o = v[n];
-          if (o < 4) { out[n] = o; continue; }
-          const bx = (d.x0 + i * R) >> 2, bz = (d.z0 + j * R) >> 2, key = (bx * 4096 + bz) * 512 + (y >> 2);
-          let b = bc.get(key); if (b === undefined) { b = ex.biome_at(bx * 4 + 2, bz * 4 + 2, y); bc.set(key, b); }
-          out[n] = 10 + b;
-        } }
+    const R = 2, W = 34, Y0 = -64, NY = 132, n = ex.cave_voxt(d.x0 - R, d.z0 - R, R, Y0, NY, W), F = []; let empty = 0;
+    if (n) {
+      const v = new Uint8Array(ex.memory.buffer, ex.vox_ptr(), W * W * NY).slice(), bc = new Map(), hex = h => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)], col = new Map();
+      // 면의 방향마다 밝기 (땅 위와 같은 빛: 위에서 비스듬히)
+      const DIR = [[1, 1, 0, 0], [-1, -1, 0, 0], [W * W, 0, 1, 0], [-W * W, 0, -1, 0], [W, 0, 0, 1], [-W, 0, 0, -1]], LN = Math.hypot(.6, 1, .5), LT = DIR.map(q => .42 + .58 * Math.max(0, (-.6 * q[1] + q[2] - .5 * q[3]) / LN)), AB = [[0, 0], [1, 0], [1, 1], [0, 1]];
+      for (let k = 0; k < NY; k++) for (let j = 1; j < W - 1; j++) for (let i = 1; i < W - 1; i++) {
+        const m = (k * W + j) * W + i, o = v[m]; if (o < 2) continue; empty++; let c = null;
+        for (let q = 0; q < 6; q++) {
+          if ((q === 2 && k === NY - 1) || (q === 3 && !k) || v[m + DIR[q][0]] !== 0) continue;
+          if (!c) { let id = o; if (o > 3) { const bx = (d.x0 + (i - 1) * R) >> 2, bz = (d.z0 + (j - 1) * R) >> 2, y = Y0 + k * R + 1, key = ((y >> 2) + 64) * 4096 + (bx & 63) * 64 + (bz & 63); let b = bc.get(key); if (b === undefined) bc.set(key, b = ex.biome_at(bx * 4 + 2, bz * 4 + 2, y)); id = d.col[b] ? 10 + b : y < 1 ? 4 : 5; }
+            c = col.get(id); if (!c) col.set(id, c = hex(id === 2 ? "3d7fd6" : id === 3 ? "ff7a1a" : id === 4 ? "b9b2a6" : id === 5 ? "e6dfcf" : d.col[id - 10])); }
+          const X = i - 1, Z = j - 1, l = LT[q];
+          for (const [a, b] of AB) { if (q < 2) F.push(X + 1 - q, k + a, Z + b, 0); else if (q < 4) F.push(X + a, k + 3 - q, Z + b, 0); else F.push(X + a, k + b, Z + 5 - q, 0); F.push(c[0] * l, c[1] * l, c[2] * l, 255); }
+        }
+      }
     }
-    postMessage({ type: "v3c", req: d.req, part: d.part, k0: d.k0, ny: d.ny, out }, [out.buffer]);
+    const M = 17, p = ex.gen_area(4, d.x0 / 4, d.z0 / 4, M, M, 64), ids = p ? new Int32Array(ex.memory.buffer, p, M * M).slice() : new Int32Array(M * M), h = new Float32Array(ex.memory.buffer, ex.relief_area ? ex.relief_area(d.x0, d.z0, M, M, 4) || ex.heights_area(d.x0 >> 2, d.z0 >> 2, M, M, 1) : ex.heights_area(d.x0 >> 2, d.z0 >> 2, M, M, 1), M * M).slice();
+    for (let i = 0; i < h.length; i++) if (h[i] > 500) h[i] = 62;
+    const faces = Uint8Array.from(F); postMessage({ type: "v3c", key: d.key, faces, empty, ids, hs: h }, [faces.buffer, ids.buffer, h.buffer]);
   }
   else if (d.type === "v3d") {
     // 3D 보기: 바이옴 + 지표 높이. 줄(r0~r1)만 맡아서 계산 (여러 일꾼이 나눠 함)
@@ -2149,8 +2155,8 @@ function onMapMsg(w, d, res) {
       if (++P.got === d.parts) { v3.parts = null; build3D({ ids: P.ids, hs: P.hs, n: d.n, s: d.s, x0: d.x0, z0: d.z0 }); }
       return;
     }
-    if (d.req === v3.req) build3D(d); else if (d.req === -v3.creq) buildSurf(d); return; }
-  if (d.type === "v3c") { if (d.req === v3.creq) gotCave(d); return; }
+    if (d.req === v3.req) build3D(d); return; }
+  if (d.type === "v3c") { gotCave(d, w); return; }
   if (d.type === "tile") {
     w.busy--; mapState.inflight--;
     if (mapState.tiles.has(d.key)) { PAINT.push(d); scheduleDraw(); } pump();
@@ -3055,7 +3061,7 @@ function setPalette(pl) {
 for (const b of $("palSeg").children) b.setAttribute("aria-pressed", String(b.dataset.pal === mapState.palette));
 $("palSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setPalette(b.dataset.pal); });
 // ---------- 3D 보기 (WebGL, 지금 보던 곳 가운데를 중심으로 지형을 입체로)
-var v3 = { on: false, req: 0, creq: 0, caveOn: false, dry: false, reqT: [0, 0], gl: null, yaw: 0, pitch: 0.85, dist: 1.25, data: null, n: 0, tx: 0, tz: 0 };
+var v3 = { on: false, req: 0, caveOn: false, dry: false, reqT: [0, 0], gl: null, yaw: 0, pitch: 0.85, dist: 1.25, data: null, n: 0, tx: 0, tz: 0 };
 function hex3(h) { return [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255]; }
 function initGL() {
   const gl = $("gl3d").getContext("webgl", { antialias: true }); if (!gl) return null;
@@ -3064,9 +3070,8 @@ function initGL() {
   const pr = gl.createProgram();
   gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec3 p;attribute vec3 c;attribute vec3 n;uniform mat4 M;varying vec3 vc;varying float vl;void main(){gl_Position=M*vec4(p,1.0);vec3 L=normalize(vec3(-0.6,1.0,-0.5));vl=0.42+0.58*max(dot(normalize(n),L),0.0);vc=c;}"));
   gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, "precision mediump float;uniform float A;varying vec3 vc;varying float vl;void main(){gl_FragColor=vec4(vc*vl,A);}"));
-  gl.linkProgram(pr); gl.useProgram(pr);
+  gl.linkProgram(pr); gl.useProgram(pr); v3.pr = pr;
   v3.loc = { p: gl.getAttribLocation(pr, "p"), c: gl.getAttribLocation(pr, "c"), n: gl.getAttribLocation(pr, "n"), M: gl.getUniformLocation(pr, "M"), A: gl.getUniformLocation(pr, "A") };
-  v3.cb = { p: gl.createBuffer(), c: gl.createBuffer(), n: gl.createBuffer() };
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   v3.bp = gl.createBuffer(); v3.bc = gl.createBuffer(); v3.bn = gl.createBuffer(); v3.bi = gl.createBuffer();
   gl.enable(gl.DEPTH_TEST); return gl;
@@ -3122,8 +3127,7 @@ function draw3D() {
   const bind = (b) => { for (const [buf, loc] of [[b.p, v3.loc.p], [b.c, v3.loc.c], [b.n, v3.loc.n]]) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0); } };
   if (v3.caveOn) {
     // 동굴: 빈 곳만 덩어리로, 그 위에 지표를 반투명하게
-    if (v3.ccount) { gl.uniform1f(v3.loc.A, 1); gl.depthMask(true); bind(v3.cb); gl.drawArrays(gl.TRIANGLES, 0, v3.ccount); }
-    if (v3.scount) { gl.uniform1f(v3.loc.A, 0.22); gl.depthMask(false); bind(v3.sb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, v3.sb.i); gl.drawElements(gl.TRIANGLES, v3.scount, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); }
+    if (v3.ct && v3.c0) { caveWant(v3.c0[0] + v3.tx * 4, v3.c0[1] + v3.tz * 4); drawCave(Mx, bind); }
     $("ov3d").getContext("2d").clearRect(0, 0, W, H); return;
   }
   gl.uniform1f(v3.loc.A, 1); bind({ p: v3.bp, c: v3.bc, n: v3.bn }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, v3.bi);
@@ -3155,74 +3159,73 @@ function req3D() {
   for (let k = 0, r0 = 0; r0 < M; k++, r0 += per)
     mapWorkers[k % mapWorkers.length].postMessage({ type: "v3d", req: v3.req, lo: mapState.lo, hi: mapState.hi, n: N, s, x0, z0, r0, r1: Math.min(M, r0 + per), parts });
 }
-// ---------- 3D 동굴: 가운데 256×256칸, 2칸 단위(블록 보간), 빈 곳(동굴·물·용암)만 그림
-const CAVE3_COL = { 175: "7fd451", 174: "c4884e", 183: "1f8f9e", 187: "e0cf45", 189: "7df0ec" };
-function reqCave3D() {
-  const R = 2, W = 256 / R, x0 = Math.round(mapState.cx / 4) * 4 - 128, z0 = Math.round(mapState.cz / 4) * 4 - 128, y0 = -64;
-  const ny = Math.ceil(264 / R); // -64 ~ 200
-  v3.creq++; v3.pendC = [mapState.cx, mapState.cz]; v3.reqT = [v3.tx, v3.tz]; v3.cparts = []; v3.cgot = 0; v3.cmeta = { W, R, x0, z0, y0, ny }; v3.ccount = 0;
-  $("v3dNote").textContent = "Calcul des grottes 3D… (quelques secondes)"; draw3D();
-  // 층을 작은 묶음으로 나눠 일꾼들에게 돌아가며 맡김 (일꾼 하나가 한 번에 72층까지)
-  const nw = Math.max(1, Math.min(6, mapWorkers.length)), per = Math.min(24, Math.ceil(ny / nw));
-  v3.cneed = 0;
-  for (let k0 = 0, w = 0; k0 < ny; k0 += per, w++) { const n = Math.min(per, ny - k0); v3.cneed++;
-    mapWorkers[w % nw].postMessage({ type: "v3c", req: v3.creq, part: w, lo: mapState.lo, hi: mapState.hi, x0, z0, res: R, y0, k0, ny: n }); }
-  mapWorkers[0].postMessage({ type: "v3d", req: -v3.creq, lo: mapState.lo, hi: mapState.hi, n: 64, s: 4, x0, z0 });
+// ---------- 3D 동굴: 64칸 조각을 가운데부터 계산해 이어 붙임 (2칸 단위, 빈 곳인 동굴·물·용암만 그림). 옮기면 새로 보이는 조각만 더 계산함
+const CAVE3_COL = { 175: "7fd451", 174: "c4884e", 183: "1f8f9e", 187: "e0cf45", 189: "7df0ec" }, CT = 64;
+const caveHalf = () => matchMedia("(pointer: fine)").matches ? 256 : 128;   // 가운데에서 이만큼(칸)까지
+function reqCave3D() {   // 지금 지도의 가운데를 3D의 가운데로. 이미 계산한 조각은 그대로 둠
+  const g = [mapState.gen, mapState.lo, mapState.hi, MCV, ED].join(); if (v3.cgen !== g) { caveClear(); v3.cgen = g; }
+  v3.req++; v3.parts = null; v3.unit = 4; v3.reqT = [0, 0]; v3.c0 = v3.pendC = [mapState.cx, mapState.cz]; v3.tx = v3.tz = 0; draw3D();   // 오고 있던 땅 위 지형은 버림
 }
-function gotCave(d) { v3.cparts.push(d); if (v3.cparts.length === v3.cneed) buildCave(); }
-function buildCave() {
-  const { W, R, x0, z0, y0, ny } = v3.cmeta, V = new Int16Array(W * W * ny);
-  for (const p of v3.cparts) V.set(p.out, p.k0 * W * W);
-  const at = (i, j, k) => (i < 0 || j < 0 || k < 0 || i >= W || j >= W || k >= ny) ? -1 : V[(k * W + j) * W + i];
-  // 면 수를 먼저 세고 한 번에 채움 (칸이 잘아져서 면이 많음)
-  const FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-  let nf = 0, empty = 0;
-  for (let k = 0; k < ny; k++) for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-    const v = V[(k * W + j) * W + i]; if (v === 0 || v === 1) continue; empty++;
-    for (const [dx, dy, dz] of FACES) if (at(i + dx, j + dz, k + dy) === 0) nf++;
+function caveClear() { if (v3.ct) for (const t of v3.ct.values()) caveDrop(t); v3.ct = new Map(); v3.cgen = ""; }
+function caveDrop(t) { const gl = v3.gl; if (gl && t.b) for (const b of [t.b, t.s.p, t.s.c, t.s.n]) gl.deleteBuffer(b); t.b = null; }
+function caveWant(cx, cz) {   // 보이는 범위의 조각을 가까운 것부터 일꾼에게. 멀어진 조각은 지움
+  const H = caveHalf(), T = v3.ct; let want = [], all = 0, done = 0;
+  for (let z = Math.floor((cz - H) / CT); z <= Math.floor((cz + H - 1) / CT); z++) for (let x = Math.floor((cx - H) / CT); x <= Math.floor((cx + H - 1) / CT); x++) {
+    all++; const t = T.get(x + ":" + z); if (t) { if (t.b) done++; } else want.push([x, z, Math.hypot((x + .5) * CT - cx, (z + .5) * CT - cz)]); }
+  for (const [k, t] of T) if (t.b && Math.max(Math.abs((t.x + .5) * CT - cx), Math.abs((t.z + .5) * CT - cz)) > H + CT * 3) { caveDrop(t); T.delete(k); }
+  let fly = 0; for (const t of T.values()) if (!t.b) fly++;
+  want.sort((a, b) => a[2] - b[2]);
+  for (const [x, z] of want) {
+    if (fly >= mapWorkers.length * 2) break; fly++;
+    // 같은 256칸 타일을 맡았던 일꾼이 한가하면 그 일꾼에게 (파 둔 굴을 다시 씀)
+    const rg = (x >> 2) + ":" + (z >> 2), free = mapWorkers.reduce((a, b) => a.busy <= b.busy ? a : b), same = mapWorkers.find(w => w.rg === rg && w.busy <= free.busy + 1), w = same || free;
+    w.rg = rg; w.busy++; T.set(x + ":" + z, { x, z, w });
+    w.postMessage({ type: "v3c", key: v3.cgen + "|" + x + ":" + z, lo: mapState.lo, hi: mapState.hi, x0: x * CT, z0: z * CT, col: CAVE3_COL });
   }
-  const P = new Float32Array(nf * 18), C = new Float32Array(nf * 18), Nn = new Float32Array(nf * 18);
-  const s = R / 4, cy = (k) => (y0 + k * R - 64) / 4; // 화면 단위: 4칸 = 1
-  let o = 0; const q = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], AB = [[0, 0], [1, 0], [1, 1], [0, 1]];
-  for (let k = 0; k < ny; k++) for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-    const v = V[(k * W + j) * W + i]; if (v === 0 || v === 1) continue;
-    const col = hex3(v === 2 ? "3d7fd6" : v === 3 ? "ff7a1a" : (CAVE3_COL[v - 10] || (y0 + k * R < 0 ? "b9b2a6" : "e6dfcf")));
-    const X = (i - W / 2) * s, Z = (j - W / 2) * s, Y = cy(k);
-    for (const [dx, dy, dz] of FACES) {
-      if (at(i + dx, j + dz, k + dy) !== 0) continue; // 돌과 맞닿은 면만
-      for (let n = 0; n < 4; n++) { const a = AB[n][0] * s, b = AB[n][1] * s, Q = q[n];
-        if (dx) { Q[0] = X + (dx > 0 ? s : 0); Q[1] = Y + a; Q[2] = Z + b; }
-        else if (dy) { Q[0] = X + a; Q[1] = Y + (dy > 0 ? s : 0); Q[2] = Z + b; }
-        else { Q[0] = X + a; Q[1] = Y + b; Q[2] = Z + (dz > 0 ? s : 0); } }
-      for (const t of [0, 1, 2, 0, 2, 3]) { P[o] = q[t][0]; P[o + 1] = q[t][1]; P[o + 2] = q[t][2]; C[o] = col[0]; C[o + 1] = col[1]; C[o + 2] = col[2]; Nn[o] = dx; Nn[o + 1] = dy; Nn[o + 2] = dz; o += 3; }
-    }
-  }
-  const gl = v3.gl;
-  for (const [buf, arr] of [[v3.cb.p, P], [v3.cb.c, C], [v3.cb.n, Nn]]) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); }
-  v3.ccount = o / 3; v3Moved(4);
-  $("v3dNote").textContent = `Grottes · centre X ${x0 + 128}\u00a0 Z ${z0 + 128} · 256 blocs · ${R}-blocs par cellule · vide ${empty.toLocaleString()} blocs · glisser pour déplacer`;
-  draw3D();
+  const H2 = H * 2, R = 2, empty = [...T.values()].reduce((s, t) => s + (t.b ? t.empty : 0), 0);
+  $("v3dNote").textContent = done < all ? "Calcul des grottes 3D… (quelques secondes)" + ` ${done}/${all}` : `Grottes · centre X ${Math.round(cx)}\u00a0 Z ${Math.round(cz)} · ${H2} blocs · ${R}-blocs par cellule · vide ${empty.toLocaleString()} blocs · glisser pour déplacer`;
 }
-function buildSurf(d) {
-  // 동굴 위에 덮을 반투명 지표 (4칸 단위)
-  const N = d.n, M = N + 1, P = new Float32Array(M * M * 3), C = new Float32Array(M * M * 3), Nn = new Float32Array(M * M * 3);
-  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k = j * M + i; P[k * 3] = i - N / 2; P[k * 3 + 1] = (d.hs[k] - 64) / 4; P[k * 3 + 2] = j - N / 2; const c = hex3(tileColor(d.ids[k])); C.set(c, k * 3); Nn[k * 3 + 1] = 1; }
-  const I = M * M > 65535 ? new Uint32Array(N * N * 6) : new Uint16Array(N * N * 6); let t = 0;
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * M + i, b = a + 1, c = a + M, e = c + 1; I.set([a, c, b, b, c, e], t); t += 6; }
-  const gl = v3.gl; v3.sb = v3.sb || { p: gl.createBuffer(), c: gl.createBuffer(), n: gl.createBuffer(), i: gl.createBuffer() };
-  for (const [buf, arr] of [[v3.sb.p, P], [v3.sb.c, C], [v3.sb.n, Nn]]) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); }
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, v3.sb.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I, gl.STATIC_DRAW); v3.scount = t; draw3D();
+function gotCave(d, w) {
+  w.busy = Math.max(0, w.busy - 1); const i = d.key.lastIndexOf("|"), t = v3.ct && d.key.slice(0, i) === v3.cgen && v3.ct.get(d.key.slice(i + 1)); pump(); if (!t || t.b || !v3.gl) return;
+  const gl = v3.gl, up = (a) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); return b; };
+  t.b = up(d.faces); t.n = d.faces.length / 32; t.empty = d.empty;
+  const M = 17, P = new Float32Array(M * M * 3), C = new Float32Array(M * M * 3), Nn = new Float32Array(M * M * 3);   // 동굴 위에 덮을 반투명 땅 (4칸 단위)
+  for (let k = 0; k < M * M; k++) { P[k * 3] = k % M; P[k * 3 + 1] = (d.hs[k] - 64) / 4; P[k * 3 + 2] = Math.floor(k / M); C.set(hex3(tileColor(d.ids[k])), k * 3); Nn[k * 3 + 1] = 1; }
+  t.s = { p: up(P), c: up(C), n: up(Nn) };
+  if (v3.on && v3.caveOn) { if (!v3.raf) v3.raf = requestAnimationFrame(() => { v3.raf = 0; draw3D(); }); }
+}
+const CF_MAX = 16383;   // 한 번에 그리는 면 (점 번호가 16비트라서)
+function caveGL() {
+  const gl = v3.gl, sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; }, pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec4 p;attribute vec4 c;uniform mat4 M;uniform vec3 O;varying vec3 vc;void main(){gl_Position=M*vec4(p.xyz*0.5+O,1.0);vc=c.rgb;}"));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, "precision mediump float;varying vec3 vc;void main(){gl_FragColor=vec4(vc,1.0);}"));
+  gl.linkProgram(pr); const q = new Uint16Array(CF_MAX * 6); for (let i = 0; i < CF_MAX; i++) { const a = i * 4; q.set([a, a + 1, a + 2, a, a + 2, a + 3], i * 6); }
+  const M = 17, s = []; for (let j = 0; j < M - 1; j++) for (let i = 0; i < M - 1; i++) { const a = j * M + i; s.push(a, a + M, a + 1, a + 1, a + M, a + M + 1); }
+  const ib = (a) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, a, gl.STATIC_DRAW); return b; };
+  return (v3.cg = { pr, p: gl.getAttribLocation(pr, "p"), c: gl.getAttribLocation(pr, "c"), M: gl.getUniformLocation(pr, "M"), O: gl.getUniformLocation(pr, "O"), q: ib(q), s: ib(new Uint16Array(s)), sn: s.length });
+}
+function drawCave(Mx, bind) {
+  const gl = v3.gl, G = v3.cg || caveGL(), cx = v3.c0[0], cz = v3.c0[1], L = [...v3.ct.values()].filter(t => t.b);
+  gl.useProgram(G.pr); gl.uniformMatrix4fv(G.M, false, Mx); gl.depthMask(true); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, G.q); for (const l of [v3.loc.p, v3.loc.c, v3.loc.n]) gl.disableVertexAttribArray(l); gl.enableVertexAttribArray(G.p); gl.enableVertexAttribArray(G.c);
+  for (const t of L) {
+    gl.uniform3f(G.O, (t.x * CT - cx) / 4, -32, (t.z * CT - cz) / 4); gl.bindBuffer(gl.ARRAY_BUFFER, t.b);
+    for (let o = 0; o < t.n; o += CF_MAX) { gl.vertexAttribPointer(G.p, 4, gl.UNSIGNED_BYTE, false, 8, o * 32); gl.vertexAttribPointer(G.c, 4, gl.UNSIGNED_BYTE, true, 8, o * 32 + 4); gl.drawElements(gl.TRIANGLES, Math.min(CF_MAX, t.n - o) * 6, gl.UNSIGNED_SHORT, 0); }
+  }
+  gl.disableVertexAttribArray(G.p); gl.disableVertexAttribArray(G.c);
+  gl.useProgram(v3.pr); gl.uniform1f(v3.loc.A, 0.22); gl.depthMask(false); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, G.s);
+  for (const t of L) { const T = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, (t.x * CT - cx) / 4, 0, (t.z * CT - cz) / 4, 1]); gl.uniformMatrix4fv(v3.loc.M, false, mat4mul(Mx, T)); bind(t.s); gl.drawElements(gl.TRIANGLES, G.sn, gl.UNSIGNED_SHORT, 0); }
+  gl.depthMask(true);
 }
 function setCave3D(on) {
   v3.caveOn = on; $("zcave").setAttribute("aria-pressed", String(on)); $("zcave").title = on ? "Afficher le relief de surface" : "Afficher les grottes souterraines";
   v3.dist = on ? 1.1 : 1.25;
-  if (on) reqCave3D(); else { req3D(); }
+  if (on) reqCave3D(); else { caveClear(); v3.count = 0; req3D(); }
 }
 function set3D(on) {
   if (on && mapState.dim !== 0) on = false;
   v3.on = on; if (on) closePop();
   for (const b of $("viewSeg").children) b.setAttribute("aria-pressed", String(on ? b.dataset.v === "3d" : b.dataset.v === viewMode));
-  $("gl3d").hidden = !on; $("ov3d").hidden = !on; $("v3dNote").hidden = !on; $("z3").hidden = !on; $("zcave").hidden = !on; if (!on) { v3.caveOn = false; $("zcave").setAttribute("aria-pressed", "false"); } $("bigmap").style.visibility = on ? "hidden" : ""; $("cursorInfo").style.visibility = on ? "hidden" : "";
+  $("gl3d").hidden = !on; $("ov3d").hidden = !on; $("v3dNote").hidden = !on; $("z3").hidden = !on; $("zcave").hidden = !on; if (!on) { v3.caveOn = false; caveClear(); $("zcave").setAttribute("aria-pressed", "false"); } $("bigmap").style.visibility = on ? "hidden" : ""; $("cursorInfo").style.visibility = on ? "hidden" : "";
   if (on) { if (!v3.gl) v3.gl = initGL(); if (!v3.gl) { $("v3dNote").textContent = "Ce navigateur ne peut pas afficher la 3D (WebGL)."; return; } req3D(); }
   else scheduleDraw();
 }
@@ -5735,8 +5738,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.53.1";
+const SITE_VER = "1.54.0";
 const CHANGELOG = [
+  ["1.54.0", "2027-01-02", ["Les grottes en 3D se prolongent quand on se déplace (seules les zones nouvellement visibles sont calculées ; 512 blocs de large sur PC, 256 sur téléphone)", "Les grottes en 3D apparaissent morceau par morceau, en partant du centre"]],
   ["1.53.1", "2027-01-02", ["Chercher un objet : choix dans une liste, recherche malgré les fautes de frappe et objets des autres dimensions", "Le pourcentage de la fenêtre de détails passe dans la ligne « Précision » et les coordonnées sont séparées par des espaces", "Corrigé : l’ancien plan ou l’ancienne vue 3D restait visible un instant à l’ouverture d’un autre ; un indicateur s’affiche pendant le calcul"]],
   ["1.53.0", "2027-01-02", ["Ajout de la probabilité que la structure existe vraiment à côté de son nom dans Java 26.3, 26.4 et Bedrock 26.71, avec le nombre de lieux comparés dans la description", "Ajout des plans des mines abandonnées, avant-postes de pillards, ruines de piste, campements abandonnés, temples du désert, temples de la jungle, cabanes de sorcière, igloos et épaves dans Java 26.3 et 26.4", "Les villages de Java 26.3 et 26.4 peuvent être vus en 3D dans la fenêtre du plan (baissez la couche pour retirer les toits, appuyez sur un coffre pour voir son contenu)", "Ajout de « Chercher un objet » : recherche les coffres par nom d’objet ou d’enchantement, les plus proches du centre de la carte d’abord", "Amélioré : la côte changeait de forme en dézoomant dans la vue du relief"]],
   ["1.52.0", "2027-01-02", ["Les structures rapides à calculer, comme les villages, apparaissent d’abord sans attendre les plus lentes, comme les géodes d’améthyste ; les plus lentes apparaissent depuis le centre de l’écran", "Calcul des géodes d’améthyste de Java 4 à 7 fois plus rapide", "Les boutons de structures affichent un anneau tournant pendant le calcul et une loupe quand il faut zoomer davantage", "L’eau des entrées de grotte est désormais indiquée par « inondée », « un peu d’eau par endroits » ou « sans eau », et la lave est aussi signalée", "Corrigé : les cités antiques et les manoirs des bois n’apparaissaient pas quand la carte était très dézoomée", "Corrigé : des passerelles de l’End de Bedrock manquaient rarement sur la carte"]],
