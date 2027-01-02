@@ -2749,8 +2749,11 @@ async function fiSearch(q, mine, R, onRow, onStep) {
         if (performance.now() - t0 > 30) { onStep(Math.round(far)); await rest(); if (!live()) return null; t0 = performance.now(); }
         let ch = []; try { ch = await lootChests(st, A[i], A[i + 2]); } catch (e) {} if (!live()) return null;
         const got = new Map(); let best = null;
-        for (const c of ch) { const k = [...c.items].filter(([n]) => hit(n)); if (!k.length) continue; for (const [n, v] of k) { const m = n.replace(/<[^>]*>/g, ""); got.set(m, (got.get(m) || 0) + v); } const dd = Math.hypot(c.x - cx, c.z - cz); if (!best || dd < best.dd) best = { dd, c }; }
-        if (best && best.dd <= R) push({ st, hit: A.slice(i, i + 4), x: best.c.x, y: best.c.y, z: best.c.z, dist: best.dd, txt: [...got].slice(0, 3).map(([n, v]) => n + (v > 1 ? " ×" + v : "")).join(", ") + (got.size > 3 ? " …" : "") });
+        for (const c0 of ch) {   // 후보가 갈리는 상자는 후보마다 보고, 아이템이 나올 비율을 더함 (한 후보에만 있으면 목록에 % 표시)
+          const H = (c0.cd || (c0.alt && c0.alt.p ? [[1 - c0.alt.p, c0], [c0.alt.p, c0.alt]] : [[1, c0]])).map(([p, c]) => [p, c, [...c.items].filter(([n]) => hit(n))]).filter(h => h[2].length); if (!H.length) continue;
+          const p = Math.min(1, H.reduce((a, h) => a + h[0], 0)), [, c, k] = H.reduce((a, h) => h[0] > a[0] ? h : a), sure = p > .995;
+          for (const [n, v] of k) { const m = n.replace(/<[^>]*>/g, ""); got.set(m, (got.get(m) || 0) + v); } const dd = Math.hypot(c.x - cx, c.z - cz); if (!best || sure > best.sure || (sure === best.sure && dd < best.dd)) best = { dd, c, p, sure }; }
+        if (best && best.dd <= R) push({ st, hit: A.slice(i, i + 4), x: best.c.x, y: best.c.y, z: best.c.z, dist: best.dd, txt: [...got].slice(0, 3).map(([n, v]) => n + (v > 1 ? " ×" + v : "")).join(", ") + (got.size > 3 ? " …" : "") + (best.sure ? "" : " · " + splTag(best.p).replace(/<[^>]*>/g, "")) });
       }
     }
   }
@@ -4417,7 +4420,7 @@ async function lootChests(st, x, z) {
   const chests = []; let cur = null;   // "b" 줄은 앞 상자의 두 번째 후보
   for (const l of txt.split("\n")) {
     const f = l.split("|");
-    if (f[0] === "C" && f[5] === "b" && cur) cur = cur.alt = { t: f[1], x: +f[2], z: +f[3], items: new Map() };
+    if (f[0] === "C" && f[5] === "b" && cur) cur = cur.alt = { t: f[1], x: +f[2], z: +f[3], p: +f[6] / 1e6, items: new Map() };
     else if (f[0] === "C") chests.push(cur = { t: f[1], x: +f[2], z: +f[3], y: f[8], sd: f[4], q: f[5] === "q", u: f[5] === "u", items: new Map() });
     else if (f[0] === "I" && chests.length) {
       const id = f[1].replace("minecraft:", ""), cnt = +f[2];
@@ -4473,7 +4476,7 @@ function chestHtml(c) {
     r = `<div class="lc"><b>${escH(TABLE_KO[c.t] || c.t)}</b> ${pctTag(c.p)}${pos ? ` <span class="d">${xyz(c)}</span>` : ""}`;
     return r + c.cd.map(([p, q], i) => `<div class="cdr">${splTag(p)}${pos ? "" : ` ${PROB_T[i ? "or" : "here"]} <span class="d">${xyz(q)}</span>`}</div>${one && i < c.cd.length - 1 ? "" : H[i]}`).join("") + `</div>`; }
   const A = ul(c), B = c.alt ? ul(c.alt) : A;
-  return r + (A === B ? A : [A, B].map((h, i) => `<div class="d">候補${i + 1}</div>${h}`).join("")) + `</div>`;
+  return r + (A === B ? A : [A, B].map((h, i) => `<div class="d">候補${i + 1}${c.alt.p ? " " + splTag(i ? c.alt.p : 1 - c.alt.p) : ""}</div>${h}`).join("")) + `</div>`;
 }
 async function lootHtml(st, x, z) {
   const chests = await lootChests(st, x, z);
@@ -4489,7 +4492,7 @@ async function lootHtml(st, x, z) {
   if (ED && st === 13) h += `<p class="d">スカルクが先に置かれたチャンクのチェストは、中身が異なることがあります。</p>`;
   if (probOK(st) && chests.some(c => c.p !== undefined)) h += `<p class="d">${PROB_T[st === 201 ? "dl" : "cl"]}</p>`;
   else if (!ED && st === 201) h += `<p class="d">地形の計算が実際と少し違ったり、ほかの構造物と重なったりすると、ダンジョンのチェストは存在しなかったり外れたりすることがあります(26.4のワールドで見つけたダンジョンのチェスト1,699個のうち1,688個は位置も中身も一致)。</p>`;
-  if (!ED && st === 7 && chests.some(c => c.alt)) h += `<p class="d">浜に乗り上げた難破船は、チャンクが生成される順番によって中身が2通りのどちらかに決まります。どちらになるかはシードだけではわからないため、両方を表示します（サーバーのコードで作ったチェスト161個はすべてどちらかと一致）。</p>`;
+  if (!ED && st === 7 && chests.some(c => c.alt)) h += `<p class="d">浜に乗り上げた難破船は、チャンクが生成される順番によって中身が2通りのどちらかに決まります。どちらになるかはシードだけではわからないため、両方を表示します（サーバーのコードで作ったチェスト934個はすべてどちらかと一致）。%はその候補に決まる割合です。チェストが別々のチャンクにある場合、候補2になるのは多くても1つのチャンクのチェストだけです。</p>`;
   if (ED && st === 7) h += `<p class="d">難破船のチェストの高さは1~2ブロックずれることがあります。凍った海では氷山のため高さが分からないので、XとZだけを表示します。</p>`;
   if (ED && st === 201) h += `<p class="d">地形の計算が実際と少し違うと、ダンジョンのチェストは存在しなかったり外れたりすることがあります(26.71のワールドで見つけたダンジョンのチェスト1,080個のうち1,065個は位置も中身も一致)。</p>`;
   if (ED) h += `<p class="d">統合版:実際のワールドで開けたチェストと中身が一致しました。エンチャントの本や装備のエンチャントはチェストを開けたときにゲームが別に決めるため予測できません。すでに開けた・壊れたチェストは異なることがあります。</p>`;
@@ -5873,8 +5876,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.55.0";
+const SITE_VER = "1.56.0";
 const CHANGELOG = [
+  ["1.56.0", "2027-01-02", ["Java版の海岸の沈没船で、チェストごとに2つの候補がそれぞれ選ばれる割合を表示し、「アイテムを探す」にも両方の候補を反映", "Java版の海岸の沈没船のうち、1つのチャンクに収まる船（約3%）のチェストの中身を1つに確定"]],
   ["1.55.0", "2027-01-02", ["Java版26.3、26.4の森の洋館、海底神殿、海底遺跡、荒廃したポータルの平面図を追加", "Java版26.3、26.4の森の洋館と海底遺跡のチェストの中身を追加"]],
   ["1.54.1", "2027-01-02", ["Java版の沈没船の一部（約3%）で、船の形と海岸にあるかどうかが誤って表示される問題を修正"]],
   ["1.54.0", "2027-01-02", ["3Dの洞窟を続けて見られるように変更（動かすと新しく見える場所だけを計算。PCは512ブロック、スマホは256ブロックまで一度に表示）", "3Dの洞窟が中央から順に表示されるように改善"]],

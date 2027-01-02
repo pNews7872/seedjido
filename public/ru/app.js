@@ -2749,8 +2749,11 @@ async function fiSearch(q, mine, R, onRow, onStep) {
         if (performance.now() - t0 > 30) { onStep(Math.round(far)); await rest(); if (!live()) return null; t0 = performance.now(); }
         let ch = []; try { ch = await lootChests(st, A[i], A[i + 2]); } catch (e) {} if (!live()) return null;
         const got = new Map(); let best = null;
-        for (const c of ch) { const k = [...c.items].filter(([n]) => hit(n)); if (!k.length) continue; for (const [n, v] of k) { const m = n.replace(/<[^>]*>/g, ""); got.set(m, (got.get(m) || 0) + v); } const dd = Math.hypot(c.x - cx, c.z - cz); if (!best || dd < best.dd) best = { dd, c }; }
-        if (best && best.dd <= R) push({ st, hit: A.slice(i, i + 4), x: best.c.x, y: best.c.y, z: best.c.z, dist: best.dd, txt: [...got].slice(0, 3).map(([n, v]) => n + (v > 1 ? " ×" + v : "")).join(", ") + (got.size > 3 ? " …" : "") });
+        for (const c0 of ch) {   // 후보가 갈리는 상자는 후보마다 보고, 아이템이 나올 비율을 더함 (한 후보에만 있으면 목록에 % 표시)
+          const H = (c0.cd || (c0.alt && c0.alt.p ? [[1 - c0.alt.p, c0], [c0.alt.p, c0.alt]] : [[1, c0]])).map(([p, c]) => [p, c, [...c.items].filter(([n]) => hit(n))]).filter(h => h[2].length); if (!H.length) continue;
+          const p = Math.min(1, H.reduce((a, h) => a + h[0], 0)), [, c, k] = H.reduce((a, h) => h[0] > a[0] ? h : a), sure = p > .995;
+          for (const [n, v] of k) { const m = n.replace(/<[^>]*>/g, ""); got.set(m, (got.get(m) || 0) + v); } const dd = Math.hypot(c.x - cx, c.z - cz); if (!best || sure > best.sure || (sure === best.sure && dd < best.dd)) best = { dd, c, p, sure }; }
+        if (best && best.dd <= R) push({ st, hit: A.slice(i, i + 4), x: best.c.x, y: best.c.y, z: best.c.z, dist: best.dd, txt: [...got].slice(0, 3).map(([n, v]) => n + (v > 1 ? " ×" + v : "")).join(", ") + (got.size > 3 ? " …" : "") + (best.sure ? "" : " · " + splTag(best.p).replace(/<[^>]*>/g, "")) });
       }
     }
   }
@@ -4417,7 +4420,7 @@ async function lootChests(st, x, z) {
   const chests = []; let cur = null;   // "b" 줄은 앞 상자의 두 번째 후보
   for (const l of txt.split("\n")) {
     const f = l.split("|");
-    if (f[0] === "C" && f[5] === "b" && cur) cur = cur.alt = { t: f[1], x: +f[2], z: +f[3], items: new Map() };
+    if (f[0] === "C" && f[5] === "b" && cur) cur = cur.alt = { t: f[1], x: +f[2], z: +f[3], p: +f[6] / 1e6, items: new Map() };
     else if (f[0] === "C") chests.push(cur = { t: f[1], x: +f[2], z: +f[3], y: f[8], sd: f[4], q: f[5] === "q", u: f[5] === "u", items: new Map() });
     else if (f[0] === "I" && chests.length) {
       const id = f[1].replace("minecraft:", ""), cnt = +f[2];
@@ -4473,7 +4476,7 @@ function chestHtml(c) {
     r = `<div class="lc"><b>${escH(TABLE_KO[c.t] || c.t)}</b> ${pctTag(c.p)}${pos ? ` <span class="d">${xyz(c)}</span>` : ""}`;
     return r + c.cd.map(([p, q], i) => `<div class="cdr">${splTag(p)}${pos ? "" : ` ${PROB_T[i ? "or" : "here"]} <span class="d">${xyz(q)}</span>`}</div>${one && i < c.cd.length - 1 ? "" : H[i]}`).join("") + `</div>`; }
   const A = ul(c), B = c.alt ? ul(c.alt) : A;
-  return r + (A === B ? A : [A, B].map((h, i) => `<div class="d">Вариант ${i + 1}</div>${h}`).join("")) + `</div>`;
+  return r + (A === B ? A : [A, B].map((h, i) => `<div class="d">Вариант ${i + 1}${c.alt.p ? " " + splTag(i ? c.alt.p : 1 - c.alt.p) : ""}</div>${h}`).join("")) + `</div>`;
 }
 async function lootHtml(st, x, z) {
   const chests = await lootChests(st, x, z);
@@ -4489,7 +4492,7 @@ async function lootHtml(st, x, z) {
   if (ED && st === 13) h += `<p class="d">В сундуках чанка, где сначала был размещён скалк, содержимое может отличаться.</p>`;
   if (probOK(st) && chests.some(c => c.p !== undefined)) h += `<p class="d">${PROB_T[st === 201 ? "dl" : "cl"]}</p>`;
   else if (!ED && st === 201) h += `<p class="d">Сундуки данжей могут отсутствовать или не совпасть, если расчёт рельефа немного отличается или данж перекрыт другой постройкой (1688 из 1699 сундуков в найденных данжах миров 26.4 совпали по месту и содержимому).</p>`;
-  if (!ED && st === 7 && chests.some(c => c.alt)) h += `<p class="d">Содержимое корабля, выброшенного на берег, зависит от порядка создания чанков: в каждом сундуке один из двух вариантов. По одному сиду нельзя узнать какой, поэтому показаны оба (все 161 сундук из кода сервера совпал с одним из двух).</p>`;
+  if (!ED && st === 7 && chests.some(c => c.alt)) h += `<p class="d">Содержимое корабля, выброшенного на берег, зависит от порядка создания чанков: в каждом сундуке один из двух вариантов. По одному сиду нельзя узнать какой, поэтому показаны оба (все 934 сундука из кода сервера совпали с одним из двух). Проценты показывают долю каждого варианта. Если сундуки находятся в разных чанках, вариант 2 возможен только для сундуков одного чанка.</p>`;
   if (ED && st === 7) h += `<p class="d">Высота сундуков на кораблях может отличаться на 1–2 блока. В замёрзших океанах её нельзя узнать из-за айсбергов, поэтому показаны только X и Z.</p>`;
   if (ED && st === 201) h += `<p class="d">Сундуки данжей могут отсутствовать или не совпасть, если расчёт рельефа немного отличается от реального (1065 из 1080 сундуков в найденных данжах миров 26.71 совпали по месту и содержимому).</p>`;
   if (ED) h += `<p class="d">Bedrock: содержимое совпало с сундуками, открытыми в реальных мирах. Чары книг и снаряжения игра выбирает отдельно при открытии сундука, поэтому их нельзя предсказать. Уже открытые или сломанные сундуки могут отличаться.</p>`;
@@ -5873,8 +5876,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.55.0";
+const SITE_VER = "1.56.0";
 const CHANGELOG = [
+  ["1.56.0", "2027-01-02", ["Для кораблей на берегу в Java у каждого сундука показана вероятность двух возможных вариантов содержимого, и «Найти предмет» учитывает оба", "Для кораблей на берегу в Java, целиком лежащих в одном чанке (около 3 %), содержимое сундуков теперь показано однозначно"]],
   ["1.55.0", "2027-01-02", ["Добавлены планы лесных особняков, подводных крепостей, подводных руин и разрушенных порталов в Java 26.3 и 26.4", "Добавлено содержимое сундуков лесных особняков и подводных руин в Java 26.3 и 26.4"]],
   ["1.54.1", "2027-01-02", ["Исправлено: примерно у 3 % затонувших кораблей в Java неверно показывались тип корабля и то, лежит ли он на берегу"]],
   ["1.54.0", "2027-01-02", ["3D-пещеры теперь продолжаются при перемещении (рассчитываются только новые видимые участки; 512 блоков в ширину на ПК, 256 на телефоне)", "3D-пещеры теперь появляются по частям, начиная с центра"]],

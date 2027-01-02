@@ -2749,8 +2749,11 @@ async function fiSearch(q, mine, R, onRow, onStep) {
         if (performance.now() - t0 > 30) { onStep(Math.round(far)); await rest(); if (!live()) return null; t0 = performance.now(); }
         let ch = []; try { ch = await lootChests(st, A[i], A[i + 2]); } catch (e) {} if (!live()) return null;
         const got = new Map(); let best = null;
-        for (const c of ch) { const k = [...c.items].filter(([n]) => hit(n)); if (!k.length) continue; for (const [n, v] of k) { const m = n.replace(/<[^>]*>/g, ""); got.set(m, (got.get(m) || 0) + v); } const dd = Math.hypot(c.x - cx, c.z - cz); if (!best || dd < best.dd) best = { dd, c }; }
-        if (best && best.dd <= R) push({ st, hit: A.slice(i, i + 4), x: best.c.x, y: best.c.y, z: best.c.z, dist: best.dd, txt: [...got].slice(0, 3).map(([n, v]) => n + (v > 1 ? " ×" + v : "")).join(", ") + (got.size > 3 ? " …" : "") });
+        for (const c0 of ch) {   // 후보가 갈리는 상자는 후보마다 보고, 아이템이 나올 비율을 더함 (한 후보에만 있으면 목록에 % 표시)
+          const H = (c0.cd || (c0.alt && c0.alt.p ? [[1 - c0.alt.p, c0], [c0.alt.p, c0.alt]] : [[1, c0]])).map(([p, c]) => [p, c, [...c.items].filter(([n]) => hit(n))]).filter(h => h[2].length); if (!H.length) continue;
+          const p = Math.min(1, H.reduce((a, h) => a + h[0], 0)), [, c, k] = H.reduce((a, h) => h[0] > a[0] ? h : a), sure = p > .995;
+          for (const [n, v] of k) { const m = n.replace(/<[^>]*>/g, ""); got.set(m, (got.get(m) || 0) + v); } const dd = Math.hypot(c.x - cx, c.z - cz); if (!best || sure > best.sure || (sure === best.sure && dd < best.dd)) best = { dd, c, p, sure }; }
+        if (best && best.dd <= R) push({ st, hit: A.slice(i, i + 4), x: best.c.x, y: best.c.y, z: best.c.z, dist: best.dd, txt: [...got].slice(0, 3).map(([n, v]) => n + (v > 1 ? " ×" + v : "")).join(", ") + (got.size > 3 ? " …" : "") + (best.sure ? "" : " · " + splTag(best.p).replace(/<[^>]*>/g, "")) });
       }
     }
   }
@@ -4417,7 +4420,7 @@ async function lootChests(st, x, z) {
   const chests = []; let cur = null;   // "b" 줄은 앞 상자의 두 번째 후보
   for (const l of txt.split("\n")) {
     const f = l.split("|");
-    if (f[0] === "C" && f[5] === "b" && cur) cur = cur.alt = { t: f[1], x: +f[2], z: +f[3], items: new Map() };
+    if (f[0] === "C" && f[5] === "b" && cur) cur = cur.alt = { t: f[1], x: +f[2], z: +f[3], p: +f[6] / 1e6, items: new Map() };
     else if (f[0] === "C") chests.push(cur = { t: f[1], x: +f[2], z: +f[3], y: f[8], sd: f[4], q: f[5] === "q", u: f[5] === "u", items: new Map() });
     else if (f[0] === "I" && chests.length) {
       const id = f[1].replace("minecraft:", ""), cnt = +f[2];
@@ -4473,7 +4476,7 @@ function chestHtml(c) {
     r = `<div class="lc"><b>${escH(TABLE_KO[c.t] || c.t)}</b> ${pctTag(c.p)}${pos ? ` <span class="d">${xyz(c)}</span>` : ""}`;
     return r + c.cd.map(([p, q], i) => `<div class="cdr">${splTag(p)}${pos ? "" : ` ${PROB_T[i ? "or" : "here"]} <span class="d">${xyz(q)}</span>`}</div>${one && i < c.cd.length - 1 ? "" : H[i]}`).join("") + `</div>`; }
   const A = ul(c), B = c.alt ? ul(c.alt) : A;
-  return r + (A === B ? A : [A, B].map((h, i) => `<div class="d">Opción ${i + 1}</div>${h}`).join("")) + `</div>`;
+  return r + (A === B ? A : [A, B].map((h, i) => `<div class="d">Opción ${i + 1}${c.alt.p ? " " + splTag(i ? c.alt.p : 1 - c.alt.p) : ""}</div>${h}`).join("")) + `</div>`;
 }
 async function lootHtml(st, x, z) {
   const chests = await lootChests(st, x, z);
@@ -4489,7 +4492,7 @@ async function lootHtml(st, x, z) {
   if (ED && st === 13) h += `<p class="d">Los cofres de un chunk donde primero se colocó sculk pueden tener otro contenido.</p>`;
   if (probOK(st) && chests.some(c => c.p !== undefined)) h += `<p class="d">${PROB_T[st === 201 ? "dl" : "cl"]}</p>`;
   else if (!ED && st === 201) h += `<p class="d">Los cofres de mazmorra pueden faltar o fallar si el cálculo del terreno difiere un poco o si otra estructura se superpone (1688 de 1699 cofres de mazmorras encontradas en mundos 26.4 coincidieron en posición y contenido).</p>`;
-  if (!ED && st === 7 && chests.some(c => c.alt)) h += `<p class="d">El contenido de un naufragio en la playa depende del orden en que se generaron sus chunks, así que cada cofre tiene uno de dos resultados. La semilla sola no permite saber cuál, por eso se muestran ambos (los 161 cofres del código del servidor coincidieron con uno de los dos).</p>`;
+  if (!ED && st === 7 && chests.some(c => c.alt)) h += `<p class="d">El contenido de un naufragio en la playa depende del orden en que se generaron sus chunks, así que cada cofre tiene uno de dos resultados. La semilla sola no permite saber cuál, por eso se muestran ambos (los 934 cofres del código del servidor coincidieron con uno de los dos). El % es la proporción de cada opción. Si los cofres están en chunks distintos, la opción 2 solo puede darse en los cofres de un chunk.</p>`;
   if (ED && st === 7) h += `<p class="d">La altura de los cofres de naufragio puede variar 1 o 2 bloques. En los océanos helados no se puede saber por los icebergs, así que solo se muestran X y Z.</p>`;
   if (ED && st === 201) h += `<p class="d">Los cofres de mazmorra pueden faltar o fallar si el cálculo del terreno difiere un poco del real (1065 de 1080 cofres de mazmorras encontradas en mundos 26.71 coincidieron en posición y contenido).</p>`;
   if (ED) h += `<p class="d">Bedrock: el contenido coincidió con cofres abiertos en mundos reales. Los encantamientos de libros y equipo los elige el juego al abrir el cofre, así que no se pueden predecir. Los cofres ya abiertos o rotos pueden ser distintos.</p>`;
@@ -5873,8 +5876,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.55.0";
+const SITE_VER = "1.56.0";
 const CHANGELOG = [
+  ["1.56.0", "2027-01-02", ["Los naufragios varados de Java muestran en cada cofre la probabilidad de los dos contenidos posibles, y «Buscar un objeto» tiene en cuenta ambos", "Los naufragios varados de Java que caben en un solo chunk (cerca del 3 %) muestran ahora un único contenido de los cofres"]],
   ["1.55.0", "2027-01-02", ["Añadidos planos de mansiones del bosque, monumentos oceánicos, ruinas oceánicas y portales en ruinas en Java 26.3 y 26.4", "Añadido el contenido de los cofres de mansiones del bosque y ruinas oceánicas en Java 26.3 y 26.4"]],
   ["1.54.1", "2027-01-02", ["Corregido: cerca del 3 % de los naufragios de Java mostraban mal el tipo de barco y si estaban en la playa"]],
   ["1.54.0", "2027-01-02", ["Las cuevas en 3D ahora continúan al moverse (solo se calcula lo que aparece de nuevo; 512 bloques de ancho en PC y 256 en móvil)", "Las cuevas en 3D ahora aparecen por partes, empezando por el centro"]],

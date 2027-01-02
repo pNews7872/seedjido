@@ -3121,7 +3121,7 @@ static int lootBiomeOv = -1;
 void loot_biome(int b) { lootBiomeOv = b; }
 /* java_chests.h: 자바 1.18 이상 상자의 자리·높이·씨앗 (정의는 폐허 차원문 틀 뒤) */
 #define JCY_NONE (-9999)
-static int jcY[1100][4]; static uint8_t jcU[1100][4]; static uint64_t jcAlt[4]; static int jcAltOn;   /* jcAlt: 두 번째 후보의 씨앗 (해변 난파선) */
+static int jcY[1100][4]; static uint8_t jcU[1100][4]; static uint64_t jcAlt[4]; static int jcAltOn, jcAltP[4]; static const char *jcPpm(int v) { static char b[12]; snprintf(b, sizeof b, "%d", v); return b; }   /* jcAlt: 두 번째 후보의 씨앗 (해변 난파선) */
 static void jcFix(int st, int x, int z, const StructureVariant *sv, const StructureSaltConfig *s, int n); static int jcBiome(int st, int x, int z, int biome);
 char *loot_struct(int st, int x, int z, int maxChests) {
     lootLen = 0; lootBuf[0] = 0;
@@ -3202,7 +3202,7 @@ char *loot_struct(int st, int x, int z, int maxChests) {
             if (!init_loot_table_name(&ctx, p->lootTables[c], G.mc) || !ctx) continue;
             uint64_t ls = alt ? jcAlt[c] : p->lootSeeds[c]; set_loot_seed(ctx, ls);
             generate_loot(ctx);
-            snprintf(line, sizeof line, "C|%s|%d|%d|%lld|%s|%s|%d", p->lootTables[c], p->chestPoses[c].x, p->chestPoses[c].z, (long long)ls, alt ? "b" : jcU[i][c] ? "u" : "", p->name ? p->name : "", c); lootPut(line);
+            snprintf(line, sizeof line, "C|%s|%d|%d|%lld|%s|%s|%d", p->lootTables[c], p->chestPoses[c].x, p->chestPoses[c].z, (long long)ls, alt ? "b" : jcU[i][c] ? "u" : "", alt ? jcPpm(jcAltP[c]) : p->name ? p->name : "", c); lootPut(line);
             if (jcY[i][c] != JCY_NONE) { snprintf(line, sizeof line, "|%d", jcY[i][c]); lootPut(line); }
             lootPut("\n");
             for (int k = 0; k < ctx->generated_item_count; k++) {

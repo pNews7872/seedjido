@@ -136,15 +136,27 @@ static void jcPortal(int st, int px, int pz, const StructureVariant *sv, const S
 }
 /* 난파선: 청크마다 (그 청크의 상자 수만큼 건너뛰고 → 상자 수만큼). 해변 것은 처음 만들어지는 청크에서만 앞에 난수 하나를 더 써서,
  * 배가 여러 청크에 걸치면 어느 청크인지 시드로는 알 수 없음 → 안 쓰는 쪽으로 계산하고 "틀릴 수 있음" 표시 */
-static void jcShip(const StructureSaltConfig *s, const StructureVariant *sv) {
-    Piece *p = &lootPieces[0]; int beach = !isOceanic(sv->biome), one = p->bb0.x >> 4 == p->bb1.x >> 4 && p->bb0.z >> 4 == p->bb1.z >> 4, done = 0;
+/* 배가 걸친 청크 중 (cx, cz)가 가장 먼저 장식될 비율. 진짜 서버의 기록 7개: 청크 세 칸 길이면 가운데가 먼저인 것은 1x3 4.89%, 2x3 4.69%뿐. 나머지는 대칭이라 고르게 나눔 */
+static int jcShipFirst(const int *B, int cx, int cz) {
+    int w = B[2] - B[0] + 1, h = B[3] - B[1] + 1, l = w > h ? w : h, n = w * h, at = w > h ? cx - B[0] : cz - B[1], side = n / l;
+    if (l < 3) return 1000000 / n;
+    int mid = side == 1 ? 48927 : 46869; return (at == 1 ? mid : (1000000 - mid) / 2) / side;
+}
+/* 배가 걸친 청크 {x0, z0, x1, z1}. 라이브러리의 bb0, bb1은 난파선에서 채워지지 않아서 여기서 구함 (폭 9, 회전 축 (4, 15)) */
+static void jcShipBox(const Piece *p, int rot, int x, int z, int *B) {
+    const char *n = p->name ? p->name : ""; int d = strstr(n, "fronthalf") ? strstr(n, "upsidedown") ? 22 : 24 : strstr(n, "backhalf") ? strstr(n, "sideways") ? 17 : 16 : 28;
+    int x0 = rot == 1 ? 20 - d : rot == 3 ? -11 : 0, z0 = rot & 1 ? 11 : rot == 2 ? 31 - d : 0; x = (x & ~15) + x0; z = (z & ~15) + z0;
+    B[0] = x >> 4; B[1] = z >> 4; B[2] = (x + (rot & 1 ? d : 9) - 1) >> 4; B[3] = (z + (rot & 1 ? 9 : d) - 1) >> 4;
+}
+static void jcShip(int x, int z, const StructureSaltConfig *s, const StructureVariant *sv) {
+    Piece *p = &lootPieces[0]; int beach = !isOceanic(sv->biome), B[4], one, done = 0; jcShipBox(p, sv->rotation, x, z, B); one = B[0] == B[2] && B[1] == B[3];
     for (int c = 0; c < p->chestCount; c++) { if (done >> c & 1) continue;
         int cx = p->chestPoses[c].x >> 4, cz = p->chestPoses[c].z >> 4, idx[4], m = 0;
         for (int d = c; d < p->chestCount; d++) if (p->chestPoses[d].x >> 4 == cx && p->chestPoses[d].z >> 4 == cz) { idx[m++] = d; done |= 1 << d; }
         RandomSource r; jcSeed(&r, s, cx, cz); if (beach && one) absNextInt(&r, 3);
         RandomSource t = r; absNextInt(&t, 3);   /* 이 청크가 가장 먼저 만들어지면 높이를 정하느라 난수를 하나 더 씀 (서버 코드의 상자 161개가 모두 둘 중 하나) */
         for (int q = 0; q < m; q++) { absNextLong(&r); absNextLong(&t); }
-        for (int q = 0; q < m; q++) { p->lootSeeds[idx[q]] = absNextLong(&r); jcAlt[idx[q]] = absNextLong(&t); if (beach && !one) jcAltOn |= 1 << idx[q]; } }
+        for (int q = 0; q < m; q++) { p->lootSeeds[idx[q]] = absNextLong(&r); jcAlt[idx[q]] = absNextLong(&t); if (beach && !one) { jcAltOn |= 1 << idx[q]; jcAltP[idx[q]] = jcShipFirst(B, cx, cz); } } }
 }
 /* 사막 피라미드: 건물이 향한 방향에 따라 네 상자가 북·동·남·서 순서로 놓임 */
 static void jcDesert(int x, int z) {
@@ -173,7 +185,7 @@ static void jcFix(int st, int x, int z, const StructureVariant *sv, const Struct
     case Fortress: jcFortress(s, n); break;
     case Stronghold: jcStronghold(s, n); break;
     case Ruined_Portal: case Ruined_Portal_N: jcPortal(st, x & ~15, z & ~15, sv, s); break;
-    case Shipwreck: jcShip(s, sv); break;
+    case Shipwreck: jcShip(x, z, s, sv); break;
     case Desert_Pyramid: jcDesert(x, z); break;
     case Outpost: jcOutpost(x, z, s); break;
     case Mineshaft: jcMine(x, z, s, n); break;

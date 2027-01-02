@@ -2749,8 +2749,11 @@ async function fiSearch(q, mine, R, onRow, onStep) {
         if (performance.now() - t0 > 30) { onStep(Math.round(far)); await rest(); if (!live()) return null; t0 = performance.now(); }
         let ch = []; try { ch = await lootChests(st, A[i], A[i + 2]); } catch (e) {} if (!live()) return null;
         const got = new Map(); let best = null;
-        for (const c of ch) { const k = [...c.items].filter(([n]) => hit(n)); if (!k.length) continue; for (const [n, v] of k) { const m = n.replace(/<[^>]*>/g, ""); got.set(m, (got.get(m) || 0) + v); } const dd = Math.hypot(c.x - cx, c.z - cz); if (!best || dd < best.dd) best = { dd, c }; }
-        if (best && best.dd <= R) push({ st, hit: A.slice(i, i + 4), x: best.c.x, y: best.c.y, z: best.c.z, dist: best.dd, txt: [...got].slice(0, 3).map(([n, v]) => n + (v > 1 ? " ×" + v : "")).join(", ") + (got.size > 3 ? " …" : "") });
+        for (const c0 of ch) {   // 후보가 갈리는 상자는 후보마다 보고, 아이템이 나올 비율을 더함 (한 후보에만 있으면 목록에 % 표시)
+          const H = (c0.cd || (c0.alt && c0.alt.p ? [[1 - c0.alt.p, c0], [c0.alt.p, c0.alt]] : [[1, c0]])).map(([p, c]) => [p, c, [...c.items].filter(([n]) => hit(n))]).filter(h => h[2].length); if (!H.length) continue;
+          const p = Math.min(1, H.reduce((a, h) => a + h[0], 0)), [, c, k] = H.reduce((a, h) => h[0] > a[0] ? h : a), sure = p > .995;
+          for (const [n, v] of k) { const m = n.replace(/<[^>]*>/g, ""); got.set(m, (got.get(m) || 0) + v); } const dd = Math.hypot(c.x - cx, c.z - cz); if (!best || sure > best.sure || (sure === best.sure && dd < best.dd)) best = { dd, c, p, sure }; }
+        if (best && best.dd <= R) push({ st, hit: A.slice(i, i + 4), x: best.c.x, y: best.c.y, z: best.c.z, dist: best.dd, txt: [...got].slice(0, 3).map(([n, v]) => n + (v > 1 ? " ×" + v : "")).join(", ") + (got.size > 3 ? " …" : "") + (best.sure ? "" : " · " + splTag(best.p).replace(/<[^>]*>/g, "")) });
       }
     }
   }
@@ -4417,7 +4420,7 @@ async function lootChests(st, x, z) {
   const chests = []; let cur = null;   // "b" 줄은 앞 상자의 두 번째 후보
   for (const l of txt.split("\n")) {
     const f = l.split("|");
-    if (f[0] === "C" && f[5] === "b" && cur) cur = cur.alt = { t: f[1], x: +f[2], z: +f[3], items: new Map() };
+    if (f[0] === "C" && f[5] === "b" && cur) cur = cur.alt = { t: f[1], x: +f[2], z: +f[3], p: +f[6] / 1e6, items: new Map() };
     else if (f[0] === "C") chests.push(cur = { t: f[1], x: +f[2], z: +f[3], y: f[8], sd: f[4], q: f[5] === "q", u: f[5] === "u", items: new Map() });
     else if (f[0] === "I" && chests.length) {
       const id = f[1].replace("minecraft:", ""), cnt = +f[2];
@@ -4473,7 +4476,7 @@ function chestHtml(c) {
     r = `<div class="lc"><b>${escH(TABLE_KO[c.t] || c.t)}</b> ${pctTag(c.p)}${pos ? ` <span class="d">${xyz(c)}</span>` : ""}`;
     return r + c.cd.map(([p, q], i) => `<div class="cdr">${splTag(p)}${pos ? "" : ` ${PROB_T[i ? "or" : "here"]} <span class="d">${xyz(q)}</span>`}</div>${one && i < c.cd.length - 1 ? "" : H[i]}`).join("") + `</div>`; }
   const A = ul(c), B = c.alt ? ul(c.alt) : A;
-  return r + (A === B ? A : [A, B].map((h, i) => `<div class="d">후보 ${i + 1}</div>${h}`).join("")) + `</div>`;
+  return r + (A === B ? A : [A, B].map((h, i) => `<div class="d">후보 ${i + 1}${c.alt.p ? " " + splTag(i ? c.alt.p : 1 - c.alt.p) : ""}</div>${h}`).join("")) + `</div>`;
 }
 async function lootHtml(st, x, z) {
   const chests = await lootChests(st, x, z);
@@ -4489,7 +4492,7 @@ async function lootHtml(st, x, z) {
   if (ED && st === 13) h += `<p class="d">스컬크가 먼저 놓인 청크의 상자는 내용물이 다를 수 있어요.</p>`;
   if (probOK(st) && chests.some(c => c.p !== undefined)) h += `<p class="d">${PROB_T[st === 201 ? "dl" : "cl"]}</p>`;
   else if (!ED && st === 201) h += `<p class="d">던전 상자는 지형 계산이 실제와 조금 다르거나 다른 구조물과 겹치면 없거나 틀릴 수 있어요 (26.4 월드에서 찾은 던전의 상자 1,699개 중 1,688개는 위치와 내용물 모두 일치).</p>`;
-  if (!ED && st === 7 && chests.some(c => c.alt)) h += `<p class="d">해변에 걸친 난파선은 청크가 만들어지는 순서에 따라 내용물이 둘 중 하나로 정해져요. 어느 쪽인지는 시드만으로 알 수 없어서 둘 다 보여 줘요 (서버 코드로 만든 상자 161개가 모두 둘 중 하나와 일치).</p>`;
+  if (!ED && st === 7 && chests.some(c => c.alt)) h += `<p class="d">해변에 걸친 난파선은 청크가 만들어지는 순서에 따라 내용물이 둘 중 하나로 정해져요. 어느 쪽인지는 시드만으로 알 수 없어서 둘 다 보여 줘요 (서버 코드로 만든 상자 934개가 모두 둘 중 하나와 일치). %는 그 후보로 정해질 비율이에요. 상자가 서로 다른 청크에 있으면 후보 2는 많아야 한 청크의 상자에서만 나와요.</p>`;
   if (ED && st === 7) h += `<p class="d">난파선 상자의 높이는 1~2칸 다를 수 있어요. 언 바다에서는 빙산 때문에 높이를 알 수 없어서 X, Z만 보여 줘요.</p>`;
   if (ED && st === 201) h += `<p class="d">던전 상자는 지형 계산이 실제와 조금 다르면 없거나 틀릴 수 있어요 (26.71 월드에서 찾은 던전의 상자 1,080개 중 1,065개는 위치와 내용물 모두 일치).</p>`;
   if (ED) h += `<p class="d">베드락: 실제 월드에서 열어 본 상자와 내용물이 일치했어요. 마법이 부여된 책과 장비의 마법은 상자를 열 때 게임이 따로 정해서 알 수 없어요. 이미 열었거나 부서진 상자는 다를 수 있어요.</p>`;
@@ -5873,8 +5876,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.55.0";
+const SITE_VER = "1.56.0";
 const CHANGELOG = [
+  ["1.56.0", "2027-01-02", ["자바 해변 난파선의 상자마다 두 후보가 나올 비율 표시, 아이템 찾기에도 두 후보를 모두 반영", "자바 해변 난파선 가운데 한 청크 안에 있는 배(약 3%)의 상자 내용물을 하나로 확정"]],
   ["1.55.0", "2027-01-02", ["자바 26.3, 26.4의 삼림 대저택, 바다 유적, 바다 폐허, 폐허가 된 차원문 평면도 추가", "자바 26.3, 26.4의 삼림 대저택과 바다 폐허의 상자 내용물 추가"]],
   ["1.54.1", "2027-01-02", ["자바 난파선 가운데 일부(약 3%)의 배 모양과 해변 여부가 틀리게 나오던 문제 수정"]],
   ["1.54.0", "2027-01-02", ["3D 동굴을 이어서 볼 수 있도록 변경 (끌면 새로 보이는 곳만 더 계산, PC는 512칸, 휴대폰은 256칸까지 한 번에 표시)", "3D 동굴이 가운데부터 차례로 나타나도록 개선"]],
