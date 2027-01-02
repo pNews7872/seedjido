@@ -448,7 +448,7 @@ function javaBeard(E, x0, z0, w) {   // 한 변 w칸 구역의 둘레까지. 같
   E.jb_set(at[0], rig.length / 8, at[1], jn.length / 3, at[2], pc.length / 11); E.jb_keep(at[4], kp.length / 3); E.jv_set(at[3], vil.length / 12); m.key = key;
 }
 function edgeRect(E, st, x0, z0, x1, z1, cap) {   // 자바 정동·네더 화석: 표시 자리가 청크 모서리에서 밀려 있어서(정동 +5칸, 네더 화석은 크기만큼 앞으로), 옆 청크에서 경계를 넘어온 것까지
-  const a = st === 17 ? 5 : 16, b = st === 17 ? 0 : 16, n = E.structs_rect(st, x0 - a, z0 - a, x1 + b, z1 + b, cap); if (n < 0 || n >= cap) return E.structs_rect(st, x0, z0, x1, z1, cap);
+  const a = st === 17 ? 5 : st === 22 ? 24 : 16, b = st === 17 || st === 22 ? 0 : 16, n = E.structs_rect(st, x0 - a, z0 - a, x1 + b, z1 + b, cap); if (n < 0 || n >= cap) return E.structs_rect(st, x0, z0, x1, z1, cap);
   const A = new Int32Array(E.memory.buffer, E.rect_ptr(), n * 4); let m = 0; for (let i = 0; i < n * 4; i += 4) if (A[i] >= x0 && A[i] <= x1 && A[i + 2] >= z0 && A[i + 2] <= z1) { if (m !== i) A.copyWithin(m, i, i + 4); m += 4; } return m / 4;
 }
 function javaRect(E, st, x0, z0, x1, z1, cap) {   // 우물·정동·거미·화석: 512칸씩 나눠 땅을 알려 주고 계산
@@ -675,7 +675,7 @@ const geoSend = w => { const v = VER.id; return geoLoad().then(g => { if (VER.id
 // 베드락 고대 도시: 청크 모서리 쿼트에서 Y -27(깊이는 블록 높이 그대로) 바이옴이 깊은 어둠이어야 생김 (실제 월드 231곳 전부 일치)
 function srect(E, st, x0, z0, x1, z1, cap) {
   if ((st === 16 || st === 17 || st === 100 || st === 213) && javaLand(E) && (x1 - x0) * (z1 - z0) < 5e7) return javaRect(E, st, x0, z0, x1, z1, cap);
-  if ((st === 17 || st === 20) && !ED) return edgeRect(E, st, x0, z0, x1, z1, cap);
+  if (ED ? st === 22 : st === 17 || st === 20) return edgeRect(E, st, x0, z0, x1, z1, cap);
   const n = E.structs_rect(st, x0, z0, x1, z1, cap); if (ED && (st === 17 || st === 213) && n > 0 && GEO_J) return bedGeodeCut(E, x0, z0, x1, z1, n, st); if (!(ED && st === 13) || n <= 0) return n;
   const A = new Int32Array(E.memory.buffer, E.rect_ptr(), n * 4); let m = 0;
   for (let i = 0; i < n; i++) { if ((E.biome_qy ? E.biome_qy((A[i * 4] >> 4) * 16, (A[i * 4 + 2] >> 4) * 16, -27) : E.biome_at((A[i * 4] >> 4) * 16 - 4, (A[i * 4 + 2] >> 4) * 16 + 4, -27)) !== 183) continue; if (m !== i) for (let k = 0; k < 4; k++) A[m * 4 + k] = A[i * 4 + k]; m++; }
@@ -897,7 +897,7 @@ const workerSrc = `
 // 베드락 고대 도시: 청크 모서리 쿼트에서 Y -27(깊이는 블록 높이 그대로) 바이옴이 깊은 어둠이어야 생김 (실제 월드 231곳 전부 일치)
 function srect(E, st, x0, z0, x1, z1, cap) {
   if ((st === 16 || st === 17 || st === 100 || st === 213) && javaLand(E) && (x1 - x0) * (z1 - z0) < 5e7) return javaRect(E, st, x0, z0, x1, z1, cap);
-  if ((st === 17 || st === 20) && !ED) return edgeRect(E, st, x0, z0, x1, z1, cap);
+  if (ED ? st === 22 : st === 17 || st === 20) return edgeRect(E, st, x0, z0, x1, z1, cap);
   const n = E.structs_rect(st, x0, z0, x1, z1, cap); if (ED && (st === 17 || st === 213) && n > 0 && GEO_J) return bedGeodeCut(E, x0, z0, x1, z1, n, st); if (!(ED && st === 13) || n <= 0) return n;
   const A = new Int32Array(E.memory.buffer, E.rect_ptr(), n * 4); let m = 0;
   for (let i = 0; i < n; i++) { if ((E.biome_qy ? E.biome_qy((A[i * 4] >> 4) * 16, (A[i * 4 + 2] >> 4) * 16, -27) : E.biome_at((A[i * 4] >> 4) * 16 - 4, (A[i * 4 + 2] >> 4) * 16 + 4, -27)) !== 183) continue; if (m !== i) for (let k = 0; k < 4; k++) A[m * 4 + k] = A[i * 4 + k]; m++; }
@@ -1111,9 +1111,10 @@ onmessage = async (ev) => {
   } else if (d.type === "nearStop") { nearReq = -1;
   }
 };
+const CAV_MIN = 1;   // 동공에 물·용암이 이만큼(칸) 있으면 깃발 28번(물), 29번(용암)을 켬
 function entrTile(tx, tz, lite) {
     if (javaLand(ex)) javaBeard(ex, tx * 256, tz * 256, 256); ex.cave_lite(lite ? 1 : 0); const cn = ex.cave_full(tx, tz);   // 입구와 동공을 엔진이 한 번에 (cave_full.h). 아직 안 되는 에디션·버전은 -1이라 아래의 예전 방식으로
-    if (cn >= 0) { const o = new Int32Array(ex.memory.buffer, ex.cave_full_ptr(), cn * 8), r = []; for (let i = 0; i < cn; i++) r.push(o[i * 8], o[i * 8 + 1], o[i * 8 + 2], o[i * 8 + 3]); return r; }
+    if (cn >= 0) { const o = new Int32Array(ex.memory.buffer, ex.cave_full_ptr(), cn * 8), r = []; for (let i = 0; i < cn; i++) r.push(o[i * 8], o[i * 8 + 1], o[i * 8 + 2], o[i * 8 + 3] | (lite ? 0 : (o[i * 8 + 5] >= CAV_MIN) << 28 | (o[i * 8 + 6] >= CAV_MIN) << 29)); return r; }
     ex.cave_entrances(tx * 64, tz * 64, 64, 64, 1);
     const a = new Int32Array(ex.memory.buffer, ex.cave_ptr(), 4096).slice();
     const seen = new Uint8Array(4096), out = [];
@@ -2087,7 +2088,7 @@ $("stop").addEventListener("click", () => stop());
 
 /* ---------------- map ---------------- */
 // 축소했을 때 계산량이 큰(흔한) 구조물은 숨김: 블록/픽셀이 이 값보다 크면 표시 안 함
-const MAXBPP = { 16: 8, 213: 4, 204: 4, 205: 4, 210: 16, 211: 16, 212: 8, 201: 2, 202: 2, 203: 4, 200: 3, 15: 8, 17: 2, 100: 4, 101: 1e9, 18: 32, 19: 32, 12: 16, 20: 2, 102: 16, 21: 32, 121: 64, 22: 16, 6: 12, 7: 12, 14: 6, 11: 12, 24: 24, 26: 24, 3: 32, 4: 32, 1: 32, 2: 32, 10: 32, 5: 48, 25: 48, 13: 64, 8: 128, 9: 256, 27: 1e9 };
+const MAXBPP = { 16: 8, 213: 4, 204: 4, 205: 4, 210: 16, 211: 16, 212: 8, 201: 2, 202: 2, 203: 4, 200: 3, 15: 8, 17: 2, 100: 4, 101: 1e9, 18: 32, 19: 32, 12: 16, 20: 2, 102: 16, 21: 32, 121: 64, 22: 16, 6: 12, 7: 12, 14: 6, 11: 12, 24: 24, 26: 24, 3: 32, 4: 32, 1: 32, 2: 32, 10: 32, 5: 48, 25: 48, 13: 64, 8: 64, 9: 256, 27: 1e9 };
 const STILE = 2048;
 
 // 다녀온 구조물: 시드별로 브라우저에 저장 (저장이 막혀 있으면 이번 방문 동안만 기억)
@@ -2308,7 +2309,7 @@ function pump() {
     if (!glob) types.forEach(st => mapState.sc.set(`${st}:${job.tx}:${job.tz}`, null));
     const w = mapWorkers.reduce((a, b) => (a.busy <= b.busy ? a : b)); w.busy++; mapState.sinflight++;
     w.postMessage({ type: "structs", req: mapState.req, lo: mapState.lo, hi: mapState.hi, dim: mapState.dim, types, tx: job.tx, tz: job.tz,
-      x0: glob ? -1e8 : job.tx * STILE, z0: glob ? -1e8 : job.tz * STILE, x1: glob ? 1e8 : job.tx * STILE + STILE - 1, z1: glob ? 1e8 : job.tz * STILE + STILE - 1 });
+      x0: glob ? -1e8 : job.tx * job.S, z0: glob ? -1e8 : job.tz * job.S, x1: glob ? 1e8 : job.tx * job.S + job.S - 1, z1: glob ? 1e8 : job.tz * job.S + job.S - 1 });
   }
   if (mapState.nearGo && !mapState.queue.length && !mapState.inflight) mapState.nearGo();
 }
@@ -2341,30 +2342,65 @@ function sync3D() {
 }
 function scheduleDraw() { sync3D(); if (drawPending) return; drawPending = true; requestAnimationFrame(() => { drawPending = false; drawMap(); }); }
 function viewRect() { const W = big.width / (big.dpr || 1), H = big.height / (big.dpr || 1); const b = mapState.bpp; return { x0: mapState.cx - W / 2 * b, z0: mapState.cz - H / 2 * b, x1: mapState.cx + W / 2 * b, z1: mapState.cz + H / 2 * b, W, H }; }
-function wantStructs(v) {
-  const inDim = st => SBY[st] && SBY[st].dim === mapState.dim;
-  const visibleTypes = [...mapState.show].filter(st => !(st >= 401 && st <= 403) && st !== 200 && st !== 205 && st !== 206 && st !== 207 && st !== 208 && inDim(st) && !GLOBAL_ST.has(st) && mapState.bpp <= (MAXBPP[st] || 64));
-  if (mapState.show.has(200) && mapState.dim === 0 && mapState.bpp <= MAXBPP[200]) {
-    const ex0 = Math.floor(v.x0 / 256), ex1 = Math.floor(v.x1 / 256), ez0 = Math.floor(v.z0 / 256), ez1 = Math.floor(v.z1 / 256), ej = [];
-    for (let tz = ez0; tz <= ez1; tz++) for (let tx = ex0; tx <= ex1; tx++) if (!mapState.sc.has(`e:${tx}:${tz}`)) ej.push({ entr: true, types: [200], tx, tz, d: Math.hypot((tx + .5) * 256 - mapState.cx, (tz + .5) * 256 - mapState.cz) });
-    ej.sort((a, b) => a.d - b.d); mapState.squeue = mapState.squeue.filter(j => !j.entr || j.keep).concat(ej);
-  }
-  if ((mapState.show.has(201) || mapState.show.has(202) || mapState.show.has(203)) && mapState.dim === 0 && mapState.bpp <= ((mapState.show.has(203) && !mapState.show.has(201) && !mapState.show.has(202)) ? 4 : 2)) {
-    const ex0 = Math.floor(v.x0 / 256), ex1 = Math.floor(v.x1 / 256), ez0 = Math.floor(v.z0 / 256), ez1 = Math.floor(v.z1 / 256), fj = [];
-    for (let tz = ez0; tz <= ez1; tz++) for (let tx = ex0; tx <= ex1; tx++) if (!mapState.sc.has(`f:${tx}:${tz}`)) fj.push({ feat: true, types: [201], tx, tz, d: Math.hypot((tx + .5) * 256 - mapState.cx, (tz + .5) * 256 - mapState.cz) });
-    fj.sort((a, b) => a.d - b.d); mapState.squeue = mapState.squeue.filter(j => !j.feat || j.keep).concat(fj);
-  }
-  for (const st of mapState.show) if (GLOBAL_ST.has(st) && inDim(st) && !mapState.sc.has("g" + st)) { mapState.sc.set("g" + st, 1); mapState.squeue.unshift({ types: [st], tx: 0, tz: 0, global: true }); }
-  if (!visibleTypes.length) return;
-  const tx0 = Math.floor(v.x0 / STILE), tx1 = Math.floor(v.x1 / STILE), tz0 = Math.floor(v.z0 / STILE), tz1 = Math.floor(v.z1 / STILE);
-  if ((tx1 - tx0 + 1) * (tz1 - tz0 + 1) > 600) return;
-  const jobs = [];
-  for (let tz = tz0 - 1; tz <= tz1 + 1; tz++) for (let tx = tx0 - 1; tx <= tx1 + 1; tx++) {
-    const types = visibleTypes.filter(st => !mapState.sc.has(`${st}:${tx}:${tz}`));
-    if (types.length) jobs.push({ types, tx, tz, d: Math.hypot((tx + .5) * STILE - mapState.cx, (tz + .5) * STILE - mapState.cz) });
-  }
-  if (jobs.length) { jobs.sort((a, b) => a.d - b.d); mapState.squeue = jobs.concat(mapState.squeue.filter(j => j.global || j.keep)); }
+// 지도에서 구조물을 계산하는 구역의 크기(칸). 오래 걸리는 것은 잘게 나눠 가운데부터 나오게 하고, 멀리서도 보이는 드문 것은 크게 묶음
+const ST_BIG = { 5: 4096, 25: 4096, 8: 4096, 13: 4096, 121: 4096, 9: 8192 }, ST_SLOW = [{ 17: 256, 100: 256, 213: 256 }, { 17: 256, 20: 256, 213: 256, 22: 1024 }];
+const isSlow = st => !!ST_SLOW[ED ? 1 : 0][st], stSize = st => ST_SLOW[ED ? 1 : 0][st] || ST_BIG[st] || STILE;
+const tileRange = (v, S, r = 0) => [Math.floor(v.x0 / S) - r, Math.floor(v.x1 / S) + r, Math.floor(v.z0 / S) - r, Math.floor(v.z1 / S) + r];
+const featBpp = () => (mapState.show.has(203) && !mapState.show.has(201) && !mapState.show.has(202)) ? 4 : 2;
+// 화면에 보이는 구역 가운데 계산이 끝난 수. { far } = 더 확대해야 나옴, { n, all } = all곳 중 n곳 끝남, null = 이 차원에 없거나 계산이 필요 없는 것
+function structLoad(st, v = viewRect()) {
+  if (st >= 401 && st <= 403) st = 201;
+  if (!mapState.loaded || !SBY[st] || SBY[st].dim !== mapState.dim || (st >= 205 && st <= 212)) return null;
+  if (GLOBAL_ST.has(st)) return { n: mapState.globals[st] ? 1 : 0, all: 1 };
+  const f = st >= 201 && st <= 203, far = f ? featBpp() : MAXBPP[st] || 64; if (mapState.bpp > far) return { far };
+  const S = f || st === 200 ? 256 : stSize(st), k = f ? "f" : st === 200 ? "e" : st, [a, b, c, e] = tileRange(v, S); let n = 0;
+  for (let z = c; z <= e; z++) for (let x = a; x <= b; x++) if (mapState.sc.get(`${k}:${x}:${z}`)) n++;
+  return { n, all: (b - a + 1) * (e - c + 1) };
 }
+/* 계산할 구조물을 줄 세움: 보이는 곳의 빠른 것 → 전체를 한 번에 찾는 것 → 보이는 곳의 느린 것 → 화면 밖 한 겹(빠른 것, 느린 것).
+ * 같은 순위에서는 화면 가운데에서 가까운 구역부터. 화면이 바뀌면 아직 일꾼에게 주지 않은 일은 버리고 다시 세움 */
+function wantStructs(v) {
+  const M = mapState, sig = [M.req, M.dim, ED, M.bpp, v.x0, v.z0, v.x1, v.z1, [...M.show]].join(); if (M.sqSig === sig) return; M.sqSig = sig;
+  const inDim = st => SBY[st] && SBY[st].dim === M.dim, jobs = [], groups = new Map();
+  const tiles = (S, ring, miss, add) => {   // 구역마다: 아직 안 한 것이 있으면 일을 만듦. ring = 화면 밖 한 겹도
+    const [a, b, c, e] = tileRange(v, S), r = ring ? 1 : 0; if ((b - a + 1) * (e - c + 1) > 3000) return;
+    for (let tz = c - r; tz <= e + r; tz++) for (let tx = a - r; tx <= b + r; tx++) { const t = miss(tx, tz); if (t) jobs.push(Object.assign({ tx, tz, out: tx < a || tx > b || tz < c || tz > e, d: Math.hypot((tx + .5) * S - M.cx, (tz + .5) * S - M.cz) }, add(t))); }
+  };
+  for (const st of M.show) {
+    if (!inDim(st) || (st >= 401 && st <= 403) || (st >= 200 && st <= 203) || (st >= 205 && st <= 208)) continue;
+    if (GLOBAL_ST.has(st)) { if (!M.sc.has("g" + st)) { M.sc.set("g" + st, 1); jobs.push({ types: [st], tx: 0, tz: 0, global: true, p: 1, d: 0 }); } continue; }
+    if (M.bpp > (MAXBPP[st] || 64)) continue;
+    const k = isSlow(st) ? "s" + st : stSize(st); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(st);
+  }
+  for (const [k, types] of groups) {
+    const S = stSize(types[0]), slow = typeof k === "string";
+    tiles(S, true, (x, z) => { const t = types.filter(st => !M.sc.has(`${st}:${x}:${z}`)); return t.length && t; }, t => ({ types: t, S, p: slow ? 2 : 0 }));
+  }
+  if (M.dim === 0) {
+    if (M.show.has(200) && M.bpp <= MAXBPP[200]) tiles(256, false, (x, z) => !M.sc.has(`e:${x}:${z}`), () => ({ entr: true, types: [200], p: 2 }));
+    if ((M.show.has(201) || M.show.has(202) || M.show.has(203)) && M.bpp <= featBpp()) tiles(256, false, (x, z) => !M.sc.has(`f:${x}:${z}`), () => ({ feat: true, types: [201], p: 2 }));
+  }
+  for (const j of jobs) if (j.out) j.p = j.p ? 4 : 3;
+  const all = jobs.concat(M.squeue.filter(j => j.global)); all.sort((a, b) => a.p - b.p || a.d - b.d);
+  M.squeue = M.squeue.filter(j => j.keep).concat(all);
+}
+// 켜 둔 구조물 버튼에 아직 계산 중인지, 더 확대해야 나오는지 표시. 계산은 0.5초 넘게 걸릴 때만 보여서 금방 끝나는 것은 깜빡이지 않음
+const LD = { t: 0, at: new Map() }, LT = { busy: "Calcul en cours", far: "Zoomez pour voir" };
+function loadOf(ids, v) {   // "far" = 켠 것이 모두 더 확대해야 나옴, "busy" = 화면 안에 아직 안 끝난 곳이 있음
+  const a = ids.filter(id => mapState.show.has(id)).map(id => structLoad(id, v)).filter(Boolean); if (!a.length) return "";
+  return a.every(r => r.far) ? "far" : a.some(r => !r.far && r.n < r.all) ? "busy" : "";
+}
+function loadMarks() {
+  if (!mapState.loaded) return; const v = viewRect(), now = performance.now(), M = new Map(); let wait = false;
+  for (const c of document.querySelectorAll("#mchips .chip, .phfav .chip")) {
+    const k = c.dataset.ids; if (!M.has(k)) { let s = c.getAttribute("aria-pressed") === "true" ? loadOf(k.split(",").map(Number), v) : "";
+      if (s === "busy") { wait = true; if (!LD.at.has(k)) LD.at.set(k, now); if (now - LD.at.get(k) < 500) s = ""; } else LD.at.delete(k); M.set(k, s); }
+    const s = M.get(k); if ((c.dataset.ld || "") === s) continue;
+    if (s) { c.dataset.ld = s; c.title = LT[s]; c.setAttribute("aria-description", LT[s]); } else { delete c.dataset.ld; c.removeAttribute("title"); c.removeAttribute("aria-description"); }
+  }
+  if (wait) markSoon();
+}
+function markSoon() { if (!LD.t) LD.t = setTimeout(() => { LD.t = 0; loadMarks(); }, 200); }
 var BODY_FONT = ""; const setTxt = (e, t) => { if (e.textContent !== t) e.textContent = t; };   // 바뀌었을 때만 넣음
 function drawMap() {
   if (!mapState.loaded) return;
@@ -2435,7 +2471,7 @@ function drawMap() {
   // structures (cached per 2048-block tile, so panning never makes them blink)
   mapState.hits = [];
   const iconPx = mapState.iconPx;
-  const sx0 = Math.floor(v.x0 / STILE) - 1, sx1 = Math.floor(v.x1 / STILE) + 1, sz0 = Math.floor(v.z0 / STILE) - 1, sz1 = Math.floor(v.z1 / STILE) + 1;
+  const [sx0, sx1, sz0, sz1] = tileRange(v, STILE, 1);
   const hidden = []; const visited = visitedSet();
   if (mapState.show.has(205) && mapState.dim === 0) {
     if (b > MAXBPP[205]) hidden.push("Tronçon de slime");
@@ -2509,13 +2545,14 @@ function drawMap() {
     }
     if (GLOBAL_ST.has(st)) { const a = mapState.globals[st] || []; for (let i = 0; i < a.length; i += 4) put(a[i], a[i + 1], a[i + 2], a[i + 3]); continue; }
     if (b > (MAXBPP[st] || 64)) { hidden.push(name); continue; }
-    for (let tz = sz0; tz <= sz1; tz++) for (let tx = sx0; tx <= sx1; tx++) {
+    const [ra, rb, rc, re] = tileRange(v, stSize(st), 1); for (let tz = rc; tz <= re; tz++) for (let tx = ra; tx <= rb; tx++) {
       const arr = mapState.sc.get(`${st}:${tx}:${tz}`); if (!arr) continue;
       for (let i = 0; i < arr.length; i += 4) put(arr[i], arr[i + 1], arr[i + 2], arr[i + 3]);
     }
   }
   kindCounts();
   setTxt($("hiddenNote"), hidden.length ? `Zoomez pour voir : ${hidden.join(", ")}` : "");
+  markSoon();
   $("caveHint").style.color = "var(--warn, #b45309)";
   setTxt($("caveHint"), caveOn() && s > 16 ? "Zoomez davantage pour voir la coupe des grottes (jusqu’à 1:16)." : "");
   // spawn
@@ -2711,13 +2748,13 @@ function renderMapChips() {
     if (ow) { const h = document.createElement("div"); h.className = "cgrp-h"; h.textContent = title; el.appendChild(h); }
     for (const it of vis) {
       const on = it.ids.some(id => mapState.show.has(id)), rows = kindRows(it), key = it.ids.join(), name = nm(it), nOn = rows ? rows.filter(r => r.on).length : 0;
-      const c = document.createElement("button"); c.type = "button"; c.className = "chip"; c.dataset.f = "c" + key;
+      const c = document.createElement("button"); c.type = "button"; c.className = "chip"; c.dataset.f = "c" + key; c.dataset.ids = key;
       c.setAttribute("aria-pressed", on ? "true" : "false");
       c.innerHTML = `${iconTag(it.ids[0], 16)}${name}${on && rows && nOn < rows.length ? `<span class="kfr">${nOn}/${rows.length}</span>` : ""}`;   // 일부 종류만 켰으면 3/5처럼
       c.addEventListener("click", () => {
         if (on) { KS.last[key] = it.ids.filter(id => mapState.show.has(id)); for (const id of it.ids) mapState.show.delete(id); }
         else for (const id of KS.last[key] || it.ids) mapState.show.add(id);   // 다시 켜면 아까 골라 둔 종류 그대로
-        syncDungeon(); saveShow(); renderMapChips(); scheduleDraw(); });
+        syncDungeon(); saveShow(); renderMapChips(); scheduleDraw(); if (PH.note) PH.note(!on && mapState.loaded && loadOf(it.ids, viewRect()) === "far" ? `${name}: ${LT.far}` : ""); });
       if (!rows) { el.appendChild(c); continue; }
       const w = document.createElement("span"), a = document.createElement("button"), open = KS.open === key; w.className = "chipw";
       a.type = "button"; a.className = "karr"; a.dataset.f = "a" + key; a.setAttribute("aria-expanded", String(open)); a.setAttribute("aria-label", `${name}: ${KT.pick}`); a.title = KT.pick; if (on) a.classList.add("on");
@@ -2732,6 +2769,7 @@ function renderMapChips() {
     }
   }
   if (PH.chips) PH.chips();
+  loadMarks();
   kindCounts(); if (fo) { const e = el.querySelector(`[data-f="${fo}"]`); if (e) e.focus({ preventScroll: true }); }
 }
 renderMapChips();
@@ -3256,7 +3294,7 @@ function entrTxt(hit) {
   const found = [];
   if (hoverEx) for (let y = hit.y - 8; y >= -60; y -= 4) { const b = hoverEx.biome_at(hit.x, hit.z, y); if (UNDER[b] && !found.some(f => f.b === b)) found.push({ b, y }); }
   const f = hit.flag, cc = caveCalc(f), z = i => IV.sz[i];
-  return inf([["kind", CAVE_KIND[kind]], ["ent", `${z(caveTier(f))} (${n * 16} blocs²) · ${cc ? (f >> 25) & 1 ? IV.wet : IV.dry : ""}`.replace(/ · $/, "")], cc && ["cav", `${z(Math.min(2, (f >> 23) & 3))} · ${(f >> 26) & 1 ? IV.cw : IV.dry}`],
+  return inf([["kind", CAVE_KIND[kind]], ["ent", `${z(caveTier(f))} (${n * 16} blocs²) · ${cc ? (f >> 25) & 1 ? IV.wet : IV.dry : ""}`.replace(/ · $/, "")], cc && ["cav", `${z(Math.min(2, (f >> 23) & 3))} · ${(f >> 26) & 1 ? IV.wet : (f >> 28) & 1 ? IV.some : IV.dry}${(f >> 29) & 1 ? " · " + IV.lava : ""}`],
     ["depth", ivN("more", dep)], found.length && ["below", found.map(f => ivN("dn", UNDER[f.b]).replace("#", f.y)).join("<br>")]]) + `<button type="button" class="cv" data-y="${hit.y - dep}">Voir la coupe à cette profondeur</button>`;
 }
 const MOB_NAME = ["Squelette", "Zombie", "Zombie", "Araignée"];
@@ -3279,7 +3317,7 @@ function campType(x, z) {
 }
 /* 구조물 정보 표: [항목, 값]. 값이 없으면 그 줄은 뺌. 여러 곳에서 만든 표는 infoTidy가 하나로 합치고, 같은 항목은 나중 것이 이김 */
 const IL = {"kind": "Type", "ent": "Entrée", "cav": "Cavité", "depth": "Profondeur", "below": "En dessous", "size": "Taille", "state": "État", "base": "Sous-sol", "shape": "Forme", "place": "Emplacement", "chest": "Coffres", "wood": "Bois", "piece": "Pièces", "ship": "Vaisseau de l’End", "frame": "Allumage", "ghast": "Ghast desséché", "len": "Longueur", "hgt": "Hauteur", "ends": "Extrémités", "ore": "Minerai", "mob": "Créature", "hole": "Trous du mur", "top": "Sommet", "rad": "Rayon", "cage": "Barreaux", "order": "Ordre", "to": "Destination", "from": "Départ", "ep": "Portail de l’End", "nether": "Nether", "over": "Surface"};
-const IV = {"unk": "inconnue", "sz": ["petite", "moyenne", "grande"], "wet": "inondée", "dry": "sans eau", "cw": "avec de l’eau", "more": "@ blocs ou plus", "abt": "environ @ blocs", "yes": "oui", "no": "non", "bad": "Badlands (chêne noir)", "norm": "Normal (chêne)", "dn": "@ (à partir de Y # environ)", "cnt": "@", "acnt": "environ @", "dia": "Minerai de diamant (en profondeur)", "coal": "Minerai de charbon", "cy": "oui (hors d’atteinte des flèches)", "nth": "Victoire n° @", "gate": "Portail n° @ de l’île centrale", "num": "forme n° @", "blk": "@ blocs"};
+const IV = {"unk": "inconnue", "sz": ["petite", "moyenne", "grande"], "wet": "inondée", "dry": "sans eau", "some": "un peu d’eau par endroits", "lava": "avec de la lave", "more": "@ blocs ou plus", "abt": "environ @ blocs", "yes": "oui", "no": "non", "bad": "Badlands (chêne noir)", "norm": "Normal (chêne)", "dn": "@ (à partir de Y # environ)", "cnt": "@", "acnt": "environ @", "dia": "Minerai de diamant (en profondeur)", "coal": "Minerai de charbon", "cy": "oui (hors d’atteinte des flèches)", "nth": "Victoire n° @", "gate": "Portail n° @ de l’île centrale", "num": "forme n° @", "blk": "@ blocs"};
 const ivN = (k, n) => IV[k].replace("@", n);
 const inf = rows => `<dl class="inf">${rows.filter(r => r && r[1]).map(([k, v]) => `<dt data-k="${k}">${IL[k]}</dt><dd>${v}</dd>`).join("")}</dl>`;
 function infoTidy(pop) {
@@ -5381,8 +5419,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.51.0";
+const SITE_VER = "1.52.0";
 const CHANGELOG = [
+  ["1.52.0", "2027-01-02", ["Les structures rapides à calculer, comme les villages, apparaissent d’abord sans attendre les plus lentes, comme les géodes d’améthyste ; les plus lentes apparaissent depuis le centre de l’écran", "Calcul des géodes d’améthyste de Java 4 à 7 fois plus rapide", "Les boutons de structures affichent un anneau tournant pendant le calcul et une loupe quand il faut zoomer davantage", "L’eau des entrées de grotte est désormais indiquée par « inondée », « un peu d’eau par endroits » ou « sans eau », et la lave est aussi signalée", "Corrigé : les cités antiques et les manoirs des bois n’apparaissaient pas quand la carte était très dézoomée", "Corrigé : des passerelles de l’End de Bedrock manquaient rarement sur la carte"]],
   ["1.51.0", "2027-01-02", ["Écran de carte repensé sur téléphone : la carte occupe tout l’écran, avec les boutons des structures les plus cherchées en bas", "Sur téléphone, la liste des structures, la vue, la graine et le menu s’ouvrent dans des panneaux au-dessus de la carte", "Sur téléphone, le bouton retour ferme d’abord le panneau ouvert", "Réduction des brefs blocages lors du déplacement ou du zoom de la carte"]],
   ["1.50.0", "2027-01-02", ["Ajout d’une liste de types aux boutons de structures (la flèche permet d’activer ou non les types de villages, d’épaves, de vestiges de bastion, de campements abandonnés, d’entrées de grotte, etc., avec le nombre à l’écran)", "Les donjons à zombies, squelettes et araignées sont regroupés en un seul bouton, comme les cités de l’End ; les types se choisissent dans la liste", "Ajout de « Icônes par type » : une fois désactivé, les structures identiques ont toutes la même icône", "Plans de village avec des contours de maisons plus visibles et les noms des bâtiments ; le terrain alentour s’affiche dès l’ouverture", "Commandes 3D alignées sur la carte (glisser déplace, bouton droit ou deux doigts tournent et inclinent), avec boussole et vue du dessus", "Ajout de la possibilité de vider l’eau en 3D pour voir le fond des mers et des rivières", "Correction de la vue 3D qui revenait en arrière lors de glissements répétés et se déplaçait trop dans les grottes 3D"]],
   ["1.49.2", "2027-01-02", ["Les coffres secrets des campements abandonnés ont leur propre couleur et apparaissent à la fin de la liste des coffres", "Appuyer de nouveau sur une structure dont la description est ouverte la ferme désormais", "En vue 3D, les icônes de structures impossibles à sélectionner sont masquées, et le passage en 3D ferme la description", "Bouton « Lier au jeu » masqué sur téléphones et tablettes (réservé à Java Edition sur PC)", "Correction du texte des boutons et des titres de l’écran de carte qui se sélectionnait lors d’un appui long", "Ajout des boutons « Retour à la liste des études » et « Haut de page » dans les articles d’études", "Corrigé : le guide des coffres décrivait les enchantements et les wagonnets de mine autrement que ce que le site affiche"]],
@@ -5948,13 +5987,13 @@ const PT = {"st": "Structures", "all": "Tout afficher", "menu": "Menu", "close":
     <section class="phsheet" role="dialog" aria-labelledby="phTitle" hidden><div class="phhead"><h2 id="phTitle" tabindex="-1"></h2><button type="button" class="phx" aria-label="${PT.close}">${X}</button></div><div class="phbody"></div></section>`);
   document.body.appendChild(root);
   const q = s => root.querySelector(s), sheet = q(".phsheet"), body = q(".phbody"), stage = $("stage"), pop = $("pop"), sec = {};
-  const home = new Map(), nodes = { struct: [$("fStruct")], view: [document.querySelector(".mtool"), $("caveBox")], near: [$("fNear")], go: [document.querySelector(".mbottom")], seed: [document.querySelector(".hbar")],
+  const home = new Map(), nodes = { struct: [$("fStruct")], view: [document.querySelector(".mtool"), $("caveBox")], near: [$("fNear")], item: [$("fItem")], go: [document.querySelector(".mbottom")], seed: [document.querySelector(".hbar")],
     menu: [document.querySelector(".langdd"), document.querySelector(".sitefoot"), document.querySelector(".siteintro")] };
-  const title = { struct: () => h2("fStruct"), view: () => viewName, near: () => h2("fNear"), go: () => PT.go, seed: () => PT.seed, menu: () => PT.menu };
+  const title = { struct: () => h2("fStruct"), view: () => viewName, near: () => h2("fNear"), item: () => h2("fItem"), go: () => PT.go, seed: () => PT.seed, menu: () => PT.menu };
   for (const k in nodes) { sec[k] = mk("phsec phs-" + k, ""); sec[k].hidden = true; body.appendChild(sec[k]); }
   const links = mk("phmenu", ""); sec.menu.appendChild(links);
   const item = (t, f) => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.onclick = f; links.appendChild(b); };
-  item(h2("fNear"), () => open("near")); item(PT.go, () => open("go")); for (const id of ["tabSearch", "tabResearch"]) item($(id).textContent, () => $(id).click());
+  item(h2("fNear"), () => open("near")); if ($("fItem")) item(h2("fItem"), () => open("item")); item(PT.go, () => open("go")); for (const id of ["tabSearch", "tabResearch"]) item($(id).textContent, () => $(id).click());
   const popOn = () => pop.style.display === "block", planOn = () => { const b = $("planBox"); return !!(b && b.classList.contains("on")); };
   let pushed = !!(history.state && history.state.ph);
   // 뒤로 가기로 창 닫기: 창을 열 때 기록을 한 칸 넣어 두고, 뒤로 가면 맨 위의 창부터 닫음. 손으로 닫았으면 그 한 칸은 다음 뒤로 가기 때 건너뜀
@@ -5962,13 +6001,13 @@ const PT = {"st": "Structures", "all": "Tout afficher", "menu": "Menu", "close":
   addEventListener("popstate", () => { if (!pushed) return; pushed = false; if (!PH.on) return;
     if (planOn()) document.querySelector("#planBox .px").click(); else if (popOn()) closePop(); else if (PH.cur) shut(); else { history.back(); return; } setTimeout(mark, 0); });
   function open(k) { if (popOn()) closePop(); PH.cur = k; for (const n in sec) sec[n].hidden = n !== k; $("phTitle").textContent = title[k](); sheet.hidden = false; sheet.classList.toggle("up", k === "seed" || k === "go"); body.scrollTop = 0;   // 글자를 넣는 창은 자판에 가리지 않게 위에
-    for (const id of ["fStruct", "fNear", "caveBox"]) if (id !== "caveBox" || k !== "view") $(id).open = true; root.classList.add("has"); $("phTitle").focus({ preventScroll: true }); inset(); mark(); }
+    for (const id of ["fStruct", "fNear", "fItem", "caveBox"]) if ($(id) && (id !== "caveBox" || k !== "view")) $(id).open = true; root.classList.add("has"); $("phTitle").focus({ preventScroll: true }); inset(); mark(); }
   function shut() { PH.cur = null; sheet.hidden = true; root.classList.remove("has"); inset(); }
   PH.shut = shut;
   function inset() { const b = PH.on ? (PH.cur || popOn() ? 0 : q(".phquick").offsetHeight) : 0; document.body.style.setProperty("--phb", b + "px"); if (PH.bot !== b) { PH.bot = b; scheduleDraw(); } }
   $("phSeed").onclick = () => PH.cur === "seed" ? shut() : open("seed"); $("phMenu").onclick = () => PH.cur === "menu" ? shut() : open("menu"); $("phView").onclick = () => PH.cur === "view" ? shut() : open("view"); $("phAll").onclick = () => open("struct"); q(".phx").onclick = shut;
   addEventListener("keydown", e => { if (e.key === "Escape" && PH.cur) shut(); });
-  body.addEventListener("click", () => { const x = mapState.cx, z = mapState.cz; setTimeout(() => { if ((PH.cur === "near" || PH.cur === "go") && (x !== mapState.cx || z !== mapState.cz)) shut(); }, 0); }, true);   // 목록이나 좌표로 이동하면 창을 닫고 그 자리를 보여 줌
+  body.addEventListener("click", () => { const x = mapState.cx, z = mapState.cz; setTimeout(() => { if ((PH.cur === "near" || PH.cur === "item" || PH.cur === "go") && (x !== mapState.cx || z !== mapState.cz)) shut(); }, 0); }, true);   // 목록이나 좌표로 이동하면 창을 닫고 그 자리를 보여 줌
   // 손잡이(제목 줄)를 아래로 쓸어 내리면 닫기, 구조물 줄을 위로 쓸어 올리면 열기
   const swipe = (el, f) => { let y = null; el.addEventListener("pointerdown", e => { y = e.clientY; }); el.addEventListener("pointerup", e => { if (y !== null) f(e.clientY - y); y = null; }); el.addEventListener("pointercancel", () => { y = null; }); };
   swipe(q(".phhead"), d => { if (sheet.classList.contains("up") ? d < -30 : d > 30) shut(); }); swipe(q(".phgrip"), d => { if (d < -20 && !PH.cur) open("struct"); });
@@ -5976,6 +6015,8 @@ const PT = {"st": "Structures", "all": "Tout afficher", "menu": "Menu", "close":
   const FAV = ["c5", "c26", "c7", "c13", "c25", "c9", "c8", "c10", "c11", "c27", "c18", "c19", "c12", "c20", "c21,121", "c22"];
   PH.chips = () => { const all = [...document.querySelectorAll("#mchips .chip")], by = k => all.find(c => c.dataset.f === k), L = FAV.map(by).filter(Boolean); for (const c of all) if (c.getAttribute("aria-pressed") === "true" && !L.includes(c)) L.push(c);
     const f = q(".phfav"), x = f.scrollLeft; f.replaceChildren(...L.map(c => { const b = c.cloneNode(true); b.removeAttribute("data-f"); b.onclick = () => { const t = document.querySelector(`#mchips .chip[data-f="${c.dataset.f}"]`); if (t) t.click(); }; return b; })); f.scrollLeft = x; };
+  const note = mk("phnote", ""); note.setAttribute("role", "status"); root.appendChild(note); let noteT = 0;
+  PH.note = t => { clearTimeout(noteT); note.textContent = PH.on ? t : ""; if (t) noteT = setTimeout(() => { note.textContent = ""; }, 3500); };
   PH.label = () => { const o = $("mcVer").selectedOptions[0], s = String($("mapSeed").value || mapState.seed || ""), v = o ? o.text.replace(/\s*[(（].*$/, "") : "", b = q(".phseed b"), e = q(".phseed span"); if (b.textContent !== s) b.textContent = s; if (e.textContent !== v) e.textContent = v; };
   function sync() {
     const on = mq.matches && !$("viewMap").hidden; if (on === PH.on) return; PH.on = on;

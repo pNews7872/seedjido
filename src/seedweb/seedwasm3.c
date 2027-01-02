@@ -2266,7 +2266,8 @@ static int fdiv(int a, int b);
 /* 구조물이 공기를 직접 놓은 자리(베드락 폐광)와 던전 방·호수: 지하수와 상관없이 공기 */
 static uint8_t air3D[(C3MAXW * C3MAXW * 384) / 8]; static int airOn = 0;
 static inline long c3idx(int x, int y, int z) { return ((long)(y + 64) * C3W + (z - c3z + C3M)) * C3W + (x - c3x + C3M); }
-static inline int c3in(int x, int y, int z) { return x >= c3x - C3M && x < c3x + 256 + C3M && z >= c3z - C3M && z < c3z + 256 + C3M && y >= -64 && y <= 319; }
+static int c3sm = 0, c3sx, c3sz, c3ss; static uint8_t c3sM[32 * 32 * 384 / 8];   /* 정동 검사용 작은 카버 마스크: 켜면 carved3가 256칸 대신 이것만 봄 */
+static inline int c3in(int x, int y, int z) { if (c3sm) return 1; return x >= c3x - C3M && x < c3x + 256 + C3M && z >= c3z - C3M && z < c3z + 256 + C3M && y >= -64 && y <= 319; }
 static inline void airset(int x, int y, int z) { if (!c3in(x, y, z)) return; long i = c3idx(x, y, z); air3D[i >> 3] |= (uint8_t)(1 << (i & 7)); }
 static uint32_t bHash = 0;   /* 지금 땅 다듬기(beard_set) 자료의 지문: 폐광을 놓을 때 물이 있는지 보는 데 쓰이므로 바뀌면 다시 계산 */
 static int blockAt(int x, int y, int z); static int noCarve;
@@ -2367,6 +2368,7 @@ static int ensureCarve3D(int x0, int z0) {   /* 새로 팠으면 1 */
     return 1;
 }
 static inline int carved3(int x, int y, int z) {
+    if (c3sm) { int a = x - c3sx, b = z - c3sz; if (a < 0 || b < 0 || a >= c3ss || b >= c3ss) return 0; int k = ((y + 64) * c3ss + b) * c3ss + a; return c3sM[k >> 3] >> (k & 7) & 1; }
     long i = ((long)(y + 64) * C3W + (z - c3z + C3M)) * C3W + (x - c3x + C3M);
     return (carve3D[i >> 3] >> (i & 7)) & 1;
 }
@@ -3548,15 +3550,25 @@ static void doGeodes(void) {
                     if (ox < rx0_ || ox > rx1_ || oz < rz0_ || oz > rz1_) continue;
                     if (geodeCheck) {
                         ensureTN(); int ttx = fdiv(x, 256) * 256, ttz = fdiv(z, 256) * 256;
-                        c3Raw = 1; ensureCarve3D(ttx, ttz); if (ccx0 != ttx / 4 - CCB || ccz0 != ttz / 4 - CCB) cornerReset(ttx / 4, ttz / 4);   /* 폐광은 정동보다 나중에 생기므로 빼고 봄 */
-                        int nc = noCarve, ba = bActive; noCarve = 0; bActive = 0; if (jbNR + jbNJ) jdBury(ttx, ttz);   /* 고대 도시·회당·요새가 바꾼 땅 */
+                        c3Raw = 1; if (ccx0 != ttx / 4 - CCB || ccz0 != ttz / 4 - CCB) cornerReset(ttx / 4, ttz / 4);   /* 폐광은 정동보다 나중에 생기므로 빼고 봄 */
+                        int nc = noCarve, ba = bActive; noCarve = 1; bActive = 0; c3sm = 1; if (jbNR + jbNJ) jdBury(ttx, ttz);   /* 고대 도시·회당·요새가 바꾼 땅 */
                         int pts = xNextIntJ(&xr, 2) + 3, bad = 0, fail = 0;
                         xNextLong(&xr); xNextLong(&xr); xNextLong(&xr);   /* 균열 크기 nextDouble(난수 2번), 균열 여부 nextFloat(1번) (GeodeFeature) */
+                        Xoroshiro xr0 = xr;
                         for (int k = 0; k < pts; k++) {
                             int dx = xNextIntJ(&xr, 3), dy = xNextIntJ(&xr, 3), dz = xNextIntJ(&xr, 3);
                             if (jgBad(x + 4 + dx, b - 54 + dy, z + 4 + dz)) { if (bad >= 1) { fail = 1; break; } bad++; }
                             xNextIntJ(&xr, 2);
                         }
+                        /* 굴을 빼고도 통과할 때만, 점이 놓이는 청크(경계를 넘으면 2×2청크)의 굴을 파서 다시 봄 */
+                        if (!fail) { xr = xr0; bad = 0; noCarve = 0; c3sx = cx << 4; c3sz = cz << 4; c3ss = (x & 15) > 9 || (z & 15) > 9 ? 32 : 16; g_carveBedrock = 0; carve_tile_into(G.seed, G.mc, c3sx, c3sz, c3ss, NOSLICE, c3sM);
+                        for (int k = 0; k < pts; k++) {
+                            int dx = xNextIntJ(&xr, 3), dy = xNextIntJ(&xr, 3), dz = xNextIntJ(&xr, 3);
+                            if (jgBad(x + 4 + dx, b - 54 + dy, z + 4 + dz)) { if (bad >= 1) { fail = 1; break; } bad++; }
+                            xNextIntJ(&xr, 2);
+                        }
+                        }
+                        c3sm = 0;
                         if (jdBuryOn) { int q0 = 0; beard_set(&q0, 0, &q0, 0, 0); jdBuryOn = 0; }
                         noCarve = nc; bActive = ba; c3Raw = 0; c3dirty = 1;
                         if (fail) continue;
