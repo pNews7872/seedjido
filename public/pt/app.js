@@ -991,21 +991,6 @@ onmessage = async (ev) => {
     for (let i = 0; i < h.length; i++) if (h[i] > 500) h[i] = 62;
     const faces = Uint8Array.from(F); postMessage({ type: "v3c", key: d.key, faces, empty, ids, hs: h }, [faces.buffer, ids.buffer, h.buffer]);
   }
-  else if (d.type === "v3d") {
-    // 3D 보기: 바이옴 + 지표 높이. 줄(r0~r1)만 맡아서 계산 (여러 일꾼이 나눠 함)
-    ex.set_seed_dim(d.lo, d.hi, MC, 0);
-    const N = d.n, s = d.s, st = s / 4, M = N + 1, r0 = d.r0 || 0, r1 = d.r1 || M, R = r1 - r0;
-    const p = ex.gen_area(s, d.x0 / s, d.z0 / s + r0, M, R, s === 1 ? 256 : 64), fine = s <= RELIEF_MAX && ex.relief_area ? 1 : 0;
-    const ids = p ? new Int32Array(ex.memory.buffer, p, M * R).slice() : new Int32Array(M * R);
-    const hs = new Float32Array(M * R);
-    for (let bj = 0; bj < R; bj += 65) for (let bi = 0; bi < M; bi += 65) {
-      const w = Math.min(65, M - bi), h = Math.min(65, R - bj);
-      const q = (fine && ex.relief_area(d.x0 + bi * s, d.z0 + (r0 + bj) * s, w, h, s)) || ex.heights_area((d.x0 >> 2) + bi * st, (d.z0 >> 2) + (r0 + bj) * st, w, h, st);
-      const a = new Float32Array(ex.memory.buffer, q, w * h);
-      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const v = a[j * w + i]; hs[(bj + j) * M + bi + i] = v > 500 ? 62 : v; }   // 1000이 더해진 칸(물 없는 협곡)은 물로 안 보이게
-    }
-    postMessage({ type: "v3d", req: d.req, ids, hs, n: N, s, x0: d.x0, z0: d.z0, r0, r1, parts: d.parts }, [ids.buffer, hs.buffer]);
-  }
   else if (d.type === "endc") {
     ex.set_seed_dim(d.lo, d.hi, MC, 1); const q = ex.end_center() >> 2, a = new Int32Array(ex.memory.buffer).slice(q, q + 151);
     postMessage({ type: "endc", req: d.req, a }, [a.buffer]);
@@ -1035,9 +1020,9 @@ onmessage = async (ev) => {
     let ids = p ? new Int32Array(ex.memory.buffer, p, 64 * 64) : new Int32Array(64 * 64).fill(-1);
     if (p && thin) { const a = new Int32Array(ex.memory.buffer, p, 4096 * thin * thin); ids = Int32Array.from({ length: 4096 }, (_, i) => a[((i >> 6) * thin + (thin >> 1)) * 64 * thin + (i & 63) * thin + (thin >> 1)]); }
     else ids = ids.slice();
-    let hs = null, fine = 0;
+    let hs = null, fine = 0, h3 = null; const pick = (a, W, o) => { h3 = new Int16Array(1089); for (let j = 0; j < 33; j++) for (let i = 0; i < 33; i++) { const v = a[(j * 2 + o) * W + i * 2 + o]; h3[j * 33 + i] = (v > 500 ? 62 : v) * 16; } };   // h3: 기울인 지도용 높이(1/16칸)
     if (d.shade && d.dim === 0 && d.s <= RELIEF_2D && ex.relief_area) {   // 정밀 땅 높이: 물 밑바닥까지 (62보다 낮으면 물)
-      const o = d.s > 4 ? d.s >> 1 : 0, q = ex.relief_area((d.tx * 64 - 2) * d.s + o, (d.tz * 64 - 2) * d.s + o, 69, 69, d.s);   /* 칸의 가운데에서 잼 (모서리에서 재면 축소할 때마다 해안이 반 칸씩 밀림) */ if (q) { fine = reliefTile(new Float32Array(ex.memory.buffer, q, 69 * 69), d.s); fine.sea = new Uint8Array(ex.memory.buffer, ex.shore_sea(d.tx * 64 * d.s + o, d.tz * 64 * d.s + o, d.s), 4096).slice(); hs = fine.h; }
+      const o = d.s > 4 ? d.s >> 1 : 0, q = ex.relief_area((d.tx * 64 - 2) * d.s + o, (d.tz * 64 - 2) * d.s + o, 69, 69, d.s);   /* 칸의 가운데에서 잼 (모서리에서 재면 축소할 때마다 해안이 반 칸씩 밀림) */ if (q) { const a = new Float32Array(ex.memory.buffer, q, 69 * 69); pick(a, 69, 2); fine = reliefTile(a, d.s); fine.sea = new Uint8Array(ex.memory.buffer, ex.shore_sea(d.tx * 64 * d.s + o, d.tz * 64 * d.s + o, d.s), 4096).slice(); hs = fine.h; }
     }
     if (fine) ; else if (d.shade && d.dim === 0 && d.s === 1) {   // 블록 단위 타일: 4칸 단위 높이를 부드러운 곡선(캣멀-롬)으로 4배 늘림 → 칸마다 꺾여 보이지 않게
       const q = ex.heights_area(d.tx * 16 - 1, d.tz * 16 - 1, 20, 20, 1);
@@ -1054,7 +1039,7 @@ onmessage = async (ev) => {
         for (let z = 0; z < 65; z++) for (let x = 0; x < 65; x++) { const x0 = x >> 1, z0 = z >> 1, x1 = Math.min(32, x0 + (x & 1)), z1 = Math.min(32, z0 + (z & 1));
           hs[z * 65 + x] = (h2[z0 * 33 + x0] + h2[z0 * 33 + x1] + h2[z1 * 33 + x0] + h2[z1 * 33 + x1]) / 4; } }
     }
-    postMessage({ type: "tile", key: d.key, ids, hs, fine }, fine ? [ids.buffer, hs.buffer, fine.sl.buffer, fine.wet.buffer, fine.sea.buffer] : hs ? [ids.buffer, hs.buffer] : [ids.buffer]);
+    if (!h3 && hs && d.dim === 0) pick(hs, 65, 0); postMessage({ type: "tile", key: d.key, ids, hs, fine, h3 }, fine ? [ids.buffer, hs.buffer, fine.sl.buffer, fine.wet.buffer, fine.sea.buffer] : hs ? [ids.buffer, hs.buffer] : [ids.buffer]);
   } else if (d.type === "structs") {
     if (geoWait && d.types.some(t => t === 17 || (!ED && (t === 16 || t === 100 || t === 213)))) await geoWait;
     ex.set_seed_dim(d.lo, d.hi, MC, d.dim);
@@ -2148,14 +2133,6 @@ function onMapMsg(w, d, res) {
   if (d.type === "ready") { res(); return; }
   if (d.type === "endc") { w.busy = Math.max(0, w.busy - 4); pump(); if (d.req === mapState.endcReq) { const a = d.a; mapState.endc = { spikes: [...Array(10)].map((_, i) => a.slice(i * 5, i * 5 + 5)), portalY: a[50], gates: [...Array(20)].map((_, i) => [...a.slice(51 + i * 4, 55 + i * 4), a[131 + i]]) }; scheduleDraw(); } return; }
   if (d.type === "pv") { pvGot(d); return; }
-  if (d.type === "v3d") {
-    if (d.parts) {   // 나눠 받은 줄들을 모아서 다 오면 그림
-      const P = v3.parts; if (!P || P.req !== d.req) return;
-      const M = d.n + 1; P.ids.set(d.ids, d.r0 * M); P.hs.set(d.hs, d.r0 * M);
-      if (++P.got === d.parts) { v3.parts = null; build3D({ ids: P.ids, hs: P.hs, n: d.n, s: d.s, x0: d.x0, z0: d.z0 }); }
-      return;
-    }
-    if (d.req === v3.req) build3D(d); return; }
   if (d.type === "v3c") { gotCave(d, w); return; }
   if (d.type === "tile") {
     w.busy--; mapState.inflight--;
@@ -2220,7 +2197,7 @@ function paintTile(d) {
       }
       img.data[i*4] = r; img.data[i*4+1] = g; img.data[i*4+2] = b; img.data[i*4+3] = 255;
     }
-    c2.putImageData(img, 0, 0); t.canvas = cv; t.state = 2; t.fine = d.fine || null;
+    c2.putImageData(img, 0, 0); t.canvas = cv; t.state = 2; t.fine = d.fine || null; t.h = d.h3 || null; if (t.h && !d.fine) for (let i = 0; i < 1089; i++) if (AQUA.has(d.ids[Math.min(63, Math.floor(i / 33) * 2) * 64 + Math.min(63, i % 33 * 2)])) t.h[i] = Math.min(t.h[i], 58 * 16);
 }
 /* 지형 보기 색: 물과 땅은 실제 높이로 가르고, 물은 깊을수록 어둡게, 땅은 북서쪽 빛의 음영.
  * 비탈이 약한 해안도 보이고 가파른 산도 뭉개지지 않게, 기울기에 따라 밝기가 천천히 한계에 다가감 */
@@ -2277,8 +2254,8 @@ function scaleFor(bpp) {
   if (fineScales()) { for (const s of [4, 8, 16, 32, 64, 128, 256]) if (bpp <= s) return s; return 512; }
   return bpp <= 4 ? 4 : bpp <= 16 ? 16 : bpp <= 64 ? 64 : bpp <= 256 ? 256 : 512;
 }
-function tileKey(s, tx, tz) { return `${mapState.gen}:${mapState.palette === "game" ? "g" : "k"}:${caveOn() && s <= 16 ? 'c' + mapState.caveY : 'b' + (mapState.shade && mapState.dim !== -1 ? 'h' : '')}:${s}:${tx}:${tz}`; }
-function caveOn() { return mapState.cave && mapState.dim === 0; }
+function tileKey(s, tx, tz) { return `${mapState.gen}:${mapState.palette === "game" ? "g" : "k"}:${caveOn() && s <= 16 ? 'c' + mapState.caveY : 'b' + (shadeOn() && mapState.dim !== -1 ? 'h' : '')}:${s}:${tx}:${tz}`; }
+function caveOn() { return mapState.cave && mapState.dim === 0 && !tilted(); }
 function pump() {
   // 시드 찾기 중에는 컴퓨터 힘을 검색에 몰아줌: 지도가 안 보이면 지도 계산을 멈추고, 보이면 한 번에 하나씩만
   const searching = running && workers.length, mapShown = $("bigmap").offsetParent !== null;
@@ -2291,7 +2268,7 @@ function pump() {
     if (!t || t.state !== 0) continue;
     const w = mapWorkers.reduce((a, b) => (a.busy <= b.busy ? a : b));
     t.state = 1; w.busy++; mapState.inflight++;
-    w.postMessage({ type: "tile", key: job.key, s: job.s, tx: job.tx, tz: job.tz, lo: mapState.lo, hi: mapState.hi, dim: mapState.dim, cave: job.cave, shade: mapState.shade && !job.cave });
+    w.postMessage({ type: "tile", key: job.key, s: job.s, tx: job.tx, tz: job.tz, lo: mapState.lo, hi: mapState.hi, dim: mapState.dim, cave: job.cave, shade: shadeOn() && !job.cave });
   }
   while (mapState.squeue.length && mapState.inflight + mapState.sinflight < cap) {
     const job = mapState.squeue.shift();
@@ -2333,21 +2310,20 @@ function alignCanvas(cv) {
 }
 function resizeMap() {
   const q = stagePx(); fitCanvas(big, q); big.dpr = q.dpr;
-  scheduleDraw(); if (typeof v3 !== "undefined" && v3.on) draw3D();
+  scheduleDraw(); if (typeof v3 !== "undefined" && v3.on && v3.caveOn) draw3D();
 }
 window.addEventListener("resize", () => { if (!$("viewMap").hidden) resizeMap(); });
 let drawPending = false;
 /* 지도 쪽에서 가운데가 바뀌면(이동·가까운 구조물·검색 결과 등) 3D도 그 자리로 */
-function v3caveUnit() { return v3.unit ? v3.unit : v3.caveOn ? 4 : (v3.data ? v3.data.s : 4); }
 let sync3DT = 0;
 function sync3D() {
-  if (typeof v3 === "undefined" || !v3 || !v3.on || !v3.c0) return;
-  const u = v3caveUnit(), x = v3.c0[0] + (v3.tx || 0) * u, z = v3.c0[1] + (v3.tz || 0) * u;
+  if (typeof v3 === "undefined" || !v3 || !v3.on || !v3.caveOn || !v3.c0) return;
+  const u = 4, x = v3.c0[0] + (v3.tx || 0) * u, z = v3.c0[1] + (v3.tz || 0) * u;
   if (Math.hypot(mapState.cx - x, mapState.cz - z) < 4) return;
-  clearTimeout(sync3DT); sync3DT = setTimeout(() => { if (!v3.on) return; v3.c0 = [mapState.cx, mapState.cz]; v3.tx = v3.tz = 0; if (v3.caveOn) reqCave3D(); else req3D(); }, 120);
+  clearTimeout(sync3DT); sync3DT = setTimeout(() => { if (v3.on && v3.caveOn) reqCave3D(); }, 120);
 }
 function scheduleDraw() { sync3D(); if (drawPending) return; drawPending = true; requestAnimationFrame(() => { drawPending = false; drawMap(); }); }
-function viewRect() { const W = big.width / (big.dpr || 1), H = big.height / (big.dpr || 1); const b = mapState.bpp; return { x0: mapState.cx - W / 2 * b, z0: mapState.cz - H / 2 * b, x1: mapState.cx + W / 2 * b, z1: mapState.cz + H / 2 * b, W, H }; }
+function viewRect() { if (typeof v3 !== "undefined" && v3 && tilted()) return tiltRect(); const W = big.width / (big.dpr || 1), H = big.height / (big.dpr || 1); const b = mapState.bpp; return { x0: mapState.cx - W / 2 * b, z0: mapState.cz - H / 2 * b, x1: mapState.cx + W / 2 * b, z1: mapState.cz + H / 2 * b, W, H }; }
 // 지도에서 구조물을 계산하는 구역의 크기(칸). 오래 걸리는 것은 잘게 나눠 가운데부터 나오게 하고, 멀리서도 보이는 드문 것은 크게 묶음
 const ST_BIG = { 5: 4096, 25: 4096, 8: 4096, 13: 4096, 121: 4096, 9: 8192 }, ST_SLOW = [{ 17: 256, 100: 256, 213: 256 }, { 17: 256, 20: 256, 213: 256, 22: 1024 }];
 const isSlow = st => !!ST_SLOW[ED ? 1 : 0][st], stSize = st => ST_SLOW[ED ? 1 : 0][st] || ST_BIG[st] || STILE;
@@ -2413,7 +2389,8 @@ function drawMap() {
   if (window.devicePixelRatio % 1) alignCanvas(big);
   const dpr = big.dpr || 1; bctx.setTransform(dpr, 0, 0, dpr, 0, 0); bctx.imageSmoothingEnabled = false;
   paintSome();
-  const v = viewRect(); const b = mapState.bpp; const s = scaleFor(b); const tb = 64 * s;
+  const tl = tilted(); if (tl) drawTilt(); const v = viewRect(); const b = mapState.bpp; const s = scaleFor(b); const tb = 64 * s, at = tl ? tiltAt : (x, z) => [(x - v.x0) / b, (z - v.z0) / b]; let ox, oz;
+  if (tl) { bctx.clearRect(0, 0, v.W, v.H); wantStructs(v); pump(); } else {
   bctx.fillStyle = "#0b0f0d"; bctx.fillRect(0, 0, v.W, v.H);
   const tx0 = Math.floor(v.x0 / tb), tx1 = Math.floor(v.x1 / tb), tz0 = Math.floor(v.z0 / tb), tz1 = Math.floor(v.z1 / tb);
   const want = [];
@@ -2451,7 +2428,7 @@ function drawMap() {
       for (const [, k] of cand) { if (mapState.tiles.size <= cap * 2 / 3) break; mapState.tiles.delete(k); }
     } }
   bctx.strokeStyle = "rgba(255,255,255,.18)"; bctx.lineWidth = 1;
-  const ox = (0 - v.x0) / b, oz = (0 - v.z0) / b;
+  ox = (0 - v.x0) / b; oz = (0 - v.z0) / b;
   bctx.beginPath(); bctx.moveTo(ox, 0); bctx.lineTo(ox, v.H); bctx.moveTo(0, oz); bctx.lineTo(v.W, oz); bctx.stroke();
   // 월드 파일로 불러온 범위 (점선)
   { const sc = mapState.scan && mapState.scan[mapState.dim];
@@ -2474,17 +2451,19 @@ function drawMap() {
   // 0, 0 축은 조금 더 진하게
   bctx.beginPath(); bctx.moveTo(Math.round(ox) + 0.5, 0); bctx.lineTo(Math.round(ox) + 0.5, v.H); bctx.moveTo(0, Math.round(oz) + 0.5); bctx.lineTo(v.W, Math.round(oz) + 0.5);
   bctx.strokeStyle = "rgba(255,255,255,0.5)"; bctx.lineWidth = 1; bctx.stroke();
+  }
   // structures (cached per 2048-block tile, so panning never makes them blink)
   mapState.hits = [];
   const iconPx = mapState.iconPx;
   const [sx0, sx1, sz0, sz1] = tileRange(v, STILE, 1);
   const hidden = []; const visited = visitedSet();
   if (mapState.show.has(205) && mapState.dim === 0) {
-    if (b > MAXBPP[205]) hidden.push("Chunk de slime");
+    if (b > MAXBPP[205] / (tl ? 2 : 1)) hidden.push("Chunk de slime");
     else {
       bctx.fillStyle = "rgba(80,210,70,0.42)";
       for (let cz = Math.floor(v.z0 / 16); cz <= Math.floor(v.z1 / 16); cz++) for (let cx = Math.floor(v.x0 / 16); cx <= Math.floor(v.x1 / 16); cx++)
-        if (isSlime(cx, cz)) bctx.fillRect((cx * 16 - v.x0) / b, (cz * 16 - v.z0) / b, 16 / b, 16 / b);
+        if (isSlime(cx, cz)) { if (!tl) { bctx.fillRect((cx * 16 - v.x0) / b, (cz * 16 - v.z0) / b, 16 / b, 16 / b); continue; }
+          const q = [[0, 0], [16, 0], [16, 16], [0, 16]].map(([i, j]) => tiltAt(cx * 16 + i, cz * 16 + j)); if (q.some(p => p[0] < -9e4)) continue; bctx.beginPath(); q.forEach((p, i) => i ? bctx.lineTo(...p) : bctx.moveTo(...p)); bctx.fill(); }
     }
   }
   // 아이콘 겹침 순서: 흔한 구조물을 먼저(뒤에) 그리고 드문 구조물을 나중(앞)에 그림. 생성 간격·빈도·바이옴 제한으로 매긴 대략적 순위
@@ -2495,9 +2474,8 @@ function drawMap() {
     const img = ICONS[st]; const name = SNAME[st], K = kindOf(st), kSee = K && (KS.open === String(st) || kindAnyOff(st));
     if (st >= 401 && st <= 403) continue;   // 던전 몹 칩은 201을 그릴 때 거름
     if (!SBY[st] || (SBY[st].dim !== mapState.dim && !SBY[st].anyDim)) continue;
-    const size = iconPx;
     const put = (x, y, z, flag) => {
-      const [ix, iz] = dispXZ(st, x, z), px = (ix - v.x0) / b, py = (iz - v.z0) / b;
+      const [ix, iz] = dispXZ(st, x, z); let [px, py, far] = at(ix, iz), size = iconPx; if (tl) { size = Math.round(iconPx * Math.max(.6, Math.min(1, Math.sqrt(far || 1)))) | 1; py -= size * .45; }   // 기울인 지도: 땅 위에 서 있게, 먼 것은 조금 작게
       if (px < -20 || py < -20 || px > v.W + 20 || py > v.H + 20) return;
       if (kSee) { const k = K.f(flag, x, z); if (k >= 0) { kn(st + ":" + k); if (KS.off.has(st + ":" + k)) return; } } else if (!K && st !== 201) kn(String(st));
       const vis = visited.has(`${st}:${x}:${z}`);
@@ -2521,9 +2499,10 @@ function drawMap() {
         const arr = mapState.sc.get(`204:${tx}:${tz}`); if (!arr) continue;
         for (let i = 0; i + 27 < arr.length; i += 28) {
           const pts = []; for (let k = 1; k <= 6; k++) pts.push([arr[i + k * 4], arr[i + k * 4 + 1], arr[i + k * 4 + 2]]);
-          bctx.beginPath(); pts.forEach((q, k) => { const X = (q[0] - v.x0) / b, Y = (q[2] - v.z0) / b; k ? bctx.lineTo(X, Y) : bctx.moveTo(X, Y); });
-          bctx.strokeStyle = "rgba(255,255,255,0.55)"; bctx.lineWidth = Math.max(4, 9 / b); bctx.stroke();
-          bctx.strokeStyle = "rgba(25,18,14,0.85)"; bctx.lineWidth = Math.max(2, 6 / b); bctx.stroke();
+          bctx.beginPath(); if (!tl) pts.forEach((q, k) => { const X = (q[0] - v.x0) / b, Y = (q[2] - v.z0) / b; k ? bctx.lineTo(X, Y) : bctx.moveTo(X, Y); });
+          else { let pen = false; for (let k = 0; k < 5; k++) for (let m = 0; m < 12; m++) { const e = m / 12, [X, Y] = tiltAt(pts[k][0] + (pts[k + 1][0] - pts[k][0]) * e, pts[k][2] + (pts[k + 1][2] - pts[k][2]) * e); if (X < -9e4) { pen = false; continue; } pen ? bctx.lineTo(X, Y) : bctx.moveTo(X, Y); pen = true; } }   // 땅을 따라 굽게
+          bctx.strokeStyle = "rgba(255,255,255,0.55)"; bctx.lineWidth = Math.min(tl ? 7 : 99, Math.max(4, 9 / b)); bctx.stroke();
+          bctx.strokeStyle = "rgba(25,18,14,0.85)"; bctx.lineWidth = Math.min(tl ? 4 : 99, Math.max(2, 6 / b)); bctx.stroke();
           const n0 = mapState.hits.length;
           put(arr[i], arr[i + 1], arr[i + 2], arr[i + 3]);
           if (mapState.hits.length > n0) mapState.hits[mapState.hits.length - 1].path = pts;
@@ -2536,7 +2515,7 @@ function drawMap() {
       for (let tz = Math.floor(v.z0 / 256) - 1; tz <= Math.floor(v.z1 / 256) + 1; tz++) for (let tx = Math.floor(v.x0 / 256) - 1; tx <= Math.floor(v.x1 / 256) + 1; tx++) {
         const a = mapState.sc.get(`f:${tx}:${tz}`); if (!a) continue;
         for (let i = 0; i < a.length; i += 4) { const kind = a[i + 3] & 15; if (kind !== st - 200) continue;
-          if (st === 201) { const m = [401, 402, 402, 403][(a[i + 3] >> 4) & 3], X = (a[i] - v.x0) / b, Y = (a[i + 2] - v.z0) / b; if (X > -20 && Y > -20 && X < v.W + 20 && Y < v.H + 20) kn(String(m)); if (!mapState.show.has(m)) continue; }   // 몹 종류 칩이 꺼져 있으면 건너뜀
+          if (st === 201) { const m = [401, 402, 402, 403][(a[i + 3] >> 4) & 3], [X, Y] = at(a[i], a[i + 2]); if (X > -20 && Y > -20 && X < v.W + 20 && Y < v.H + 20) kn(String(m)); if (!mapState.show.has(m)) continue; }   // 몹 종류 칩이 꺼져 있으면 건너뜀
           put(a[i], a[i + 1], a[i + 2], a[i + 3]); }
       }
       continue;
@@ -2563,15 +2542,15 @@ function drawMap() {
   setTxt($("caveHint"), caveOn() && s > 16 ? "Aproxime mais para ver o corte de cavernas (até 1:16)." : "");
   // spawn
   if (mapState.dim === 0 && mapState.show.has(206)) {
-    const spx = (mapState.spawn[0] - v.x0) / b, spy = (mapState.spawn[1] - v.z0) / b, S = iconS(iconPx);
+    const S = iconS(iconPx); let [spx, spy] = at(mapState.spawn[0], mapState.spawn[1]); if (tl) spy -= S * .45;
     bctx.drawImage(ICONS.spawn, Math.round(spx - S / 2), Math.round(spy - S / 2), S, S);
     mapState.hits.push({ px: spx, py: spy, r: S / 2, label: `Spawn (${mapState.spawn[0]}, ${mapState.spawn[1]})`, st: 206, x: mapState.spawn[0], z: mapState.spawn[1], img: ICONS.spawn });
   }
   if (mapState.dim === 1 && mapState.endc) drawEndCenter(v, b, iconPx);
-  drawBm(v, b);
-  drawLink(v, b);
+  drawBm(v, b, at);
+  drawLink(v, b, at);
   drawSelRing();
-  { // 좌표 눈금 (구조물 아이콘보다 위에 그려서 가려지지 않게): 512의 배수 (멀리서는 1024, 2048 … 로 성기게). 위쪽에 X, 왼쪽에 Z
+  if (!tl) { // 좌표 눈금 (구조물 아이콘보다 위에 그려서 가려지지 않게): 512의 배수 (멀리서는 1024, 2048 … 로 성기게). 위쪽에 X, 왼쪽에 Z
     let st = 512; while (st / b < 70) st *= 2;
     bctx.save(); bctx.font = "11px ui-monospace, Menlo, monospace"; bctx.textBaseline = "middle";
     const lab = (t, x, y, al) => { bctx.textAlign = al; const w = bctx.measureText(t).width; const lx = al === "center" ? x - w / 2 : x;
@@ -2591,14 +2570,15 @@ function drawMap() {
     if (h && !(popHit && h.st === popHit.st && h.x === popHit.x && h.z === popHit.z)) drawBigIcon(h, "#ffffff");
   }
   if (mapState.pin && mapState.pin.d === mapState.dim) {   // 누른 지점 / 이동한 지점 표시
-    const px = ((mapState.pin.fx ?? mapState.pin.x + 0.5) - v.x0) / b, py = ((mapState.pin.fz ?? mapState.pin.z + 0.5) - v.z0) / b;   // 누른 점 그대로 (좌표로 이동했을 때는 칸 가운데)
+    const [px, py] = at(mapState.pin.fx ?? mapState.pin.x + 0.5, mapState.pin.fz ?? mapState.pin.z + 0.5);   // 누른 점 그대로 (좌표로 이동했을 때는 칸 가운데)
     drawTack(bctx, px, py, mapState.pin.t, 1.2, true);
   }
+  if (PH.label) PH.label(); if (tl) return;
   const nice = [16, 32, 64, 128, 256, 512, 1000, 2000, 5000, 10000, 20000, 50000]; let len = nice[0];
   for (const n of nice) if (n / b <= 140) len = n;
   bctx.fillStyle = "rgba(12,16,14,.78)"; bctx.fillRect(v.W - len / b - 22, v.H - 30 - PH.bot, len / b + 12, 20);
   bctx.fillStyle = "#e8eee9"; bctx.fillRect(v.W - len / b - 16, v.H - 16 - PH.bot, len / b, 3);
-  bctx.font = "11px " + (BODY_FONT = BODY_FONT || getComputedStyle(document.body).fontFamily); bctx.textAlign = "right"; bctx.fillText(`${fmt(len)} blocos`, v.W - 16, v.H - 21 - PH.bot); if (PH.label) PH.label();
+  bctx.font = "11px " + (BODY_FONT = BODY_FONT || getComputedStyle(document.body).fontFamily); bctx.textAlign = "right"; bctx.fillText(`${fmt(len)} blocos`, v.W - 16, v.H - 21 - PH.bot);
 }
 function drawFallback(wx, wz, tb, v, b, s) {
   for (const cs of [4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048]) {
@@ -2612,7 +2592,7 @@ function drawFallback(wx, wz, tb, v, b, s) {
 }
 const DIM_NAME = { 0: "Superfície", "-1": "Nether", 1: "O End" };
 function resetDimCaches() {
-  mapState.gen++; mapState.req++; if (v3.on) setTimeout(() => v3.caveOn ? reqCave3D() : req3D(), 50);
+  mapState.gen++; mapState.req++; for (const t of tiltLive) tiltFree(t); if (v3.on && v3.caveOn) setTimeout(reqCave3D, 50); v3.jump = true;
   mapState.tiles.clear(); mapState.queue = []; mapState.sc.clear(); mapState.squeue = []; mapState.globals = {};
   mapState.nearRows = []; mapState.near2done = false;
 }
@@ -3013,7 +2993,8 @@ function applyDimView() {
   const b3 = $("viewSeg").querySelector('[data-v="3d"]'), bs = $("viewSeg").querySelector('[data-v="shade"]');
   b3.hidden = d !== 0 || !tok; bs.hidden = d === 0 ? !tok : false;
   const vm = d === 1 ? endView : d === -1 ? "flat" : (tok ? viewMode : "flat");
-  for (const b of $("viewSeg").children) b.setAttribute("aria-pressed", String(b.dataset.v === vm));
+  if (v3 && v3.on && (d !== 0 || !tok)) set3D(false);   // 3D가 안 되는 차원이나 옛 버전으로 바꾸면 끔
+  for (const b of $("viewSeg").children) b.setAttribute("aria-pressed", String(b.dataset.v === (v3 && v3.on ? "3d" : vm)));
   const sh = vm === "shade"; if (sh !== mapState.shade) { mapState.shade = sh; dropQueue(); }
   palIcons(); document.querySelector(".mtool").dataset.dim = d; document.body.dataset.dim = d;   // 차원 색 (테이프·구조물 칩·드래그 바)
   if (typeof fitToolbar === "function") fitToolbar();
@@ -3035,7 +3016,7 @@ function setViewMode(vm) {
   if (vm === "3d" && mapState.dim !== 0) return;
   if (mapState.dim === 1) { endView = vm; try { localStorage.setItem("endView2", vm); } catch (e) {} applyDimView(); scheduleDraw(); return; }
   for (const b of $("viewSeg").children) b.setAttribute("aria-pressed", String(b.dataset.v === vm));
-  if (vm === "3d") { set3D(true); return; }
+  if (vm === "3d") { if (!v3.on) set3D(true); return; }
   viewMode = vm; try { localStorage.setItem("viewMode2", vm); } catch (e) {}
   const sh = vm === "shade"; if (sh !== mapState.shade) { mapState.shade = sh; dropQueue(); }
   if (v3.on) set3D(false); else scheduleDraw();
@@ -3051,9 +3032,7 @@ $("mapSeed").addEventListener("keydown", (e) => { if (e.key === "Enter") autoOpe
 const clampB = x => Math.max(0.25, Math.min(512, x));
 const clampXZ = v => Math.max(-3e7, Math.min(3e7, v));   // 월드 끝(±3천만)까지만. 너무 큰 좌표는 지도 그리기가 끝나지 않음
 function zoomAt(f, px, py) {   // 정보 창은 확대·축소해도 그대로 둠
-  const v = viewRect(); const wx = v.x0 + px * mapState.bpp, wz = v.z0 + py * mapState.bpp;
-  const nb = clampB(mapState.bpp * f);
-  mapState.cx = wx - (px - v.W / 2) * nb; mapState.cz = wz - (py - v.H / 2) * nb; mapState.bpp = nb;
+  tiltAim(); const w = grab(px, py), v0 = tilted() ? tiltCam().vex : 1; mapState.bpp = clampB(mapState.bpp * f); if (tilted()) tcam.ty *= tiltCam().vex / v0; holdAt(w, px, py);
   scheduleDraw();
 }
 big.addEventListener("wheel", (e) => { e.preventDefault(); const r = big.getBoundingClientRect(); zoomAt(e.deltaY > 0 ? 1.25 : 0.8, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
@@ -3062,16 +3041,15 @@ mapState.palette = "chunk"; try { if (localStorage.getItem("palette") === "game"
 function setPalette(pl) {
   mapState.palette = pl; try { localStorage.setItem("palette", pl); } catch (e) {}
   for (const b of $("palSeg").children) b.setAttribute("aria-pressed", String(b.dataset.pal === pl));
-  dropQueue(); scheduleDraw(); if (v3.on && v3.data) build3D(v3.data);
+  dropQueue(); scheduleDraw();
 }
 for (const b of $("palSeg").children) b.setAttribute("aria-pressed", String(b.dataset.pal === mapState.palette));
 $("palSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setPalette(b.dataset.pal); });
-// ---------- 3D 보기 (WebGL, 지금 보던 곳 가운데를 중심으로 지형을 입체로)
-var v3 = { on: false, req: 0, caveOn: false, dry: false, reqT: [0, 0], gl: null, yaw: 0, pitch: 0.85, dist: 1.25, data: null, n: 0, tx: 0, tz: 0 };
+// ---------- 3D 보기 (WebGL). 땅 위는 기울인 지도(drawTilt), 땅속은 3D 동굴(draw3D)
+var v3 = { on: false, caveOn: false, dry: false, gl: null, yaw: 0, pitch: 0.85, dist: 1.25, tx: 0, tz: 0 };   // yaw, pitch: 돌린 각도, 내려다보는 각도 (동굴도 같이 씀). tx, tz, dist: 동굴
 function hex3(h) { return [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255]; }
 function initGL() {
-  const gl = $("gl3d").getContext("webgl", { antialias: true }); if (!gl) return null;
-  v3.u32 = !!gl.getExtension("OES_element_index_uint");   // 점이 65,536개를 넘는 넓은 3D용
+  const gl = $("gl3d").getContext("webgl", { antialias: true }); if (!gl) return null; gl.canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); set3D(false); v3.gl = v3.cg = tiltG = null; tiltLive.clear(); for (const t of mapState.tiles.values()) t.gl = null; });
   const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; };
   const pr = gl.createProgram();
   gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec3 p;attribute vec3 c;attribute vec3 n;uniform mat4 M;varying vec3 vc;varying float vl;void main(){gl_Position=M*vec4(p,1.0);vec3 L=normalize(vec3(-0.6,1.0,-0.5));vl=0.42+0.58*max(dot(normalize(n),L),0.0);vc=c;}"));
@@ -3079,39 +3057,119 @@ function initGL() {
   gl.linkProgram(pr); gl.useProgram(pr); v3.pr = pr;
   v3.loc = { p: gl.getAttribLocation(pr, "p"), c: gl.getAttribLocation(pr, "c"), n: gl.getAttribLocation(pr, "n"), M: gl.getUniformLocation(pr, "M"), A: gl.getUniformLocation(pr, "A") };
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-  v3.bp = gl.createBuffer(); v3.bc = gl.createBuffer(); v3.bn = gl.createBuffer(); v3.bi = gl.createBuffer();
   gl.enable(gl.DEPTH_TEST); return gl;
 }
 const RELIEF_MAX = 16;   // 이 축척까지 정밀 땅 높이 (일꾼 쪽과 같은 값)
 const VEX = 1.4; // 높이 과장
-// 새로 계산한 땅으로 바꿀 때: 계산하는 동안 더 끌어 옮긴 만큼은 남겨서 화면이 되돌아가지 않게
-function v3Moved(unit) { const u = v3.unit || unit; v3.tx = (v3.tx - v3.reqT[0]) * u / unit; v3.tz = (v3.tz - v3.reqT[1]) * u / unit; v3.reqT = [0, 0]; v3.unit = unit; v3.c0 = v3.pendC; }
-function build3D(d) {
-  if (d !== v3.data) { v3.data = d; v3Moved(d.s); }   // 색이나 물만 바꿀 때는 보던 자리 그대로
-  const dry = v3.dry, N = d.n, M = N + 1, s = d.s, sea = s <= RELIEF_MAX && mainEx && mainEx.relief_area ? 62 : 62.5;
-  const P = new Float32Array(M * M * 3), C = new Float32Array(M * M * 3), Nn = new Float32Array(M * M * 3);
-  const Y = (h) => ((dry ? h : Math.max(h, sea)) - 64) / s * VEX;
-  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
-    const k = j * M + i, h = d.hs[k];
-    P[k * 3] = i - N / 2; P[k * 3 + 1] = Y(h); P[k * 3 + 2] = j - N / 2;
-    let col = hex3(tileColor(d.ids[k])); if (sea === 62 && h >= 62 && AQUA.has(d.ids[k])) col = [col[0] * .28 + .553, col[1] * .28 + .525, col[2] * .28 + .4];
-    if (h < sea && dry) { const f = Math.min(1, (sea - h) / 40); col = [.82 - .5 * f, .76 - .38 * f, .55 - .1 * f]; }   // 물을 뺀 바닥: 얕으면 모래색, 깊을수록 푸른 회색
-    else if (h < sea) { const w = hex3(GAME_COLORS[d.ids[k]] && [0,24,44,47,45,48,46,49,10,50,7,11].includes(d.ids[k]) ? GAME_COLORS[d.ids[k]] : "3f76e4"); const f = Math.max(0.55, 1 - (sea - h) / 60); col = [w[0] * f, w[1] * f, w[2] * f]; }
-    C[k * 3] = col[0]; C[k * 3 + 1] = col[1]; C[k * 3 + 2] = col[2];
-    const hx = Y(d.hs[j * M + Math.min(N, i + 1)]) - Y(d.hs[j * M + Math.max(0, i - 1)]), hz = Y(d.hs[Math.min(N, j + 1) * M + i]) - Y(d.hs[Math.max(0, j - 1) * M + i]);
-    Nn[k * 3] = -hx / 2; Nn[k * 3 + 1] = 1; Nn[k * 3 + 2] = -hz / 2;
-  }
-  const I = M * M > 65535 ? new Uint32Array(N * N * 6) : new Uint16Array(N * N * 6); let t = 0; v3.itype = I instanceof Uint32Array;
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * M + i, b = a + 1, c = a + M, e = c + 1; I.set([a, c, b, b, c, e], t); t += 6; }
-  const gl = v3.gl;
-  for (const [buf, arr] of [[v3.bp, P], [v3.bc, C], [v3.bn, Nn]]) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); }
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, v3.bi); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I, gl.STATIC_DRAW); v3.count = t; v3.n = N;
-  $("v3dNote").textContent = `Centro X ${d.x0 + N * s / 2}\u00a0 Z ${d.z0 + N * s / 2} · ${N * s} blocos · arrastar: mover · arrastar com direito (Ctrl): girar e inclinar · dois dedos: ampliar, girar, inclinar`;
-  draw3D();
+// ---------- 기울인 지도: 지도와 같은 조각(색과 음영)을 땅 높이대로 세움. 가까운 곳은 자세한 조각, 먼 곳은 거친 조각
+const TF = Math.tan(.3), TQ = 32;   // 화면 각도의 절반, 조각 한 변의 칸 수
+const tilted = () => v3.on && !v3.caveOn && !!v3.gl, shadeOn = () => mapState.shade || tilted();
+const tcam = { ty: 0 };
+function tiltCam() {   // 가운데에서는 지도와 같은 축척(1픽셀 = bpp칸)
+  const C = tcam, W = big.width / (big.dpr || 1), H = big.height / (big.dpr || 1), b = mapState.bpp, p = v3.pitch, y = v3.yaw, sp = Math.sin(p), cp = Math.cos(p), sy = Math.sin(y), cy = Math.cos(y);
+  C.W = W; C.H = H; C.F = H / 2 / TF; C.D = C.F * b; C.r = [cy, 0, -sy]; C.f = [-cp * sy, -sp, -cp * cy]; C.u = [-sp * sy, cp, -sp * cy];
+  C.vex = VEX * Math.max(1, Math.min(5, Math.pow(b / 4, .6))); C.A = Math.max(C.D * .6, C.D + C.ty / sp); C.far = C.A * 3.4; return C;   // 멀리서 볼수록 높이를 더 과장해서 산이 보이게
+}
+function tiltH(x, z) {   // 그 자리의 땅 높이(물이면 물 표면). 아직 안 온 곳은 물 높이
+  for (const s of TLV) { if (s < mapState.bpp * .5) continue; const i = Math.floor(x / s), j = Math.floor(z / s), t = mapState.tiles.get(tileKey(s, i >> 6, j >> 6)); if (!t || !t.h) continue;
+    const u = (x / s - (i >> 6) * 64) / 2, w = (z / s - (j >> 6) * 64) / 2, a = Math.min(31, Math.floor(u)), c = Math.min(31, Math.floor(w)), fu = u - a, fw = w - c, h = t.h, k = c * 33 + a, sea = v3.dry && t.fine ? -999 : 62, q = n => Math.max(sea, h[n] / 16);
+    return (q(k) * (1 - fu) + q(k + 1) * fu) * (1 - fw) + (q(k + 33) * (1 - fu) + q(k + 34) * fu) * fw; }
+  return 62;
+}
+function tiltAt(x, z, h) {   // 월드 → 화면. 뒤쪽이거나 너무 멀면 화면 밖 값
+  const C = tcam, X = x - mapState.cx, Z = z - mapState.cz, Y = ((h === undefined ? tiltH(x, z) : h) - 62) * C.vex - C.ty, w = C.D + X * C.f[0] + Y * C.f[1] + Z * C.f[2];
+  if (w < C.A * .03 || w > C.far) return [-1e5, -1e5]; const k = C.F / w; return [C.W / 2 + (X * C.r[0] + Z * C.r[2]) * k, C.H / 2 - (X * C.u[0] + Y * C.u[1] + Z * C.u[2]) * k, C.A / w];
+}
+function tiltTo(px, py, flat) {   // 화면 → 월드. flat = 그 높이(true면 가운데 높이)의 평평한 땅으로 봄(끌기용), 아니면 실제 땅에 닿는 곳
+  const C = tcam, a = (px - C.W / 2) / C.F, c = (C.H / 2 - py) / C.F, dx = C.f[0] + C.r[0] * a + C.u[0] * c, dz = C.f[2] + C.r[2] * a + C.u[2] * c, dy = Math.min(-.06, C.f[1] + C.u[1] * c), ex = -C.f[0] * C.D, ey = -C.f[1] * C.D, ez = -C.f[2] * C.D;
+  const hit = Y => { const t = Math.min(C.far * 1.2, (ey - Y) / -dy); return [mapState.cx + ex + dx * t, mapState.cz + ez + dz * t]; };
+  if (flat !== undefined && flat !== false) return hit(flat === true ? 0 : Math.min(ey * .6, (flat - 62) * C.vex - C.ty));
+  // 카메라에서 나아가며 땅 밑으로 들어가는 첫 자리를 찾음 (산에 가린 뒤쪽을 잡지 않게)
+  const L = Math.min(C.far, (ey + 62 * C.vex + C.ty) / -dy); let t0 = 0, t1 = L; const under = t => ey + dy * t < (tiltH(mapState.cx + ex + dx * t, mapState.cz + ez + dz * t) - 62) * C.vex - C.ty;
+  for (let i = 1; i <= 64; i++) { const t = L * i / 64; if (under(t)) { t1 = t; break; } t0 = t; }
+  for (let i = 0; i < 8; i++) { const m = (t0 + t1) / 2; if (under(m)) t1 = m; else t0 = m; }
+  return [mapState.cx + ex + dx * t1, mapState.cz + ez + dz * t1];
+}
+function tiltRect() {   // 화면에 보이는 땅을 담는 네모 (구조물을 찾을 범위). 지평선 쪽은 적당한 거리에서 자름
+  const C = tiltCam(), R = Math.max(C.W, C.H) * C.A / C.F * .85; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const [px, py] of [[0, 0], [C.W, 0], [0, C.H], [C.W, C.H], [C.W / 2, 0]]) { let [x, z] = tiltTo(px, py, true); const d = Math.hypot(x - mapState.cx, z - mapState.cz), k = d > R ? R / d : 1; x = mapState.cx + (x - mapState.cx) * k; z = mapState.cz + (z - mapState.cz) * k; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  return { x0, z0, x1, z1, W: C.W, H: C.H };
+}
+// 화면과 월드를 오가는 길. 평평한 지도와 기울인 지도가 같이 씀
+const toScr = (x, z) => { if (tilted()) { tiltCam(); return tiltAt(x, z); } const v = viewRect(); return [(x - v.x0) / mapState.bpp, (z - v.z0) / mapState.bpp]; };
+const toWorld = (px, py, flat) => { if (tilted()) { tiltCam(); return tiltTo(px, py, flat); } const v = viewRect(); return [v.x0 + px * mapState.bpp, v.z0 + py * mapState.bpp]; };
+function holdAt(w, px, py) { const n = toWorld(px, py, w[2] === undefined ? true : w[2]); mapState.cx += w[0] - n[0]; mapState.cz += w[1] - n[1]; }   // 잡은 땅 w가 화면의 (px, py)에 오게 지도를 옮김
+function grab(px, py) { if (!tilted()) return toWorld(px, py); const w = toWorld(px, py); return [...w, tiltH(w[0], w[1])]; }   // 화면의 그 자리에 있는 땅을 높이까지 기억. holdAt과 짝
+function tiltAim() {   // 보이는 모습은 그대로 두고, 중심만 화면 가운데에 실제로 보이는 땅으로 바꿈 (확대와 돌리기가 그 땅을 기준으로 되게)
+  if (!tilted() || v3.jump || mapState.bpp > 4) return; const C = tiltCam(), w = tiltTo(C.W / 2, C.H / 2), Y = (tiltH(w[0], w[1]) - 62) * C.vex, D = (C.ty - C.f[1] * C.D - Y) / -C.f[1], b = D / C.F;
+  if (!(b >= .25 && b <= 4)) return; mapState.cx += C.f[0] * (D - C.D); mapState.cz += C.f[2] * (D - C.D); mapState.bpp = b; C.ty = Y; tiltCam();
+}
+const TLV = [1, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048];
+let tiltG = null, tiltFrame = 0; const tiltLive = new Set();
+function tiltGL() {   // 모든 조각이 같이 쓰는 그물: 33×33 점 + 둘레의 치마(자세한 조각과 거친 조각 사이의 틈을 가림)
+  const gl = v3.gl, sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; }, pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec3 g;attribute float h;uniform mat4 M;uniform vec4 T;uniform vec3 Y;varying vec2 uv;varying float w;void main(){uv=g.xy/32.0;vec4 q=M*vec4(T.x+uv.x*T.z,(max(h/16.0,Y.x)-62.0)*Y.y-Y.z-g.z*T.w,T.y+uv.y*T.z,1.0);w=q.w;gl_Position=q;}"));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, "precision mediump float;uniform sampler2D S;uniform vec2 R;varying vec2 uv;varying float w;void main(){gl_FragColor=vec4(mix(texture2D(S,uv).rgb,vec3(.7,.81,.92),smoothstep(R.x,R.y,w)),1.0);}"));
+  gl.linkProgram(pr); const g = [], I = []; for (let j = 0; j <= TQ; j++) for (let i = 0; i <= TQ; i++) g.push(i, j, 0);
+  for (let j = 0; j < TQ; j++) for (let i = 0; i < TQ; i++) { const a = j * 33 + i; I.push(a, a + 33, a + 1, a + 1, a + 33, a + 34); }
+  const ring = []; for (let i = 0; i < TQ; i++) ring.push(i); for (let j = 0; j < TQ; j++) ring.push(j * 33 + TQ); for (let i = TQ; i > 0; i--) ring.push(TQ * 33 + i); for (let j = TQ; j > 0; j--) ring.push(j * 33);
+  const n0 = 33 * 33; ring.forEach((a, k) => { g.push(a % 33, Math.floor(a / 33), 1); const e = (k + 1) % ring.length, b = ring[e]; I.push(a, n0 + k, b, b, n0 + k, n0 + e); });
+  const buf = (t, a) => { const b = gl.createBuffer(); gl.bindBuffer(t, b); gl.bufferData(t, a, gl.STATIC_DRAW); return b; }, L = n => gl.getUniformLocation(pr, n);
+  return (tiltG = { pr, ring, g: buf(gl.ARRAY_BUFFER, new Float32Array(g)), i: buf(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(I)), n: I.length, ag: gl.getAttribLocation(pr, "g"), ah: gl.getAttribLocation(pr, "h"), M: L("M"), T: L("T"), Y: L("Y"), R: L("R"), an: gl.getExtension("EXT_texture_filter_anisotropic") });
+}
+function tiltFree(t) { const gl = v3.gl; if (t.gl && gl) { gl.deleteBuffer(t.gl.h); gl.deleteTexture(t.gl.t); } t.gl = null; tiltLive.delete(t); }
+function dryCanvas(t) {   // 물을 뺀 그림: 얕으면 모래색, 깊을수록 푸른 회색. 비탈은 지형 보기와 같은 빛
+  const cv = document.createElement("canvas"); cv.width = cv.height = 64; const c = cv.getContext("2d"); c.drawImage(t.canvas, 0, 0); const im = c.getImageData(0, 0, 64, 64), d = im.data, F = t.fine;
+  for (let i = 0; i < 4096; i++) { if (!F.wet[i]) continue; const f = Math.min(1, (62 - F.h[i]) / 40), S = F.sl[i], k = 1 + S / Math.sqrt(S * S + .09) * (S < 0 ? .4 : .22); d[i * 4] = Math.min(255, (209 - 128 * f) * k); d[i * 4 + 1] = Math.min(255, (194 - 97 * f) * k); d[i * 4 + 2] = Math.min(255, (140 - 26 * f) * k); }
+  c.putImageData(im, 0, 0); return cv;
+}
+function tiltUp(t) {   // 조각을 그래픽카드로
+  const gl = v3.gl, G = tiltG, dry = v3.dry && !!t.fine, n0 = 33 * 33, h = new Float32Array(n0 + G.ring.length); h.set(t.h); G.ring.forEach((a, k) => { h[n0 + k] = t.h[a]; }); tiltFree(t);
+  const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, h, gl.STATIC_DRAW);
+  const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, dry ? dryCanvas(t) : t.canvas); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  if (G.an) gl.texParameterf(gl.TEXTURE_2D, G.an.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+  t.gl = { h: b, t: x, dry: v3.dry }; tiltLive.add(t);
+}
+function drawTilt() {
+  const gl = v3.gl, cv = $("gl3d"), q = stagePx(), M = mapState, b = M.bpp; fitCanvas(cv, q); v3Btns(); const G = tiltG || tiltGL(), C = tiltCam(), fr = ++tiltFrame;
+  // 카메라 높이: 옮기는 동안에는 그대로. 처음 열거나 다른 곳으로 건너뛰었을 때만 가운데 땅에 맞추고, 산에 부딪힐 것 같으면 부드럽게 올라감(내려오지는 않음)
+  { const at = (x, z) => (tiltH(x, z) - 62) * C.vex;
+    if (v3.jump) { const t = M.tiles.get(tileKey(scaleFor(b), Math.floor(M.cx / scaleFor(b) / 64), Math.floor(M.cz / scaleFor(b) / 64))), to = at(M.cx, M.cz), d = to - C.ty, far = Math.abs(d) > C.D * .004; C.ty = far && tiltFrame - (v3.jumpF || 0) < 3 ? C.ty + d * .2 : to; if (!far && t && t.h) v3.jump = false; v3.jumpF = tiltFrame; if (far) scheduleDraw(); }
+    else if (link.on && !pointers.size && b <= 4) { const d = at(M.cx, M.cz) - C.ty; if (Math.abs(d) > C.D * .01) { C.ty += d * .05; scheduleDraw(); } }
+    const ex = M.cx - C.f[0] * C.D, ez = M.cz - C.f[2] * C.D, r = C.A * .1 + 16, ey = C.ty - C.f[1] * C.D; let top = at(ex, ez), need = top; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) need = Math.max(need, at(ex + i * r, ez + j * r));
+    const up = Math.max(top + 6 - ey, (need + C.A * .04 + 10 - ey) * .1); if (up > .05) { C.ty += up; tiltCam(); if (gesture && gesture.at) gesture.w = grab(...gesture.at); scheduleDraw(); } }
+  const E = [-C.f[0] * C.D, C.ty - C.f[1] * C.D, -C.f[2] * C.D], LV = fineScales() ? TLV : TLV.filter(s => s !== 8 && s !== 32 && s !== 128), want = [], list = [];
+  let up = pointers.size ? 10 : 30;
+  const see = (x, z, S) => {   // 조각이 화면에 걸치는지: 네 귀퉁이를 낮은 땅과 높은 산으로 두 번
+    let l = 0, r = 0, t = 0, o = 0, n = 0, f = 0; for (let k = 0; k < 8; k++) { const X = x + (k & 1) * S, Z = z + (k >> 1 & 1) * S, Y = (k & 4 ? 190 : v3.dry ? -60 : 0) * C.vex - C.ty, w = C.D + X * C.f[0] + Y * C.f[1] + Z * C.f[2], ex = X * C.r[0] + Z * C.r[2], ey = X * C.u[0] + Y * C.u[1] + Z * C.u[2], kx = C.W / 2 / C.F * w, ky = TF * w;
+      if (ex < -kx) l++; if (ex > kx) r++; if (ey > ky) t++; if (ey < -ky) o++; if (w < 0) n++; if (w > C.far) f++; }
+    return l < 8 && r < 8 && t < 8 && o < 8 && n < 8 && f < 8; };
+  const good = t => { t.use = fr; if (t.state !== 2 || !t.h) return false; if (!t.gl || (t.gl.dry !== v3.dry && t.fine)) { if (up <= 0) { scheduleDraw(); return !!t.gl; } up--; tiltUp(t); } return true; };
+  const node = (k, tx, tz) => {   // 그릴 수 있으면 그릴 조각들을 돌려줌. 자세한 조각이 다 오기 전에는 거친 조각으로
+    const s = LV[k], S = 64 * s, x = tx * S - M.cx, z = tz * S - M.cz; if (!see(x, z, S)) return [];
+    const key = tileKey(s, tx, tz); let t = M.tiles.get(key); if (!t) M.tiles.set(key, t = { state: 0, s });
+    const dx = Math.max(x - E[0], 0, E[0] - x - S), dz = Math.max(z - E[2], 0, E[2] - z - S), d = Math.hypot(dx, dz, E[1] * .9);
+    if (t.state === 0) want.push({ key, s, tx, tz, d: -k * 1e9 + Math.hypot(x + S / 2, z + S / 2) });
+    const me = good(t); if (!k || LV[k - 1] * C.F < d * .999) return me ? [[t, x, z, S]] : null;
+    const m = s / LV[k - 1], out = []; let ok = true; for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const c = node(k - 1, tx * m + i, tz * m + j); if (c) out.push(...c); else ok = false; }
+    return ok || !me ? (ok || out.length ? out : null) : [[t, x, z, S]]; };
+  let k0 = LV.findIndex(s => s * 64 > C.A * .8); if (k0 < 0) k0 = LV.length - 1; const S0 = LV[k0] * 64, R = C.far;
+  for (let tz = Math.floor((M.cz - R) / S0); tz <= Math.floor((M.cz + R) / S0); tz++) for (let tx = Math.floor((M.cx - R) / S0); tx <= Math.floor((M.cx + R) / S0); tx++) { const c = node(k0, tx, tz); if (c) list.push(...c); }
+  { const keep = new Set(want.map(j => j.key)); for (const j of M.queue) if (!keep.has(j.key)) { const t = M.tiles.get(j.key); if (t && t.state === 0) M.tiles.delete(j.key); } want.sort((a, c) => a.d - c.d); M.queue = want; }
+  gl.viewport(0, 0, q.W, q.H); gl.clearColor(.7, .81, .92, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.useProgram(G.pr); for (const l of [v3.loc.p, v3.loc.c, v3.loc.n]) gl.disableVertexAttribArray(l);
+  const nr = C.A * .02, fa = C.far * 1.3, A = C.F / (C.W / 2), B = 1 / TF, z1 = (fa + nr) / (fa - nr), z2 = -2 * fa * nr / (fa - nr), P = (v, o) => [A * v[0], B * v[1], z1 * v[2] + o, v[2]], c0 = P([C.r[0], C.u[0], C.f[0]], 0), c1 = P([0, C.u[1], C.f[1]], 0), c2 = P([C.r[2], C.u[2], C.f[2]], 0);
+  gl.uniformMatrix4fv(G.M, false, new Float32Array([...c0, ...c1, ...c2, 0, 0, z1 * C.D + z2, C.D])); gl.uniform2f(G.R, C.far * .55, C.far * .97); gl.activeTexture(gl.TEXTURE0);
+  gl.enableVertexAttribArray(G.ag); gl.enableVertexAttribArray(G.ah); gl.bindBuffer(gl.ARRAY_BUFFER, G.g); gl.vertexAttribPointer(G.ag, 3, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, G.i);
+  for (const [t, x, z, S] of list) { gl.uniform4f(G.T, x, z, S, S * .03 + 6 * C.vex); gl.uniform3f(G.Y, v3.dry && t.fine ? -999 : 62, C.vex, C.ty); gl.bindTexture(gl.TEXTURE_2D, t.gl.t); gl.bindBuffer(gl.ARRAY_BUFFER, t.gl.h); gl.vertexAttribPointer(G.ah, 1, gl.FLOAT, false, 0, 0); gl.drawElements(gl.TRIANGLES, G.n, gl.UNSIGNED_SHORT, 0); }
+  gl.disableVertexAttribArray(G.ag); gl.disableVertexAttribArray(G.ah);
+  if (tiltLive.size > 900) for (const t of [...tiltLive].sort((a, c) => a.use - c.use).slice(0, tiltLive.size - 700)) if (t.use < fr) tiltFree(t);
+  if (M.tiles.size > 3500) { const o = [...M.tiles].filter(([, t]) => t.state === 2 && (t.use || 0) < fr).sort((a, c) => (a[1].use || 0) - (c[1].use || 0)); for (const [k, t] of o.slice(0, M.tiles.size - 2500)) { tiltFree(t); M.tiles.delete(k); } }
+  v3.list = list.length;
 }
 function mat4mul(a, b) { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let v = 0; for (let k = 0; k < 4; k++) v += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = v; } return o; }
 function camMatrix(W, H) {
-  const N = (v3.caveOn ? 64 : v3.n) || 200, r = N * v3.dist, cy = Math.cos(v3.yaw), sy = Math.sin(v3.yaw), cp = Math.cos(v3.pitch), sp = Math.sin(v3.pitch);
+  const r = 64 * v3.dist, cy = Math.cos(v3.yaw), sy = Math.sin(v3.yaw), cp = Math.cos(v3.pitch), sp = Math.sin(v3.pitch);
   const T = [v3.tx || 0, 0, v3.tz || 0];
   const eye = [T[0] + r * cp * sy, r * sp, T[2] + r * cp * cy];
   const f = [-(eye[0] - T[0]) / r, -eye[1] / r, -(eye[2] - T[2]) / r]; const up = [0, 1, 0];
@@ -3122,55 +3180,22 @@ function camMatrix(W, H) {
   const Pm = new Float32Array([tf / asp, 0, 0, 0, 0, tf, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0]);
   return mat4mul(Pm, V);
 }
-function draw3D() {
-  if (!v3.on || !v3.gl) return;
+function draw3D() {   // 3D 동굴. 빈 곳만 덩어리로, 그 위에 지표를 반투명하게
+  if (!v3.on || !v3.gl || !v3.caveOn) return;
   v3Btns();
-  const gl = v3.gl, cv = $("gl3d"), q = stagePx(), dpr = q.dpr, W = q.W, H = q.H;
-  fitCanvas(cv, q); fitCanvas($("ov3d"), q);
+  const gl = v3.gl, cv = $("gl3d"), q = stagePx(), W = q.W, H = q.H;
+  fitCanvas(cv, q);
   gl.viewport(0, 0, W, H); gl.clearColor(0.55, 0.72, 0.9, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  if (!v3.count && !v3.caveOn) return;
-  const Mx = camMatrix(W, H); gl.uniformMatrix4fv(v3.loc.M, false, Mx);
+  const Mx = camMatrix(W, H);
   const bind = (b) => { for (const [buf, loc] of [[b.p, v3.loc.p], [b.c, v3.loc.c], [b.n, v3.loc.n]]) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0); } };
-  if (v3.caveOn) {
-    // 동굴: 빈 곳만 덩어리로, 그 위에 지표를 반투명하게
-    if (v3.ct && v3.c0) { caveWant(v3.c0[0] + v3.tx * 4, v3.c0[1] + v3.tz * 4); drawCave(Mx, bind); }
-    $("ov3d").getContext("2d").clearRect(0, 0, W, H); return;
-  }
-  gl.uniform1f(v3.loc.A, 1); bind({ p: v3.bp, c: v3.bc, n: v3.bn }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, v3.bi);
-  gl.drawElements(gl.TRIANGLES, v3.count, v3.itype ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
-  // 구조물 아이콘을 지형 위에 띄움 (2D 지도에서 계산된 것 중 이 범위 안)
-  const o = $("ov3d").getContext("2d"); o.clearRect(0, 0, W, H); o.imageSmoothingEnabled = false;
-  const d = v3.data; if (!d || !ICON_3D) return; const N = d.n, M = N + 1, S = mapState.iconPx * dpr;
-  const pts = [];
-  for (const h of mapState.hits) {
-    const i = (h.x - d.x0) / d.s, j = (h.z - d.z0) / d.s; if (i < 0 || j < 0 || i > N || j > N) continue;
-    const hh = d.hs[Math.round(j) * M + Math.round(i)], y = (Math.max(hh, 62.5) - 64) / d.s * VEX;
-    const X = i - N / 2, Z = j - N / 2;
-    const cx = Mx[0] * X + Mx[4] * y + Mx[8] * Z + Mx[12], cy = Mx[1] * X + Mx[5] * y + Mx[9] * Z + Mx[13], cw = Mx[3] * X + Mx[7] * y + Mx[11] * Z + Mx[15];
-    if (cw <= 0) continue; pts.push([(cx / cw * 0.5 + 0.5) * W, (1 - (cy / cw * 0.5 + 0.5)) * H, cw, h]);
-  }
-  pts.sort((a, b) => b[2] - a[2]);
-  for (const [px, py, , h] of pts) { const im = h.img || ICONS[h.st]; if (im && im._tall) { const w = S * 27 / 25, t = w * im.height / im.width; o.drawImage(im, px - w / 2, py - t, w, t); } else if (im) { const k = im._wide || 1; o.drawImage(im, px - S / 2 - S * 27 / 50 * (k - 1), py - S, S * 27 / 25 * k, S * 27 / 25); } }
-}
-var ICON_3D = false;   // 3D에서는 아이콘을 누를 수 없어 숨김. 누를 수 있게 되면 켜기
-function req3D() {
-  if (!mapWorkers.length) return;
-  // 넓게: 큰 번호 묶음을 쓸 수 있으면 한 변 448점(4칸 단위면 약 1,800칸), 아니면 224점. 계산은 일꾼들이 줄을 나눠 맡음
-  const b = mapState.bpp, s = b <= .5 && v3.u32 ? 1 : b <= 6 ? 4 : b <= 24 ? 16 : 64, N = v3.u32 ? 448 : 224, M = N + 1;
-  const x0 = Math.round((mapState.cx - N * s / 2) / s) * s, z0 = Math.round((mapState.cz - N * s / 2) / s) * s;
-  v3.req++; v3.pendC = [mapState.cx, mapState.cz]; v3.reqT = [v3.tx, v3.tz]; $("v3dNote").textContent = "Calculando terreno 3D…"; draw3D();
-  const K = Math.max(1, Math.min(mapWorkers.length, 6)), per = Math.ceil(M / K);
-  v3.parts = { req: v3.req, got: 0, ids: new Int32Array(M * M), hs: new Float32Array(M * M) };
-  let parts = 0; for (let r0 = 0; r0 < M; r0 += per) parts++;
-  for (let k = 0, r0 = 0; r0 < M; k++, r0 += per)
-    mapWorkers[k % mapWorkers.length].postMessage({ type: "v3d", req: v3.req, lo: mapState.lo, hi: mapState.hi, n: N, s, x0, z0, r0, r1: Math.min(M, r0 + per), parts });
+  if (v3.ct && v3.c0) { caveWant(v3.c0[0] + v3.tx * 4, v3.c0[1] + v3.tz * 4); drawCave(Mx, bind); }
 }
 // ---------- 3D 동굴: 64칸 조각을 가운데부터 계산해 이어 붙임 (2칸 단위, 빈 곳인 동굴·물·용암만 그림). 옮기면 새로 보이는 조각만 더 계산함
 const CAVE3_COL = { 175: "7fd451", 174: "c4884e", 183: "1f8f9e", 187: "e0cf45", 189: "7df0ec" }, CT = 64;
 const caveHalf = () => matchMedia("(pointer: fine)").matches ? 256 : 128;   // 가운데에서 이만큼(칸)까지
 function reqCave3D() {   // 지금 지도의 가운데를 3D의 가운데로. 이미 계산한 조각은 그대로 둠
   const g = [mapState.gen, mapState.lo, mapState.hi, MCV, ED].join(); if (v3.cgen !== g) { caveClear(); v3.cgen = g; }
-  v3.req++; v3.parts = null; v3.unit = 4; v3.reqT = [0, 0]; v3.c0 = v3.pendC = [mapState.cx, mapState.cz]; v3.tx = v3.tz = 0; draw3D();   // 오고 있던 땅 위 지형은 버림
+  v3.c0 = [mapState.cx, mapState.cz]; v3.tx = v3.tz = 0; draw3D();
 }
 function caveClear() { if (v3.ct) for (const t of v3.ct.values()) caveDrop(t); v3.ct = new Map(); v3.cgen = ""; }
 function caveDrop(t) { const gl = v3.gl; if (gl && t.b) for (const b of [t.b, t.s.p, t.s.c, t.s.n]) gl.deleteBuffer(b); t.b = null; }
@@ -3224,16 +3249,22 @@ function drawCave(Mx, bind) {
 }
 function setCave3D(on) {
   v3.caveOn = on; $("zcave").setAttribute("aria-pressed", String(on)); $("zcave").title = on ? "Mostrar terreno da superfície" : "Mostrar cavernas subterrâneas";
-  v3.dist = on ? 1.1 : 1.25;
-  if (on) reqCave3D(); else { caveClear(); v3.count = 0; req3D(); }
+  v3.dist = 1.1; v3.jump = true; show3D();
+  if (on) reqCave3D(); else { caveClear(); v3.pitch = pitchOK(v3.pitch); scheduleDraw(); }
 }
 function set3D(on) {
-  if (on && mapState.dim !== 0) on = false;
-  v3.on = on; if (on) closePop();
+  if (on && mapState.dim !== 0) on = false; const was = v3.on;
+  if (on) { closePop(); if (!v3.gl) v3.gl = initGL(); if (!v3.gl) { on = false; $("v3dNote").textContent = "Este navegador não consegue usar 3D (WebGL)."; } }
+  v3.on = on; if (!on) { v3.caveOn = false; caveClear(); $("zcave").setAttribute("aria-pressed", "false"); } dropQueue();
   for (const b of $("viewSeg").children) b.setAttribute("aria-pressed", String(on ? b.dataset.v === "3d" : b.dataset.v === viewMode));
-  $("gl3d").hidden = !on; $("ov3d").hidden = !on; $("v3dNote").hidden = !on; $("z3").hidden = !on; $("zcave").hidden = !on; if (!on) { v3.caveOn = false; caveClear(); $("zcave").setAttribute("aria-pressed", "false"); } $("bigmap").style.visibility = on ? "hidden" : ""; $("cursorInfo").style.visibility = on ? "hidden" : "";
-  if (on) { if (!v3.gl) v3.gl = initGL(); if (!v3.gl) { $("v3dNote").textContent = "Este navegador não consegue usar 3D (WebGL)."; return; } req3D(); }
-  else scheduleDraw();
+  $("z3").hidden = !on; $("zcave").hidden = !on; show3D();
+  clearTimeout(v3.hintT); if (on && !was) { $("v3dNote").textContent = KT.n3; $("v3dNote").hidden = false; v3.hintT = setTimeout(() => { if (!v3.caveOn) $("v3dNote").hidden = true; }, 5000); v3.jump = true;   // 조작법은 잠깐만
+    const to = .85, t0 = performance.now(); if (matchMedia("(prefers-reduced-motion: reduce)").matches) v3.pitch = to; else { v3.pitch = 1.5; const id = v3.anim = {}; (function f() { if (v3.anim !== id || !tilted()) return; const k = Math.min(1, (performance.now() - t0) / 450), e = 1 - Math.pow(1 - k, 3); v3.pitch = 1.5 + (to - 1.5) * e; scheduleDraw(); if (k < 1) requestAnimationFrame(f); })(); } }   // 평평한 지도가 눕듯이 시작
+  else if (!on && !v3.gl) { $("v3dNote").hidden = false; v3.hintT = setTimeout(() => { $("v3dNote").hidden = true; }, 5000); }
+  scheduleDraw();
+}
+function show3D() {   // 땅 위: 3D 땅 위에 투명한 지도 캔버스(아이콘, 누르기). 동굴: 3D만
+  const on = v3.on, cave = on && v3.caveOn; $("stage").classList.toggle("tilt", on && !cave); $("gl3d").hidden = !on; $("v3dNote").hidden = !cave; $("bigmap").style.visibility = $("cursorInfo").style.visibility = cave ? "hidden" : "";
 }
 $("zcave").addEventListener("click", () => setCave3D(!v3.caveOn));
 // 3D에서만 보이는 버튼(왼쪽 위): 나침반(북쪽을 위로), 위에서·비스듬히 보기, 물 빼기
@@ -3242,8 +3273,8 @@ $("zcave").addEventListener("click", () => setCave3D(!v3.caveOn));
   d.innerHTML = `<button type="button" id="z3n">${S('<g id="z3g"><path d="M10 2l3.2 8H6.800z" fill="#e5484d" stroke="#e5484d"/><path d="M10 18l3.200-8H6.800z" fill="#fff" stroke="#fff"/></g>')}</button><button type="button" id="z3t"></button><button type="button" id="z3w" aria-pressed="false">${S('<path d="M10 2.500s5.500 6 5.500 9.700a5.500 5.500 0 0 1-11 0C4.500 8.500 10 2.500 10 2.500z"/><path d="M3 17L17 3"/>')}</button>`;
   $("stage").appendChild(d); const lab = (id, t) => { $(id).title = t; $(id).setAttribute("aria-label", t); };
   lab("z3n", KT.north);
-  $("z3n").onclick = () => { v3.yaw = 0; draw3D(); }; $("z3t").onclick = () => { v3.pitch = v3.pitch > 1.3 ? 0.85 : 1.5; draw3D(); };
-  $("z3w").onclick = () => { v3.dry = !v3.dry; if (v3.data) build3D(v3.data); };
+  $("z3n").onclick = () => { v3.yaw = 0; v3.caveOn ? draw3D() : scheduleDraw(); }; $("z3t").onclick = () => { v3.anim = null; v3.pitch = v3.pitch > 1.3 ? 0.85 : 1.5; v3.caveOn ? draw3D() : scheduleDraw(); };
+  $("z3w").onclick = () => { v3.dry = !v3.dry; scheduleDraw(); };
   const flat = S('<path d="M3 4h14v12H3z"/>'), tilt = S('<path d="M6 6h8l4 9H2z"/>'); let last = null;
   var v3Btns = () => { $("z3g").setAttribute("transform", `rotate(${v3.yaw * 180 / Math.PI} 10 10)`); $("z3w").hidden = v3.caveOn;
     const k = [v3.pitch > 1.3, v3.dry].join(); if (k === last) return; last = k;
@@ -3252,10 +3283,10 @@ $("viewSeg").addEventListener("click", (e) => { const b = e.target.closest("butt
 setViewMode(viewMode);
 (() => {
   const cv = $("gl3d"); let drag = null;
-  // 지도와 같게: 왼쪽 끌기·한 손가락은 옮기기(놓으면 그 자리를 중심으로 다시 계산), 오른쪽 끌기나 Ctrl·Shift+끌기는 돌리기와 기울이기
+  // 3D 동굴의 조작. 지도와 같게: 왼쪽 끌기·한 손가락은 옮기기, 오른쪽 끌기나 Ctrl·Shift+끌기는 돌리기와 기울이기
   let pan = false, moved = false;
   const move = (dx, dy) => {   // 잡은 땅이 손가락을 따라오게: 화면 1px이 땅에서 몇 칸인지로 계산
-    const k = ((v3.caveOn ? 64 : v3.n) || 200) * v3.dist * 0.966 / (cv.clientHeight || 500), kz = k / Math.max(0.35, Math.sin(v3.pitch)), cy = Math.cos(v3.yaw), sy = Math.sin(v3.yaw);
+    const k = 64 * v3.dist * 0.966 / (cv.clientHeight || 500), kz = k / Math.max(0.35, Math.sin(v3.pitch)), cy = Math.cos(v3.yaw), sy = Math.sin(v3.yaw);
     v3.tx -= dx * cy * k + dy * sy * kz; v3.tz -= -dx * sy * k + dy * cy * kz; moved = true; };
   const turn = (a, p) => { v3.yaw += a; v3.pitch = Math.max(0.12, Math.min(1.5, v3.pitch + p)); };
   cv.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -3283,8 +3314,8 @@ setViewMode(viewMode);
     pinch = null; drag = null; cv.style.cursor = "grab";
     if (moved && v3.c0) { moved = false;
       // 3D에서 옮긴 만큼 지도 가운데도 같이 옮김 (조금만 옮겨도), 많이 옮기면 새로 계산
-      const u = v3caveUnit(); mapState.cx = v3.c0[0] + v3.tx * u; mapState.cz = v3.c0[1] + v3.tz * u;
-      if (Math.hypot(v3.tx, v3.tz) > 2) { if (v3.caveOn) reqCave3D(); else req3D(); }
+      mapState.cx = v3.c0[0] + v3.tx * 4; mapState.cz = v3.c0[1] + v3.tz * 4;
+      if (Math.hypot(v3.tx, v3.tz) > 2) reqCave3D();
       scheduleDraw();
     }
     pan = false;
@@ -3292,23 +3323,23 @@ setViewMode(viewMode);
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
   cv.addEventListener("wheel", (e) => { e.preventDefault(); v3.dist = Math.max(0.35, Math.min(3, v3.dist * (e.deltaY > 0 ? 1.12 : 1 / 1.12))); draw3D(); }, { passive: false });
 })();
-$("zin").addEventListener("click", () => { if (v3.on) { v3.dist = Math.max(0.35, v3.dist / 1.25); draw3D(); return; } const v = viewRect(); zoomAt(0.5, v.W / 2, v.H / 2); });
-$("zout").addEventListener("click", () => { if (v3.on) { v3.dist = Math.min(3, v3.dist * 1.25); draw3D(); return; } const v = viewRect(); zoomAt(2, v.W / 2, v.H / 2); });
-$("zhome").addEventListener("click", () => { if (v3.on) { v3.yaw = 0; v3.pitch = 0.85; v3.dist = 1.25; draw3D(); return; } const h = homeOf(mapState.dim); mapState.cx = h[0]; mapState.cz = h[1]; mapState.bpp = mapState.dim === 1 ? 8 : 4; scheduleDraw(); });
+$("zin").addEventListener("click", () => { if (v3.caveOn) { v3.dist = Math.max(0.35, v3.dist / 1.25); draw3D(); return; } const v = viewRect(); zoomAt(0.5, v.W / 2, v.H / 2); });
+$("zout").addEventListener("click", () => { if (v3.caveOn) { v3.dist = Math.min(3, v3.dist * 1.25); draw3D(); return; } const v = viewRect(); zoomAt(2, v.W / 2, v.H / 2); });
+$("zhome").addEventListener("click", () => { if (v3.caveOn) { v3.yaw = 0; v3.pitch = 0.85; v3.dist = 1.25; draw3D(); return; } if (v3.on) { v3.yaw = 0; v3.pitch = .85; v3.jump = true; } const h = homeOf(mapState.dim); mapState.cx = h[0]; mapState.cz = h[1]; mapState.bpp = mapState.dim === 1 ? 8 : 4; scheduleDraw(); });
 
 // 손가락/마우스 조작: 손가락 수가 바뀔 때마다 기준점을 다시 잡아서, 확대 뒤 손을 떼도 지도가 튀지 않게 함
 const pointers = new Map(); let gesture = null;
 function reanchor() {
   const pts = [...pointers.values()]; const r = big.getBoundingClientRect();
-  if (pts.length === 1) gesture = { type: "pan", x: pts[0].x, y: pts[0].y, cx: mapState.cx, cz: mapState.cz, moved: 0 };
+  if (pts.length === 1) gesture = { type: "pan", x: pts[0].x, y: pts[0].y, w: grab(pts[0].x - r.left, pts[0].y - r.top), moved: 0, turn: turnKey && tilted(), yaw: v3.yaw, pitch: v3.pitch };
   else if (pts.length >= 2) {
-    const [a, c] = pts; const mx = (a.x + c.x) / 2 - r.left, my = (a.y + c.y) / 2 - r.top; const v = viewRect();
-    gesture = { type: "pinch", d0: Math.max(1, Math.hypot(a.x - c.x, a.y - c.y)), bpp: mapState.bpp, wx: v.x0 + mx * mapState.bpp, wz: v.z0 + my * mapState.bpp };
+    const [a, c] = pts, mx = (a.x + c.x) / 2 - r.left, my = (a.y + c.y) / 2 - r.top;
+    gesture = { type: "pinch", d0: Math.max(1, Math.hypot(a.x - c.x, a.y - c.y)), a0: Math.atan2(c.y - a.y, c.x - a.x), my0: my, bpp: mapState.bpp, yaw: v3.yaw, pitch: v3.pitch, w: grab(mx, my), mode: tilted() ? "" : "zoom" };
   } else gesture = null;
 }
-let popWasOpen = false;
+let popWasOpen = false, turnKey = false;
 let multiTouch = false;   // 두 손가락이 한 번이라도 닿았으면 그 동작이 끝날 때까지 누르기(점 찍기)로 치지 않음
-big.addEventListener("pointerdown", (e) => { popWasOpen = $("pop").style.display === "block"; big.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pointers.size >= 2) multiTouch = true; reanchor(); big.classList.add("drag"); });
+big.addEventListener("pointerdown", (e) => { popWasOpen = $("pop").style.display === "block"; big.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pointers.size >= 2) multiTouch = true; v3.anim = null; v3.jump = false; tiltAim(); turnKey = e.button === 2 || e.shiftKey || e.ctrlKey || e.metaKey; reanchor(); big.classList.add("drag"); });
 big.addEventListener("pointermove", (e) => {
   const r = big.getBoundingClientRect(); const px = e.clientX - r.left, py = e.clientY - r.top;
   if (pointers.has(e.pointerId)) {
@@ -3316,16 +3347,21 @@ big.addEventListener("pointermove", (e) => {
     const pts = [...pointers.values()];
     if (gesture && gesture.type === "pinch" && pts.length >= 2) {
       const [a, c] = pts; const d = Math.max(1, Math.hypot(a.x - c.x, a.y - c.y));
-      const mx = (a.x + c.x) / 2 - r.left, my = (a.y + c.y) / 2 - r.top; const v = viewRect();
-      const nb = clampB(gesture.bpp * gesture.d0 / d); mapState.bpp = nb;
-      mapState.cx = gesture.wx - (mx - v.W / 2) * nb; mapState.cz = gesture.wz - (my - v.H / 2) * nb; scheduleDraw();
+      const mx = (a.x + c.x) / 2 - r.left, my = (a.y + c.y) / 2 - r.top, G = gesture; let tw = Math.atan2(c.y - a.y, c.x - a.x) - G.a0; if (tw > Math.PI) tw -= 2 * Math.PI; else if (tw < -Math.PI) tw += 2 * Math.PI;
+      if (!G.mode) {   // 기울인 지도: 두 손가락을 나란히 위아래로 끌면 기울이기, 벌리거나 비틀면 확대와 돌리기. 처음 움직임으로 정함
+        if (Math.abs(Math.log(d / G.d0)) > .1 || Math.abs(tw) > .16) G.mode = "zoom"; else if (Math.abs(my - G.my0) > 14) { G.mode = "tilt"; G.my0 = my; } else return; }
+      if (G.mode === "tilt") { v3.pitch = pitchOK(G.pitch + (my - G.my0) * .006); scheduleDraw(); return; }
+      if (tilted()) { if (!G.tw && Math.abs(tw) > .16) G.tw = { a: tw }; if (G.tw) v3.yaw = G.yaw + tw - G.tw.a; }   // 조금 비튼 것은 돌리지 않음
+      const v0 = tilted() ? tiltCam().vex : 1; mapState.bpp = clampB(G.bpp * G.d0 / d); if (tilted()) tcam.ty *= tiltCam().vex / v0; G.at = [mx, my]; holdAt(G.w, mx, my); scheduleDraw();
     } else if (gesture && gesture.type === "pan") {
-      gesture.moved = Math.max(gesture.moved, Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y));
-      mapState.cx = gesture.cx - (e.clientX - gesture.x) * mapState.bpp; mapState.cz = gesture.cz - (e.clientY - gesture.y) * mapState.bpp; scheduleDraw();
+      const G = gesture; G.moved = Math.max(G.moved, Math.hypot(e.clientX - G.x, e.clientY - G.y));
+      if (G.turn) { v3.yaw = G.yaw - (e.clientX - G.x) * .008; v3.pitch = pitchOK(G.pitch + (e.clientY - G.y) * .006); } else { G.at = [px, py]; holdAt(G.w, px, py); }
+      scheduleDraw();
     }
   }
   if (e.pointerType === "mouse") showInfoAt(px, py, !pointers.size);
 });
+const pitchOK = p => Math.max(.42, Math.min(1.5, p));
 function findHit(px, py) {
   let best = null, bd = 1e9;
   for (const h of mapState.hits || []) { const d = hitD(h, px, py); if (d <= h.r && d <= bd) { bd = d; best = h; } }
@@ -3557,8 +3593,8 @@ function goTo(x, z, d, name, bmi) {   // bmi: 저장한 곳 번호 → 이름 �
   if (typeof linkHold === "function") linkHold();   // 게임 연동 따라가기를 잠시 멈춤
   if (d !== undefined && d !== mapState.dim) setDim(d);
   x = clampXZ(x); z = clampXZ(z);
-  mapState.cx = x; mapState.cz = z; mapState.bpp = Math.min(mapState.bpp, 2); closePop(); scheduleDraw();
-  if (!v3.on) { const v = viewRect(); if (bmi !== undefined) openMemoPop(bmi, v.W / 2, v.H / 2); else openPointPop(x, z, v.W / 2, v.H / 2, name); }   // 이동한 곳(지도 가운데)의 좌표 창
+  mapState.cx = x; mapState.cz = z; mapState.bpp = Math.min(mapState.bpp, 2); v3.jump = true; closePop(); scheduleDraw();
+  if (!v3.caveOn) { const v = viewRect(); if (bmi !== undefined) openMemoPop(bmi, v.W / 2, v.H / 2); else openPointPop(x, z, v.W / 2, v.H / 2, name); }   // 이동한 곳(지도 가운데)의 좌표 창
 }
 function linkTxt(x, z) {   // 오버월드 ↔ 네더 같은 자리 (차원문 연결 기준)
   if (mapState.dim === 0) return inf([["nether", `X ${Math.floor(x / 8)}\u00a0 Z ${Math.floor(z / 8)}`]]);
@@ -3717,13 +3753,13 @@ function trailAdd(q) {
   a.push([x, z]); if (a.length > 20000) a.splice(0, a.length - 20000);
   trailSave();
 }
-function drawTrail(v, b, p) {
+function drawTrail(at, p) {
   if (!$("linkTrail").checked) return; trailLoad();
   const a = trail.d[mapState.dim]; if (!a || !a.length) return;
   bctx.save(); bctx.lineJoin = "round"; bctx.lineCap = "round";
   const path = () => { bctx.beginPath(); let pen = false;
-    for (const q of a) { if (!q) { pen = false; continue; } const px = (q[0] - v.x0) / b, py = (q[1] - v.z0) / b; if (pen) bctx.lineTo(px, py); else { bctx.moveTo(px, py); pen = true; } }
-    if (pen && p && p.d === mapState.dim) bctx.lineTo((p.x - v.x0) / b, (p.z - v.z0) / b); };
+    for (const q of a) { if (!q) { pen = false; continue; } const [px, py] = at(q[0], q[1]); if (px < -9e4) { pen = false; continue; } if (pen) bctx.lineTo(px, py); else { bctx.moveTo(px, py); pen = true; } }
+    if (pen && p && p.d === mapState.dim) bctx.lineTo(...at(p.x, p.z)); };
   path(); bctx.lineWidth = 5; bctx.strokeStyle = "rgba(12,16,14,.55)"; bctx.stroke();
   path(); bctx.lineWidth = 2.5; bctx.strokeStyle = "rgba(255,138,128,.95)"; bctx.stroke();
   bctx.restore();
@@ -3735,10 +3771,10 @@ $("linkSave").addEventListener("click", () => {
   const x = Math.floor(p.x), z = Math.floor(p.z), a = bmLoad();
   a.push({ n: `Minha posição Y ${Math.floor(p.y)}`, d: p.d, x, z }); bmSave(a);
   if (p.d !== mapState.dim) setDim(p.d);
-  const v = viewRect(), b = mapState.bpp; if (!v3.on) openMemoPop(a.length - 1, (x - v.x0) / b, (z - v.z0) / b);   // 바로 이름을 고칠 수 있게
+  if (!v3.caveOn) openMemoPop(a.length - 1, ...toScr(x, z));   // 바로 이름을 고칠 수 있게
 });
-function drawLink(v, b) {
-  if (link.on) drawTrail(v, b, link.other ? null : link.p);
+function drawLink(v, b, at) {
+  if (link.on) drawTrail(at, link.other ? null : link.p);
   const p = link.p; if (!link.on || !p || p.d === null) return;
   let x = p.x, z = p.z, ghost = false;
   if (p.d !== mapState.dim) {
@@ -3746,16 +3782,16 @@ function drawLink(v, b) {
     else if (p.d === -1 && mapState.dim === 0) { x *= 8; z *= 8; ghost = true; }
     else return;
   }
-  const px = (x - v.x0) / b, py = (z - v.z0) / b; if (px < -30 || py < -30 || px > v.W + 30 || py > v.H + 30) return;
+  const [px, py] = at(x, z); if (px < -30 || py < -30 || px > v.W + 30 || py > v.H + 30) return;
   // 마인크래프트 방향: 0 = 남(+Z), 90 = 서(-X), 180 = 북, 270 = 동
-  const yr = p.yaw * Math.PI / 180, ang = Math.atan2(Math.cos(yr), -Math.sin(yr));
+  const yr = p.yaw * Math.PI / 180, ang = Math.atan2(Math.cos(yr), -Math.sin(yr)) + (tilted() ? v3.yaw : 0);
   bctx.save(); bctx.globalAlpha = ghost ? 0.55 : 1; bctx.translate(px, py); bctx.rotate(ang);
   bctx.beginPath(); bctx.moveTo(14, 0); bctx.lineTo(-9, -9); bctx.lineTo(-4, 0); bctx.lineTo(-9, 9); bctx.closePath();
   bctx.lineJoin = "round"; bctx.lineWidth = 4; bctx.strokeStyle = "rgba(12,16,14,.85)"; bctx.stroke();
   bctx.fillStyle = "#ff5a4e"; bctx.fill(); bctx.lineWidth = 1.5; bctx.strokeStyle = "#ffffff"; bctx.stroke();
   bctx.restore();
 }
-function drawBm(v, b) {
+function drawBm(v, b, at) {
   const a = bmLoad(); mapState.memoHits = []; if (!a.length) return;
   bctx.save();
   for (const [mi, m] of a.entries()) {
@@ -3765,7 +3801,7 @@ function drawBm(v, b) {
       else if (m.d === -1 && mapState.dim === 0) { x = m.x * 8; z = m.z * 8; ghost = true; }
       else continue;
     }
-    const px = (x - v.x0) / b, py = (z - v.z0) / b; if (px < -40 || py < -20 || px > v.W + 200 || py > v.H + 20) continue;
+    const [px, py] = at(x, z); if (px < -40 || py < -20 || px > v.W + 200 || py > v.H + 20) continue;
     bctx.globalAlpha = ghost ? 0.65 : 1;
     const ring = ghost ? null : popHit && popHit.st === -2 && popHit.mi === mi ? SEL_COL : mapState.memoHov === mi ? "#ffffff" : null;
     const mw = drawMemo(bctx, px, py, m.n + (ghost ? ` (${DIMN[m.d]})` : ""), ring);
@@ -5781,7 +5817,7 @@ function openPop(hit, px, py) {
   placePop(pop, px, py); probFill(pop, hit);
 }
 function groundText(x, z, id, nm) {   // 지형 보기에서만: "강 물가 (평원 바이옴) · 물 깊이 3", "평원 · 높이 71"
-  const p0 = nm ? " · " + nm : ""; if (!mapState.shade || mapState.dim !== 0) return p0;
+  const p0 = nm ? " · " + nm : ""; if (!shadeOn() || mapState.dim !== 0) return p0;
   const s = scaleFor(mapState.bpp), i = Math.floor(x / s), j = Math.floor(z / s), t = mapState.tiles.get(tileKey(s, i >> 6, j >> 6)); if (!t || !t.fine) return p0;
   const k = (j & 63) * 64 + (i & 63), y = Math.floor(t.fine.h[k]); if (!t.fine.wet[k]) return `${p0} · altura ${y}`;
   const se = t.fine.sea[k], d = ` · profundidade da água ${62 - y}`; if (!nm || AQUA.has(id) || MARSH.has(id)) return p0 + d;
@@ -5789,7 +5825,7 @@ function groundText(x, z, id, nm) {   // 지형 보기에서만: "강 물가 (�
 }
 function showInfoAt(px, py, withTip) {
   if (!mapState.loaded || !hoverEx) return;
-  const v = viewRect(); const wx = Math.floor(v.x0 + px * mapState.bpp), wz = Math.floor(v.z0 + py * mapState.bpp);
+  const [wx, wz] = toWorld(px, py).map(Math.floor);
   let id = hoverEx.biome_at(wx, wz, mapState.dim === -1 ? 64 : 256); if (mapState.dim === 1 && hoverEx.height_at(wx, wz) <= 0) id = -2; const bname = ED && mapState.dim === 1 && id >= 40 && id <= 43 ? (id === 40 ? "" : "O End (ilhas)") : NAME[id] || "";
   $("cursorInfo").textContent = `X ${fmt(wx)}\u00a0 Z ${fmt(wz)} · chunk ${Math.floor(wx / 16)}, ${Math.floor(wz / 16)}${groundText(wx, wz, id, bname)}`; $("cursorInfo").dataset.last = "";
   const tip = $("tip"); const hit = withTip && findHit(px, py);
@@ -5812,7 +5848,7 @@ const endPointer = (e) => {
     const mouse = e.pointerType === "mouse", icon = hit && hit.st !== undefined;
     if (PH.cur) { PH.shut(); if (!icon && !memo) return; }   // 휴대폰: 창이 열려 있으면 빈 곳은 창 닫기만
     if (mouse && e.button !== 2 && !icon && !memo) { popWasOpen = false; closePop(); showInfoAt(px, py, false);   // 마우스 왼쪽, 빈 곳: 압정 꽂기 (아이콘·메모지는 아래에서 정보 열기)
-      if (mapState.loaded && !v3.on) { const v = viewRect(); openPointPop(Math.floor(v.x0 + px * mapState.bpp), Math.floor(v.z0 + py * mapState.bpp), px, py); mapState.pin.fx = v.x0 + px * mapState.bpp; mapState.pin.fz = v.z0 + py * mapState.bpp; } return; }
+      if (mapState.loaded) { const w = toWorld(px, py); openPointPop(Math.floor(w[0]), Math.floor(w[1]), px, py); mapState.pin.fx = w[0]; mapState.pin.fz = w[1]; } return; }
     if (memo && !(hit && hit.st !== undefined)) { popWasOpen = false; $("tip").style.display = "none"; openMemoPop(memo.i, px, py); return; }   // 메모지: 정보·이름 고치기
     if (popWasOpen && icon && popHit && popHit.st === hit.st && popHit.x === hit.x && popHit.z === hit.z) { popWasOpen = false; $("tip").style.display = "none"; closePop(); return; }   // 설명이 열린 그 구조물을 다시 누름: 닫기
     if (popWasOpen) { popWasOpen = false; if (!icon) { closePop(); if (mouse) clearPin(); return; } }   // 설명 창이 떠 있었으면 빈 곳은 닫기만, 다른 구조물은 그 설명으로 바꿈
@@ -5824,7 +5860,7 @@ const endPointer = (e) => {
     else if (mouse) { closePop(); clearPin(); }   // 마우스 오른쪽, 빈 곳: 창과 압정 치우기
     else {
       closePop(); showInfoAt(px, py, e.pointerType !== "mouse");
-      if (mapState.loaded && !v3.on) { const v = viewRect(); openPointPop(Math.floor(v.x0 + px * mapState.bpp), Math.floor(v.z0 + py * mapState.bpp), px, py); mapState.pin.fx = v.x0 + px * mapState.bpp; mapState.pin.fz = v.z0 + py * mapState.bpp; }
+      if (mapState.loaded) { const w = toWorld(px, py); openPointPop(Math.floor(w[0]), Math.floor(w[1]), px, py); mapState.pin.fx = w[0]; mapState.pin.fz = w[1]; }
     }
   }
 };
@@ -5835,8 +5871,9 @@ big.addEventListener("pointerleave", () => { if (mapState.hovKey || mapState.mem
 big.addEventListener("pointerup", endPointer); big.addEventListener("pointercancel", endPointer);
 big.addEventListener("keydown", (e) => {
   const step = 60 * mapState.bpp; let used = true;
-  if (e.key === "ArrowLeft") mapState.cx -= step; else if (e.key === "ArrowRight") mapState.cx += step;
-  else if (e.key === "ArrowUp") mapState.cz -= step; else if (e.key === "ArrowDown") mapState.cz += step;
+  if (/^Arrow/.test(e.key)) tiltAim(); const go = (x, z) => { const y = tilted() ? v3.yaw : 0; mapState.cx += (x * Math.cos(y) + z * Math.sin(y)) * step; mapState.cz += (-x * Math.sin(y) + z * Math.cos(y)) * step; };   // 화면의 방향대로
+  if (e.key === "ArrowLeft") go(-1, 0); else if (e.key === "ArrowRight") go(1, 0);
+  else if (e.key === "ArrowUp") go(0, -1); else if (e.key === "ArrowDown") go(0, 1);
   else if (e.key === "+" || e.key === "=") { const v = viewRect(); zoomAt(0.5, v.W / 2, v.H / 2); }
   else if (e.key === "-") { const v = viewRect(); zoomAt(2, v.W / 2, v.H / 2); } else used = false;
   if (used) { e.preventDefault(); scheduleDraw(); }
@@ -5880,8 +5917,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.57.0";
+const SITE_VER = "1.58.0";
 const CHANGELOG = [
+  ["1.58.0", "2027-01-03", ["O 3D agora é um mapa inclinado: continua sem fim ao arrastar, mantém o zoom e a posição do mapa e mostra o terreno distante", "Os ícones de estruturas aparecem em 3D; toque em um para ver os detalhes ou em um lugar vazio para pôr um alfinete", "No celular em 3D: arraste dois dedos juntos para inclinar, afaste-os para ampliar e gire-os para rotacionar", "Corrigido: o 3D continuava ativo ao mudar para uma versão antiga sem 3D"]],
   ["1.57.0", "2027-01-03", ["A busca de itens agora também procura nos baús das mansões da floresta e das ruínas oceânicas do Java 26.3 e 26.4", "Busca de itens muito mais rápida para vários itens no Java: pula as estruturas em que o item não pode aparecer", "No Java, ao procurar mapas de tesouro enterrado, a busca de itens também encontra os mapas dos naufrágios"]],
   ["1.56.1", "2027-01-03", ["Adicionada a precisão em %, comparada com mundos reais, nos dados de 20 estruturas do Bedrock 26.71 (vilas, naufrágios, fortalezas, bastiões em ruínas etc.)", "Atualizado o registro de precisão das posições de estruturas do Bedrock: confirmados 1.335 de 1.336 naufrágios, todas as 1.000 fortalezas, todos os 1.932 iglus e 943 de 944 cidades do End sem navio", "Corrigidos textos antigos de precisão nos dados das passagens do End e dos iglus do Bedrock"]],
   ["1.56.0", "2027-01-02", ["Os naufrágios encalhados do Java mostram em cada baú a probabilidade dos dois conteúdos possíveis, e “Procurar um item” considera os dois", "Os naufrágios encalhados do Java que cabem em um único chunk (cerca de 3%) agora mostram um único conteúdo dos baús"]],
@@ -6498,7 +6536,7 @@ const PT = {"st": "Estruturas", "all": "Ver todas", "menu": "Menu", "close": "Fe
   // 설명 창이 뜨면 다른 창은 닫고, 누른 구조물이 창에 가리면 지도를 조금 올림
   let was = false;
   new MutationObserver(() => { const on = popOn(); if (!PH.on) { was = on; return; } root.classList.toggle("haspop", on); if (on && PH.cur) shut(); if (on !== was) { was = on; inset(); mark(); }
-    if (on && popHit && !v3.on) { const k = popHit.st + ":" + popHit.x + ":" + popHit.z; if (k !== PH.seen) { PH.seen = k; const y = (popHit.z - viewRect().z0) / mapState.bpp, lim = stage.clientHeight - pop.offsetHeight - 40; if (y > lim) { mapState.cz += (y - Math.max(110, lim - 30)) * mapState.bpp; scheduleDraw(); } } } else if (!on) PH.seen = null;
+    if (on && popHit && !v3.caveOn) { const k = popHit.st + ":" + popHit.x + ":" + popHit.z; if (k !== PH.seen) { PH.seen = k; const [X, y] = toScr(popHit.x, popHit.z), lim = stage.clientHeight - pop.offsetHeight - 40; if (y > lim) { const w = grab(X, y); holdAt(w, X, Math.max(110, lim - 30)); scheduleDraw(); } } } else if (!on) PH.seen = null;
   }).observe(pop, { attributes: true, attributeFilter: ["style"] });
   sync();
 }
