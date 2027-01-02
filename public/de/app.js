@@ -1735,7 +1735,7 @@ function paintPreview(job) {
   const redraw = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; drawPreview(PV.r, true); }); };
   const world = (e) => { const b = cv.getBoundingClientRect(); return [PV.cx - PV.span / 2 + (e.clientX - b.left) / b.width * PV.span, PV.cz - PV.span / 2 + (e.clientY - b.top) / b.height * PV.span]; };
   const tip = (e) => { if (!PV.r) return; const [x, z] = world(e); mainEx.set_seed(PV.r.lo, PV.r.hi, mainEx.mc_wd()); const b = mainEx.biome_at(Math.round(x), Math.round(z), 256);
-    const t = $("pvTip"); t.hidden = false; t.textContent = `${biomeName(b)} · X ${Math.round(x)}, Z ${Math.round(z)}`; };
+    const t = $("pvTip"); t.hidden = false; t.textContent = `${biomeName(b)} · X ${Math.round(x)}\u00a0 Z ${Math.round(z)}`; };
   const zoom = (f) => { PV.span = Math.max(64, Math.min(40000, PV.span * f)); redraw(); };
   let pvMulti = false;
   cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = false; if (pts.size >= 2) pvMulti = true;
@@ -2686,7 +2686,32 @@ function renderNear() {
 }
 $("nearList").addEventListener("click", (e) => { const bt = e.target.closest("button[data-x]"); if (!bt) return; mapState.cx = +bt.dataset.x; mapState.cz = +bt.dataset.z; mapState.bpp = Math.min(mapState.bpp, 2); scheduleDraw(); });
 // 내 월드에서 아이템 찾기: 지도 가운데에서 가까운 구역부터 상자를 계산해서(설명 창의 상자와 같은 계산) 이름이 맞는 것을 모음
-const FIT = {"h": "Gegenstand suchen", "ph": "z. B. Goldener Apfel, Reparatur", "go": "Suchen", "stop": "Stopp", "hint": "Durchsucht Truhen von der Kartenmitte nach außen. Gib einen Gegenstand oder eine Verzauberung ein. Verliestruhen sind nicht dabei.", "mine": "Auch Güterloren in Minen (langsam)", "run": "Suche läuft… bis @ Blöcke geprüft", "none": "Nichts im Umkreis von @ Blöcken. Versuche auch eine andere Dimension.", "done": "Gefunden im Umkreis von @ Blöcken.", "name": "Gib mindestens zwei Zeichen ein.", "elytra": "Rahmen im Endschiff"};
+const FIT = {"h": "Gegenstand suchen", "ph": "Nach Namen suchen", "stop": "Stopp", "hint": "Antippen, um Truhen von der Kartenmitte nach außen zu durchsuchen. Verliestruhen sind nicht dabei.", "mine": "Auch Güterloren in Minen (langsam)", "run": "Suche läuft… bis @ Blöcke geprüft", "none": "Nichts im Umkreis von @ Blöcken. Versuche auch eine andere Dimension.", "done": "Gefunden im Umkreis von @ Blöcken.", "elytra": "Rahmen im Endschiff", "pop": "Oft gesucht", "all": "Alle anzeigen", "less": "Weniger", "items": "Gegenstände", "ench": "Verzauberungen", "again": "Etwas anderes suchen", "sim": "Ähnliche Namen", "nom": "Keine ähnlichen Namen."};
+// 상자에서 실제로 나오는 것 (차원별, 자바와 베드락을 합침)과 먼저 보여 줄 것. e: = 마법
+const FI_IDS = { "0": "abandoned_camp_map acacia_planks acacia_sapling activator_rail amethyst_shard apple arrow baked_potato bamboo bamboo_hanging_sign bamboo_planks barrel beef beetroot_seeds beetroot_soup bell black_wool blue_ice bolt_armor_trim_smithing_template bone bone_meal book bow bowl bread bucket bundle buried_ancient_city_map buried_mineshaft_map buried_treasure_map buried_trial_chambers_map cactus cake candle carrots chiseled_soulshale clay_ball clock coal coast_armor_trim_smithing_template cobweb cod compass cooked_cod cooked_salmon copper_axe copper_boots copper_chestplate copper_horse_armor copper_ingot copper_leggings copper_nautilus_armor copper_spear copper_sword creeper_banner_pattern crossbow dandelion dark_oak_log dead_bush desert_pyramid_map detector_rail diamond diamond_axe diamond_block diamond_chestplate diamond_hoe diamond_horse_armor diamond_leggings diamond_nautilus_armor diamond_pickaxe disc_fragment_5 dune_armor_trim_smithing_template echo_shard egg emerald emerald_block enchanted_book enchanted_golden_apple ender_pearl experience_bottle eye_armor_trim_smithing_template feather fern filled_map fire_charge fishing_rod flint flint_and_steel flower_pot furnace glass_bottle glistering_melon_slice glow_berries goat_horn gold_block gold_ingot gold_nugget golden_apple golden_axe golden_boots golden_carrot golden_chestplate golden_helmet golden_hoe golden_horse_armor golden_leggings golden_nautilus_armor golden_pickaxe golden_shovel golden_sword green_dye gunpowder heart_of_the_sea honey_bottle honeycomb ink_sac iron_axe iron_block iron_boots iron_chestplate iron_helmet iron_horse_armor iron_ingot iron_leggings iron_nautilus_armor iron_nugget iron_pickaxe iron_shovel iron_spear iron_sword jungle_pyramid_map lapis_lazuli large_fern lead leather leather_boots leather_chestplate leather_helmet leather_leggings light_weighted_pressure_plate lingering_potion lodestone map melon_seeds milk_bucket moss_block music_disc_13 music_disc_cat music_disc_creator_music_box music_disc_flurry music_disc_otherside music_disc_precipice mutton name_tag oak_sapling oak_sign obsidian ominous_bottle packed_ice paper poisonous_potato poppy porkchop potatoes potion powered_rail prismarine_crystals pumpkin pumpkin_pie pumpkin_seeds rabbit_hide rail redstone rotten_flesh saddle sand scaffolding sculk sculk_catalyst sculk_sensor sentry_armor_trim_smithing_template shears shield short_grass silence_armor_trim_smithing_template smooth_stone snow_block snowball soul_torch spider_eye splash_potion spruce_log spruce_sapling spruce_sign spyglass stick stone stone_axe stone_bricks stone_pickaxe straw_bed string suspicious_stew sweet_berries tall_grass tipped_arrow tnt torch trial_key trident tripwire_hook tuff ward_armor_trim_smithing_template warm_ocean_ruins_map water_bucket wheat wheat_seeds white_candle white_cushion wild_armor_trim_smithing_template wind_charge wooden_axe woodland_mansion_map yellow_dye", "-1": "ancient_debris arrow bell bone_block clock cooked_porkchop copper_horse_armor creeper_banner_pattern crimson_fungus crimson_nylium crimson_roots crossbow crying_obsidian diamond diamond_boots diamond_chestplate diamond_helmet diamond_horse_armor diamond_leggings diamond_pickaxe diamond_shovel diamond_spear diamond_sword enchanted_book enchanted_golden_apple fire_charge flint flint_and_steel gilded_blackstone glistering_melon_slice glowstone gold_block gold_ingot gold_nugget golden_apple golden_axe golden_boots golden_carrot golden_chestplate golden_helmet golden_hoe golden_horse_armor golden_leggings golden_pickaxe golden_shovel golden_sword iron_block iron_chain iron_horse_armor iron_ingot iron_nugget iron_sword leather light_weighted_pressure_plate lodestone magma_cream music_disc_pigstep nether_wart netherite_ingot netherite_scrap netherite_upgrade_smithing_template obsidian porkchop quartz rib_armor_trim_smithing_template saddle snout_armor_trim_smithing_template soul_sand spectral_arrow string", "1": "beetroot_seeds copper_horse_armor diamond diamond_boots diamond_chestplate diamond_helmet diamond_horse_armor diamond_leggings diamond_pickaxe diamond_shovel diamond_spear diamond_sword emerald gold_ingot golden_horse_armor iron_boots iron_chestplate iron_helmet iron_horse_armor iron_ingot iron_leggings iron_pickaxe iron_shovel iron_sword saddle spire_armor_trim_smithing_template" };
+const FI_TOP = { 0: "enchanted_golden_apple golden_apple diamond emerald iron_ingot gold_ingot obsidian saddle name_tag diamond_horse_armor heart_of_the_sea trident echo_shard experience_bottle e:mending e:swift_sneak", "-1": "netherite_upgrade_smithing_template netherite_ingot netherite_scrap ancient_debris enchanted_golden_apple golden_apple diamond gold_block obsidian saddle music_disc_pigstep snout_armor_trim_smithing_template rib_armor_trim_smithing_template e:soul_speed", 1: "elytra diamond diamond_sword diamond_pickaxe diamond_chestplate emerald iron_ingot gold_ingot saddle spire_armor_trim_smithing_template e:mending e:protection" };
+const fiName = k => k.startsWith("e:") ? koEnch(k.slice(2)) : koItem(k);
+function fiList() {   // 지금 차원에서 찾을 수 있는 것. 베드락의 마법은 미리 알 수 없어서 뺌
+  const d = mapState.dim, by = (a, b) => fiName(a).localeCompare(fiName(b), document.documentElement.lang || "ko"), uniq = L => { const s = new Set(); return L.filter(k => { const n = fiName(k); return !s.has(n) && s.add(n); }); };
+  return { top: FI_TOP[d].split(" ").filter(k => !ED || !k.startsWith("e:")), items: uniq([...FI_IDS[d].split(" "), ...(d === 1 ? ["elytra"] : [])]).sort(by), ench: ED || typeof KO === "undefined" ? [] : uniq(Object.keys(KO.e).map(k => "e:" + k)).sort(by) };
+}
+// 이름 견주기: 띄어쓰기, 대소문자, 악센트는 무시. 한글은 자모로 풀어서 한두 글쇠가 틀려도 찾고, 초성만 적어도 찾음. 영어 이름(아이디)도 받음
+const fiKey = s => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f\u3099\u309a]/g, "").replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/[^\p{L}\p{N}]/gu, "");
+const fiCho = s => [...s.replace(/[^가-힣]/g, "")].map(c => String.fromCharCode(0x1100 + Math.floor((c.charCodeAt(0) - 0xac00) / 588))).join("");
+const FI_AL = {};   // 흔히 쓰는 다른 이름
+const fiSub = (q, t) => { let i = 0; for (const c of t) if (c === q[i]) i++; return i === q.length; };   // 글자가 차례대로 다 들어 있는지 (마법 황금 사과)
+function fiDist(q, t) {   // q가 t의 어느 부분과 가장 비슷한지: 고쳐야 하는 글쇠 수
+  let p = new Array(t.length + 1).fill(0);
+  for (let i = 1; i <= q.length; i++) { const c = [i]; for (let j = 1; j <= t.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (q[i - 1] === t[j - 1] ? 0 : 1)); p = c; }
+  return Math.min(...p);
+}
+function fiMatch(text, L) {   // 비슷한 차례로
+  const cho = /^[ㄱ-ㅎ\s]+$/.test(text), q = fiKey(text); if (!q) return []; const max = cho ? 0 : q.length < 3 ? 0 : Math.max(1, Math.floor(q.length * .3)), o = [];
+  for (const k of L) { const n = fiName(k); let s = 99;
+    for (const t of cho ? [fiCho(n)] : [fiKey(n), fiKey(k.replace(/^e:/, "")), ...(FI_AL[k] || "").split(" ").filter(Boolean).map(fiKey)]) { const i = t.indexOf(q); if (i >= 0) s = Math.min(s, (i ? .3 : 0) + (t.length - q.length) * .002); else if (max) { const d = fiDist(q, t); if (d <= max) s = Math.min(s, d + Math.abs(t.length - q.length) * .03); } if (!cho && q.length > 4 && fiSub(q, t)) s = Math.min(s, 2 + (t.length - q.length) * .01); }
+    if (s < 99) o.push([s, k]); }
+  o.sort((a, b) => a[0] - b[0]); const near = o.length && o[0][0] < 1; return o.filter(v => !near || v[0] < 1).slice(0, 12).map(v => v[1]);
+}
 const FI_ST = { 0: [5, 13, 25, 27, 14, 1, 2, 4, 7, 10, 11, 26, 15], "-1": [18, 19, 12], 1: [21] }, FI_T = 1024, FI_N = 12, FI_MORE = 130;   // FI_MORE: 상자가 구조물 좌표에서 떨어질 수 있는 거리
 let fiRun = 0;
 const fiNorm = s => s.replace(/<[^>]*>/g, "").toLowerCase().trim();
@@ -2701,7 +2726,7 @@ function fiTiles(cx, cz, R) {   // 반경에 걸치는 구역을 가까운 차�
 async function fiSearch(q, mine, R, onRow, onStep) {
   const my = ++fiRun, d = mapState.dim, lo = mapState.lo, hi = mapState.hi, V = VER, cx = mapState.cx, cz = mapState.cz, rows = [], seen = new Set();
   const live = () => my === fiRun && mapState.dim === d && mapState.lo === lo && mapState.hi === hi && VER === V, rest = () => new Promise(r => setTimeout(r));
-  const whole = fiNames().some(n => n.toLowerCase() === q), hit = k => { const t = fiNorm(k); return whole ? t === q || t.startsWith(q + " (") || t.includes("(") && t.slice(t.indexOf("(")).includes(q) : t.includes(q); };   // 이름을 다 적었으면 그 아이템만 (다이아몬드 → 다이아몬드 검은 뺌)
+  const whole = fiNames().some(n => n.toLowerCase() === q), hit = k => { const t = fiNorm(k); return whole ? t === q || t.startsWith(q + " (") || t.startsWith(q + " →") || t.includes("(") && t.slice(t.indexOf("(") + 1).replace(/\)$/, "").split(", ").some(v => v.replace(/ [ivx]+$/, "") === q) : t.includes(q); };   // 이름을 다 적었으면 그 아이템만 (다이아몬드 → 다이아몬드 검은 뺌)
   const ely = d === 1 && hit(koItem("elytra")), push = r => { rows.push(r); rows.sort((a, b) => a.dist - b.dist); onRow(rows.slice(0, FI_N)); };
   let t0 = performance.now(), far = 0;
   for (const t of fiTiles(cx, cz, R)) {
@@ -2725,23 +2750,36 @@ async function fiSearch(q, mine, R, onRow, onStep) {
   }
   return live() ? { rows: rows.slice(0, FI_N), R: rows.length >= FI_N ? Math.ceil(rows[FI_N - 1].dist) : R } : null;
 }
+var fiDraw = null;
 (() => {
   const at = $("fNear"); if (!at) return;
   const el = document.createElement("details"); el.className = "fold panel"; el.id = "fItem";
-  el.innerHTML = `<summary><h2>${FIT.h}</h2></summary><div class="fbody"><form class="selbar" style="display:flex;gap:6px;margin:0 0 6px"><input id="fiQ" type="search" list="fiList" autocomplete="off" aria-label="${FIT.h}" placeholder="${FIT.ph}" style="flex:1;min-width:0"><datalist id="fiList"></datalist><button class="mini" id="fiGo">${FIT.go}</button></form><label class="check" for="fiMine" id="fiMineL"><input id="fiMine" type="checkbox"> <span>${FIT.mine}</span></label><p class="hint" id="fiMsg">${FIT.hint}</p><div class="list" id="fiOut"></div></div>`;
+  el.innerHTML = `<summary><h2>${FIT.h}</h2></summary><div class="fbody"><div id="fiPick"><input id="fiQ" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="${FIT.ph}" placeholder="${FIT.ph}"><div id="fiSug"></div><label class="check" for="fiMine" id="fiMineL"><input id="fiMine" type="checkbox"> <span>${FIT.mine}</span></label><p class="hint">${FIT.hint}</p></div><div id="fiRes" hidden><div class="fihead"><b id="fiWhat"></b><button type="button" class="mini" id="fiBack"></button></div><p class="hint" id="fiMsg" role="status"></p><div class="list" id="fiOut"></div></div></div>`;
   at.after(el);
-  const msg = (k, n) => { $("fiMsg").textContent = FIT[k].replace("@", n === undefined ? "" : n.toLocaleString(document.documentElement.lang || "ko")); }; let rows = [], busy = false;
-  const idle = () => { busy = false; $("fiGo").textContent = FIT.go; };
-  const draw = r => { rows = r; $("fiOut").innerHTML = r.map((v, i) => `<button type="button" data-i="${i}">${iconTag(v.st, 16)}<span>${escH(v.txt)} <span class="d">${SNAME[v.st]} (${v.x}, ${v.y === undefined ? "" : v.y + ", "}${v.z})</span></span><span class="d">${Math.round(v.dist).toLocaleString(document.documentElement.lang || "ko")}</span></button>`).join(""); };
-  el.addEventListener("toggle", () => { if (el.open && !$("fiList").firstChild) $("fiList").innerHTML = fiNames().map(n => `<option value="${escH(n).replace(/"/g, "&quot;")}">`).join(""); });
-  el.querySelector("form").addEventListener("submit", async e => {
-    e.preventDefault(); if (busy) { fiRun++; idle(); msg("hint"); return; }
-    const q = fiNorm($("fiQ").value), cjk = /[\u3040-\u30ff\u3400-\u9fff]/.test(q); if (q.length < (cjk ? 1 : 2)) { msg("name"); return; }
-    if (!hoverEx) return;
-    busy = true; $("fiGo").textContent = FIT.stop; draw([]); msg("run", 0); let r = null, me = fiRun + 1;
-    try { r = await fiSearch(q, $("fiMine").checked, mapState.dim === 0 ? 5000 : 3000, draw, n => msg("run", n)); } catch (x) { console.error(x); }
-    if (fiRun !== me) return; idle(); if (!r) { draw([]); msg("hint"); } else msg(r.rows.length ? "done" : "none", r.R);
-  });
+  const num = n => n.toLocaleString(document.documentElement.lang || "ko"), msg = (k, n) => { $("fiMsg").textContent = FIT[k].replace("@", n === undefined ? "" : num(n)); }; let rows = [], all = false, sig = "";
+  const draw = r => { rows = r; $("fiOut").innerHTML = r.map((v, i) => `<button type="button" data-i="${i}">${iconTag(v.st, 16)}<span>${SNAME[v.st]}<span class="d"> ${escH(v.txt)}</span><span class="d fixyz">${[v.x, v.y, v.z].filter(n => n !== undefined).join("&nbsp; ")}</span></span><span class="d">${num(Math.round(v.dist))}</span></button>`).join(""); };
+  const dimBtn = d => document.querySelector(`#dimSeg [data-dim="${d}"]`), chips = (L, d) => `<div class="fichips">${L.map(k => `<button type="button" class="chip" data-k="${k}"${d === undefined ? "" : ` data-d="${d}"`}>${escH(fiName(k))}</button>`).join("")}</div>`, head = t => `<div class="cgrp-h">${t}</div>`;
+  function pick() {
+    const L = fiList(), t = $("fiQ").value.trim(); $("fiMineL").hidden = mapState.dim !== 0 || !lootOK(15);
+    if (t) { const M = fiMatch(t, [...L.items, ...L.ench]), exact = k => [fiKey(fiName(k)), fiKey(k), fiCho(fiName(k)), fiKey(FI_AL[k] || "")].some(n => n.includes(fiKey(t)));
+      let h = M.length ? (exact(M[0]) ? "" : head(FIT.sim)) + chips(M) : "";
+      if (!M.length || !exact(M[0])) for (const d of [0, -1, 1]) if (d !== mapState.dim) { const N = fiMatch(t, [...FI_IDS[d].split(" "), ...(d === 1 ? ["elytra"] : [])].filter(k => !L.items.includes(k))).filter(k => exact(k) || !M.length).slice(0, 6); if (N.length) { const g = head(dimBtn(d).textContent.trim()) + chips(N, d); h = exact(N[0]) ? g + h : h + g; } }   // 다른 차원에서만 나오는 것
+      $("fiSug").innerHTML = h || `<p class="hint">${FIT.nom}</p>`; return; }
+    $("fiSug").innerHTML = (all ? head(FIT.items) + chips(L.items) + (L.ench.length ? head(FIT.ench) + chips(L.ench) : "") : head(FIT.pop) + chips(L.top)) + `<button type="button" class="mini" id="fiAll" aria-expanded="${all}">${all ? FIT.less : FIT.all}</button>`;
+  }
+  const back = () => { fiRun++; $("fiRes").hidden = true; $("fiPick").hidden = false; draw([]); pick(); };
+  async function run(k, d) {
+    if (!hoverEx) return; if (d !== undefined) { dimBtn(d).click(); fiDraw(); } const name = fiName(k); $("fiPick").hidden = true; $("fiRes").hidden = false; $("fiWhat").textContent = name; $("fiBack").textContent = FIT.stop; draw([]); msg("run", 0);
+    let r = null; const me = fiRun + 1;
+    try { r = await fiSearch(fiNorm(name), $("fiMine").checked && !$("fiMineL").hidden, mapState.dim === 0 ? 5000 : 3000, draw, n => msg("run", n)); } catch (x) { console.error(x); }
+    if (fiRun !== me) return; if (!r) { back(); return; } $("fiBack").textContent = FIT.again; msg(r.rows.length ? "done" : "none", r.R);
+  }
+  fiDraw = () => { const s = [mapState.dim, ED, MCV].join(); if (s !== sig) { sig = s; back(); } };   // 차원이나 버전이 바뀌면 처음부터
+  el.addEventListener("toggle", () => { if (el.open && !$("fiSug").firstChild) fiDraw(); });
+  $("fiQ").addEventListener("input", pick);
+  $("fiQ").addEventListener("keydown", e => { if (e.key !== "Enter" || e.isComposing) return; e.preventDefault(); const b = $("fiQ").value.trim() && $("fiSug").querySelector(".chip"); if (b) { e.target.blur(); run(b.dataset.k, b.dataset.d); } });
+  $("fiSug").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (b.id === "fiAll") { all = !all; pick(); } else run(b.dataset.k, b.dataset.d); });
+  $("fiBack").addEventListener("click", back);
   $("fiOut").addEventListener("click", e => { const b = e.target.closest("button[data-i]"); if (!b) return; const v = rows[+b.dataset.i], [x, y, z, flag] = v.hit; mapState.cx = v.x; mapState.cz = v.z; mapState.bpp = Math.min(mapState.bpp, 1); scheduleDraw(); openPop({ st: v.st, x, y, z, flag }, 0, 0); });
 })();
 // 칩 묶음: [제목, [[칩 이름(없으면 구조물 이름), 대표 id, 같이 켜고 끌 id들...], ...]]
@@ -2827,7 +2865,7 @@ function renderMapChips() {
       el.appendChild(b);
     }
   }
-  if (PH.chips) PH.chips();
+  if (PH.chips) PH.chips(); if (fiDraw && $("fItem").open) fiDraw();
   loadMarks();
   kindCounts(); if (fo) { const e = el.querySelector(`[data-f="${fo}"]`); if (e) e.focus({ preventScroll: true }); }
 }
@@ -3057,7 +3095,7 @@ function build3D(d) {
   const gl = v3.gl;
   for (const [buf, arr] of [[v3.bp, P], [v3.bc, C], [v3.bn, Nn]]) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); }
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, v3.bi); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I, gl.STATIC_DRAW); v3.count = t; v3.n = N;
-  $("v3dNote").textContent = `Mitte X ${d.x0 + N * s / 2}, Z ${d.z0 + N * s / 2} · ${N * s} Blöcke · Ziehen: verschieben · Rechtsziehen (Strg): drehen und neigen · zwei Finger: zoomen, drehen, neigen`;
+  $("v3dNote").textContent = `Mitte X ${d.x0 + N * s / 2}\u00a0 Z ${d.z0 + N * s / 2} · ${N * s} Blöcke · Ziehen: verschieben · Rechtsziehen (Strg): drehen und neigen · zwei Finger: zoomen, drehen, neigen`;
   draw3D();
 }
 function mat4mul(a, b) { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let v = 0; for (let k = 0; k < 4; k++) v += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = v; } return o; }
@@ -3162,7 +3200,7 @@ function buildCave() {
   const gl = v3.gl;
   for (const [buf, arr] of [[v3.cb.p, P], [v3.cb.c, C], [v3.cb.n, Nn]]) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); }
   v3.ccount = o / 3; v3Moved(4);
-  $("v3dNote").textContent = `Höhlen · Mitte X ${x0 + 128}, Z ${z0 + 128} · 256 Blöcke · ${R}-Block-Zellen · frei ${empty.toLocaleString()} Blöcke · Ziehen zum Verschieben`;
+  $("v3dNote").textContent = `Höhlen · Mitte X ${x0 + 128}\u00a0 Z ${z0 + 128} · 256 Blöcke · ${R}-Block-Zellen · frei ${empty.toLocaleString()} Blöcke · Ziehen zum Verschieben`;
   draw3D();
 }
 function buildSurf(d) {
@@ -3375,7 +3413,7 @@ function campType(x, z) {
   return t;
 }
 /* 구조물 정보 표: [항목, 값]. 값이 없으면 그 줄은 뺌. 여러 곳에서 만든 표는 infoTidy가 하나로 합치고, 같은 항목은 나중 것이 이김 */
-const IL = {"kind": "Art", "ent": "Eingang", "cav": "Höhlenraum", "depth": "Tiefe", "below": "Darunter", "size": "Größe", "state": "Zustand", "base": "Keller", "shape": "Form", "place": "Lage", "chest": "Truhen", "wood": "Holz", "piece": "Teile", "ship": "Endschiff", "frame": "Anzünden", "ghast": "Ausgetrockneter Ghast", "len": "Länge", "hgt": "Höhe", "ends": "Enden", "ore": "Erz", "mob": "Mob", "hole": "Wandlöcher", "top": "Spitze", "rad": "Radius", "cage": "Eisengitter", "order": "Reihenfolge", "to": "Ziel", "from": "Start", "ep": "Endportal", "nether": "Nether", "over": "Oberwelt"};
+const IL = {"acc": "Genauigkeit", "kind": "Art", "ent": "Eingang", "cav": "Höhlenraum", "depth": "Tiefe", "below": "Darunter", "size": "Größe", "state": "Zustand", "base": "Keller", "shape": "Form", "place": "Lage", "chest": "Truhen", "wood": "Holz", "piece": "Teile", "ship": "Endschiff", "frame": "Anzünden", "ghast": "Ausgetrockneter Ghast", "len": "Länge", "hgt": "Höhe", "ends": "Enden", "ore": "Erz", "mob": "Mob", "hole": "Wandlöcher", "top": "Spitze", "rad": "Radius", "cage": "Eisengitter", "order": "Reihenfolge", "to": "Ziel", "from": "Start", "ep": "Endportal", "nether": "Nether", "over": "Oberwelt"};
 const IV = {"unk": "unbekannt", "sz": ["klein", "mittel", "groß"], "wet": "überflutet", "dry": "kein Wasser", "some": "stellenweise Wasser", "lava": "mit Lava", "more": "mindestens @ Blöcke", "abt": "etwa @ Blöcke", "yes": "ja", "no": "nein", "bad": "Tafelberge (Schwarzeiche)", "norm": "normal (Eiche)", "dn": "@ (ab etwa Y #)", "cnt": "@", "acnt": "etwa @", "dia": "Diamanterz (tief)", "coal": "Steinkohle", "cy": "ja (Pfeile treffen nicht)", "nth": "@. Sieg", "gate": "Portal Nr. @ der Hauptinsel", "num": "Form Nr. @", "blk": "@ Blöcke"};
 const ivN = (k, n) => IV[k].replace("@", n);
 const inf = rows => `<dl class="inf">${rows.filter(r => r && r[1]).map(([k, v]) => `<dt data-k="${k}">${IL[k]}</dt><dd>${v}</dd>`).join("")}</dl>`;
@@ -3404,8 +3442,8 @@ function flagOK(st) { return !ED || !JAVA_ONLY_FLAG.has(st); }
 function portalTxt(hit) {
   if (hit.st !== 101 || !(hit.flag & 1024)) return "";
   const px = hit.x + (hit.flag & 31) - 16, pz = hit.z + ((hit.flag >> 5) & 31) - 16;
-  const py = hit.y > -30000 ? `, Y ${hit.y}` : "";
-  return `${inf([["ep", `X ${px}${py}, Z ${pz}`]])}<br><span class="d">Der Portalrahmen liegt auf derselben Höhe wie der Spawner. ${ED ? "Stimmte genau mit 2 Festungen in einer echten Bedrock-Welt überein." : "Koordinaten und Höhe von Spawner und Portal stimmten genau mit einer echten Welt überein (3 Festungen)."}</span>`;
+  const py = hit.y > -30000 ? `\u00a0 Y ${hit.y}` : "";
+  return `${inf([["ep", `X ${px}${py}\u00a0 Z ${pz}`]])}<br><span class="d">Der Portalrahmen liegt auf derselben Höhe wie der Spawner. ${ED ? "Stimmte genau mit 2 Festungen in einer echten Bedrock-Welt überein." : "Koordinaten und Höhe von Spawner und Portal stimmten genau mit einer echten Welt überein (3 Festungen)."}</span>`;
 }
 /* 자바 지하 요새: 차원문 방 좌표 = 차원문 가운데 → 몬스터 생성기 (좀벌레) → 계단을 잇는 줄에서 맨 아래 계단 2칸 뒤 (방 바닥, 밑에 용암 없음).
    차원문 방 안 좌표로 몬스터 생성기 (5,6), 차원문 가운데 (5,10), 계단 z 4~6 → 이 점은 (5,2) = 몬스터 생성기를 기준으로 차원문 가운데를 뒤집은 자리 */
@@ -3500,7 +3538,7 @@ function cityTxt(hit) {
 function shipTxt(hit) {
   if (hit.st !== 121 || !hit.flag) return "";
   const dz = (hit.flag & 511) - 256, dx = ((hit.flag >> 9) & 511) - 256, by = hit.y + ((hit.flag >> 18) & 63) * 2 - 8;
-  return `${inf([["ship", `X ${hit.x + dx}, Y etwa ${by}~${by + 23}, Z ${hit.z + dz}`]])}<br><span class="d">Die Elytren hängen in einem Rahmen an der Wand des Schatzraums hinten im Schiff. Die Höhe ist ungefähr und kann um 1–3 Blöcke abweichen.</span>`;
+  return `${inf([["ship", `X ${hit.x + dx}\u00a0 Y etwa ${by}~${by + 23}\u00a0 Z ${hit.z + dz}`]])}<br><span class="d">Die Elytren hängen in einem Rahmen an der Wand des Schatzraums hinten im Schiff. Die Höhe ist ungefähr und kann um 1–3 Blöcke abweichen.</span>`;
 }
 /* ---------- 즐겨찾기·이동·차원문 연결 ---------- */
 const DIMN = { 0: "Oberwelt", "-1": "Nether", 1: "Das Ende" };
@@ -3514,8 +3552,8 @@ function goTo(x, z, d, name, bmi) {   // bmi: 저장한 곳 번호 → 이름 �
   if (!v3.on) { const v = viewRect(); if (bmi !== undefined) openMemoPop(bmi, v.W / 2, v.H / 2); else openPointPop(x, z, v.W / 2, v.H / 2, name); }   // 이동한 곳(지도 가운데)의 좌표 창
 }
 function linkTxt(x, z) {   // 오버월드 ↔ 네더 같은 자리 (차원문 연결 기준)
-  if (mapState.dim === 0) return inf([["nether", `X ${Math.floor(x / 8)}, Z ${Math.floor(z / 8)}`]]);
-  if (mapState.dim === -1) return inf([["over", `X ${x * 8}, Z ${z * 8}`]]);
+  if (mapState.dim === 0) return inf([["nether", `X ${Math.floor(x / 8)}\u00a0 Z ${Math.floor(z / 8)}`]]);
+  if (mapState.dim === -1) return inf([["over", `X ${x * 8}\u00a0 Z ${z * 8}`]]);
   return "";
 }
 function renderBm() {
@@ -3631,7 +3669,7 @@ async function linkPoll() {
       link.a = link.p ? { ...link.p, at: link.t ? link.t.at : nt.at } : nt; link.t = nt;
       link.other = !!(s.seed && s.seed !== mapState.seed);   // 게임과 지도의 시드가 다르면 길을 남기지 않음
       if (!link.other) trailAdd(nt);
-      let h = `Verbunden · X ${Math.floor(s.x)}, Y ${Math.floor(s.y)}, Z ${Math.floor(s.z)}` + (d === undefined ? ` · ${String(s.dim).replace(/[<>&"]/g, "")}` : "");
+      let h = `Verbunden · X ${Math.floor(s.x)}\u00a0 Y ${Math.floor(s.y)}\u00a0 Z ${Math.floor(s.z)}` + (d === undefined ? ` · ${String(s.dim).replace(/[<>&"]/g, "")}` : "");
       if (s.seed && mapState.seed && s.seed !== mapState.seed) h += ` · <button type="button" class="mini" id="linkSeed">Spiel-Seed öffnen</button>`;
       if (typeof ED !== "undefined" && ED) h += " · Gerade ist eine Bedrock-Version ausgewählt";
       if ($("linkMsg").innerHTML !== h) { linkMsg(h); const b = $("linkSeed"); if (b) b.onclick = () => { $("mapSeed").value = s.seed; openMapSeed(s.seed); }; }
@@ -3788,7 +3826,7 @@ function foldNotes(pop) {
 /* 좌표 한 줄: 누르면 복사 */
 let coordTp = false; try { coordTp = localStorage.getItem("coordTp") === "1"; } catch (e) {}   // 좌표 칸을 /tp 명령어로 보여 줄지 (모든 창이 같이 쓰고 기억)
 function tpCmd(t) { const a = t.split(" "); return "/tp " + (a.length === 2 ? [a[0], "~", a[1]] : a).join(" "); }   // X Z만 있으면 높이는 지금 높이 그대로
-function coordBtn(parts, copyTxt) { return `<span class="cobox${coordTp ? " tp" : ""}"><button type="button" class="coord" data-copy="${copyTxt}" title="Zum Kopieren klicken"><span class="cxyz">${parts.join('<span class="sep">·</span>')}</span><span class="ctp">${tpCmd(copyTxt)}</span><span class="cpi" aria-hidden="true">⧉</span></button><button type="button" class="tpb" aria-pressed="${coordTp}" title="Zwischen Koordinaten und /tp-Befehl wechseln" aria-label="Zwischen Koordinaten und /tp-Befehl wechseln"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13.3 7A5.4 5.4 0 0 0 3.7 4.7L2.5 6M2.5 2.9V6h3.1M2.7 9a5.4 5.4 0 0 0 9.6 2.3L13.5 10M13.5 13.1V10h-3.1"/></svg></button></span>`; }
+function coordBtn(parts, copyTxt) { return `<span class="cobox${coordTp ? " tp" : ""}"><button type="button" class="coord" data-copy="${copyTxt}" title="Zum Kopieren klicken"><span class="cxyz">${parts.map(p => `<span>${p}</span>`).join("")}</span><span class="ctp">${tpCmd(copyTxt)}</span><span class="cpi" aria-hidden="true">⧉</span></button><button type="button" class="tpb" aria-pressed="${coordTp}" title="Zwischen Koordinaten und /tp-Befehl wechseln" aria-label="Zwischen Koordinaten und /tp-Befehl wechseln"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13.3 7A5.4 5.4 0 0 0 3.7 4.7L2.5 6M2.5 2.9V6h3.1M2.7 9a5.4 5.4 0 0 0 9.6 2.3L13.5 10M13.5 13.1V10h-3.1"/></svg></button></span>`; }
 async function copyText(txt) {
   try { await navigator.clipboard.writeText(txt); return true; } catch (e) {
     try { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok; } catch (e2) { return false; } }
@@ -4319,8 +4357,8 @@ async function probFill(pop, hit) {   // 설명 창을 먼저 띄우고 확률�
   const el = pop.querySelector(".probn"); if (!el) return;
   await geoLoad(); await new Promise(r => setTimeout(r)); if (popHit !== hit || !el.isConnected) return;
   const st = hit.st; let r = null; if (javaLand(hoverEx)) try { r = probRead(hoverEx, st, hit.x, hit.y, hit.z); } catch (e) {}
-  if (!r) return; const sure = st === 201 ? r[0][3] > .999 * PROB_K[201] : r.length < 2; el.textContent = PROB_T[st === 201 ? sure ? "dn" : "dx" : sure ? "sn" : "sx"];
-  const sum = r.reduce((a, c) => a + c[3], 0); pop.querySelector(".hd .pctn").innerHTML = pctTag(sum);   // 제목 옆 = 있을 확률, 좌표 옆 = 있다면 그 자리일 비율
+  const pn = pop.querySelector(".inf .pctn"); if (!r) { if (pn && pn.textContent === "…") { const d = pn.closest("dd"); d.previousElementSibling.remove(); d.remove(); } return; } const sure = st === 201 ? r[0][3] > .999 * PROB_K[201] : r.length < 2; el.textContent = PROB_T[st === 201 ? sure ? "dn" : "dx" : sure ? "sn" : "sx"];
+  const sum = r.reduce((a, c) => a + c[3], 0); if (pn) pn.innerHTML = pctTag(sum);   // 표의 정확도 = 있을 확률, 좌표 옆 = 있다면 그 자리일 비율
   if (r.length > 1) { const lab = (c, t) => `<span class="clab">${splTag(c[3] / sum)} ${t}</span>`, box = pop.querySelector(".cobox"); box.insertAdjacentHTML("beforebegin", lab(r[0], PROB_T.here));
     const note = pop.querySelector(".co .ynote") || box; note.insertAdjacentHTML("afterend", r.slice(1).sort((a, b) => b[3] - a[3]).map(c => `<span class="cand">${lab(c, PROB_T.or)}${coordBtn([`X ${c[0]}`, `Y ${c[1]}`, `Z ${c[2]}`], `${c[0]} ${c[1]} ${c[2]}`)}</span>`).join("")); wireCoord(pop); }
   placePop(pop);
@@ -4612,6 +4650,14 @@ async function planGroup(st, x, z) {
   }
   return members;
 }
+const PLAN_WAIT = "Berechne…";
+// 평면도 계산 중 표시. "full" = 다른 평면도를 여는 중(옛 그림을 가림), "sm" = 그림은 나왔고 주변 지형이 남음, "" = 끝. 다른 글을 주면 그 글만(오류)
+function planLoad(m, err) {
+  const box = $("planBox"); if (!box) return; const e = box.querySelector(".pld"); if (e.dataset.m === m && !err && !e.dataset.err) return;
+  e.dataset.m = m; e.hidden = !m; if (err) e.dataset.err = "1"; else delete e.dataset.err; e.querySelector("span").textContent = m ? err || PLAN_WAIT : ""; box.classList.toggle("loading", m === "full");
+}
+const nextPaint = () => new Promise(r => { requestAnimationFrame(() => setTimeout(r)); setTimeout(r, 80); });   // 표시가 화면에 나온 뒤에 계산 시작
+function planBusy() { if (!PLAN.loading && !p3.on) planLoad(PLAN.terrWait && $("planBox").querySelector(".pter").checked ? "sm" : ""); }
 async function openPlan(st, x, z) {
   if (st === 121) st = 21;   // 배가 있는 엔드 도시
   let box = $("planBox");
@@ -4622,7 +4668,7 @@ async function openPlan(st, x, z) {
         <div class="tg"><span class="tl">Ebene</span><input type="range" class="py"><span class="pyv"></span></div>
         <div class="tg"><span class="tl">Ansicht</span><label class="pchip" title="Luftbild von oben. Bastionen werden je Art in einer Höhe geschnitten, in der Truhen und Lava gut sichtbar sind"><input type="checkbox" class="pall" checked>Gesamtansicht</label><label class="pchip"><input type="checkbox" class="pter">Umliegendes Gelände</label><label class="pchip"><input type="checkbox" class="pol">Teilumrisse</label><label class="pchip"><input type="checkbox" class="pic">Truhensymbole</label><label class="pchip"><input type="checkbox" class="plb">Raumnamen</label><label class="pchip pgrpc"><input type="checkbox" class="pgrp">Bauwerke in der Nähe</label><label class="pchip p3c"><input type="checkbox" class="p3">3D</label></div>
       </div>
-      <div class="pb"><div class="cv"><canvas></canvas><div class="tip"></div><div class="cpop" hidden></div><div class="zbox"><button type="button" class="pz" data-z="1.4" aria-label="Vergrößern">＋</button><button type="button" class="pz" data-z="0.7" aria-label="Verkleinern">－</button><button type="button" class="pfit" aria-label="Gesamtansicht">⤢</button></div></div>
+      <div class="pb"><div class="cv"><canvas></canvas><div class="tip"></div><div class="cpop" hidden></div><div class="pld" role="status" hidden><i></i><span></span></div><div class="zbox"><button type="button" class="pz" data-z="1.4" aria-label="Vergrößern">＋</button><button type="button" class="pz" data-z="0.7" aria-label="Verkleinern">－</button><button type="button" class="pfit" aria-label="Gesamtansicht">⤢</button></div></div>
         <div class="pi">
           <section class="psec pdet" hidden><h4><span class="pdt"></span><button type="button" class="pdx" aria-label="Schließen">✕</button></h4><div class="pdb"></div></section>
           <section class="psec"><h4>Bauwerke</h4><div class="pml"></div></section>
@@ -4659,13 +4705,14 @@ async function openPlan(st, x, z) {
     cv.addEventListener("contextmenu", e => e.preventDefault());
     window.addEventListener("resize", () => PLAN.on && drawPlan());
   }
-  const my = PLAN.req = (PLAN.req || 0) + 1, old = () => my !== PLAN.req || !PLAN.on, fail = () => { box.querySelector(".pc").textContent = "Bei der Berechnung ist etwas schiefgegangen."; };   // 그동안 닫거나 다른 평면도를 열었으면 버림
+  const my = PLAN.req = (PLAN.req || 0) + 1, old = () => my !== PLAN.req || !PLAN.on, fail = () => { box.querySelector(".pc").textContent = ""; planLoad("full", "Bei der Berechnung ist etwas schiefgegangen."); };   // 그동안 닫거나 다른 평면도를 열었으면 버림
   box.classList.add("on"); PLAN.on = true;
   box.querySelector(".pt").textContent = (PLAN_NAME[st] || "") + " – Grundriss";
   PLAN.titleBase = PLAN_NAME[st] || "";
-  box.querySelector(".pc").textContent = "Berechne…";
+  box.querySelector(".pc").textContent = ""; PLAN.loading = true; planLoad("full"); box.querySelector(".pobs").hidden = box.querySelector(".lgs").hidden = true;
   planDetail(null); box.querySelector(".pml").innerHTML = ""; box.querySelector(".lg").innerHTML = "";
   // 땅 다듬기 범위가 겹치는 구조물을 묶어서 함께 그림 (같은 종류·다른 종류 모두, 최대 6개)
+  await nextPaint(); if (old()) return;
   let members;
   try { members = await planGroup(st, x, z); } catch (e) { if (!old()) fail(); return; }
   if (old()) return;
@@ -4693,9 +4740,9 @@ async function openPlan(st, x, z) {
   }
   } catch (e) { if (!old()) fail(); return; }
   if (old()) return;
-  PLAN.tsize = tsize; PLAN.topsBy = topsBy;
+  PLAN.tsize = tsize; PLAN.topsBy = topsBy; PLAN.loading = false;
   planSetup();
-  box.querySelector(".tip").textContent = `X ${x}, Z ${z}`;
+  box.querySelector(".tip").textContent = `X ${x}\u00a0 Z ${z}`;
 }
 // 겹친 구조물을 같이 그릴지(체크 칸)에 따라 그릴 조각·상자를 정함. 땅 다듬기는 항상 겹친 구조물 모두 반영
 function planSetup() {
@@ -4732,7 +4779,7 @@ function planSetup() {
     PLAN.groupTxt = Object.entries(cnt).map(([t, n]) => `${PLAN_NAME[t]} ${n}`).join(", ");
     const main = c => c.ch.filter(q => !/^pots\/|dispenser/.test(q.t)).length;
     box.querySelector(".pml").innerHTML = (st === 1 || st === 2 || (st === 4 && all[0].pcs.length > 1) ? `<p class="d">Mit dem Ebenen-Regler nach unten siehst du den unterirdischen Teil.</p>` : "") + (st === 1 || st === 7 ? `<p class="d">Die Höhe kann um ein paar Blöcke abweichen.</p>` : "") + (st === 26 ? `<p class="d">Bäume werden nicht gezeichnet.</p>` : st === 24 ? `<p class="d">Sie liegen unter der Erde. Manchmal ragt nur die Turmspitze heraus.</p>` : "") + (st === 27 && !ED ? `<p class="d">Lage und Höhe der Festungsräume sind genau. Das umliegende Gelände wird nicht gezeichnet.</p>` : "") + (all.length > 1 ? `<p class="d">Bauwerke, deren Räume verbunden sind oder deren Geländeanpassung sich überschneidet. Anhaken, um sie zusammen zu zeichnen.</p>` : "") +
-      all.map((m, i) => `<label class="mrow"><input type="checkbox" data-m="${i}"${PLAN.showSet.has(i) ? " checked" : ""}${i === 0 ? " disabled" : ""}><span><a href="#" data-g="${i}">${PLAN_NAME[m.st]}</a>${i === 0 ? ' <span class="d">Ausgewählt</span>' : ""}<br><span class="d">${m.x}, ${m.z}${noCh || (!m.ch.length && !can("loot", m.st)) ? "" : ` · Truhen ${main(m)}`}</span></span></label>`).join("");
+      all.map((m, i) => `<label class="mrow"><input type="checkbox" data-m="${i}"${PLAN.showSet.has(i) ? " checked" : ""}${i === 0 ? " disabled" : ""}><span><a href="#" data-g="${i}">${PLAN_NAME[m.st]}</a>${i === 0 ? ' <span class="d">Ausgewählt</span>' : ""}<br><span class="d">${m.x}\u00a0 ${m.z}${noCh || (!m.ch.length && !can("loot", m.st)) ? "" : ` · Truhen ${main(m)}`}</span></span></label>`).join("");
     box.querySelectorAll(".pml input[data-m]").forEach(el => el.onchange = () => { const i = +el.dataset.m; el.checked ? PLAN.showSet.add(i) : PLAN.showSet.delete(i); try { localStorage.setItem("planGrp", PLAN.showSet.size > 1 ? "1" : "0"); } catch (x) {} planDetail(null); planSetup(); });
     box.querySelectorAll(".pml a[data-g]").forEach(el => el.onclick = ev => { ev.preventDefault(); const m = all[+el.dataset.g]; PLAN.cx = m.cx; PLAN.cz = m.cz; drawPlan(); });
   }
@@ -5158,7 +5205,7 @@ function p3Free() {   // 창을 닫으면 큰 자료를 비움
 p3.onPick = h => {   // 블록을 누르면 좌표와 그 건물의 이름. 상자면 내용물
   const tip = $("planBox").querySelector(".tip"); if (!h) { tip.textContent = P3_HINT; planDetail(null); return; }
   const V = p => (p.bb[3] - p.bb[0] + 1) * (p.bb[5] - p.bb[2] + 1), p = PLAN.pcs.filter(p => p._st === 5 && h.x >= p.bb[0] && h.x <= p.bb[3] && h.z >= p.bb[2] && h.z <= p.bb[5] && (p.el.pr === "t" || (h.y >= p.bb[1] && h.y <= p.bb[4]))).sort((a, b) => V(a) - V(b))[0];
-  tip.textContent = `X ${h.x}, Y ${h.y}, Z ${h.z}` + (p ? ` · ${pieceName(p).ko}` : "");
+  tip.textContent = `X ${h.x}\u00a0 Y ${h.y}\u00a0 Z ${h.z}` + (p ? ` · ${pieceName(p).ko}` : "");
   const i = PLAN.chests.findIndex(c => objVis(c) && c.x === h.x && +c.y === h.y && c.z === h.z); if (i >= 0) planOpenChest(i); else planDetail(null);
 };
 const p3Cut = () => { const y = $("planBox").querySelector(".py"); return planFloor() === null ? null : Math.max(1, Math.round((y.value - y.min) / Math.max(1, y.max - y.min) * P3_CUT)); };   // 층 막대: 3D에서는 건물 바닥에서 몇 칸까지
@@ -5170,9 +5217,9 @@ function p3Set(on) {
 async function p3Sync() {   // drawPlan이 부름: 층, 켠 구조물, 땅이 바뀌었으면 다시 세움
   const fy = p3Cut(), key = [PLAN.req, [...PLAN.showSet].join(), fy, !!PLAN.ground].join("|"), yv = $("planBox").querySelector(".pyv");
   if (!PLAN.ground && !PLAN.job) { PLAN.terrWait = true; planJob(); }   // 켠 구조물이 바뀌면 땅을 다시 계산
-  yv.textContent = (fy === null ? "" : fy + " / " + P3_CUT) + (PLAN.ground ? "" : " · wird berechnet…");
-  if (key !== p3.key) { const V = await p3Data().catch(() => null); if (!V && p3.on && PLAN.on) { p3Set(false); return; } if (!V || !p3.on || !PLAN.on || [PLAN.req, [...PLAN.showSet].join(), p3Cut(), !!PLAN.ground].join("|") !== key) return; if (p3.req !== PLAN.req) Object.assign(p3, { req: PLAN.req, ...p3Home() }); p3.key = key; const gk = key.replace(/\|[^|]*(?=\|[^|]*$)/, ""); if (p3.gk !== gk) { p3.gk = gk; p3.g = p3Grid(V); } p3Build(p3.g, fy); }
-  p3Draw();
+  yv.textContent = fy === null ? "" : fy + " / " + P3_CUT;
+  if (key !== p3.key) { if (!PLAN.loading && p3.req !== PLAN.req) { planLoad("full"); await nextPaint(); if (!p3.on || key === p3.key) return; } const V = await p3Data().catch(() => null); if (!V && p3.on && PLAN.on) { p3Set(false); return; } if (!V || !p3.on || !PLAN.on || [PLAN.req, [...PLAN.showSet].join(), p3Cut(), !!PLAN.ground].join("|") !== key) return; if (p3.req !== PLAN.req) Object.assign(p3, { req: PLAN.req, ...p3Home() }); p3.key = key; const gk = key.replace(/\|[^|]*(?=\|[^|]*$)/, ""); if (p3.gk !== gk) { p3.gk = gk; p3.g = p3Grid(V); } p3Build(p3.g, fy); }
+  p3Draw(); if (!PLAN.loading && p3.req === PLAN.req) planLoad(PLAN.ground ? "" : "sm");
 }
 function p3Grid(V) {   // 마을 전체를 칸 모음으로: 땅, 조각, 상자
   const P = PLAN, pcs = P.all.filter(p => p._st === 5), W0 = P.ext[0], [bx, bz] = P.box, G = P.ground, MG = 12;
@@ -5243,7 +5290,7 @@ function p3Pick(px, py) {   // 화면의 점에서 쏜 선이 처음 닿는 블�
 function drawPlan() {
   planLootCount();
   if (!PLAN.on || !PLAN.pcs) return;
-  if (p3.on) { p3Sync(); return; }
+  if (p3.on) { p3Sync(); return; } queueMicrotask(planBusy);
   const { cv, w, h, sx, sz } = planView(), dpr = window.devicePixelRatio || 1;
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
@@ -5254,7 +5301,6 @@ function drawPlan() {
     let t = null; try { t = planTerrain(); } catch (e) {}
     if (t) { g.imageSmoothingEnabled = false; g.drawImage(t, sx(PLAN.box[0]), sz(PLAN.box[1]), PLAN.ext[0] * PLAN.s, PLAN.ext[1] * PLAN.s); }
     if (!PLAN_TOP.has(PLAN.st) && PLAN.st0 !== 27 && mapState.dim === 0) $("planBox").querySelector(".pyv").textContent = "Geländeschnitt Y " + (fy === null ? PLAN.repY : fy);
-    if (PLAN.terrWait) { const v = $("planBox").querySelector(".pyv"); v.textContent += (v.textContent ? " · " : "") + "Berechne…"; }
   }
   for (const p of [...PLAN.pcs].filter(p => p._st === 27 || p._st === 18).sort((a, b) => a.bb[1] - b.bb[1])) {   // 지하 요새·네더 요새: 블록 그림이 없어서 방 종류별 색 칸
     const a = sx(p.bb[0]), b2 = sz(p.bb[2]), ww = (p.bb[3] - p.bb[0] + 1) * PLAN.s, hh = (p.bb[5] - p.bb[2] + 1) * PLAN.s;
@@ -5341,7 +5387,7 @@ function planHover(px, py) {
   if (i !== PLAN.hov) { PLAN.hov = i; $("planBox").querySelector("canvas").style.cursor = i >= 0 ? "pointer" : "grab"; drawPlan(); }
   if (i >= 0) { const c = PLAN.chests[i], n = planHits(px, py).length; tip.textContent = n > 1 ? `Truhen ${n} übereinander · klicken zum Auswählen` : `${c.big ? "Große " : ""}${TABLE_KO[c.t] || c.t} · ${c.x}, ${c.y}, ${c.z}`; return; }
   const X = Math.floor((px - planView().w / 2) / PLAN.s + PLAN.cx), Z = Math.floor((py - planView().h / 2) / PLAN.s + PLAN.cz), p = pieceAt(px, py), Y = planTopY(X, Z);
-  tip.textContent = `X ${X}, ${Y === null ? "" : `Y ${Y}, `}Z ${Z}` + (p ? ` · ${pieceName(p).ko} (Y ${p.bb[1]}~${p.bb[4]})` : "");
+  tip.textContent = `X ${X}\u00a0 ${Y === null ? "" : `Y ${Y}\u00a0 `}Z ${Z}` + (p ? ` · ${pieceName(p).ko} (Y ${p.bb[1]}~${p.bb[4]})` : "");
 }
 // 그 칸에서 지금 보이는 블록의 높이: 구조물 블록, 없으면 마을 주변 땅. 모르면 null
 function planTopY(X, Z) {
@@ -5565,11 +5611,11 @@ function clearPin() { if (mapState.pin) { mapState.pin = null; scheduleDraw(); }
 function openPop(hit, px, py) {
   $("pop").classList.remove("small");
   popHit = hit; scheduleDraw(); const { st, x, z } = hit; const key = `${st}:${x}:${z}`, [dx, dz] = dispXZ(st, x, z);
-  const yy = structY(hit); const yTxt = yy.y == null ? "~" : String(yy.y);
+  const yy = structY(hit); const yTxt = yy.y == null ? "~" : String(yy.y), info = infoTxt(hit), acc = measTag(hit) || (info.includes('class="d probn"') ? "…" : "");
   const pop = $("pop");
   pop.innerHTML = `<button type="button" class="x" aria-label="Schließen">×</button>
-    <div class="hd">${iconTag(st, 16)}${SNAME[st]}<span class="pctn">${measTag(hit)}</span></div>
-    <div class="co">${hit.st === 27 && hit.flag & (1 << 18) ? '<span class="clab">Festung</span>' : ""}${coordBtn([`X ${dx}`, `Y ${yTxt}`, `Z ${dz}`], `${dx} ${yTxt} ${dz}`)}${yy.note ? `<span class="d ynote">Y ${yy.note}</span>` : ""}${infoTxt(hit)}${linkTxt(x, z)}</div>
+    <div class="hd">${iconTag(st, 16)}${SNAME[st]}</div>
+    <div class="co">${hit.st === 27 && hit.flag & (1 << 18) ? '<span class="clab">Festung</span>' : ""}${coordBtn([`X ${dx}`, `Y ${yTxt}`, `Z ${dz}`], `${dx} ${yTxt} ${dz}`)}${yy.note ? `<span class="d ynote">Y ${yy.note}</span>` : ""}${info}${acc ? inf([["acc", `<span class="pctn">${acc}</span>`]]) : ""}${linkTxt(x, z)}</div>
     <div class="row actrow"><label class="visb"><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>Besucht</label>${planOK(st) ? '<button type="button" class="planb" title="Grundriss ansehen">Grundriss</button>' : ""}${lootOK(st) ? '<button type="button" class="lootb" title="Truheninhalt ansehen">Truhe</button>' : ""}</div><div class="lootout"></div>${bmRowHtml(SNAME[st] || "")}`;
   pop.querySelector(".x").onclick = closePop;
   foldNotes(pop);
@@ -5600,7 +5646,7 @@ function showInfoAt(px, py, withTip) {
   if (!mapState.loaded || !hoverEx) return;
   const v = viewRect(); const wx = Math.floor(v.x0 + px * mapState.bpp), wz = Math.floor(v.z0 + py * mapState.bpp);
   let id = hoverEx.biome_at(wx, wz, mapState.dim === -1 ? 64 : 256); if (mapState.dim === 1 && hoverEx.height_at(wx, wz) <= 0) id = -2; const bname = ED && mapState.dim === 1 && id >= 40 && id <= 43 ? (id === 40 ? "" : "Das End (Inseln)") : NAME[id] || "";
-  $("cursorInfo").textContent = `X ${fmt(wx)}, Z ${fmt(wz)} · Chunk ${Math.floor(wx / 16)}, ${Math.floor(wz / 16)}${groundText(wx, wz, id, bname)}`; $("cursorInfo").dataset.last = "";
+  $("cursorInfo").textContent = `X ${fmt(wx)}\u00a0 Z ${fmt(wz)} · Chunk ${Math.floor(wx / 16)}, ${Math.floor(wz / 16)}${groundText(wx, wz, id, bname)}`; $("cursorInfo").dataset.last = "";
   const tip = $("tip"); const hit = withTip && findHit(px, py);
   { // 아이콘 가까이 가면 테두리 강조 (조금 넉넉하게)
     let nh = null, bd = 1e9; if (withTip) for (const h of mapState.hits || []) { const d = hitD(h, px, py); if (d <= h.r + 6 && d < bd) { bd = d; nh = h; } }
@@ -5689,8 +5735,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.53.0";
+const SITE_VER = "1.53.1";
 const CHANGELOG = [
+  ["1.53.1", "2027-01-02", ["Gegenstand suchen: aus einer Liste wählen, auch mit Tippfehlern suchen und Gegenstände aus anderen Dimensionen sehen", "Prozentwert im Infofenster in die Zeile „Genauigkeit“ verschoben, Koordinaten werden jetzt durch Leerzeichen getrennt", "Beim Öffnen eines Grundrisses oder einer 3D-Dorfansicht war kurz noch die vorherige zu sehen; behoben, während der Berechnung erscheint jetzt eine Ladeanzeige"]],
   ["1.53.0", "2027-01-02", ["Wahrscheinlichkeit, dass ein Bauwerk wirklich existiert, neben den Namen in Java 26.3, 26.4 und Bedrock 26.71 ergänzt, mit der Zahl der verglichenen Orte in der Beschreibung", "Grundrisse für verlassene Minen, Plünderer-Außenposten, Pfadruinen, verlassene Lager, Wüstentempel, Dschungeltempel, Hexenhütten, Iglus und Schiffswracks in Java 26.3 und 26.4 hinzugefügt", "Dörfer in Java 26.3 und 26.4 lassen sich im Grundrissfenster in 3D ansehen (Ebene senken, um Dächer abzunehmen, Truhe drücken für den Inhalt)", "„Gegenstand suchen“ hinzugefügt: sucht Truhen nach Gegenstand oder Verzauberung, die der Kartenmitte nächsten zuerst", "Verbessert: Die Küstenlinie änderte in der Geländeansicht beim Herauszoomen ihre Form"]],
   ["1.52.0", "2027-01-02", ["Schnell berechnete Bauwerke wie Dörfer erscheinen jetzt zuerst, statt auf langsame wie Amethystgeoden zu warten; langsame erscheinen von der Bildschirmmitte aus", "Amethystgeoden in Java werden 4- bis 7-mal schneller berechnet", "Strukturschaltflächen zeigen jetzt einen drehenden Ring, solange noch berechnet wird, und eine Lupe, wenn man weiter hineinzoomen muss", "Die Wasserangabe bei Höhleneingängen unterscheidet jetzt „überflutet“, „stellenweise Wasser“ und „kein Wasser“; Lava wird ebenfalls angezeigt", "Behoben: Antike Stätten und Waldanwesen fehlten bei weit herausgezoomter Karte", "Behoben: Endtransitportale in Bedrock fehlten selten auf der Karte"]],
   ["1.51.0", "2027-01-02", ["Kartenansicht auf Handys neu gestaltet: Die Karte füllt den Bildschirm, häufig gesuchte Bauwerke stehen unten als Schaltflächen", "Auf Handys öffnen sich Bauwerksliste, Ansicht, Seed und Menü als Fenster über der Karte", "Auf Handys schließt die Zurück-Taste zuerst das geöffnete Fenster", "Kurzes Stocken beim Verschieben und Zoomen der Karte verringert"]],
