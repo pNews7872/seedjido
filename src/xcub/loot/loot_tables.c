@@ -20,6 +20,9 @@
 #include "loot_tables/chests/bastion_other_1_20.h"
 #include "loot_tables/chests/bastion_other_1_21_1.h"
 #include "loot_tables/chests/bastion_other_1_21_9.h"
+#include "loot_tables/chests/underwater_ruin_small_26_3.h"
+#include "loot_tables/chests/underwater_ruin_big_26_3.h"
+#include "loot_tables/chests/woodland_mansion_26_3.h"
 #include "loot_tables/chests/buried_treasure_1_13.h"
 #include "loot_tables/chests/buried_treasure_1_18.h"
 #include "loot_tables/chests/buried_treasure_1_21_11.h"
@@ -234,6 +237,15 @@ int init_loot_table_name(LootTableContext** context, const char* loot_table, int
     if (strcmp(loot_table, "chests/bastion_other") == 0) {
         return init_bastion_other(context, version);
     }
+    if (strcmp(loot_table, "chests/underwater_ruin_small") == 0) {
+        return init_underwater_ruin_small(context, version);
+    }
+    if (strcmp(loot_table, "chests/underwater_ruin_big") == 0) {
+        return init_underwater_ruin_big(context, version);
+    }
+    if (strcmp(loot_table, "chests/woodland_mansion") == 0) {
+        return init_woodland_mansion(context, version);
+    }
     if (strcmp(loot_table, "chests/buried_treasure") == 0) {
         return init_buried_treasure(context, version);
     }
@@ -351,6 +363,9 @@ int init_bastion_other(LootTableContext** context, int version) {
     return version > MC_1_15;
 }
 
+int init_underwater_ruin_small(LootTableContext** context, int version) { if (version < MC_26_3) return 0; *context = init_underwater_ruin_small_26_3(); return 1; }   /* 26.3과 26.4.1의 표가 같음 */
+int init_underwater_ruin_big(LootTableContext** context, int version) { if (version < MC_26_3) return 0; *context = init_underwater_ruin_big_26_3(); return 1; }   /* 26.3과 26.4.1의 표가 같음 */
+int init_woodland_mansion(LootTableContext** context, int version) { if (version < MC_26_3) return 0; *context = init_woodland_mansion_26_3(); return 1; }   /* 26.3과 26.4.1의 표가 같음 */
 int init_buried_treasure(LootTableContext** context, int version) {
     if (version < MC_1_18) *context = init_buried_treasure_1_13();
     else if (version < MC_1_21_11) *context = init_buried_treasure_1_18();

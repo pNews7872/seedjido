@@ -3889,7 +3889,7 @@ function koItem(id) {
 const ENCH_ALIAS = { curse_of_vanishing: "vanishing_curse", curse_of_binding: "binding_curse" };
 function koEnch(k) { const K = typeof KO !== "undefined" ? KO : null; return (K && (K.e[k] || K.e[ENCH_ALIAS[k]])) || ENCH_KO[k] || k; }
 const ENCH_KO = {protection:"Protección",fire_protection:"Protección contra el fuego",blast_protection:"Protección contra explosiones",projectile_protection:"Protección contra proyectiles",respiration:"Respiración",aqua_affinity:"Afinidad acuática",thorns:"Espinas",swift_sneak:"Sigilo rápido",feather_falling:"Caída de pluma",depth_strider:"Agilidad acuática",frost_walker:"Paso helado",soul_speed:"Velocidad de alma",sharpness:"Filo",smite:"Castigo",bane_of_arthropods:"Perdición de los artrópodos",knockback:"Empuje",fire_aspect:"Aspecto de fuego",looting:"Saqueo",sweeping_edge:"Barrido",efficiency:"Eficiencia",silk_touch:"Toque de seda",fortune:"Fortuna",luck_of_the_sea:"Suerte marina",lure:"Atracción",power:"Poder",punch:"Retroceso",flame:"Fuego",infinity:"Infinidad",quick_charge:"Carga rápida",multishot:"Multidisparo",piercing:"Perforación",impaling:"Empalamiento",riptide:"Propulsión acuática",loyalty:"Lealtad",channeling:"Conductividad",density:"Densidad",breach:"Fisura",wind_burst:"Aeroimpulso",mending:"Reparación",unbreaking:"Irrompibilidad",curse_of_vanishing:"Maldición de desaparición",curse_of_binding:"Maldición de ligamiento",lunge:"Estocada"};
-const TABLE_KO = {"chests/simple_dungeon":"Cofre de mazmorra","chests/desert_pyramid":"Cofre del tesoro","chests/jungle_temple":"Cofre del tesoro","chests/jungle_temple_dispenser":"Dispensador de flechas","chests/igloo_chest":"Cofre del sótano","chests/shipwreck_treasure":"Cofre del tesoro","chests/shipwreck_supply":"Cofre de suministros","chests/shipwreck_map":"Cofre de mapas","chests/pillager_outpost":"Cofre","chests/ruined_portal":"Cofre","chests/buried_treasure":"Cofre del tesoro","chests/abandoned_mineshaft":"Vagón con cofre","chests/nether_bridge":"Cofre","chests/bastion_bridge":"Cofre del puente","chests/bastion_other":"Cofre","chests/bastion_treasure":"Cofre del tesoro","chests/bastion_hoglin_stable":"Cofre del establo","chests/end_city_treasure":"Cofre del tesoro","chests/stronghold_corridor":"Cofre del pasillo","chests/stronghold_crossing":"Cofre del cruce","chests/stronghold_library":"Cofre de la biblioteca","chests/abandoned_camp_common_chest":"Cofre","chests/ancient_city":"Cofre","chests/ancient_city_ice_box":"Cofre del almacén de hielo","chests/trial_chambers/supply":"Cofre de suministros","chests/trial_chambers/corridor":"Barril del pasillo","chests/trial_chambers/entrance":"Cofre de la entrada","chests/trial_chambers/intersection":"Cofre del cruce","chests/trial_chambers/intersection_barrel":"Barril del cruce","chests/trial_chambers/reward":"Cofre de recompensa","pots/trial_chambers/corridor":"Jarrón","dispensers/trial_chambers/chamber":"Dispensador","dispensers/trial_chambers/corridor":"Dispensador del pasillo","chests/village/village_armorer":"Cofre del herrero de armaduras","chests/village/village_butcher":"Cofre del carnicero","chests/village/village_cartographer":"Cofre del cartógrafo","chests/village/village_desert_house":"Cofre de la casa","chests/village/village_fisher":"Cofre del pescador","chests/village/village_fletcher":"Cofre del flechero","chests/village/village_mason":"Cofre del albañil","chests/village/village_plains_house":"Cofre de la casa","chests/village/village_savanna_house":"Cofre de la casa","chests/village/village_shepherd":"Cofre del pastor","chests/village/village_snowy_house":"Cofre de la casa","chests/village/village_taiga_house":"Cofre de la casa","chests/village/village_tannery":"Cofre del peletero","chests/village/village_temple":"Cofre del templo","chests/village/village_toolsmith":"Cofre del herrero de herramientas","chests/village/village_weaponsmith":"Cofre del herrero de armas","chests/abandoned_camp_secret_chest":"Cofre secreto","barrels/abandoned_camp_barrel":"Barril"};
+const TABLE_KO = {"chests/woodland_mansion":"Cofre de la mansión","chests/underwater_ruin_small":"Cofre de ruinas oceánicas","chests/underwater_ruin_big":"Cofre de ruinas oceánicas","chests/simple_dungeon":"Cofre de mazmorra","chests/desert_pyramid":"Cofre del tesoro","chests/jungle_temple":"Cofre del tesoro","chests/jungle_temple_dispenser":"Dispensador de flechas","chests/igloo_chest":"Cofre del sótano","chests/shipwreck_treasure":"Cofre del tesoro","chests/shipwreck_supply":"Cofre de suministros","chests/shipwreck_map":"Cofre de mapas","chests/pillager_outpost":"Cofre","chests/ruined_portal":"Cofre","chests/buried_treasure":"Cofre del tesoro","chests/abandoned_mineshaft":"Vagón con cofre","chests/nether_bridge":"Cofre","chests/bastion_bridge":"Cofre del puente","chests/bastion_other":"Cofre","chests/bastion_treasure":"Cofre del tesoro","chests/bastion_hoglin_stable":"Cofre del establo","chests/end_city_treasure":"Cofre del tesoro","chests/stronghold_corridor":"Cofre del pasillo","chests/stronghold_crossing":"Cofre del cruce","chests/stronghold_library":"Cofre de la biblioteca","chests/abandoned_camp_common_chest":"Cofre","chests/ancient_city":"Cofre","chests/ancient_city_ice_box":"Cofre del almacén de hielo","chests/trial_chambers/supply":"Cofre de suministros","chests/trial_chambers/corridor":"Barril del pasillo","chests/trial_chambers/entrance":"Cofre de la entrada","chests/trial_chambers/intersection":"Cofre del cruce","chests/trial_chambers/intersection_barrel":"Barril del cruce","chests/trial_chambers/reward":"Cofre de recompensa","pots/trial_chambers/corridor":"Jarrón","dispensers/trial_chambers/chamber":"Dispensador","dispensers/trial_chambers/corridor":"Dispensador del pasillo","chests/village/village_armorer":"Cofre del herrero de armaduras","chests/village/village_butcher":"Cofre del carnicero","chests/village/village_cartographer":"Cofre del cartógrafo","chests/village/village_desert_house":"Cofre de la casa","chests/village/village_fisher":"Cofre del pescador","chests/village/village_fletcher":"Cofre del flechero","chests/village/village_mason":"Cofre del albañil","chests/village/village_plains_house":"Cofre de la casa","chests/village/village_savanna_house":"Cofre de la casa","chests/village/village_shepherd":"Cofre del pastor","chests/village/village_snowy_house":"Cofre de la casa","chests/village/village_taiga_house":"Cofre de la casa","chests/village/village_tannery":"Cofre del peletero","chests/village/village_temple":"Cofre del templo","chests/village/village_toolsmith":"Cofre del herrero de herramientas","chests/village/village_weaponsmith":"Cofre del herrero de armas","chests/abandoned_camp_secret_chest":"Cofre secreto","barrels/abandoned_camp_barrel":"Barril"};
 const EFFECT_KO = { speed: "Velocidad", slowness: "Lentitud", haste: "Prisa minera", strength: "Poder", instant_health: "Curación instantánea", instant_damage: "Daño instantáneo", jump_boost: "Supersalto", nausea: "Náuseas", regeneration: "Regeneración", resistance: "Resistencia", fire_resistance: "Resistencia al fuego", water_breathing: "Respiración acuática", invisibility: "Invisibilidad", blindness: "Ceguera", night_vision: "Visión nocturna", hunger: "Hambre", weakness: "Debilidad", poison: "Veneno", wither: "Descomposición", saturation: "Saturación", slow_falling: "Caída lenta", luck: "Fortuna", darkness: "Oscuridad" };
 const MAP_TARGET = { desert_pyramid_map: 1, jungle_pyramid_map: 2, woodland_mansion_map: 9, warm_ocean_ruins_map: 6, buried_ancient_city_map: 13, buried_mineshaft_map: 15, buried_trial_chambers_map: 25, abandoned_camp_map: 26 };
 function mapTargetTxt(st, cx, cz) {   // 탐험 지도가 가리키는 곳: 상자 위치에서 가장 가까운 그 구조물
@@ -4410,6 +4410,7 @@ async function lootChests(st, x, z) {
   if (st === 13) txt = ancientCityLoot(x, z, rdq);
   else if ((st === 5 || st === 25 || st === 19 || st === 26) && jigFile(st)) { const d = await jigsawData(jigFile(st)), vox = st === 5 && jigFile("v5") ? await villageBlocks().catch(() => null) : null; hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); lastPieces = null; txt = jigsawLoot(st, d, x, z, rdq, vox); }
   else if (st === 201) txt = javaDungeonLoot(x, z, rdq);
+  else if (st === 6 || st === 9) { txt = await (st === 9 ? mansionLoot : ruinLoot)(x, z, rdq); hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); }
   else if (J264 && st === 4 && l264Ex) txt = l264Read(l264Ex, l264Ex.igloo(mapState.lo, mapState.hi, x, z));   // 이글루 26.4 표 (음반 Flurry)
   else { javaNear(hoverEx, st, x, z); txt = rdq(hoverEx.loot_struct(st === 121 ? 21 : st, x, z, 60)); }
   let PR = null; if (probOK(st) && st !== 100 && txt.trim()) try { const L = probRows(st, x, z); if (L) { txt = probMore(st, L, txt, rdq); PR = L; } } catch (e) {}
@@ -4509,6 +4510,8 @@ function planColor(st, p) {
   if (st === 21) { const n = p.el.l || ""; return /ship/.test(n) ? "#c9a227" : /bridge/.test(n) ? "#6b6f78" : /tower|fat_tower/.test(n) ? "#9b6bb0" : "#7a4a8a"; }
   if (st === 27) { const n = p.el.l; return n === "SHPR" ? "#2fa37a" : n === "SHLi" ? "#8a5a2b" : n === "SHCC" ? "#c9a227" : n === "SHPH" ? "#b0563f" : n === "SHRC" ? "#4a6fa5" : /SHSD|SHSSD/.test(n) ? "#7a7f86" : "#5d636b"; }
   if (st === 15) return MS_COL[p.el.ms];
+  if (st === 8) return MON_COL[p.el.l];
+  if (st === 9) { const n = p.el.l; return /1x1_as|1x2_s|2x2_s/.test(n) ? "#c0507a" : /stairs/.test(n) ? "#c9a227" : /^[12]x/.test(n) ? "#4f9a5b" : /corridor|carpet/.test(n) ? "#8a7a5a" : "#6b7680"; }
   if (st === 24) { const n = p.el.l || ""; return /roads\//.test(n) ? "#8a7a5a" : /decor\//.test(n) ? "#6b7680" : /tower\/tower_/.test(n) ? "#d4a13a" : "#a0613a"; }
   if (st === 10) { const n = p.el.l || ""; return p.el.t === "l" ? "#d4a13a" : /tent/.test(n) ? "#4f9a5b" : /cage/.test(n) ? "#5a6f8a" : "#8a7a5a"; }
   if (st === 26) return /\/tent\//.test(p.el.l || "") ? "#d4a13a" : "#4f9a5b";
@@ -4518,13 +4521,13 @@ function planColor(st, p) {
   return /streets|terminators/.test(n) ? "#8a7a5a" : /town_centers/.test(n) ? "#d4a13a" : /houses/.test(n) ? "#a0613a" : "#6b7680";
 }
 const PLAN_NAME = { 18: "Fortaleza del Nether", 13: "Ciudad antigua", 25: "Cámaras de desafío", 5: "Aldea", 15: "Mina abandonada", 27: "Fortaleza", 19: "Bastión en ruinas", 21: "Ciudad del End" };
-for (const s of STRUCTS) if (s.id === 10 || s.id === 24 || s.id === 26 || [1, 2, 3, 4, 7].includes(s.id)) PLAN_NAME[s.id] = s.name;
+for (const s of STRUCTS) if (s.id === 10 || s.id === 24 || s.id === 26 || [1, 2, 3, 4, 6, 7, 8, 9, 11].includes(s.id)) PLAN_NAME[s.id] = s.name;
 function chestColor(t) { return /pots\//.test(t) ? "#e58fb0" : /dispenser/.test(t) ? "#9aa3ab" : /barrel/.test(t) ? "#b07a3a" : "#ffd54a"; }
-const PLAN_TN = { 13: "ancient_city", 25: "trial_chambers", 5: "village", 19: "bastion", 21: "end_city", 10: "pillager_outpost", 24: "trail_ruins", 26: "abandoned_camp", 1: "fixed", 2: "fixed", 3: "fixed", 4: "fixed", 7: "fixed" };
-const PLAN_TOP = new Set([5, 10, 26, 1, 2, 3, 4, 7]);   // 땅 위에 있는 구조물: 주변 지형을 위에서 본 땅으로 그림
+const PLAN_TN = { 13: "ancient_city", 25: "trial_chambers", 5: "village", 19: "bastion", 21: "end_city", 10: "pillager_outpost", 24: "trail_ruins", 26: "abandoned_camp", 1: "fixed", 2: "fixed", 3: "fixed", 4: "fixed", 7: "fixed", 6: "fixed", 11: "fixed", 9: "mansion" };
+const PLAN_TOP = new Set([8, 9, 5, 10, 26, 1, 2, 3, 4, 7, 6, 11]);   // 땅 위에 있는 구조물: 주변 지형을 위에서 본 땅으로 그림
 // 조각만 조립 (상자 계산 없이) — 겹침 판단용
 // 모양이 정해진 구조물 (사막·정글 피라미드, 늪 오두막, 이글루, 난파선): 방향은 청크 난수의 첫 값. 26.4.1 게임 코드의 470곳과 방향·자리가 모두 같음
-const PLAN_FIX = new Set([1, 2, 3, 4, 7]), FIX_PIVOT = { "igloo/top": [3, 5], "igloo/middle": [1, 1], "igloo/bottom": [3, 7] };
+const PLAN_FIX = new Set([1, 2, 3, 4, 7, 6, 11, 8, 9]), FIX_PIVOT = { "igloo/top": [3, 5], "igloo/middle": [1, 1], "igloo/bottom": [3, 7] };
 const SHIP_TPL = i => (i % 10 === 0 ? "with_mast" : ["upsidedown", "sideways", "rightsideup"][Math.floor((i % 10 - 1) / 3)] + "_" + ["full", "fronthalf", "backhalf"][(i % 10 - 1) % 3]) + (i >= 10 ? "_degraded" : "");
 const SHIP_ID = {}; for (let i = 0; i < 20; i++) SHIP_ID["shipwreck/" + SHIP_TPL(i)] = i;
 async function fixedPieces(st, x, z) {
@@ -4545,7 +4548,136 @@ async function fixedChestY(ch, pcs) {   // 상자 높이: 조각 안의 상자 �
   for (const c of ch) for (const p of pcs) for (const [a, b, d] of T[p.el.l].c) { const q = [[a, d], [-d, a], [-a, -d], [d, -a]][p.rot]; if (p.pos[0] + q[0] === c.x && p.pos[2] + q[1] === c.z) c.y = p.pos[1] + b; }
   return ch;
 }
+const posSeed = (x, y, z) => { let l = BigInt(Math.imul(x, 3129871)) ^ BigInt.asIntN(64, BigInt(z) * 116129781n) ^ BigInt(y); l = BigInt.asIntN(64, l * l * 42317861n + l * 11n); return l >> 16n; };   // 좌표로 정해지는 난수 씨앗: 조각의 블록이 무너졌는지
+const kept = (x, y, z, it) => new JRandom(posSeed(x, y, z)).next(24) / 16777216 <= it;
+async function ruinPieces(x, z) {   // 바다 폐허: 큰 것이면 둘레에 작은 것 4~8개 (OceanRuinPieces). 26.4.1 게임 코드의 120곳과 종류·방향·가로 자리가 모두 같음
+  const T = (await jigsawData("fixed")).d.T, E = hoverEx, lo = mapState.lo, hi = mapState.hi; E.set_seed_dim(lo, hi, E.mc_wd(), 0); x = x >> 4 << 4; z = z >> 4 << 4;
+  const r = new JRandom(0n); r.setLargeFeatureSeed(BigInt.asIntN(64, (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0)), x >> 4, z >> 4); const flo = () => r.next(24) / 16777216, warm = E.subtype_flag(6, x, z) & 1, out = [], n = (a, b) => r.nextInt(b - a + 1) + a, fl = (a, b) => E.floor_at(a, b, 0), turn = (a, b, k) => [[a, b], [-b, a], [-a, -b], [b, -a]][k];
+  const add = (px, pz, k, big) => {
+    const i = r.nextInt(big ? 4 : 8), l = "underwater_ruin/", num = (big && !warm ? [1, 2, 3, 8] : big ? [4, 5, 6, 7] : [1, 2, 3, 4, 5, 6, 7, 8])[i], b = big ? "big_" : "", names = warm ? [l + b + "warm_" + num] : ["brick_", "cracked_", "mossy_"].map(q => l + b + q + num), put = new Set();
+    for (const [v, nm] of names.entries()) {
+      const [w, h, d] = T[nm].s, e = turn(w - 1, d - 1, k), y = fl(px, pz), it = Math.fround(v ? [0, .7, .5][v] : big ? .9 : .8); let low = 512, area = 0;   // 바닥이 많이 패였으면 가장 낮은 곳으로 내림. 앞 겹의 블록도 바닥으로 셈
+      for (let a = Math.min(0, e[0]); a <= Math.max(0, e[0]); a++) for (let c = Math.min(0, e[1]); c <= Math.max(0, e[1]); c++) { let q = y - 1; const g = fl(px + a, pz + c) - 1; while (q > g && !put.has([px + a, q, pz + c].join())) q--; low = Math.min(low, q); if (q < y - 3) area++; }
+      const Y = (y - 1 - low > 2 && area > Math.abs(e[0]) - 2 ? low + 1 : y) + T[nm].y, Q = T[nm].q;
+      for (let i = 0; i < Q.length; i += 4) { const [a, c] = turn(Q[i], Q[i + 1], k); for (let t = 0; t < Q[i + 3]; t++) if (kept(px + a, Y + Q[i + 2] - t, pz + c, it)) put.add([px + a, Y + Q[i + 2] - t, pz + c].join()); }
+      out.push({ el: { t: "s", l: nm, pr: "r", it }, pos: [px, Y, pz], rot: k, bb: [Math.min(px, px + e[0]), Y, Math.min(pz, pz + e[1]), Math.max(px, px + e[0]), Y + h - 1, Math.max(pz, pz + e[1])], depth: out.length }); } };
+  const k = r.nextInt(4), big = flo() <= Math.fround(.3); add(x, z, k, big);
+  if (big && flo() <= Math.fround(.9)) { const c = turn(15, 15, k), X = Math.min(x, x + c[0]), Z = Math.min(z, z + c[1]), P = [];
+    for (const [a, b, c2, d, e, f] of [[-16, 1, 8, 16, 1, 7], [-16, 1, 8, 0, 1, 7], [-16, 1, 8, -16, 4, 8], [0, 1, 7, 16, 1, 7], [0, 1, 7, -16, 4, 6], [16, 1, 7, 16, 3, 8], [16, 1, 7, 0, 1, 7], [16, 1, 7, -16, 4, 8]]) { const u = X + a + n(b, c2); P.push([u, Z + d + n(e, f)]); }
+    for (let i = n(4, 8); i > 0; i--) if (P.length) { const [px, pz] = P.splice(r.nextInt(P.length), 1)[0], q = r.nextInt(4), e = turn(5, 6, q); if (Math.max(px, px + e[0]) < X || Math.min(px, px + e[0]) > X + 15 || Math.max(pz, pz + e[1]) < Z || Math.min(pz, pz + e[1]) > Z + 15) add(px, pz, q, false); } }
+  return out;
+}
+async function portalPieces(x, z) {   // 오버월드의 폐허가 된 차원문: 모양·방향·높이는 엔진(rp_frame)이 계산
+  const T = (await jigsawData("fixed")).d.T, E = hoverEx; E.set_seed_dim(mapState.lo, mapState.hi, E.mc_wd(), 0); x = x >> 4 << 4; z = z >> 4 << 4; if (E.rp_frame(x, z) < 0) return [];
+  const o = new Int32Array(E.memory.buffer, E.out_ptr(), 128), t = o[102], k = o[106], m = o[107], y = o[100], l = "ruined_portal/" + (t < 10 ? "portal_" + (t + 1) : "giant_portal_" + (t - 9)) + (m ? "/m" : ""), [w, h, d] = T[l].s, a = w >> 1, b = d >> 1, R = (u, v) => [[u, v], [a + b - v, b - a + u], [2 * a - u, 2 * b - v], [a - b + v, a + b - u]][k];
+  const q = R(m ? 1 - w : 0, 0), pos = [x + q[0], y + T[l].y, z + q[1]], e = [[w - 1, d - 1], [1 - d, w - 1], [1 - w, 1 - d], [d - 1, 1 - w]][k];
+  return [{ el: { t: "s", l, pr: "r" }, pos, rot: k, bb: [Math.min(pos[0], pos[0] + e[0]), pos[1], Math.min(pos[2], pos[2] + e[1]), Math.max(pos[0], pos[0] + e[0]), pos[1] + h - 1, Math.max(pos[2], pos[2] + e[1])], depth: 0 }];
+}
+async function ruinLoot(x, z, rdq) {   // 바다 폐허의 상자: 조각을 놓는 차례대로 청크마다 난수를 하나씩. 같은 자리에 겹쳐 놓이면 나중 것 (26.4.1 게임 코드의 상자와 비교)
+  const T = (await jigsawData("fixed")).d.T, E = hoverEx, pcs = await ruinPieces(x, z), warm = E.subtype_flag(6, x, z) & 1, S = {}, at = new Map(), nb = E.malloc(128), out = [];
+  for (const p of pcs) for (const [a, b, d] of T[p.el.l].c) { const q = [[a, d], [-d, a], [-a, -d], [d, -a]][p.rot], X = p.pos[0] + q[0], Z = p.pos[2] + q[1], k = (X >> 4) + "," + (Z >> 4); S[k] = S[k] || rdq(E.salt_longs(X >> 4 << 4, Z >> 4 << 4, warm ? 40026 : 40025, 40)).trim().split(" ");
+    const key = [X, p.pos[1] + b, Z].join(); at.delete(key); at.set(key, ["chests/underwater_ruin_" + (/big_/.test(p.el.l) ? "big" : "small"), BigInt.asUintN(64, BigInt(S[k].shift()))]); }
+  for (const [k, [t, s]] of at) { const [X, Y, Z] = k.split(","); new Uint8Array(E.memory.buffer, nb, 128).set(new TextEncoder().encode(t + "\0")); out.push(`C|${t}|${X}|${Z}|${BigInt.asIntN(64, s)}|0|0|0|${Y}`, rdq(E.loot_named(nb, Number(s & 0xffffffffn), Number(s >> 32n))).trim()); }
+  E.free(nb); lastPieces = pcs; return out.join("\n");
+}
+/* 삼림 대저택: 11×11칸(한 칸 8블록)에 복도를 뻗고 방을 나눈 뒤 조각을 놓음. 방향 0 북 1 동 2 남 3 서, 회전 수는 시계 방향.
+   칸: 0 빔 1 복도 2 방 3 시작 방 5 막힘. 방 값: 1<<16 작은 방, 1<<17 긴 방, 1<<18 큰 방 | 1<<20 기준 칸 | 1<<21 문 | 1<<22 계단 | 1<<23 복도로 봄 | 방 번호 */
+function mansionLayout(r) {
+  const DX = [0, 1, 0, -1], DZ = [-1, 0, 1, 0], N = 11, out = [], coin = () => r.next(1) !== 0;
+  const grid = () => { const a = new Int32Array(N * N), ok = (x, y) => x >= 0 && y >= 0 && x < N && y < N; return { get: (x, y) => ok(x, y) ? a[y * N + x] : 5, set: (x, y, v) => { if (ok(x, y)) a[y * N + x] = v; }, fill(x0, y0, x1, y1, v) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) this.set(x, y, v); }, on0(x, y, v) { if (this.get(x, y) === 0) this.set(x, y, v); }, edge(x, y, v) { return [0, 1, 2, 3].some(d => this.get(x + DX[d], y + DZ[d]) === v); } }; };
+  const house = (g, x, y) => { const v = g.get(x, y); return v >= 1 && v <= 4; }, each = f => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) f(x, y); };
+  const corridor = (g, x, y, h, depth) => {
+    if (depth <= 0) return; const hx = DX[h], hz = DZ[h]; g.set(x, y, 1); g.on0(x + hx, y + hz, 1);
+    for (let t = 0; t < 8; t++) { const d = [2, 3, 0, 1][r.nextInt(4)]; if (d === (h + 2) % 4) continue; if (d === 1 && coin()) continue; const nx = x + hx, ny = y + hz;
+      if (g.get(nx + DX[d], ny + DZ[d]) === 0 && g.get(nx + DX[d] * 2, ny + DZ[d] * 2) === 0) { corridor(g, nx + DX[d], ny + DZ[d], d, depth - 1); break; } }
+    const a = (h + 1) % 4, b = (h + 3) % 4; for (const [u, v] of [[DX[a], DZ[a]], [DX[b], DZ[b]], [hx + DX[a], hz + DZ[a]], [hx + DX[b], hz + DZ[b]], [hx * 2, hz * 2], [DX[a] * 2, DZ[a] * 2], [DX[b] * 2, DZ[b] * 2]]) g.on0(x + u, y + v, 2); };
+  const tidy = g => { for (let again = true; again;) { again = false; each((x, y) => { if (g.get(x, y)) return; const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([u, v]) => house(g, x + u, y + v)).length, c = [[1, 1], [-1, 1], [1, -1], [-1, -1]].filter(([u, v]) => house(g, x + u, y + v)).length; if (n >= 3 || (n === 2 && c <= 1)) { g.set(x, y, 2); again = true; } }); } };
+  const rooms = (from, g) => { const L = []; each((x, y) => { if (from.get(x, y) === 2) L.push([x, y]); }); for (let i = L.length; i > 1; i--) { const k = r.nextInt(i); [L[i - 1], L[k]] = [L[k], L[i - 1]]; }
+    let id = 10; for (const [x, y] of L) { if (g.get(x, y)) continue; const free = (u, v) => g.get(x + u, y + v) === 0 && from.get(x + u, y + v) === 2; let x0 = x, x1 = x, y0 = y, y1 = y, ty = 1 << 16;
+      const q = [[1, 1], [-1, 1], [-1, -1]].find(([u, v]) => free(u, 0) && free(0, v) && free(u, v)), s = q ? null : [[1, 0], [0, 1], [-1, 0], [0, -1]].find(([u, v]) => free(u, v)), e = q || s; if (e) { if (e[0] > 0) x1++; if (e[0] < 0) x0--; if (e[1] > 0) y1++; if (e[1] < 0) y0--; ty = q ? 1 << 18 : 1 << 17; }
+      let dx = coin() ? x0 : x1, dy = coin() ? y0 : y1, door = 1 << 21; const fx = () => { dx = dx === x0 ? x1 : x0; }, fy = () => { dy = dy === y0 ? y1 : y0; }, no = () => !from.edge(dx, dy, 1);
+      if (no()) { fx(); fy(); if (no()) { fy(); if (no()) { fx(); fy(); if (no()) { door = 0; dx = x0; dy = y0; } } } }
+      for (let b = y0; b <= y1; b++) for (let a = x0; a <= x1; a++) g.set(a, b, (a === dx && b === dy ? 1 << 20 | door : 0) | ty | id); id++; } };
+  const EX = 7, EY = 4, base = grid(), third = grid(), fl = [grid(), grid(), grid()], isId = (f, x, y, id) => (fl[f].get(x, y) & 65535) === id, dir12 = (f, x, y, id) => [0, 1, 2, 3].find(d => isId(f, x + DX[d], y + DZ[d], id));
+  base.fill(EX, EY, EX + 1, EY + 1, 3); base.fill(EX - 1, EY, EX - 1, EY + 1, 2); base.fill(EX + 2, EY - 2, EX + 3, EY + 3, 5); base.fill(EX + 1, EY - 2, EX + 1, EY - 1, 1); base.fill(EX + 1, EY + 2, EX + 1, EY + 3, 1); base.set(EX - 1, EY - 1, 1); base.set(EX - 1, EY + 2, 1); base.fill(0, 0, 11, 1, 5); base.fill(0, 9, 11, 11, 5);
+  corridor(base, EX, EY - 2, 3, 6); corridor(base, EX, EY + 3, 3, 6); corridor(base, EX - 2, EY - 1, 3, 3); corridor(base, EX - 2, EY + 2, 3, 3); tidy(base); rooms(base, fl[0]); rooms(base, fl[1]); for (const f of [0, 1]) fl[f].fill(EX + 1, EY, EX + 1, EY + 1, 1 << 23);
+  { const C = []; each((x, y) => { const v = fl[1].get(x, y); if ((v & 0xF0000) === 1 << 17 && v & 1 << 21) C.push([x, y]); }); const none = () => third.fill(0, 0, N, N, 5);   // 3층: 2층의 긴 방 하나를 계단으로 골라 그 위에서 복도를 뻗음
+    if (!C.length) none(); else { const [x, y] = C[r.nextInt(C.length)], v = fl[1].get(x, y); fl[1].set(x, y, v | 1 << 22); const d = dir12(1, x, y, v & 65535), ex = x + DX[d], ey = y + DZ[d];
+      each((a, b) => { if (!house(base, a, b)) third.set(a, b, 5); else if (a === x && b === y) third.set(a, b, 3); else if (a === ex && b === ey) { third.set(a, b, 3); fl[2].set(a, b, 1 << 23); } });
+      const P = [0, 1, 2, 3].filter(k => third.get(ex + DX[k], ey + DZ[k]) === 0); if (!P.length) { none(); fl[1].set(x, y, v); } else { const k = P[r.nextInt(P.length)]; corridor(third, ex + DX[k], ey + DZ[k], k, 4); tidy(third); } } }
+  rooms(third, fl[2]);
+  // 조각 놓기. 자리는 [동쪽, 높이, 남쪽] (입구가 기준), 마지막에 전체를 돌림
+  const go = (p, d, n) => [p[0] + DX[d & 3] * n, p[1], p[2] + DZ[d & 3] * n], up = (p, n) => [p[0], p[1] + n, p[2]], at = (x, y, h) => [(x - EX - 1) * 8, h, 8 + (y - EY - 1) * 8], add = (n, p, k = 0, m = 0) => out.push([n, p, k & 3, m]);   // m: 1 앞뒤(x) 뒤집기, 2 왼쪽 오른쪽(z) 뒤집기
+  const wall = w => { add(w.t, go(w.p, 1 + w.k, 7), w.k); w.p = go(w.p, 2 + w.k, 8); }, around = (w, g, sx, sy, ex, ey) => { let x = sx, y = sy, d = 2;
+    do { const u = x + DX[d], v = y + DZ[d], c = (d + 3) % 4; if (!house(g, u, v)) { w.p = go(w.p, 2 + w.k, -1); add("wall_corner", w.p, w.k); w.p = go(go(w.p, 2 + w.k, -7), 3 + w.k, -6); w.k = (w.k + 1) & 3; d = (d + 1) % 4; if (!(x === ex && y === ey && d === 2)) wall(w); }
+      else if (house(g, u + DX[c], v + DZ[c])) { w.p = go(go(w.p, 2 + w.k, 6), 1 + w.k, 8); w.k = (w.k + 3) & 3; x = u; y = v; d = c; }
+      else { x = u; y = v; if (!(x === ex && y === ey && d === 2)) wall(w); } } while (x !== ex || y !== ey || d !== 2); };
+  add("entrance", [-9, 0, 0]); const w1 = { p: [0, 0, 16], k: 0, t: "wall_flat" }, w2 = { p: [0, 8, 16], k: 0, t: "wall_window" }; around(w1, base, EX + 1, EY + 1, EX + 1, EY); around(w2, base, EX + 1, EY + 1, EX + 1, EY);
+  top: for (let y = 0; y < N; y++) for (let x = N - 1; x >= 0; x--) if (house(third, x, y)) { const w = { p: go(go(up(w1.p, 19), 2, 8 + (y - EY - 1) * 8), 1, (x - EX - 1) * 8), k: 0, t: "wall_window" }; wall(w); around(w, third, x, y, x, y); break top; }
+  const roof = (h, g, above) => { const A = (x, y) => above && house(above, x, y), H = (x, y) => house(g, x, y);
+    each((x, y) => { if (!H(x, y)) return; const p = at(x, y, h), q = (e, s, n, k) => add(n, [p[0] + e, p[1], p[2] + s], k);
+      if (!A(x, y)) { add("roof", up(p, 3)); if (!H(x + 1, y)) q(6, 0, "roof_front", 0); if (!H(x - 1, y)) q(0, 7, "roof_front", 2); if (!H(x, y - 1)) q(-1, 0, "roof_front", 3); if (!H(x, y + 1)) q(6, 6, "roof_front", 1);
+        if (!H(x + 1, y)) { if (!H(x, y + 1)) q(6, 6, "roof_corner", 0); else if (H(x + 1, y + 1)) q(6, 5, "roof_inner_corner", 0); if (!H(x, y - 1)) q(6, 0, "roof_corner", 3); else if (H(x + 1, y - 1)) q(9, -2, "roof_inner_corner", 1); }
+        if (!H(x - 1, y)) { if (!H(x, y + 1)) q(0, 6, "roof_corner", 1); else if (H(x - 1, y + 1)) q(-3, 8, "roof_inner_corner", 3); if (!H(x, y - 1)) q(0, 0, "roof_corner", 2); else if (H(x - 1, y - 1)) q(0, 1, "roof_inner_corner", 2); } }
+      else { const E = !H(x + 1, y), W = !H(x - 1, y), U = !H(x, y - 1), D = !H(x, y + 1); if (E) q(7, 0, "small_wall", 0); if (W) q(-1, 6, "small_wall", 2); if (U) q(0, -1, "small_wall", 3); if (D) q(6, 7, "small_wall", 1);
+        if (E && U) q(7, -2, "small_wall_corner", 0); if (E && D) q(8, 7, "small_wall_corner", 1); if (W && U) q(-2, -1, "small_wall_corner", 3); if (W && D) q(-1, 8, "small_wall_corner", 2); } }); };
+  roof(16, base, third); roof(27, third, null);
+  for (let f = 0; f < 3; f++) { const h = 8 * f + (f === 2 ? 3 : 0), R = fl[f], g = f === 2 ? third : base, n = f ? "2" : "1", pick = (a, b) => a + (r.nextInt(b) + 1), hall = (x, y) => g.get(x, y) === 1 || !!(R.get(x, y) & 1 << 23);
+    each((x, y) => { if (g.get(x, y) !== 1) return; const p = at(x, y, h); add("corridor_floor", p); if (hall(x, y - 1)) add("carpet_north", [p[0] + 1, h + 1, p[2]]); if (hall(x + 1, y)) add("carpet_east", [p[0] + 5, h + 1, p[2] + 1]); if (hall(x, y + 1)) add("carpet_south_" + n, [p[0] - 1, h, p[2] + 5]); if (hall(x - 1, y)) add("carpet_west_" + n, [p[0] - 1, h, p[2] - 1]); });
+    each((x, y) => { const v = g.get(x, y); let st = f === 2 && v === 3; if (v !== 2 && !st) return; const q = R.get(x, y), ty = q & 0xF0000, id = q & 65535; st = st && !!(q & 1 << 23);
+      const D = q & 1 << 21 ? [0, 1, 2, 3].filter(d => g.get(x + DX[d], y + DZ[d]) === 1) : [], door = D.length ? D[r.nextInt(D.length)] : q & 1 << 20 ? 4 : -1, p = at(x, y, h), o = (e, s) => [p[0] - 1 + e, h, p[2] + s], side = d => "indoors_" + (door === d ? "door_" : "wall_") + n;   // 4 = 문이 없는 숨은 방
+      if (house(g, x - 1, y) && !isId(f, x - 1, y, id)) add(side(3), o(0, 0)); if (g.get(x + 1, y) === 1 && !st) add(side(1), o(8, 0)); if (house(g, x, y + 1) && !isId(f, x, y + 1, id)) add(side(2), o(7, 7), 1); if (g.get(x, y - 1) === 1 && !st) add(side(0), o(7, -1), 1);
+      if (ty === 1 << 16) { let nm = pick(f ? "1x1_b" : "1x1_a", 5); if (door < 0 || door === 4) nm = pick("1x1_as", 4); const k = [3, 0, 1, 2][door] ?? 0; add(nm, o(...[[1, 0], [7, 0], [7, 6], [1, 6]][k]), k); }
+      else if (ty === 1 << 17 && door >= 0) { const d = dir12(f, x, y, id), s = !!(q & 1 << 22), S = () => f ? s ? "1x2_c_stairs" : pick("1x2_c", 4) : pick("1x2_a", 9), F = () => f ? s ? "1x2_d_stairs" : pick("1x2_d", 5) : pick("1x2_b", 5), Z = () => f ? pick("1x2_se", 1) : pick("1x2_s", 2);
+        const t = { 12: [S, 1, 0, 0, 0], 10: [S, 1, 6, 0, 2], 30: [S, 7, 6, 2, 0], 32: [S, 7, 0, 0, 1], 21: [S, 1, 0, 1, 2], 23: [S, 7, 0, 1, 0], 3: [S, 7, 6, 1, 1], 1: [S, 1, 6, 3, 0], 20: [F, 1, -8, 0, 0], 2: [F, 7, 14, 2, 0], 31: [F, 15, 0, 1, 0], 13: [F, -7, 6, 3, 0], 41: [Z, 15, 0, 1, 0], 42: [Z, 1, 0, 0, 0] }[door * 10 + d]; if (t) add(t[0](), o(t[1], t[2]), t[3], t[4]); }   // 문 방향 × 10 + 방이 뻗은 방향
+      else if (ty === 1 << 18 && door >= 0 && door < 4) { let d = (door + 1) % 4; if (!isId(f, x + DX[d], y + DZ[d], id)) d = (d + 2) % 4;
+        const t = { 12: [-7, 0, 0, 0], 10: [-7, 6, 0, 2], 1: [1, 14, 3, 0], 3: [7, 14, 3, 2], 23: [7, -8, 1, 0], 21: [1, -8, 1, 2], 30: [15, 6, 2, 0], 32: [15, 0, 0, 1] }[door * 10 + d] || [0, 0, 0, 0]; add(f ? pick("2x2_b", 5) : pick("2x2_a", 4), o(t[0], t[1]), t[2], t[3]); }
+      else if (ty === 1 << 18 && door === 4) add("2x2_s1", o(1, 0)); }); }
+  return out;
+}
+async function mansionPieces(x, z) {   // 삼림 대저택: 배치는 mansionLayout (26.4.1 게임 코드의 70채, 조각 37,683개 모두 일치). 높이는 입구 둘레 네 귀퉁이 땅에서 가장 낮은 곳
+  const T = (await jigsawData("mansion")).d.T, E = hoverEx, lo = mapState.lo, hi = mapState.hi; E.set_seed_dim(lo, hi, E.mc_wd(), 0); x = x >> 4 << 4; z = z >> 4 << 4;
+  const r = new JRandom(0n); r.setLargeFeatureSeed(BigInt.asIntN(64, (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0)), x >> 4, z >> 4); const k = r.nextInt(4), X = x + 7, Z = z + 7, turn = (a, b, q) => [[a, b], [-b, a], [-a, -b], [b, -a]][q], [u, v] = [[5, 5], [-5, 5], [-5, -5], [5, -5]][k], y = Math.min(E.wg_height(X, Z), E.wg_height(X + u, Z), E.wg_height(X, Z + v), E.wg_height(X + u, Z + v)) - 1;
+  return mansionLayout(r).map(([l, p, q, mi], i) => { const [a, b] = turn(p[0], p[2], k), rot = (q + k) & 3, [w, h, d] = T[l].s, px = X + a, py = y + p[1], pz = Z + b, e = turn(mi === 1 ? 1 - w : w - 1, mi === 2 ? 1 - d : d - 1, rot);
+    return { el: { t: "s", l, pr: "r", mi }, pos: [px, py, pz], rot, bb: [Math.min(px, px + e[0]), py, Math.min(pz, pz + e[1]), Math.max(px, px + e[0]), py + h - 1, Math.max(pz, pz + e[1])], depth: i }; });
+}
+async function mansionLoot(x, z, rdq) {   // 상자: 조각을 놓는 차례대로 청크마다 난수를 하나씩
+  const T = (await jigsawData("mansion")).d.T, E = hoverEx, pcs = await mansionPieces(x, z), S = {}, nb = E.malloc(128), out = [], t = "chests/woodland_mansion"; new Uint8Array(E.memory.buffer, nb, 128).set(new TextEncoder().encode(t + "\0"));
+  const at = (p, [a0, b, d0]) => { const a = p.el.mi === 1 ? -a0 : a0, d = p.el.mi === 2 ? -d0 : d0, q = [[a, d], [-d, a], [-a, -d], [d, -a]][p.rot]; return [p.pos[0] + q[0], p.pos[1] + b, p.pos[2] + q[1]]; }, next = (X, Z) => { const k = (X >> 4) + "," + (Z >> 4); return (S[k] = S[k] || rdq(E.salt_longs(X >> 4 << 4, Z >> 4 << 4, 40023, 120)).trim().split(" ")).shift(); };
+  for (const p of pcs) { for (const c of T[p.el.l].n || []) { const q = at(p, c); next(q[0], q[2]); }   // 조각에 들어 있는 통도 난수를 하나씩 씀
+    for (const c of T[p.el.l].c) { const [X, Y, Z] = at(p, c);
+    const s = BigInt.asUintN(64, BigInt(next(X, Z))); out.push(`C|${t}|${X}|${Z}|${BigInt.asIntN(64, s)}|0|0|0|${Y}`, rdq(E.loot_named(nb, Number(s & 0xffffffffn), Number(s >> 32n))).trim()); } }
+  E.free(nb); lastPieces = pcs; return out.join("\n");
+}
+/* 바다 유적의 방 배치: 5×3×4칸(한 칸 8×4×8블록)을 잇고, 입구까지 갈 수 있는 만큼만 막은 뒤, 이어진 칸을 큰 방으로 묶음.
+   돌려주는 것: [종류, 가로, 높이, 세로, 너비, 높이, 깊이] (구조물 안의 블록 좌표). 방향 번호 0 아래 1 위 2 북 3 남 4 서 5 동 */
+function monumentRooms(r) {
+  const D = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]], G = new Array(75).fill(null), id = (x, y, z) => y * 25 + z * 5 + x, mk = i => ({ i, c: [], o: [], used: false, src: false, sc: 0 }), link = (a, d, b) => { a.c[d] = b; b.c[d ^ 1] = a; };
+  for (let x = 0; x < 5; x++) for (let z = 0; z < 4; z++) for (let y = 0; y < 2; y++) G[id(x, y, z)] = mk(id(x, y, z)); for (let x = 1; x < 4; x++) for (let z = 0; z < 2; z++) G[id(x, 2, z)] = mk(id(x, 2, z));
+  for (let x = 0; x < 5; x++) for (let z = 0; z < 5; z++) for (let y = 0; y < 3; y++) { const a = G[id(x, y, z)]; if (a) D.forEach(([u, v, w], d) => { const X = x + u, Y = y + v, Z = z + w; if (X < 0 || X > 4 || Y < 0 || Y > 2 || Z < 0 || Z > 4) return; const b = G[id(X, Y, Z)]; if (b) link(a, w ? d ^ 1 : d, b); }); }
+  const roof = mk(1003), left = mk(1001), right = mk(1002), src = G[id(2, 0, 0)]; link(G[id(2, 2, 0)], 1, roof); link(G[id(0, 1, 0)], 3, left); link(G[id(4, 1, 0)], 3, right); src.src = roof.used = left.used = right.used = true;
+  const core = G[id(r.nextInt(4), 0, 2)]; for (const a of [core, core.c[5], core.c[2], core.c[5].c[2]]) a.used = a.c[1].used = true;
+  const L = G.filter(Boolean), open = a => { for (let d = 0; d < 6; d++) a.o[d] = !!a.c[d]; }; L.forEach(open); open(roof); for (let i = L.length; i > 1; i--) { const k = r.nextInt(i); [L[i - 1], L[k]] = [L[k], L[i - 1]]; }
+  const reach = (a, n) => { if (a.src) return true; a.sc = n; for (let d = 0; d < 6; d++) if (a.c[d] && a.o[d] && a.c[d].sc !== n && reach(a.c[d], n)) return true; return false; }; let n = 1;
+  for (const a of L) for (let shut = 0, t = 0; shut < 2 && t < 5; t++) { const d = r.nextInt(6); if (!a.o[d]) continue; const b = a.c[d]; a.o[d] = b.o[d ^ 1] = false; if (reach(a, n++) && reach(b, n++)) shut++; else a.o[d] = b.o[d ^ 1] = true; }
+  const out = [], put = (k, a, w, h, d) => out.push([k, 9 + a.i % 5 * 8, Math.floor(a.i / 25) * 4, 22 + Math.floor(a.i / 5) % 5 * 8, w * 8, h * 4, d * 8]), free = (a, d) => a.o[d] && !a.c[d].used;
+  src.used = true; put("entry", src, 1, 1, 1); put("core", core, 2, 2, 2);
+  for (const a of L) { if (a.used) continue; const two = d => free(a, d) && free(a, 1) && free(a.c[d], 1), take = (...q) => q.forEach(b => { b.used = true; });
+    if (two(5)) { take(a, a.c[5], a.c[1], a.c[5].c[1]); put("big", a, 2, 2, 1); } else if (two(2)) { take(a, a.c[2], a.c[1], a.c[2].c[1]); put("big", a, 1, 2, 2); }
+    else if (free(a, 2)) { take(a, a.c[2]); put("wide", a, 1, 1, 2); } else if (free(a, 5)) { take(a, a.c[5]); put("wide", a, 2, 1, 1); } else if (free(a, 1)) { take(a, a.c[1]); put("tall", a, 1, 2, 1); }
+    else if (!a.o[4] && !a.o[5] && !a.o[2] && !a.o[3] && !a.o[1]) { take(a); put("sponge", a, 1, 1, 1); } else { take(a); r.nextInt(3); put("room", a, 1, 1, 1); } }
+  const wing = r.next(32) & 1, guard = (x, v) => v ? ["elder", x + 10, 6, 13, 3, 3, 3] : ["elder", x + 10, 3, 16, 3, 3, 3];   // 엘더 가디언: 양쪽 옆채와 꼭대기 방
+  out.push(["wing", 1, 1, 1, 23, 8, 21], ["wing", 34, 1, 1, 23, 8, 21], ["top", 22, 13, 22, 14, 5, 14], guard(1, wing), guard(34, wing ^ 1), ["elder", 27, 14, 27, 3, 3, 3]); return out;
+}
+function monumentPieces(x, z) {   // 45곳에서 방 1,410개의 종류·자리·차례가 게임 코드와 모두 같음
+  x = x >> 4 << 4; z = z >> 4 << 4; const r = new JRandom(0n); r.setLargeFeatureSeed(BigInt.asIntN(64, (BigInt(mapState.hi >>> 0) << 32n) | BigInt(mapState.lo >>> 0)), x >> 4, z >> 4);
+  const o = r.nextInt(4), W = x - 29, N = z - 29, at = (a, b) => [[W + a, N + 57 - b], [W + b, N + a], [W + a, N + b], [W + 57 - b, N + a]][o];
+  return [["shell", 0, 0, 0, 58, 1, 58], ...monumentRooms(r)].map(([k, a, y, b, w, h, d], i) => { const p = at(a, b), q = at(a + w - 1, b + d - 1), bb = [Math.min(p[0], q[0]), 39 + y, Math.min(p[1], q[1]), Math.max(p[0], q[0]), 38 + y + h, Math.max(p[1], q[1])]; return { el: { t: "b", l: k }, bb, pos: bb.slice(0, 3), rot: 0, depth: i, pr: "r" }; });
+}
+const MON_COL = { entry: "#9a7b4f", core: "#d4a13a", sponge: "#c8c04a", room: "#4f8f88", big: "#2f6f78", wide: "#3d7f80", tall: "#357a86", wing: "#5b7f9a", top: "#5b7f9a", elder: "#c0507a", shell: "#33505a" }, MON_KO = {entry: "Entrada", core: "Sala de bloques de oro", sponge: "Sala de esponjas", room: "Sala", big: "Sala grande", wing: "Ala", top: "Sala superior", elder: "Guardián anciano", shell: "Base", wide: "Sala grande", tall: "Sala grande"};
 async function planPieces(st, x, z) {
+  if (st === 8) return monumentPieces(x, z); if (st === 9) return mansionPieces(x, z);
+  if (st === 6) return ruinPieces(x, z); if (st === 11) return portalPieces(x, z);
   if (PLAN_FIX.has(st)) return fixedPieces(st, x, z);
   const seed = BigInt.asIntN(64, (BigInt(mapState.hi >>> 0) << 32n) | BigInt(mapState.lo >>> 0));
   if (st === 13 && ED) return bedACPieces(x, z);
@@ -4618,8 +4750,8 @@ function structPieces(st, x, z) {
 const NONJIG = new Set([27, 21, 18, 15]);
 const NE_KO = { NeStart: "Cruce del puente (inicio)", NeBS: "Puente", NeBCr: "Cruce del puente", NeRC: "Sala sobre el puente", NeSR: "Sala de escaleras del puente", NeCE: "Entrada del castillo", NeSC: "Pasillo del castillo", NeSCSC: "Cruce del pasillo del castillo", NeCSR: "Sala de verrugas del Nether", NeCCS: "Escaleras del pasillo del castillo", NeCTB: "Pasillo con balcón", NeSCLT: "Giro a la izquierda del castillo", NeSCRT: "Giro a la derecha del castillo", NeMT: "Sala del generador de blazes", NeBEF: "Final del puente" };
 async function planGroup(st, x, z) {
-  const ch0 = st === 24 ? [] : await lootChests(st, x, z), p0 = st === 10 || st === 24 || PLAN_FIX.has(st) ? await planPieces(st, x, z) : st === 15 ? (mineMembers(x, z, x, z)[0] || { pcs: [] }).pcs : NONJIG.has(st) ? structPieces(st, x, z) : (ch0.pcs || []);
-  if (PLAN_FIX.has(st)) await fixedChestY(ch0, p0);
+  const ch0 = st === 24 || st === 8 ? [] : await lootChests(st, x, z), p0 = st === 10 || st === 24 || PLAN_FIX.has(st) ? await planPieces(st, x, z) : st === 15 ? (mineMembers(x, z, x, z)[0] || { pcs: [] }).pcs : NONJIG.has(st) ? structPieces(st, x, z) : (ch0.pcs || []);
+  if (PLAN_FIX.has(st) && st !== 6 && st !== 11 && st < 8) await fixedChestY(ch0, p0);
   const ctr = pcs => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const p of pcs) { a = Math.min(a, p.bb[0]); b = Math.max(b, p.bb[3]); c = Math.min(c, p.bb[2]); d = Math.max(d, p.bb[5]); } return [a, b, c, d]; };
   const mk = (t, x, z, pcs, ch) => { const e = ctr(pcs); return { st: t, x, z, pcs, ch, zones: beardZones(pcs), env: e, cx: (e[0] + e[1]) / 2, cz: (e[2] + e[3]) / 2 }; };
   const members = [mk(st, x, z, p0, ch0)], seen = new Set([st === 15 ? `15:${x >> 4 << 4}:${z >> 4 << 4}` : st + ":" + x + ":" + z]), tried = new Map();
@@ -4725,6 +4857,7 @@ async function openPlan(st, x, z) {
     if (st === 19) sub = BASTION_KO[bastionType(members[0].pcs)] || "";
     else if (st === 5) { const f = hoverEx.subtype_flag(5, x, z); sub = (VILLAGE_KO[f & 7] || "") + " (aldea)" + (f & 8 ? " (abandonada)" : ""); }
     else if (st === 15) { const n = srect(hoverEx, 15, x - 8, z - 8, x + 8, z + 8, 4); if (n > 0) sub = new Int32Array(hoverEx.memory.buffer, hoverEx.rect_ptr(), 4)[3] & 1 ? IV.bad : IV.norm; }
+    else if (st === 11) { const r = rpInfo(hoverEx, x, z); if (r) sub = RP_VP[r.vp]; }
     else if (st === 7) { const i = SHIP_ID[members[0].pcs[0].el.l]; if (i >= 0) sub = SHIP_KO(i); }
     else if (st === 26) { const t = campType(x, z), b = t >= 0 && BIOMES.find(v => v.en === BED_CAMP[t]); if (b) sub = b.name; }
     else if (st === 21) sub = members[0].pcs.some(p => /ship/.test(p.el.l || "")) ? "Tiene barco del End" : "Sin barco del End";
@@ -4781,15 +4914,15 @@ function planSetup() {
   { const cnt = {}; for (const m of all.slice(1)) cnt[m.st] = (cnt[m.st] || 0) + 1;
     PLAN.groupTxt = Object.entries(cnt).map(([t, n]) => `${PLAN_NAME[t]} ${n}`).join(", ");
     const main = c => c.ch.filter(q => !/^pots\/|dispenser/.test(q.t)).length;
-    box.querySelector(".pml").innerHTML = (st === 1 || st === 2 || (st === 4 && all[0].pcs.length > 1) ? `<p class="d">Baja el control de capas para ver la parte subterránea.</p>` : "") + (st === 1 || st === 7 ? `<p class="d">La altura puede variar en unos pocos bloques.</p>` : "") + (st === 26 ? `<p class="d">Los árboles no se dibujan.</p>` : st === 24 ? `<p class="d">Están enterradas. A veces solo asoma la punta de la torre.</p>` : "") + (st === 27 && !ED ? `<p class="d">Las salas de la fortaleza se dibujan en su posición y altura exactas. No se dibuja el terreno alrededor.</p>` : "") + (all.length > 1 ? `<p class="d">Estructuras cuyos espacios se conectan o cuya adaptación del terreno se superpone. Márcalas para dibujarlas juntas.</p>` : "") +
+    box.querySelector(".pml").innerHTML = (st === 9 ? `<p class="d">Baja el control de capas para quitar el tejado y ver las salas.</p>` : st === 8 ? `<p class="d">Usa el control de capas para ver cada planta. En las salas de esponjas hay esponjas mojadas.</p>` : "") + (st === 11 ? `<p class="d">Pueden faltar algunos bloques de oro.</p>` : "") + (st === 1 || st === 2 || (st === 4 && all[0].pcs.length > 1) ? `<p class="d">Baja el control de capas para ver la parte subterránea.</p>` : "") + (st === 1 || st === 6 || st === 7 ? `<p class="d">La altura puede variar en unos pocos bloques.</p>` : "") + (st === 26 ? `<p class="d">Los árboles no se dibujan.</p>` : st === 24 ? `<p class="d">Están enterradas. A veces solo asoma la punta de la torre.</p>` : "") + (st === 27 && !ED ? `<p class="d">Las salas de la fortaleza se dibujan en su posición y altura exactas. No se dibuja el terreno alrededor.</p>` : "") + (all.length > 1 ? `<p class="d">Estructuras cuyos espacios se conectan o cuya adaptación del terreno se superpone. Márcalas para dibujarlas juntas.</p>` : "") +
       all.map((m, i) => `<label class="mrow"><input type="checkbox" data-m="${i}"${PLAN.showSet.has(i) ? " checked" : ""}${i === 0 ? " disabled" : ""}><span><a href="#" data-g="${i}">${PLAN_NAME[m.st]}</a>${i === 0 ? ' <span class="d">Seleccionada</span>' : ""}<br><span class="d">${m.x}\u00a0 ${m.z}${noCh || (!m.ch.length && !can("loot", m.st)) ? "" : ` · cofres ${main(m)}`}</span></span></label>`).join("");
     box.querySelectorAll(".pml input[data-m]").forEach(el => el.onchange = () => { const i = +el.dataset.m; el.checked ? PLAN.showSet.add(i) : PLAN.showSet.delete(i); try { localStorage.setItem("planGrp", PLAN.showSet.size > 1 ? "1" : "0"); } catch (x) {} planDetail(null); planSetup(); });
     box.querySelectorAll(".pml a[data-g]").forEach(el => el.onclick = ev => { ev.preventDefault(); const m = all[+el.dataset.g]; PLAN.cx = m.cx; PLAN.cz = m.cz; drawPlan(); });
   }
   const yr = box.querySelector(".py"); yr.min = y0; yr.max = y1; yr.value = st === 13 ? PLAN.repY : Math.round((y0 + y1) / 2); box.querySelector(".pall").checked = true;
   const main = PLAN.chests.filter(c => !/^pots\/|dispenser/.test(c.t)).length;
-  box.querySelector(".pc").textContent = noCh || ((st === 24 || st === 3 || st === 4) && !PLAN.chests.length) ? "" : `Cofres ${main}${PLAN.chests.length > main ? ` (+ jarrones y dispensadores ${PLAN.chests.length - main})` : ""}` + (PLAN.groupTxt ? ` · estructuras conectadas ${all.length - 1}` : "");
-  const LG = { 18: [["#7a2e2e", "Puente"], ["#5a4646", "Pasillo del castillo"], ["#c9a227", "Pasillo torcido (puede tener cofres)"], ["#3f7a4a", "Sala de verrugas del Nether"], ["#c0263a", "Verruga del Nether"], ["#d0772c", "Sala del generador de blazes"]], 19: [["#d4a13a", "Sala del tesoro"], ["#9a5a3a", "Establos"], ["#7a4a8a", "Viviendas"], ["#6b6f78", "Puente"]], 21: [["#7a4a8a", "Capa"], ["#9b6bb0", "Torre"], ["#6b6f78", "Puente"], ["#c9a227", "Barco del End"]], 27: [["#2fa37a", "Sala del portal"], ["#8a5a2b", "Biblioteca"], ["#c9a227", "Pasillo con cofre"], ["#4a6fa5", "Cruce de salas"], ["#b0563f", "Celda"], ["#5d636b", "Pasillo"]], 13: [["#7b5cc4", "Centro de la ciudad"], ["#2f8f8a", "Edificio"], ["#4a5560", "Muro"], ["#9a7b4f", "Entrada"]], 25: [["#c97b3a", "Sala"], ["#5a6f8a", "Pasillo"], ["#4f9a5b", "Cruce"], ["#d4b13a", "Recompensa"], ["#d04a4a", "Generador"]], 5: [["#d4a13a", "Centro de la aldea"], ["#a0613a", "Edificio"], ["#8a7a5a", "Camino"]], 24: [["#d4a13a", "Torre"], ["#a0613a", "Edificio"], ["#8a7a5a", "Camino"], ["#6b7680", "Decoración"]], 10: [["#d4a13a", "Torre de vigilancia"], ["#4f9a5b", "Tienda"], ["#5a6f8a", "Jaula"]], 26: [["#d4a13a", "Tienda"], ["#4f9a5b", "Campamento"]] };
+  box.querySelector(".pc").textContent = noCh || ((st === 24 || st === 3 || st === 4 || st === 8 || st === 9) && !PLAN.chests.length) ? "" : `Cofres ${main}${PLAN.chests.length > main ? ` (+ jarrones y dispensadores ${PLAN.chests.length - main})` : ""}` + (PLAN.groupTxt ? ` · estructuras conectadas ${all.length - 1}` : "");
+  const LG = { 8: ["core", "sponge", "elder", "entry", "room", "big", "wing"].map(k => [MON_COL[k], MON_KO[k]]), 9: [["#4f9a5b", "Sala"], ["#c0507a", "Sala secreta"], ["#c9a227", "Escaleras"], ["#8a7a5a", "Pasillo"]], 18: [["#7a2e2e", "Puente"], ["#5a4646", "Pasillo del castillo"], ["#c9a227", "Pasillo torcido (puede tener cofres)"], ["#3f7a4a", "Sala de verrugas del Nether"], ["#c0263a", "Verruga del Nether"], ["#d0772c", "Sala del generador de blazes"]], 19: [["#d4a13a", "Sala del tesoro"], ["#9a5a3a", "Establos"], ["#7a4a8a", "Viviendas"], ["#6b6f78", "Puente"]], 21: [["#7a4a8a", "Capa"], ["#9b6bb0", "Torre"], ["#6b6f78", "Puente"], ["#c9a227", "Barco del End"]], 27: [["#2fa37a", "Sala del portal"], ["#8a5a2b", "Biblioteca"], ["#c9a227", "Pasillo con cofre"], ["#4a6fa5", "Cruce de salas"], ["#b0563f", "Celda"], ["#5d636b", "Pasillo"]], 13: [["#7b5cc4", "Centro de la ciudad"], ["#2f8f8a", "Edificio"], ["#4a5560", "Muro"], ["#9a7b4f", "Entrada"]], 25: [["#c97b3a", "Sala"], ["#5a6f8a", "Pasillo"], ["#4f9a5b", "Cruce"], ["#d4b13a", "Recompensa"], ["#d04a4a", "Generador"]], 5: [["#d4a13a", "Centro de la aldea"], ["#a0613a", "Edificio"], ["#8a7a5a", "Camino"]], 24: [["#d4a13a", "Torre"], ["#a0613a", "Edificio"], ["#8a7a5a", "Camino"], ["#6b7680", "Decoración"]], 10: [["#d4a13a", "Torre de vigilancia"], ["#4f9a5b", "Tienda"], ["#5a6f8a", "Jaula"]], 26: [["#d4a13a", "Tienda"], ["#4f9a5b", "Campamento"]] };
   const types = [...new Set(members.map(m => m.st))], lg = types.flatMap(t => t === 15 ? MS_COL.map((c, i) => [c, types.length > 1 ? `${PLAN_NAME[15]} ${MS_KO[i]}` : MS_KO[i], 15]) : (LG[t] || []).map(([c, n]) => [c, types.length > 1 ? `${PLAN_NAME[t]} ${n}` : n, t]));
   PLAN.lg = lg; planObjects(); planLegend();
   drawPlan();
@@ -4809,7 +4942,7 @@ function planObjects() {
 // 색 안내: 조각 테두리 색은 테두리를 켰을 때만. 블록 그림 없이 색 칸으로 그리는 구조물(지하 요새·네더 요새·폐광)은 늘 보여 줌
 function planLegend() {
   const box = $("planBox"), ol = box.querySelector(".pol").checked, ras = !!planRaster(), used = new Set(PLAN.pcs.map(p => planColor(p._st, p))), wart = PLAN.pcs.some(p => p.el.l === "NeCSR");
-  const L = (PLAN.lg || []).map(([c, n, t]) => [c, n, !ras || t === 15 || t === 18 || t === 27]).filter(([c, , fill], i) => !(ras && (PLAN.lg[i] || [])[2] === 5) && (fill || ol) && (c === "#c0263a" ? wart : used.has(c)));
+  const L = (PLAN.lg || []).map(([c, n, t]) => [c, n, !ras || t === 15 || t === 18 || t === 27 || t === 8]).filter(([c, , fill], i) => !(ras && (PLAN.lg[i] || [])[2] === 5) && (fill || ol) && (c === "#c0263a" ? wart : used.has(c)));
   box.querySelector(".lgs").hidden = !L.length;
   box.querySelector(".lg").innerHTML = L.map(([c, n, fill]) => `<span><i${fill ? "" : ' class="ol"'} style="--c:${c}"></i>${n}</span>`).join("");
 }
@@ -4911,11 +5044,12 @@ function planRaster() {
     if (el.t === "l") { el.e.forEach(e => put(e, pos, r)); return; }
     if (el.t !== "s") return;
     const tp = P.topsBy[P.curSt] || P.tops; if (!tp) return; const a = tp.get(el.l);
-    const cut = fy !== null ? fy : P.curCut;
+    const cut = fy !== null ? fy : P.curCut, mi = el.mi;   // mi: 뒤집힌 조각 (삼림 대저택)
     for (let i = 0; i < a.length; i += 5) {
-      const q = r === 0 ? [a[i], a[i + 2]] : r === 1 ? [-a[i + 2], a[i]] : r === 2 ? [-a[i], -a[i + 2]] : [a[i + 2], -a[i]];
+      const u = mi === 1 ? -a[i] : a[i], v = mi === 2 ? -a[i + 2] : a[i + 2], q = r === 0 ? [u, v] : r === 1 ? [-v, u] : r === 2 ? [-u, -v] : [v, -u];
       const X = q[0] + pos[0] - x0, Z = q[1] + pos[2] - z0; let Y = a[i + 1] + pos[1];
       if (X < 0 || Z < 0 || X >= W || Z >= H) continue;
+      if (el.it) { let n = a[i + 4]; if (Y > cut) { n -= Y - cut; Y = cut; } while (n > 0 && !kept(X + x0, Y, Z + z0, el.it)) { n--; Y--; } if (n <= 0) continue; }   // 바다 폐허: 무너진 블록은 뺌
       if (Y > cut) { if (Y - a[i + 4] + 1 > cut) continue; Y = cut; cutK[Z * W + X] = 1; }   // 자르는 높이를 지나는 기둥·벽은 잘린 단면으로
       setB(Z * W + X, Y, a[i + 3], tp, P.curM);
     }
@@ -5113,7 +5247,7 @@ function planGrid(g, w, h, sx, sz) {
   g.strokeStyle = "rgba(0,0,0," + Math.min(0.45, (s - 6) * 0.05) + ")"; g.stroke(hard);
   g.restore();
 }
-const isHouse = p => p._st === 5 && /\/houses\/|town_centers/.test(pieceName(p).raw);
+const isHouse = p => p._st === 8 ? /core|sponge|elder|entry/.test(p.el.l) : p._st === 9 ? planFloor() !== null && /1x1_as|1x2_s|2x2_s|stairs/.test(p.el.l) : p._st === 5 && /\/houses\/|town_centers/.test(pieceName(p).raw);
 // 마을 건물 이름: 집 가운데에, 칸보다 길면 띄어쓰기에서 줄을 바꿈. 서로 겹치면 나중 것은 뺌 (확대하면 나옴)
 function planHouseNames(g, sx, sz, on) {
   const H = PLAN.pcs.filter(p => isHouse(p) && on(p)); if (!H.length || PLAN.s < 1.6) return;
@@ -5305,7 +5439,7 @@ function drawPlan() {
     if (t) { g.imageSmoothingEnabled = false; g.drawImage(t, sx(PLAN.box[0]), sz(PLAN.box[1]), PLAN.ext[0] * PLAN.s, PLAN.ext[1] * PLAN.s); }
     if (!PLAN_TOP.has(PLAN.st) && PLAN.st0 !== 27 && mapState.dim === 0) $("planBox").querySelector(".pyv").textContent = "Corte del terreno Y " + (fy === null ? PLAN.repY : fy);
   }
-  for (const p of [...PLAN.pcs].filter(p => p._st === 27 || p._st === 18).sort((a, b) => a.bb[1] - b.bb[1])) {   // 지하 요새·네더 요새: 블록 그림이 없어서 방 종류별 색 칸
+  for (const p of [...PLAN.pcs].filter(p => p._st === 27 || p._st === 18 || p._st === 8).sort((a, b) => a.bb[1] - b.bb[1])) {   // 지하 요새·네더 요새: 블록 그림이 없어서 방 종류별 색 칸
     const a = sx(p.bb[0]), b2 = sz(p.bb[2]), ww = (p.bb[3] - p.bb[0] + 1) * PLAN.s, hh = (p.bb[5] - p.bb[2] + 1) * PLAN.s;
     g.globalAlpha = on(p) ? 0.85 : 0.15; g.fillStyle = planColor(p._st, p); g.fillRect(a, b2, ww, hh);
     g.globalAlpha = on(p) ? 0.9 : 0.15; g.strokeStyle = "#0b0f12"; g.lineWidth = 1; g.strokeRect(a + .5, b2 + .5, ww - 1, hh - 1);
@@ -5403,13 +5537,14 @@ const PIECE_KO = [["city_center", "Centro de la ciudad"], ["barracks", "Barracon
   ["corridor", "Pasillo"], ["chamber", "Cámara de combate"], ["intersection", "Cruce"], ["reward", "Sala de recompensa"], ["spawner", "Generador"], ["decor", "Decoración"], ["atrium", "Atrio"], ["hallway", "Pasillo"], ["dispenser", "Dispensador"], ["chests", "Cofre"], ["addon", "Anexo"], ["assembly", "Ensamblaje"], ["eruption", "Erupción"], ["slanted", "Rampa"], ["pedestal", "Pedestal"], ["ominous", "Siniestro"],
   ["meeting_point", "Centro de la aldea"], ["fountain", "Fuente"], ["animal_pen", "Corral"], ["armorer", "Casa del herrero de armaduras"], ["butcher", "Carnicería"], ["cartographer", "Casa del cartógrafo"], ["fisher", "Casa del pescador"], ["fletcher", "Casa del flechero"], ["library", "Biblioteca"], ["mason", "Casa del albañil"], ["shepherd", "Casa del pastor"], ["tannery", "Peletería"], ["temple", "Templo"], ["tool_smith", "Casa del herrero de herramientas"], ["weaponsmith", "Casa del herrero de armas"], ["weapon_smith", "Casa del herrero de armas"], ["stable", "Establos"], ["farm", "Granja"], ["house", "Casa"], ["hut", "Choza"],
   ["straight", "Calle recta"], ["crossroad", "Cruce"], ["corner", "Calle en esquina"], ["turn", "Calle con giro"], ["terminator", "Final de calle"], ["lamp", "Farola"], ["streets", "Camino"]];
-const LAND_KO = { 24: [["roads/", "Camino"], ["decor/", "Decoración"], ["tower/tower_", "Torre"], ["", "Edificio"]], 10: [["watchtower", "Torre de vigilancia"], ["tent", "Tienda"], ["cage", "Jaula"], ["logs", "Pila de troncos"], ["targets", "Dianas"], ["", "Suelo"]], 26: [["/tent/", "Tienda"], ["", "Campamento"]] };
+const LAND_KO = { 9: [["1x1_as", "Sala secreta"], ["1x2_s", "Sala secreta"], ["2x2_s", "Sala secreta"], ["stairs", "Escaleras"], ["1x", "Sala"], ["2x2", "Sala grande"], ["entrance", "Entrada"], ["corridor", "Pasillo"], ["carpet", "Pasillo"], ["", "Paredes y tejado"]], 24: [["roads/", "Camino"], ["decor/", "Decoración"], ["tower/tower_", "Torre"], ["", "Edificio"]], 10: [["watchtower", "Torre de vigilancia"], ["tent", "Tienda"], ["cage", "Jaula"], ["logs", "Pila de troncos"], ["targets", "Dianas"], ["", "Suelo"]], 26: [["/tent/", "Tienda"], ["", "Campamento"]] };
 function pieceName(p) {
   if (p._st === 18) return { ko: NE_KO[p.el.l] || p.el.l, raw: p.el.l };
   if (p._st === 27) return { ko: SH_KO[p.el.l] || p.el.l, raw: p.el.l };
   if (p._st === 15) return { ko: "Mina " + MS_KO[p.el.ms], raw: p.el.l };
   const n = p.el.t === "s" ? p.el.l : p.el.t === "l" ? p.el.e.map(e => e.l || "").find(Boolean) || "" : "";
-  if (PLAN_FIX.has(p._st)) { const k = p._st === 7 ? SHIP_KO(SHIP_ID[p.el.l]) : /middle/.test(p.el.l) ? koItem("ladder") : /bottom/.test(p.el.l) ? IL.base : PLAN_NAME[p._st]; return { ko: k, nm: k, raw: p.el.l }; }
+  if (p._st === 8) return { ko: MON_KO[p.el.l], nm: MON_KO[p.el.l], raw: p.el.l };
+  if (PLAN_FIX.has(p._st) && p._st !== 9) { const k = p._st === 7 ? SHIP_KO(SHIP_ID[p.el.l]) : /middle/.test(p.el.l) ? koItem("ladder") : /bottom/.test(p.el.l) ? IL.base : PLAN_NAME[p._st]; return { ko: k, nm: k, raw: p.el.l }; }
   if (LAND_KO[p._st]) { const k = LAND_KO[p._st].find(([k]) => n.includes(k))[1]; return { ko: k, nm: k, raw: n }; }
   const last = n.split("/").pop(), size = /small/.test(last) ? "Pequeña " : /medium/.test(last) ? "Mediana " : /big|large/.test(last) ? "Grande " : "";
   const hit = PIECE_KO.find(([k]) => last.includes(k)) || PIECE_KO.find(([k]) => n.includes(k));
@@ -5738,8 +5873,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.54.1";
+const SITE_VER = "1.55.0";
 const CHANGELOG = [
+  ["1.55.0", "2027-01-02", ["Añadidos planos de mansiones del bosque, monumentos oceánicos, ruinas oceánicas y portales en ruinas en Java 26.3 y 26.4", "Añadido el contenido de los cofres de mansiones del bosque y ruinas oceánicas en Java 26.3 y 26.4"]],
   ["1.54.1", "2027-01-02", ["Corregido: cerca del 3 % de los naufragios de Java mostraban mal el tipo de barco y si estaban en la playa"]],
   ["1.54.0", "2027-01-02", ["Las cuevas en 3D ahora continúan al moverse (solo se calcula lo que aparece de nuevo; 512 bloques de ancho en PC y 256 en móvil)", "Las cuevas en 3D ahora aparecen por partes, empezando por el centro"]],
   ["1.53.1", "2027-01-02", ["Buscar un objeto: elegir de una lista, buscar aunque haya erratas y ver objetos de otras dimensiones", "El porcentaje de la ventana de detalles pasa a la fila «Precisión» y las coordenadas se separan con espacios", "Corregido: al abrir otro plano o aldea en 3D se veía un momento el anterior; ahora aparece un indicador mientras se calcula"]],

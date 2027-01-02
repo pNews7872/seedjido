@@ -176,6 +176,11 @@ int item_name2global_id(const char* name) {
     if (strcmp(name, "minecraft:tnt") == 0) return ITEM_TNT;
     if (strcmp(name, "minecraft:torch") == 0) return ITEM_TORCH;
     if (strcmp(name, "minecraft:trident") == 0) return ITEM_TRIDENT;
+    if (strcmp(name, "minecraft:buried_treasure_map") == 0) return ITEM_BURIED_TREASURE_MAP;
+    if (strcmp(name, "minecraft:chainmail_chestplate") == 0) return ITEM_CHAINMAIL_CHESTPLATE;
+    if (strcmp(name, "minecraft:resin_clump") == 0) return ITEM_RESIN_CLUMP;
+    if (strcmp(name, "minecraft:stone_spear") == 0) return ITEM_STONE_SPEAR;
+    if (strcmp(name, "minecraft:vex_armor_trim_smithing_template") == 0) return ITEM_VEX_ARMOR_TRIM_SMITHING_TEMPLATE;
     if (strcmp(name, "minecraft:tripwire_hook") == 0) return ITEM_TRIPWIRE_HOOK;
     if (strcmp(name, "minecraft:warm_ocean_ruins_map") == 0) return ITEM_WARM_OCEAN_RUINS_MAP;
     if (strcmp(name, "minecraft:wheat") == 0) return ITEM_WHEAT;
@@ -445,6 +450,11 @@ const char* global_id2item_name(int global_id, int mc) {
     case ITEM_TNT: return "minecraft:tnt";
     case ITEM_TORCH: return "minecraft:torch";
     case ITEM_TRIDENT: return "minecraft:trident";
+    case ITEM_BURIED_TREASURE_MAP: return "minecraft:buried_treasure_map";
+    case ITEM_CHAINMAIL_CHESTPLATE: return "minecraft:chainmail_chestplate";
+    case ITEM_RESIN_CLUMP: return "minecraft:resin_clump";
+    case ITEM_STONE_SPEAR: return "minecraft:stone_spear";
+    case ITEM_VEX_ARMOR_TRIM_SMITHING_TEMPLATE: return "minecraft:vex_armor_trim_smithing_template";
     case ITEM_TRIPWIRE_HOOK: return "minecraft:tripwire_hook";
     case ITEM_WARM_OCEAN_RUINS_MAP: return "minecraft:warm_ocean_ruins_map";
     case ITEM_WHEAT: return "minecraft:wheat";
