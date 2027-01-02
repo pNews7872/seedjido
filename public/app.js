@@ -217,11 +217,13 @@ const CAVE_PAL = Object.assign(Object.fromEntries([..."kxϓϒϔϣϤˠˡˢˣ"].ma
 /* 버려진 야영지 아이콘: 천막 그림 하나에 기둥(P) 색만 나무 종류대로 바꿔 씀. 순서는 BED_CAMP와 같고, 나무가 둘인 곳은 시작 천막 번호로 정함(1,3~6번 천막은 앞의 나무. 목록 순서가 자바는 1,2,…,10, 베드락은 1,10,2,…,9) */
 const CAMP_ROWS = [".........................",".........................",".........................",".........................","............k............","...........kwk...........","..........kwwwk..........",".........kwwwIwk.........","........kwwwfIIwk........",".......kwwwxfxIIwk.......","......kwwwxxfxxIIwk......",".....kwwwxxfffxxIIwk.....","....kwwwPxfcCcfxPIIwk....","...kwwwPPxfCCCfxPPIIwk...","..kwwwPPPxfcCcfxPPPIIwk..",".kwwwxPPPxxfffxxPPPxIIwk.","kwwwxxPPPxxxxxxxPPPxxIIwk","kwwwxxPPPxxxxxxxPPPxxIIwk","kwwwxxPPPxxxxxxxPPPxxIIwk","kwwwxxPPPxxxxxxxPPPxxIIwk","kkkkkkkkkkkkkkkkkkkkkkkkk",".........................",".........................",".........................","........................."], CAMP_PAL = {"k":"#17181b","w":"#f4f4f4","I":"#b3c9d6","x":"#0d0d12","f":"#4f9a80","c":"#8fe0b0","C":"#e6ffe2"}, CAMP_WOOD = {"oak":"#a2824e","birch":"#c0af79","spruce":"#725430","jungle":"#a07350","bamboo":"#c1ad50","cherry":"#e2b2ac","acacia":"#a85a32","pale_oak":"#e3d9d8","poplar":"#958a7d"};
 const CAMP_USE = ["bamboo", "birch", "cherry", "poplar", "oak birch", "oak birch", "oak birch", "birch", "spruce", "spruce", "pale_oak", "acacia", "spruce", "jungle", "oak", "spruce", "oak spruce", "oak"].map(v => v.split(" "));
+const campMs = () => hoverPC.matches ? 10 : 4;
 const campWoods = new Map(), CAMP_BUDGET = { t: 0, used: 0 };
 function campWood(x, z) {   // 아직 모르면 null
   const k = [MCV, ED, mapState.lo, mapState.hi, x, z].join(); let w = campWoods.get(k); if (w) return w;
+  if (moving()) return null;
   const t0 = performance.now(); if (t0 - CAMP_BUDGET.t > 60) { CAMP_BUDGET.t = t0; CAMP_BUDGET.used = 0; }
-  if (CAMP_BUDGET.used > 10) { scheduleDraw(); return null; }   // 한 번에 약 10ms까지만 계산하고 나머지는 다음 그리기에
+  if (CAMP_BUDGET.used > campMs()) { scheduleDraw(); return null; }   // 한 번에 약 10ms(휴대폰은 4ms)까지만 계산하고 나머지는 다음 그리기에
   const u = CAMP_USE[campType(x, z)]; if (!u) return null;
   w = u[0];
   if (u[1]) { const r = new JRandom(0n); r.setLargeFeatureSeed(BigInt.asIntN(64, (BigInt(mapState.hi >>> 0) << 32n) | BigInt(mapState.lo >>> 0)), x >> 4, z >> 4); r.nextInt(4); w = u[(ED ? [0, 3, 4, 5, 6] : [0, 2, 3, 4, 5]).includes(r.nextInt(10)) ? 0 : 1]; }
@@ -235,7 +237,8 @@ function campHas(x, z) {
   if (!(f in campJig)) { campJig[f] = null; jigsawData(f).then(d => { campJig[f] = d; scheduleDraw(); }).catch(() => {}); }
   const D = campJig[f], t = D ? campType(x, z) : -1; if (t < 0) return 0;
   const k = [MCV, ED, mapState.lo, mapState.hi, x, z].join(); let v = campCop.get(k); if (v !== undefined) return v;
-  const t0 = performance.now(); if (CAMP_BUDGET.used > 10 && t0 - CAMP_BUDGET.t <= 60) { scheduleDraw(); return 0; }
+  if (moving()) return 0;
+  const t0 = performance.now(); if (CAMP_BUDGET.used > campMs() && t0 - CAMP_BUDGET.t <= 60) { scheduleDraw(); return 0; }
   const seed = BigInt.asIntN(64, (BigInt(mapState.hi >>> 0) << 32n) | BigInt(mapState.lo >>> 0));
   const P = D.asm(seed, x >> 4, z >> 4, { startPool: "abandoned_camp/tent/" + BED_CAMP[t], y: 0, heightFn: () => 70, projectStart: true, maxDepth: 2, maxDist: 80, hack: true }) || [];
   v = 0;
@@ -1443,6 +1446,7 @@ function parseSeed(text) {
 const split = u => [Number(u & 0xffffffffn), Number(u >> 32n)];
 
 /* ---------------- tabs ---------------- */
+var PH = { on: false, cur: null, top: 0, bot: 0 };   // 휴대폰 지도 화면의 상태 (맨 아래에서 만듦). top, bot: 위아래로 가려지는 높이
 const TABS = ["map", "search", "research"], TAB_ID = { map: ["tabMap", "viewMap"], search: ["tabSearch", "viewSearch"], research: ["tabResearch", "viewResearch"] };
 const INK_DIM = "linear-gradient(90deg, var(--ink) 50%, var(--dim) 50%)", DIM_INK = "linear-gradient(90deg, var(--dim) 50%, var(--ink) 50%)";
 function paintTab(b, img, pos, anim) { b.style.transition = anim ? "" : "none"; b.style.backgroundImage = img; b.style.backgroundPosition = pos; }
@@ -2148,30 +2152,7 @@ function onMapMsg(w, d, res) {
   if (d.type === "v3c") { if (d.req === v3.creq) gotCave(d); return; }
   if (d.type === "tile") {
     w.busy--; mapState.inflight--;
-    const t = mapState.tiles.get(d.key); if (!t) { pump(); return; }
-    const cv = document.createElement("canvas"); cv.width = 64; cv.height = 64;
-    const c2 = cv.getContext("2d"); const img = c2.createImageData(64, 64);
-    const hs = d.hs, sc = t.s || 4;
-    for (let i = 0; i < 4096; i++) {
-      const rgb = tileRGB(d.ids[i]); let r = rgb[0], g = rgb[1], b = rgb[2];
-      if (hs && d.fine) {
-        [r, g, b] = reliefRGB(rgb, d.ids[i], hs[i], d.fine.sl[i], d.fine.wet[i], sc, d.fine.sea[i]);
-      } else if (hs && mapState.dim === 0) {   // 멀리 축소했을 때: 어림 높이, 물은 바이옴으로. 색은 가까이 볼 때와 같은 방식
-        const x = i & 63, z = i >> 6, h0 = hs[z * 65 + x], wet = AQUA.has(d.ids[i]);
-        [r, g, b] = reliefRGB(rgb, d.ids[i], wet ? Math.min(h0, 58) : Math.max(h0, 62), -(hs[z * 65 + x + 1] + hs[(z + 1) * 65 + x] - 2 * h0) / sc * .7, wet, sc);
-      } else if (hs) {
-        // 지형 음영: 북서쪽에서 빛이 온다고 보고 경사에 따라 밝기 조절 (물 밑은 약하게)
-        const x = i & 63, z = i >> 6, h0 = hs[z * 65 + x];
-        const dx = hs[z * 65 + x + 1] - h0, dz = hs[(z + 1) * 65 + x] - h0;
-        if (mapState.dim === 1 && d.ids[i] === -2) { /* 허공은 그대로 */ } else {
-        let k = -(dx + dz) / sc * (sc <= 4 ? 2.2 : sc <= 16 ? 1.4 : 1.0) * (mapState.dim === 1 ? 1.6 : 1); if (h0 < 62 && mapState.dim !== 1) k *= 0.35;
-        k = Math.max(-0.42, Math.min(0.32, k));
-        const f = 1 + k; r = Math.min(255, r * f); g = Math.min(255, g * f); b = Math.min(255, b * f); }
-      }
-      img.data[i*4] = r; img.data[i*4+1] = g; img.data[i*4+2] = b; img.data[i*4+3] = 255;
-    }
-    c2.putImageData(img, 0, 0); t.canvas = cv; t.state = 2; t.fine = d.fine || null;
-    scheduleDraw(); pump();
+    if (mapState.tiles.has(d.key)) { PAINT.push(d); scheduleDraw(); } pump();
   } else if (d.type === "structs") {
     w.busy--; mapState.sinflight--;
     if (d.req === mapState.req) {
@@ -2202,6 +2183,37 @@ function onMapMsg(w, d, res) {
     mapState.nearRows = (mapState.nearRows || []).concat(d.rows); if (--mapState.near2left <= 0) mapState.near2done = true;
     renderNear();
   }
+}
+const PAINT = [];   // 받았지만 아직 색칠하지 않은 지도 조각
+function paintSome() {   // 한 번 그릴 때 약 5ms까지만(손가락이나 마우스로 움직이는 중이 아니면 10ms). 남으면 다음 그리기에
+  if (!PAINT.length) return; const t0 = performance.now(), ms = pointers.size || !hoverPC.matches ? 5 : 10; let n = 0;
+  while (n < PAINT.length && (!n || performance.now() - t0 < ms)) paintTile(PAINT[n++]);
+  PAINT.splice(0, n); if (PAINT.length) scheduleDraw();
+}
+function paintTile(d) {
+    const t = mapState.tiles.get(d.key); if (!t) return;
+    const cv = document.createElement("canvas"); cv.width = 64; cv.height = 64;
+    const c2 = cv.getContext("2d"); const img = c2.createImageData(64, 64);
+    const hs = d.hs, sc = t.s || 4;
+    for (let i = 0; i < 4096; i++) {
+      const rgb = tileRGB(d.ids[i]); let r = rgb[0], g = rgb[1], b = rgb[2];
+      if (hs && d.fine) {
+        [r, g, b] = reliefRGB(rgb, d.ids[i], hs[i], d.fine.sl[i], d.fine.wet[i], sc, d.fine.sea[i]);
+      } else if (hs && mapState.dim === 0) {   // 멀리 축소했을 때: 어림 높이, 물은 바이옴으로. 색은 가까이 볼 때와 같은 방식
+        const x = i & 63, z = i >> 6, h0 = hs[z * 65 + x], wet = AQUA.has(d.ids[i]);
+        [r, g, b] = reliefRGB(rgb, d.ids[i], wet ? Math.min(h0, 58) : Math.max(h0, 62), -(hs[z * 65 + x + 1] + hs[(z + 1) * 65 + x] - 2 * h0) / sc * .7, wet, sc);
+      } else if (hs) {
+        // 지형 음영: 북서쪽에서 빛이 온다고 보고 경사에 따라 밝기 조절 (물 밑은 약하게)
+        const x = i & 63, z = i >> 6, h0 = hs[z * 65 + x];
+        const dx = hs[z * 65 + x + 1] - h0, dz = hs[(z + 1) * 65 + x] - h0;
+        if (mapState.dim === 1 && d.ids[i] === -2) { /* 허공은 그대로 */ } else {
+        let k = -(dx + dz) / sc * (sc <= 4 ? 2.2 : sc <= 16 ? 1.4 : 1.0) * (mapState.dim === 1 ? 1.6 : 1); if (h0 < 62 && mapState.dim !== 1) k *= 0.35;
+        k = Math.max(-0.42, Math.min(0.32, k));
+        const f = 1 + k; r = Math.min(255, r * f); g = Math.min(255, g * f); b = Math.min(255, b * f); }
+      }
+      img.data[i*4] = r; img.data[i*4+1] = g; img.data[i*4+2] = b; img.data[i*4+3] = 255;
+    }
+    c2.putImageData(img, 0, 0); t.canvas = cv; t.state = 2; t.fine = d.fine || null;
 }
 /* 지형 보기 색: 물과 땅은 실제 높이로 가르고, 물은 깊을수록 어둡게, 땅은 북서쪽 빛의 음영.
  * 비탈이 약한 해안도 보이고 가파른 산도 뭉개지지 않게, 기울기에 따라 밝기가 천천히 한계에 다가감 */
@@ -2240,7 +2252,8 @@ const GAME_COLORS = {
   9: "dcdca0", 40: "dcdca0", 41: "dcdca0", 42: "dcdca0", 43: "dcdca0"
 };
 const RGB_CACHE = new Map();   // 바이옴 번호 -> [r,g,b] (색 문자열을 칸마다 해석하지 않게)
-function tileRGB(id) { const k = mapState.palette + ":" + MCV + ":" + ED + ":" + id; let c = RGB_CACHE.get(k); if (!c) { const hex = tileColor(id); c = [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)]; RGB_CACHE.set(k, c); } return c; }
+let RGB_OF = [];
+function tileRGB(id) { if (RGB_OF[0] !== mapState.palette || RGB_OF[1] !== MCV || RGB_OF[2] !== ED) { RGB_OF = [mapState.palette, MCV, ED]; RGB_CACHE.clear(); } const k = id; let c = RGB_CACHE.get(k); if (!c) { const hex = tileColor(id); c = [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)]; RGB_CACHE.set(k, c); } return c; }
 function tileColor(id) {
   if (id >= 5000) return CAVE_COL[id - 5000] || "ece6d6"; // 일반 동굴은 밝은 베이지
   if (id <= -10) return CAVE_COL[id];
@@ -2263,7 +2276,7 @@ function pump() {
   // 시드 찾기 중에는 컴퓨터 힘을 검색에 몰아줌: 지도가 안 보이면 지도 계산을 멈추고, 보이면 한 번에 하나씩만
   const searching = running && workers.length, mapShown = $("bigmap").offsetParent !== null;
   if (searching && !mapShown) return;
-  const cap = searching ? 1 : mapWorkers.length * 2;
+  const cap = searching ? 1 : moving() ? Math.max(1, mapWorkers.length >> 1) : mapWorkers.length * 2;
   // 구조물 아이콘이 지도 칸이 다 그려질 때까지 기다리지 않게: 구조물 일이 있으면 자리를 하나(또는 1/4) 먼저 내줌
   const sres = searching ? 0 : Math.max(1, cap >> 2);
   while (mapState.queue.length && mapState.inflight + mapState.sinflight < cap - (mapState.squeue.length && mapState.sinflight < sres ? sres - mapState.sinflight : 0)) {
@@ -2352,10 +2365,12 @@ function wantStructs(v) {
   }
   if (jobs.length) { jobs.sort((a, b) => a.d - b.d); mapState.squeue = jobs.concat(mapState.squeue.filter(j => j.global || j.keep)); }
 }
+var BODY_FONT = ""; const setTxt = (e, t) => { if (e.textContent !== t) e.textContent = t; };   // 바뀌었을 때만 넣음
 function drawMap() {
   if (!mapState.loaded) return;
   if (window.devicePixelRatio % 1) alignCanvas(big);
   const dpr = big.dpr || 1; bctx.setTransform(dpr, 0, 0, dpr, 0, 0); bctx.imageSmoothingEnabled = false;
+  paintSome();
   const v = viewRect(); const b = mapState.bpp; const s = scaleFor(b); const tb = 64 * s;
   bctx.fillStyle = "#0b0f0d"; bctx.fillRect(0, 0, v.W, v.H);
   const tx0 = Math.floor(v.x0 / tb), tx1 = Math.floor(v.x1 / tb), tz0 = Math.floor(v.z0 / tb), tz1 = Math.floor(v.z1 / tb);
@@ -2374,6 +2389,7 @@ function drawMap() {
     for (let tz = Math.floor(v.z0 / ctb); tz <= Math.floor(v.z1 / ctb); tz++) for (let tx = Math.floor(v.x0 / ctb); tx <= Math.floor(v.x1 / ctb); tx++) {
       const key = tileKey(cs, tx, tz); if (mapState.tiles.has(key)) continue; mapState.tiles.set(key, { state: 0, s: cs });
       want.push({ key, s: cs, tx, tz, coarse: true, d: Math.hypot((tx + .5) * ctb - mapState.cx, (tz + .5) * ctb - mapState.cz) }); } }
+  if (mapState.queue.length) mapState.queue = mapState.queue.filter(j => { if (j.s === s || j.s === cs) return true; const t = mapState.tiles.get(j.key); if (t && t.state === 0) mapState.tiles.delete(j.key); return false; });
   if (want.length || mapState.queue.length) {
     const all = want.concat(mapState.queue), seen = new Set(), cx = mapState.cx, cz = mapState.cz;
     mapState.queue = all.filter(j => { if (seen.has(j.key)) return false; seen.add(j.key); const t = mapState.tiles.get(j.key); return t && t.state === 0; });
@@ -2499,9 +2515,9 @@ function drawMap() {
     }
   }
   kindCounts();
-  $("hiddenNote").textContent = hidden.length ? `더 확대하면 보여요: ${hidden.join(", ")}` : "";
+  setTxt($("hiddenNote"), hidden.length ? `더 확대하면 보여요: ${hidden.join(", ")}` : "");
   $("caveHint").style.color = "var(--warn, #b45309)";
-  $("caveHint").textContent = caveOn() && s > 16 ? "동굴 단면은 더 확대해야 보여요 (축척 1:16까지)." : "";
+  setTxt($("caveHint"), caveOn() && s > 16 ? "동굴 단면은 더 확대해야 보여요 (축척 1:16까지)." : "");
   // spawn
   if (mapState.dim === 0 && mapState.show.has(206)) {
     const spx = (mapState.spawn[0] - v.x0) / b, spy = (mapState.spawn[1] - v.z0) / b, S = iconS(iconPx);
@@ -2517,8 +2533,8 @@ function drawMap() {
     bctx.save(); bctx.font = "11px ui-monospace, Menlo, monospace"; bctx.textBaseline = "middle";
     const lab = (t, x, y, al) => { bctx.textAlign = al; const w = bctx.measureText(t).width; const lx = al === "center" ? x - w / 2 : x;
       bctx.fillStyle = "rgba(12,16,14,.72)"; bctx.fillRect(lx - 3, y - 8, w + 6, 16); bctx.fillStyle = "#e8eee9"; bctx.fillText(t, x, y); };
-    for (let x = Math.ceil(v.x0 / st) * st; x <= v.x1; x += st) { const p = (x - v.x0) / b; if (p < 30 || p > v.W - 60) continue; lab(String(x), p, 12, "center"); }
-    for (let z = Math.ceil(v.z0 / st) * st; z <= v.z1; z += st) { const p = (z - v.z0) / b; if (p < 30 || p > v.H - 46) continue; lab(String(z), 4, p, "left"); }
+    for (let x = Math.ceil(v.x0 / st) * st; x <= v.x1; x += st) { const p = (x - v.x0) / b; if (p < 30 || p > v.W - 60) continue; lab(String(x), p, 12 + PH.top, "center"); }
+    for (let z = Math.ceil(v.z0 / st) * st; z <= v.z1; z += st) { const p = (z - v.z0) / b; if (p < 30 + PH.top || p > v.H - 46 - PH.bot) continue; lab(String(z), 4, p, "left"); }
     // 원점 표시
     if (ox > -20 && oz > -20 && ox < v.W + 20 && oz < v.H + 20) {
       const endMid = mapState.dim === 1 && mapState.show.has(207) && mapState.endc;   // 엔드 중앙 섬 아이콘이 원점에 있으면 점은 빼고 글자는 아이콘 아래로
@@ -2537,9 +2553,9 @@ function drawMap() {
   }
   const nice = [16, 32, 64, 128, 256, 512, 1000, 2000, 5000, 10000, 20000, 50000]; let len = nice[0];
   for (const n of nice) if (n / b <= 140) len = n;
-  bctx.fillStyle = "rgba(12,16,14,.78)"; bctx.fillRect(v.W - len / b - 22, v.H - 30, len / b + 12, 20);
-  bctx.fillStyle = "#e8eee9"; bctx.fillRect(v.W - len / b - 16, v.H - 16, len / b, 3);
-  bctx.font = "11px " + getComputedStyle(document.body).fontFamily; bctx.textAlign = "right"; bctx.fillText(`${fmt(len)}칸`, v.W - 16, v.H - 21);
+  bctx.fillStyle = "rgba(12,16,14,.78)"; bctx.fillRect(v.W - len / b - 22, v.H - 30 - PH.bot, len / b + 12, 20);
+  bctx.fillStyle = "#e8eee9"; bctx.fillRect(v.W - len / b - 16, v.H - 16 - PH.bot, len / b, 3);
+  bctx.font = "11px " + (BODY_FONT = BODY_FONT || getComputedStyle(document.body).fontFamily); bctx.textAlign = "right"; bctx.fillText(`${fmt(len)}칸`, v.W - 16, v.H - 21 - PH.bot); if (PH.label) PH.label();
 }
 function drawFallback(wx, wz, tb, v, b, s) {
   for (const cs of [4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048]) {
@@ -2650,7 +2666,7 @@ const KIND = {
   4: { n: 2, f: f => f & 1 ? 0 : 1, nm: i => i ? KT.nob : SUB_SEARCH[0].name, ic: i => iglooIcon(i ? 0 : 1) },
   11: { n: 2, f: f => f & 32 ? 1 : 0, nm: i => i ? KT.pg : KT.pn, ic: i => ICONS[i ? "rp_11_0_0" : "rp_1_0_0"] || ICONS[11] },
   12: { n: 2, f: f => f & 32 ? 1 : 0, nm: i => i ? KT.pg : KT.pn, ic: i => ICONS[i ? "rp_11_6_0" : "rp_1_6_0"] || ICONS[12] },
-  26: { n: 18, f: (f, x, z) => campType(x, z), nm: i => (BIOMES.find(v => v.en === BED_CAMP[i]) || {}).name || BED_CAMP[i], ic: i => campKindIcon(i) },
+  26: { n: 18, f: (f, x, z) => moving() && !campTypes.has([MCV, ED, mapState.lo, mapState.hi, x, z].join()) ? -1 : campType(x, z), nm: i => (BIOMES.find(v => v.en === BED_CAMP[i]) || {}).name || BED_CAMP[i], ic: i => campKindIcon(i) },
   15: { n: 2, ok: () => can("kind", 15), f: f => f & 1, nm: i => i ? IV.bad : IV.norm, ic: i => mineIcon(i) },
   213: { n: 2, f: f => f & 8 ? 1 : 0, nm: i => i ? IV.dia : IV.coal, ic: i => fossilIcon(i * 8) },
   200: { n: 6, f: f => Math.min(5, (f >> 20) & 7), nm: i => CAVE_KIND[i], ic: i => ICONS[`200_1_${i}`] || ICONS[200] },
@@ -2715,6 +2731,7 @@ function renderMapChips() {
       el.appendChild(b);
     }
   }
+  if (PH.chips) PH.chips();
   kindCounts(); if (fo) { const e = el.querySelector(`[data-f="${fo}"]`); if (e) e.focus({ preventScroll: true }); }
 }
 renderMapChips();
@@ -3254,7 +3271,7 @@ const SHIP_KO = (i) => {
   return shape + (part ? " · " + part : "") + (deg ? " · 낡음" : "");
 };
 // 버려진 야영지 종류: 시작 천막 가운데의 바이옴으로 게임이 고른 것 (BED_CAMP 번호, 모르면 -1)
-const campTypes = new Map();
+const campTypes = new Map(), moving = () => pointers.size > 0 && !hoverPC.matches;   // 휴대폰에서 손가락으로 지도를 움직이는 중
 function campType(x, z) {
   const k = [MCV, ED, mapState.lo, mapState.hi, x, z].join(); let t = campTypes.get(k);
   if (t === undefined) { if (!hoverEx) return -1; hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), mapState.dim); t = ED ? hoverEx.bed_camp(x, z) : hoverEx.java_camp(x, z); if (campTypes.size > 2000) campTypes.clear(); campTypes.set(k, t); }
@@ -5289,11 +5306,12 @@ function showInfoAt(px, py, withTip) {
 const endPointer = (e) => {
   const wasTap = gesture && gesture.type === "pan" && gesture.moved < 6 && pointers.size === 1 && !multiTouch;
   pointers.delete(e.pointerId); reanchor();
-  if (!pointers.size) { big.classList.remove("drag"); multiTouch = false; }
+  if (!pointers.size) { big.classList.remove("drag"); multiTouch = false; scheduleDraw(); }
   if (wasTap) {
     const r = big.getBoundingClientRect(); const px = e.clientX - r.left, py = e.clientY - r.top;
     const hit = findHit(px, py), memo = (mapState.memoHits || []).find(h => px >= h.x0 && px <= h.x1 && py >= h.y0 && py <= h.y1);
     const mouse = e.pointerType === "mouse", icon = hit && hit.st !== undefined;
+    if (PH.cur) { PH.shut(); if (!icon && !memo) return; }   // 휴대폰: 창이 열려 있으면 빈 곳은 창 닫기만
     if (mouse && e.button !== 2 && !icon && !memo) { popWasOpen = false; closePop(); showInfoAt(px, py, false);   // 마우스 왼쪽, 빈 곳: 압정 꽂기 (아이콘·메모지는 아래에서 정보 열기)
       if (mapState.loaded && !v3.on) { const v = viewRect(); openPointPop(Math.floor(v.x0 + px * mapState.bpp), Math.floor(v.z0 + py * mapState.bpp), px, py); mapState.pin.fx = v.x0 + px * mapState.bpp; mapState.pin.fz = v.z0 + py * mapState.bpp; } return; }
     if (memo && !(hit && hit.st !== undefined)) { popWasOpen = false; $("tip").style.display = "none"; openMemoPop(memo.i, px, py); return; }   // 메모지: 정보·이름 고치기
@@ -5363,8 +5381,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.50.0";
+const SITE_VER = "1.51.0";
 const CHANGELOG = [
+  ["1.51.0", "2027-01-02", ["휴대폰의 지도 화면 개편: 지도가 화면을 가득 채우고, 자주 찾는 구조물 버튼을 아래에 표시", "휴대폰에서 구조물 목록, 보기 설정, 시드, 메뉴를 지도 위에 열리는 창으로 변경", "휴대폰에서 뒤로 가기를 누르면 열린 창부터 닫히도록 변경", "지도를 움직이거나 확대·축소할 때 잠깐씩 굳던 문제 개선"]],
   ["1.50.0", "2027-01-02", ["구조물 버튼에 종류 목록 추가 (화살표를 누르면 마을, 난파선, 보루 잔해, 버려진 야영지, 동굴 입구 등을 종류별로 켜고 끄고, 화면에 있는 개수도 표시)", "좀비·스켈레톤·거미 던전 버튼과 엔드 도시 버튼을 하나씩으로 묶고, 세부 종류는 목록에서 고르도록 변경", "'종류별 아이콘'을 꺼서 같은 구조물을 모두 같은 아이콘으로 보는 기능 추가", "마을 평면도의 집 테두리를 잘 보이게 하고 건물 이름 추가, 주변 지형을 처음부터 표시", "3D 조작을 지도와 같게 변경 (끌면 옮기기, 오른쪽 버튼이나 두 손가락으로 돌리기와 기울이기), 나침반과 위에서 보기 버튼 추가", "3D에서 물을 빼고 바다와 강 바닥을 보는 기능 추가", "3D를 이어서 끌 때 화면이 되돌아가던 문제와, 3D 동굴에서 너무 많이 움직이던 문제 수정"]],
   ["1.49.2", "2027-01-02", ["야영지의 숨겨진 상자를 다른 색으로 표시하고 상자 목록 맨 뒤로 이동", "설명이 열린 구조물을 다시 누르면 설명이 닫히도록 변경", "3D 보기에서 누를 수 없던 구조물 아이콘을 숨기고, 3D로 바꾸면 설명 창이 닫히도록 변경", "휴대폰과 태블릿에서 게임 연동 버튼 숨김 (연동은 PC의 자바 에디션 전용)", "지도 화면의 버튼과 제목 글자가 길게 누를 때 선택되던 문제 수정", "연구 글에 '연구 목록으로'와 '맨 위로' 버튼 추가", "상자 안내에서 마법 부여와 폐광 수레 상자의 설명이 실제 기능과 다르던 문제 수정"]],
   ["1.49.1", "2026-12-28", ["첫 화면에서 지도가 늦게 완성되던 문제 개선 (지도를 먼저 그리고 가까운 구조물 목록은 그 뒤에 계산)", "가까운 구조물 목록의 자수정 정동, 동굴 거미 생성기, 네더 화석 계산 속도 개선", "목록을 계산하는 동안 지도를 끌면 새로 보이는 곳이 늦게 나오던 문제 수정", "자바의 자수정 정동과 네더 화석이 구역 경계 근처에서 가끔 빠지던 문제 수정", "시드 찾기에서 자수정 정동과 동굴 거미 생성기를 찾는 속도 개선", "마을과 시련의 회당의 조각을 조립하는 속도 개선", "폐광이 있는 곳의 베드락 던전 계산 속도 개선"]],
@@ -5915,3 +5934,61 @@ function piecesChests(data, pieces) {
 }
 
 const AC_DATA = {"T":{"ancient_city/city/entrance/entrance_connector":{"s":[30,15,39],"j":[[0,0,19,"west","up","minecraft:empty","minecraft:entrance_middle","ancient_city/city/entrance","rollable",0,0],[19,0,0,"north","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[19,0,38,"south","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[29,0,19,"east","up","minecraft:entrance_start","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city/entrance/entrance_path_1":{"s":[35,15,39],"j":[[14,0,0,"north","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[14,0,38,"south","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[34,0,19,"east","up","minecraft:entrance_middle","minecraft:empty","ancient_city/city/entrance","rollable",0,0]],"c":[]},"ancient_city/city/entrance/entrance_path_2":{"s":[35,15,39],"j":[[14,0,0,"north","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[14,0,38,"south","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[34,0,19,"east","up","minecraft:entrance_middle","minecraft:empty","ancient_city/city/entrance","rollable",0,0]],"c":[]},"ancient_city/city/entrance/entrance_path_3":{"s":[35,15,39],"j":[[14,0,0,"north","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[14,0,38,"south","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[34,0,19,"east","up","minecraft:entrance_middle","minecraft:empty","ancient_city/city/entrance","rollable",0,0]],"c":[]},"ancient_city/city/entrance/entrance_path_4":{"s":[35,15,39],"j":[[14,0,0,"north","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[14,0,38,"south","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[34,0,19,"east","up","minecraft:entrance_middle","minecraft:empty","ancient_city/city/entrance","rollable",0,0]],"c":[]},"ancient_city/city/entrance/entrance_path_5":{"s":[35,15,39],"j":[[14,0,0,"north","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[14,0,38,"south","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[34,0,19,"east","up","minecraft:entrance_middle","minecraft:empty","ancient_city/city/entrance","rollable",0,0]],"c":[]},"ancient_city/city_center/city_center_1":{"s":[18,31,41],"j":[[0,1,0,"west","up","minecraft:empty","minecraft:connect_bottom","ancient_city/city_center/walls","rollable",0,0],[0,1,40,"south","up","minecraft:empty","minecraft:connect_right","ancient_city/city_center/walls","rollable",0,0],[17,1,0,"north","up","minecraft:empty","minecraft:connect_left","ancient_city/city_center/walls","rollable",0,0],[17,1,40,"east","up","minecraft:empty","minecraft:connect_top","ancient_city/city_center/walls","rollable",0,0],[13,24,20,"down","west","minecraft:city_anchor","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/city_center_2":{"s":[18,31,41],"j":[[0,1,0,"west","up","minecraft:empty","minecraft:connect_bottom","ancient_city/city_center/walls","rollable",0,0],[0,1,40,"south","up","minecraft:empty","minecraft:connect_right","ancient_city/city_center/walls","rollable",0,0],[17,1,0,"north","up","minecraft:empty","minecraft:connect_left","ancient_city/city_center/walls","rollable",0,0],[17,1,40,"east","up","minecraft:empty","minecraft:connect_top","ancient_city/city_center/walls","rollable",0,0],[13,24,20,"down","west","minecraft:city_anchor","minecraft:empty","empty","rollable",0,0]],"c":[[9,8,20,"","chest"]]},"ancient_city/city_center/city_center_3":{"s":[18,31,41],"j":[[0,1,0,"west","up","minecraft:empty","minecraft:connect_bottom","ancient_city/city_center/walls","rollable",0,0],[0,1,40,"south","up","minecraft:empty","minecraft:connect_right","ancient_city/city_center/walls","rollable",0,0],[17,1,0,"north","up","minecraft:empty","minecraft:connect_left","ancient_city/city_center/walls","rollable",0,0],[17,1,40,"east","up","minecraft:empty","minecraft:connect_top","ancient_city/city_center/walls","rollable",0,0],[13,24,20,"down","west","minecraft:city_anchor","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/bottom_1":{"s":[14,24,41],"j":[[0,0,20,"west","up","minecraft:empty","minecraft:entrance_start","ancient_city/city/entrance","rollable",0,0],[7,0,0,"north","up","minecraft:empty","minecraft:connect_bottom_left_corner","ancient_city/city_center/walls","rollable",0,0],[7,0,40,"south","up","minecraft:empty","minecraft:connect_bottom_right_corner","ancient_city/city_center/walls","rollable",0,0],[13,0,0,"east","up","minecraft:connect_bottom","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/bottom_2":{"s":[14,24,41],"j":[[0,0,20,"west","up","minecraft:empty","minecraft:entrance_start","ancient_city/city/entrance","rollable",0,0],[7,0,0,"north","up","minecraft:empty","minecraft:connect_bottom_left_corner","ancient_city/city_center/walls","rollable",0,0],[7,0,40,"south","up","minecraft:empty","minecraft:connect_bottom_right_corner","ancient_city/city_center/walls","rollable",0,0],[13,0,0,"east","up","minecraft:connect_bottom","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/bottom_left_corner":{"s":[14,24,14],"j":[[7,0,13,"south","up","minecraft:connect_bottom_left_corner","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/bottom_right_corner":{"s":[14,24,14],"j":[[7,0,0,"north","up","minecraft:connect_bottom_right_corner","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/bottom_right_corner_1":{"s":[14,24,14],"j":[[7,0,0,"north","up","minecraft:connect_bottom_right_corner","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/bottom_right_corner_2":{"s":[14,24,14],"j":[[7,0,0,"north","up","minecraft:connect_bottom_right_corner","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/left":{"s":[18,24,14],"j":[[9,0,0,"north","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[17,0,13,"south","up","minecraft:connect_left","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/right":{"s":[18,24,14],"j":[[0,0,0,"north","up","minecraft:connect_right","minecraft:empty","empty","rollable",0,0],[8,0,13,"south","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/top":{"s":[14,24,41],"j":[[0,0,40,"west","up","minecraft:connect_top","minecraft:empty","empty","rollable",0,0],[6,0,0,"north","up","minecraft:empty","minecraft:connect_top_left_corner","ancient_city/city_center/walls","rollable",0,0],[6,0,40,"south","up","minecraft:empty","minecraft:connect_top_right_corner","ancient_city/city_center/walls","rollable",0,0],[13,0,19,"east","up","minecraft:empty","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/top_left_corner":{"s":[14,24,14],"j":[[6,0,13,"south","up","minecraft:connect_top_left_corner","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/city_center/walls/top_right_corner":{"s":[14,24,14],"j":[[6,0,0,"north","up","minecraft:connect_top_right_corner","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/barracks":{"s":[21,12,17],"j":[[0,0,8,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0],[10,3,10,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0],[11,3,2,"up","north","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0]],"c":[[4,4,15,"chests/ancient_city","chest"],[12,4,15,"chests/ancient_city","chest"]]},"ancient_city/structures/camp_1":{"s":[17,5,17],"j":[[0,0,7,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/camp_2":{"s":[17,5,17],"j":[[0,0,7,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/camp_3":{"s":[17,5,17],"j":[[0,0,7,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/chamber_1":{"s":[19,10,15],"j":[[12,0,6,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0],[18,0,7,"east","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0],[5,3,1,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0]],"c":[[14,3,11,"chests/ancient_city","chest"]]},"ancient_city/structures/chamber_2":{"s":[12,6,11],"j":[[11,0,6,"east","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0],[8,1,5,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0]],"c":[[10,2,5,"chests/ancient_city","chest"]]},"ancient_city/structures/chamber_3":{"s":[10,6,11],"j":[[4,0,7,"up","north","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0],[9,0,5,"east","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[[7,1,5,"chests/ancient_city","chest"]]},"ancient_city/structures/ice_box_1":{"s":[19,10,15],"j":[[12,0,6,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0],[18,0,7,"east","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0],[5,3,1,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0]],"c":[[12,1,7,"chests/ancient_city_ice_box","chest"]]},"ancient_city/structures/large_pillar_1":{"s":[6,15,6],"j":[[5,0,2,"east","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/large_ruin_1":{"s":[17,5,17],"j":[[0,0,7,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/medium_pillar_1":{"s":[7,11,8],"j":[[6,0,3,"east","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0],[6,0,4,"east","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/medium_ruin_1":{"s":[8,5,13],"j":[[0,0,6,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/medium_ruin_2":{"s":[16,5,11],"j":[[0,0,5,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/sauna_1":{"s":[29,10,37],"j":[[5,0,26,"up","east","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0],[8,0,12,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0],[18,0,33,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0],[21,0,9,"up","west","minecraft:bottom","minecraft:bottom","ancient_city/sculk","rollable",0,0],[28,0,21,"east","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[[12,1,19,"chests/ancient_city","chest"],[21,1,18,"chests/ancient_city","chest"],[25,1,10,"chests/ancient_city","chest"]]},"ancient_city/structures/small_ruin_1":{"s":[7,5,8],"j":[[0,0,3,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/small_ruin_2":{"s":[8,5,4],"j":[[0,0,2,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/small_statue":{"s":[10,8,8],"j":[[0,0,3,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0],[0,0,5,"west","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[]},"ancient_city/structures/tall_ruin_1":{"s":[17,23,17],"j":[[8,0,16,"south","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[[8,16,8,"chests/ancient_city","chest"]]},"ancient_city/structures/tall_ruin_2":{"s":[17,23,17],"j":[[9,0,0,"north","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[[7,1,5,"chests/ancient_city","chest"],[13,7,9,"chests/ancient_city","chest"]]},"ancient_city/structures/tall_ruin_3":{"s":[17,23,17],"j":[[8,0,16,"south","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[[10,14,7,"chests/ancient_city","chest"]]},"ancient_city/structures/tall_ruin_4":{"s":[17,23,17],"j":[[9,0,0,"north","up","minecraft:connect_structure","minecraft:empty","empty","rollable",0,0]],"c":[[8,7,13,"chests/ancient_city","chest"]]},"ancient_city/walls/intact_corner_wall_1":{"s":[21,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[10,0,0,"north","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[10,0,20,"south","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[20,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_1":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[8,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_2":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[8,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_bridge":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_passage_1":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_stairs_1":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_stairs_2":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_stairs_3":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[6,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_stairs_4":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/intact_intersection_wall_1":{"s":[21,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[10,0,20,"south","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[20,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0]],"c":[]},"ancient_city/walls/intact_lshape_wall_1":{"s":[21,15,21],"j":[[10,0,20,"south","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[20,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0]],"c":[]},"ancient_city/walls/ruined_corner_wall_1":{"s":[21,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[10,0,0,"north","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[10,0,20,"south","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[20,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0]],"c":[]},"ancient_city/walls/ruined_corner_wall_2":{"s":[21,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[10,0,0,"north","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[10,0,20,"south","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0],[20,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls/no_corners","rollable",0,0]],"c":[]},"ancient_city/walls/ruined_horizontal_wall_stairs_1":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/ruined_horizontal_wall_stairs_2":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/ruined_horizontal_wall_stairs_3":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[6,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/ruined_horizontal_wall_stairs_4":{"s":[18,15,21],"j":[[0,0,10,"west","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0],[9,0,0,"north","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[9,0,20,"south","up","minecraft:empty","minecraft:connect_structure","ancient_city/structures","rollable",0,0],[17,0,10,"east","up","minecraft:connect_wall","minecraft:connect_wall","ancient_city/walls","rollable",0,0]],"c":[]},"ancient_city/walls/intact_horizontal_wall_stairs_5":{"s":[0,0,0],"j":[],"c":[]}},"P":{"ancient_city/city_center":{"fb":"empty","el":[[1,{"t":"s","l":"ancient_city/city_center/city_center_1"}],[1,{"t":"s","l":"ancient_city/city_center/city_center_2"}],[1,{"t":"s","l":"ancient_city/city_center/city_center_3"}]]},"ancient_city/city/entrance":{"fb":"empty","el":[[1,{"t":"s","l":"ancient_city/city/entrance/entrance_connector"}],[1,{"t":"s","l":"ancient_city/city/entrance/entrance_path_1"}],[1,{"t":"s","l":"ancient_city/city/entrance/entrance_path_2"}],[1,{"t":"s","l":"ancient_city/city/entrance/entrance_path_3"}],[1,{"t":"s","l":"ancient_city/city/entrance/entrance_path_4"}],[1,{"t":"s","l":"ancient_city/city/entrance/entrance_path_5"}]]},"ancient_city/city_center/walls":{"fb":"empty","el":[[1,{"t":"s","l":"ancient_city/city_center/walls/bottom_1"}],[1,{"t":"s","l":"ancient_city/city_center/walls/bottom_2"}],[1,{"t":"s","l":"ancient_city/city_center/walls/bottom_left_corner"}],[1,{"t":"s","l":"ancient_city/city_center/walls/bottom_right_corner_1"}],[1,{"t":"s","l":"ancient_city/city_center/walls/bottom_right_corner_2"}],[1,{"t":"s","l":"ancient_city/city_center/walls/left"}],[1,{"t":"s","l":"ancient_city/city_center/walls/right"}],[1,{"t":"s","l":"ancient_city/city_center/walls/top"}],[1,{"t":"s","l":"ancient_city/city_center/walls/top_right_corner"}],[1,{"t":"s","l":"ancient_city/city_center/walls/top_left_corner"}]]},"ancient_city/sculk":{"fb":"empty","el":[[6,{"t":"f","f":"minecraft:sculk_patch_ancient_city"}],[1,{"t":"e"}]]},"ancient_city/structures":{"fb":"empty","el":[[7,{"t":"e"}],[4,{"t":"s","l":"ancient_city/structures/barracks"}],[4,{"t":"s","l":"ancient_city/structures/chamber_1"}],[4,{"t":"s","l":"ancient_city/structures/chamber_2"}],[4,{"t":"s","l":"ancient_city/structures/chamber_3"}],[4,{"t":"s","l":"ancient_city/structures/sauna_1"}],[4,{"t":"s","l":"ancient_city/structures/small_statue"}],[1,{"t":"s","l":"ancient_city/structures/large_ruin_1"}],[1,{"t":"s","l":"ancient_city/structures/tall_ruin_1"}],[1,{"t":"s","l":"ancient_city/structures/tall_ruin_2"}],[2,{"t":"s","l":"ancient_city/structures/tall_ruin_3"}],[2,{"t":"s","l":"ancient_city/structures/tall_ruin_4"}],[1,{"t":"l","e":[{"t":"s","l":"ancient_city/structures/camp_1"},{"t":"s","l":"ancient_city/structures/camp_2"},{"t":"s","l":"ancient_city/structures/camp_3"}]}],[1,{"t":"s","l":"ancient_city/structures/medium_ruin_1"}],[1,{"t":"s","l":"ancient_city/structures/medium_ruin_2"}],[1,{"t":"s","l":"ancient_city/structures/small_ruin_1"}],[1,{"t":"s","l":"ancient_city/structures/small_ruin_2"}],[1,{"t":"s","l":"ancient_city/structures/large_pillar_1"}],[1,{"t":"s","l":"ancient_city/structures/medium_pillar_1"}],[1,{"t":"l","e":[{"t":"s","l":"ancient_city/structures/ice_box_1"}]}]]},"ancient_city/walls":{"fb":"empty","el":[[1,{"t":"s","l":"ancient_city/walls/intact_corner_wall_1"}],[1,{"t":"s","l":"ancient_city/walls/intact_intersection_wall_1"}],[1,{"t":"s","l":"ancient_city/walls/intact_lshape_wall_1"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_1"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_2"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_1"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_2"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_3"}],[4,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_4"}],[3,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_passage_1"}],[1,{"t":"s","l":"ancient_city/walls/ruined_corner_wall_1"}],[1,{"t":"s","l":"ancient_city/walls/ruined_corner_wall_2"}],[2,{"t":"s","l":"ancient_city/walls/ruined_horizontal_wall_stairs_1"}],[2,{"t":"s","l":"ancient_city/walls/ruined_horizontal_wall_stairs_2"}],[3,{"t":"s","l":"ancient_city/walls/ruined_horizontal_wall_stairs_3"}],[3,{"t":"s","l":"ancient_city/walls/ruined_horizontal_wall_stairs_4"}]]},"ancient_city/walls/no_corners":{"fb":"empty","el":[[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_1"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_2"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_1"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_2"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_3"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_4"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_stairs_5"}],[1,{"t":"s","l":"ancient_city/walls/intact_horizontal_wall_bridge"}]]}}};
+
+/* ---------- 휴대폰의 지도 화면: 지도를 가득 채우고, 위에 시드 한 줄, 아래에 구조물 버튼. 나머지는 아래(글자를 넣는 것은 위)에서 나오는 창에.
+   새로 만들지 않고 PC 화면의 칸을 그대로 옮겨 와 씀(PH.home에 원래 자리를 기억했다가 창이 넓어지거나 다른 탭으로 가면 돌려놓음) ---------- */
+const PT = {"st": "구조물", "all": "모두 보기", "menu": "메뉴", "close": "닫기", "seed": "시드와 버전", "go": "좌표 이동과 저장한 곳", "lang": "언어"};
+{
+  const mq = matchMedia("(max-width: 640px), (max-height: 480px) and (pointer: coarse)"), mk = (c, h) => { const e = document.createElement("div"); e.className = c; e.innerHTML = h; return e; };
+  const I = p => `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`, X = I('<path d="M4 4l12 12M16 4L4 16"/>');
+  const viewName = $("viewRow").querySelector(".optlab").textContent, h2 = id => $(id).querySelector("summary h2").textContent;
+  const root = mk("ph", `<div class="phtop"><button type="button" class="phseed" id="phSeed">${I('<circle cx="8.500" cy="8.500" r="5.500"/><path d="M12.700 12.700L17 17"/>')}<b></b><span></span></button><button type="button" class="phb" id="phMenu" aria-label="${PT.menu}">${I('<path d="M3 5h14M3 10h14M3 15h14"/>')}</button></div>
+    <div class="phside"><button type="button" class="phb phv" id="phView">${I('<path d="M10 2.500l7.500 4-7.500 4-7.500-4zM2.500 10.200l7.500 4 7.500-4M2.500 13.800l7.500 4 7.500-4"/>')}<span>${PT.view || viewName}</span></button></div>
+    <div class="phquick"><button type="button" class="phgrip" id="phAll"><b>${PT.st}</b><span>${PT.all}</span></button><div class="phfav"></div></div>
+    <section class="phsheet" role="dialog" aria-labelledby="phTitle" hidden><div class="phhead"><h2 id="phTitle" tabindex="-1"></h2><button type="button" class="phx" aria-label="${PT.close}">${X}</button></div><div class="phbody"></div></section>`);
+  document.body.appendChild(root);
+  const q = s => root.querySelector(s), sheet = q(".phsheet"), body = q(".phbody"), stage = $("stage"), pop = $("pop"), sec = {};
+  const home = new Map(), nodes = { struct: [$("fStruct")], view: [document.querySelector(".mtool"), $("caveBox")], near: [$("fNear")], go: [document.querySelector(".mbottom")], seed: [document.querySelector(".hbar")],
+    menu: [document.querySelector(".langdd"), document.querySelector(".sitefoot"), document.querySelector(".siteintro")] };
+  const title = { struct: () => h2("fStruct"), view: () => viewName, near: () => h2("fNear"), go: () => PT.go, seed: () => PT.seed, menu: () => PT.menu };
+  for (const k in nodes) { sec[k] = mk("phsec phs-" + k, ""); sec[k].hidden = true; body.appendChild(sec[k]); }
+  const links = mk("phmenu", ""); sec.menu.appendChild(links);
+  const item = (t, f) => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.onclick = f; links.appendChild(b); };
+  item(h2("fNear"), () => open("near")); item(PT.go, () => open("go")); for (const id of ["tabSearch", "tabResearch"]) item($(id).textContent, () => $(id).click());
+  const popOn = () => pop.style.display === "block", planOn = () => { const b = $("planBox"); return !!(b && b.classList.contains("on")); };
+  let pushed = !!(history.state && history.state.ph);
+  // 뒤로 가기로 창 닫기: 창을 열 때 기록을 한 칸 넣어 두고, 뒤로 가면 맨 위의 창부터 닫음. 손으로 닫았으면 그 한 칸은 다음 뒤로 가기 때 건너뜀
+  const mark = () => { if (PH.on && !pushed && (PH.cur || popOn() || planOn())) { pushed = true; history.pushState({ ph: 1 }, ""); } };
+  addEventListener("popstate", () => { if (!pushed) return; pushed = false; if (!PH.on) return;
+    if (planOn()) document.querySelector("#planBox .px").click(); else if (popOn()) closePop(); else if (PH.cur) shut(); else { history.back(); return; } setTimeout(mark, 0); });
+  function open(k) { if (popOn()) closePop(); PH.cur = k; for (const n in sec) sec[n].hidden = n !== k; $("phTitle").textContent = title[k](); sheet.hidden = false; sheet.classList.toggle("up", k === "seed" || k === "go"); body.scrollTop = 0;   // 글자를 넣는 창은 자판에 가리지 않게 위에
+    for (const id of ["fStruct", "fNear", "caveBox"]) if (id !== "caveBox" || k !== "view") $(id).open = true; root.classList.add("has"); $("phTitle").focus({ preventScroll: true }); inset(); mark(); }
+  function shut() { PH.cur = null; sheet.hidden = true; root.classList.remove("has"); inset(); }
+  PH.shut = shut;
+  function inset() { const b = PH.on ? (PH.cur || popOn() ? 0 : q(".phquick").offsetHeight) : 0; document.body.style.setProperty("--phb", b + "px"); if (PH.bot !== b) { PH.bot = b; scheduleDraw(); } }
+  $("phSeed").onclick = () => PH.cur === "seed" ? shut() : open("seed"); $("phMenu").onclick = () => PH.cur === "menu" ? shut() : open("menu"); $("phView").onclick = () => PH.cur === "view" ? shut() : open("view"); $("phAll").onclick = () => open("struct"); q(".phx").onclick = shut;
+  addEventListener("keydown", e => { if (e.key === "Escape" && PH.cur) shut(); });
+  body.addEventListener("click", () => { const x = mapState.cx, z = mapState.cz; setTimeout(() => { if ((PH.cur === "near" || PH.cur === "go") && (x !== mapState.cx || z !== mapState.cz)) shut(); }, 0); }, true);   // 목록이나 좌표로 이동하면 창을 닫고 그 자리를 보여 줌
+  // 손잡이(제목 줄)를 아래로 쓸어 내리면 닫기, 구조물 줄을 위로 쓸어 올리면 열기
+  const swipe = (el, f) => { let y = null; el.addEventListener("pointerdown", e => { y = e.clientY; }); el.addEventListener("pointerup", e => { if (y !== null) f(e.clientY - y); y = null; }); el.addEventListener("pointercancel", () => { y = null; }); };
+  swipe(q(".phhead"), d => { if (sheet.classList.contains("up") ? d < -30 : d > 30) shut(); }); swipe(q(".phgrip"), d => { if (d < -20 && !PH.cur) open("struct"); });
+  // 구조물 줄: 많이 찾는 것과, 지금 켜 둔 것. 누르면 원래 버튼을 대신 누름
+  const FAV = ["c5", "c26", "c7", "c13", "c25", "c9", "c8", "c10", "c11", "c27", "c18", "c19", "c12", "c20", "c21,121", "c22"];
+  PH.chips = () => { const all = [...document.querySelectorAll("#mchips .chip")], by = k => all.find(c => c.dataset.f === k), L = FAV.map(by).filter(Boolean); for (const c of all) if (c.getAttribute("aria-pressed") === "true" && !L.includes(c)) L.push(c);
+    const f = q(".phfav"), x = f.scrollLeft; f.replaceChildren(...L.map(c => { const b = c.cloneNode(true); b.removeAttribute("data-f"); b.onclick = () => { const t = document.querySelector(`#mchips .chip[data-f="${c.dataset.f}"]`); if (t) t.click(); }; return b; })); f.scrollLeft = x; };
+  PH.label = () => { const o = $("mcVer").selectedOptions[0], s = String($("mapSeed").value || mapState.seed || ""), v = o ? o.text.replace(/\s*[(（].*$/, "") : "", b = q(".phseed b"), e = q(".phseed span"); if (b.textContent !== s) b.textContent = s; if (e.textContent !== v) e.textContent = v; };
+  function sync() {
+    const on = mq.matches && !$("viewMap").hidden; if (on === PH.on) return; PH.on = on;
+    if (on) for (const k in nodes) for (const n of nodes[k]) { if (!n) continue; const c = document.createComment("ph"); n.before(c); home.set(n, c); sec[k].appendChild(n); }
+    else { shut(); for (const [n, c] of home) c.replaceWith(n); home.clear(); }
+    document.body.classList.toggle("phone", on); if (on && document.body.classList.contains("mapfull")) setMapFull(false);
+    PH.top = on ? 62 : 0; PH.chips(); PH.label(); inset(); resizeMap(); if (on) scrollTo(0, 0); else placePill(false);
+  }
+  new MutationObserver(sync).observe($("viewMap"), { attributes: true, attributeFilter: ["hidden"] }); mq.addEventListener("change", sync);
+  // 설명 창이 뜨면 다른 창은 닫고, 누른 구조물이 창에 가리면 지도를 조금 올림
+  let was = false;
+  new MutationObserver(() => { const on = popOn(); if (!PH.on) { was = on; return; } root.classList.toggle("haspop", on); if (on && PH.cur) shut(); if (on !== was) { was = on; inset(); mark(); }
+    if (on && popHit && !v3.on) { const k = popHit.st + ":" + popHit.x + ":" + popHit.z; if (k !== PH.seen) { PH.seen = k; const y = (popHit.z - viewRect().z0) / mapState.bpp, lim = stage.clientHeight - pop.offsetHeight - 40; if (y > lim) { mapState.cz += (y - Math.max(110, lim - 30)) * mapState.bpp; scheduleDraw(); } } } else if (!on) PH.seen = null;
+  }).observe(pop, { attributes: true, attributeFilter: ["style"] });
+  sync();
+}
