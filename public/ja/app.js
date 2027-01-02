@@ -908,7 +908,7 @@ function wasiImports() {   // 오류 출력(fd_write)을 "다 썼다"고 답해 
   let mem = null; const fdw = (fd, iov, n, nw) => { if (!mem) return 0; const v = new DataView(mem.buffer); let t = 0; for (let i = 0; i < n; i++) t += v.getUint32(iov + i * 8 + 4, true); v.setUint32(nw, t, true); return 0; };
   const st = new Proxy({ fd_write: fdw }, { get: (o, k) => o[k] || (() => 0) });
   return { imp: { wasi_snapshot_preview1: st, env: st }, bind: ex => { mem = ex.memory; return ex; } }; }
-const RELIEF_MAX = 16;
+const RELIEF_MAX = 16, RELIEF_2D = 64;   // 정밀 땅 높이를 쓰는 가장 큰 축척: 3D, 지도
 // 정밀 땅 높이(둘레 2칸 포함 69×69) → 높이·물 여부·빛을 받는 기울기. 높이에 1000이 더해진 칸은 수면보다 낮지만 물이 없는 곳
 function reliefTile(a, s) {
   const W = 69, h = new Float32Array(W * W), w = new Uint8Array(W * W), o = { h: new Float32Array(4096), sl: new Float32Array(4096), wet: new Uint8Array(4096) };
@@ -1030,8 +1030,8 @@ onmessage = async (ev) => {
     if (p && thin) { const a = new Int32Array(ex.memory.buffer, p, 4096 * thin * thin); ids = Int32Array.from({ length: 4096 }, (_, i) => a[((i >> 6) * thin + (thin >> 1)) * 64 * thin + (i & 63) * thin + (thin >> 1)]); }
     else ids = ids.slice();
     let hs = null, fine = 0;
-    if (d.shade && d.dim === 0 && d.s <= RELIEF_MAX && ex.relief_area) {   // 정밀 땅 높이: 물 밑바닥까지 (62보다 낮으면 물)
-      const q = ex.relief_area((d.tx * 64 - 2) * d.s, (d.tz * 64 - 2) * d.s, 69, 69, d.s); if (q) { fine = reliefTile(new Float32Array(ex.memory.buffer, q, 69 * 69), d.s); fine.sea = new Uint8Array(ex.memory.buffer, ex.shore_sea(d.tx * 64 * d.s, d.tz * 64 * d.s, d.s), 4096).slice(); hs = fine.h; }
+    if (d.shade && d.dim === 0 && d.s <= RELIEF_2D && ex.relief_area) {   // 정밀 땅 높이: 물 밑바닥까지 (62보다 낮으면 물)
+      const o = d.s > 4 ? d.s >> 1 : 0, q = ex.relief_area((d.tx * 64 - 2) * d.s + o, (d.tz * 64 - 2) * d.s + o, 69, 69, d.s);   /* 칸의 가운데에서 잼 (모서리에서 재면 축소할 때마다 해안이 반 칸씩 밀림) */ if (q) { fine = reliefTile(new Float32Array(ex.memory.buffer, q, 69 * 69), d.s); fine.sea = new Uint8Array(ex.memory.buffer, ex.shore_sea(d.tx * 64 * d.s + o, d.tz * 64 * d.s + o, d.s), 4096).slice(); hs = fine.h; }
     }
     if (fine) ; else if (d.shade && d.dim === 0 && d.s === 1) {   // 블록 단위 타일: 4칸 단위 높이를 부드러운 곡선(캣멀-롬)으로 4배 늘림 → 칸마다 꺾여 보이지 않게
       const q = ex.heights_area(d.tx * 16 - 1, d.tz * 16 - 1, 20, 20, 1);
@@ -2685,6 +2685,65 @@ function renderNear() {
   $("nearList").innerHTML = rows.length ? rows.map(r => `<button type="button" data-x="${r.x}" data-z="${r.z}"${visited.has(`${r.id}:${r.x}:${r.z}`) ? ' style="opacity:.45"' : ''}>${iconTag(r.id, 16)}<span>${SBY[r.id].name} <span class="d">(${dispXZ(r.id, r.x, r.z).join(", ")})</span></span><span class="d">${fmt(r.dist)}ブロック</span></button>`).join("") + (mapState.near2done ? "" : `<span class="hint">続きを計算中…</span>`) : `<span class="hint">${mapState.near2done ? `${R}ブロック。` : "計算中…"}</span>`;
 }
 $("nearList").addEventListener("click", (e) => { const bt = e.target.closest("button[data-x]"); if (!bt) return; mapState.cx = +bt.dataset.x; mapState.cz = +bt.dataset.z; mapState.bpp = Math.min(mapState.bpp, 2); scheduleDraw(); });
+// 내 월드에서 아이템 찾기: 지도 가운데에서 가까운 구역부터 상자를 계산해서(설명 창의 상자와 같은 계산) 이름이 맞는 것을 모음
+const FIT = {"h": "アイテムを探す", "ph": "例: 金のリンゴ、修繕", "go": "探す", "stop": "止める", "hint": "地図の中央に近いチェストから探します。アイテムかエンチャントの名前を入力してください。ダンジョンのチェストは含みません。", "mine": "廃坑のトロッコも探す(遅い)", "run": "検索中… @ブロックまで確認", "none": "@ブロック以内にはありません。ほかのディメンションも試してください。", "done": "@ブロック以内で見つかったものです。", "name": "2文字以上入力してください。", "elytra": "エンドシップの額縁"};
+const FI_ST = { 0: [5, 13, 25, 27, 14, 1, 2, 4, 7, 10, 11, 26, 15], "-1": [18, 19, 12], 1: [21] }, FI_T = 1024, FI_N = 12, FI_MORE = 130;   // FI_MORE: 상자가 구조물 좌표에서 떨어질 수 있는 거리
+let fiRun = 0;
+const fiNorm = s => s.replace(/<[^>]*>/g, "").toLowerCase().trim();
+function fiNames() {   // 아이템·마법 이름 추천 목록
+  const K = typeof KO !== "undefined" ? KO : {}, s = new Set([...Object.keys(K.i || {}).map(koItem), ...Object.keys(K.e || {}).map(koEnch)]);
+  return [...s].filter(Boolean).sort((a, b) => a.localeCompare(b));
+}
+function fiTiles(cx, cz, R) {   // 반경에 걸치는 구역을 가까운 차례로. md = 그 구역에서 가장 가까운 칸까지의 거리
+  const T = FI_T, o = []; for (let tz = Math.floor((cz - R) / T); tz * T <= cz + R; tz++) for (let tx = Math.floor((cx - R) / T); tx * T <= cx + R; tx++) o.push({ tx, tz, md: Math.hypot(Math.max(tx * T - cx, 0, cx - tx * T - T + 1), Math.max(tz * T - cz, 0, cz - tz * T - T + 1)) });
+  return o.sort((a, b) => a.md - b.md);
+}
+async function fiSearch(q, mine, R, onRow, onStep) {
+  const my = ++fiRun, d = mapState.dim, lo = mapState.lo, hi = mapState.hi, V = VER, cx = mapState.cx, cz = mapState.cz, rows = [], seen = new Set();
+  const live = () => my === fiRun && mapState.dim === d && mapState.lo === lo && mapState.hi === hi && VER === V, rest = () => new Promise(r => setTimeout(r));
+  const whole = fiNames().some(n => n.toLowerCase() === q), hit = k => { const t = fiNorm(k); return whole ? t === q || t.startsWith(q + " (") || t.includes("(") && t.slice(t.indexOf("(")).includes(q) : t.includes(q); };   // 이름을 다 적었으면 그 아이템만 (다이아몬드 → 다이아몬드 검은 뺌)
+  const ely = d === 1 && hit(koItem("elytra")), push = r => { rows.push(r); rows.sort((a, b) => a.dist - b.dist); onRow(rows.slice(0, FI_N)); };
+  let t0 = performance.now(), far = 0;
+  for (const t of fiTiles(cx, cz, R)) {
+    if (t.md > R || (rows.length >= FI_N && t.md - FI_MORE > rows[FI_N - 1].dist)) break;
+    far = Math.max(far, t.md);
+    for (const st of FI_ST[d]) {
+      if (!lootOK(st) && !(st === 21 && ely) || (st === 15 && !mine)) continue;
+      if (performance.now() - t0 > 30) { onStep(Math.round(far)); await rest(); if (!live()) return null; t0 = performance.now(); }
+      const x0 = t.tx * FI_T, z0 = t.tz * FI_T, read = s => { hoverEx.set_seed_dim(lo, hi, hoverEx.mc_wd(), d); const n = srect(hoverEx, s, x0, z0, x0 + FI_T - 1, z0 + FI_T - 1, 4096); return n > 0 ? Array.from(new Int32Array(hoverEx.memory.buffer, hoverEx.rect_ptr(), n * 4)) : []; };
+      const A = read(st), ship = st === 21 && ely ? read(121) : [];
+      for (let i = 0; i < ship.length; i += 4) { const dist = Math.hypot(ship[i] - cx, ship[i + 2] - cz); if (dist <= R) push({ st: 121, hit: ship.slice(i, i + 4), x: ship[i], z: ship[i + 2], dist, txt: koItem("elytra") + " · " + FIT.elytra }); }
+      for (let i = 0; i < A.length; i += 4) {
+        const key = `${st}:${A[i]}:${A[i + 2]}`, near = Math.hypot(A[i] - cx, A[i + 2] - cz); if (seen.has(key) || !lootOK(st) || near > R + FI_MORE || (rows.length >= FI_N && near - FI_MORE > rows[FI_N - 1].dist)) continue; seen.add(key);
+        if (performance.now() - t0 > 30) { onStep(Math.round(far)); await rest(); if (!live()) return null; t0 = performance.now(); }
+        let ch = []; try { ch = await lootChests(st, A[i], A[i + 2]); } catch (e) {} if (!live()) return null;
+        const got = new Map(); let best = null;
+        for (const c of ch) { const k = [...c.items].filter(([n]) => hit(n)); if (!k.length) continue; for (const [n, v] of k) { const m = n.replace(/<[^>]*>/g, ""); got.set(m, (got.get(m) || 0) + v); } const dd = Math.hypot(c.x - cx, c.z - cz); if (!best || dd < best.dd) best = { dd, c }; }
+        if (best && best.dd <= R) push({ st, hit: A.slice(i, i + 4), x: best.c.x, y: best.c.y, z: best.c.z, dist: best.dd, txt: [...got].slice(0, 3).map(([n, v]) => n + (v > 1 ? " ×" + v : "")).join(", ") + (got.size > 3 ? " …" : "") });
+      }
+    }
+  }
+  return live() ? { rows: rows.slice(0, FI_N), R: rows.length >= FI_N ? Math.ceil(rows[FI_N - 1].dist) : R } : null;
+}
+(() => {
+  const at = $("fNear"); if (!at) return;
+  const el = document.createElement("details"); el.className = "fold panel"; el.id = "fItem";
+  el.innerHTML = `<summary><h2>${FIT.h}</h2></summary><div class="fbody"><form class="selbar" style="display:flex;gap:6px;margin:0 0 6px"><input id="fiQ" type="search" list="fiList" autocomplete="off" aria-label="${FIT.h}" placeholder="${FIT.ph}" style="flex:1;min-width:0"><datalist id="fiList"></datalist><button class="mini" id="fiGo">${FIT.go}</button></form><label class="check" for="fiMine" id="fiMineL"><input id="fiMine" type="checkbox"> <span>${FIT.mine}</span></label><p class="hint" id="fiMsg">${FIT.hint}</p><div class="list" id="fiOut"></div></div>`;
+  at.after(el);
+  const msg = (k, n) => { $("fiMsg").textContent = FIT[k].replace("@", n === undefined ? "" : n.toLocaleString(document.documentElement.lang || "ko")); }; let rows = [], busy = false;
+  const idle = () => { busy = false; $("fiGo").textContent = FIT.go; };
+  const draw = r => { rows = r; $("fiOut").innerHTML = r.map((v, i) => `<button type="button" data-i="${i}">${iconTag(v.st, 16)}<span>${escH(v.txt)} <span class="d">${SNAME[v.st]} (${v.x}, ${v.y === undefined ? "" : v.y + ", "}${v.z})</span></span><span class="d">${Math.round(v.dist).toLocaleString(document.documentElement.lang || "ko")}</span></button>`).join(""); };
+  el.addEventListener("toggle", () => { if (el.open && !$("fiList").firstChild) $("fiList").innerHTML = fiNames().map(n => `<option value="${escH(n).replace(/"/g, "&quot;")}">`).join(""); });
+  el.querySelector("form").addEventListener("submit", async e => {
+    e.preventDefault(); if (busy) { fiRun++; idle(); msg("hint"); return; }
+    const q = fiNorm($("fiQ").value), cjk = /[\u3040-\u30ff\u3400-\u9fff]/.test(q); if (q.length < (cjk ? 1 : 2)) { msg("name"); return; }
+    if (!hoverEx) return;
+    busy = true; $("fiGo").textContent = FIT.stop; draw([]); msg("run", 0); let r = null, me = fiRun + 1;
+    try { r = await fiSearch(q, $("fiMine").checked, mapState.dim === 0 ? 5000 : 3000, draw, n => msg("run", n)); } catch (x) { console.error(x); }
+    if (fiRun !== me) return; idle(); if (!r) { draw([]); msg("hint"); } else msg(r.rows.length ? "done" : "none", r.R);
+  });
+  $("fiOut").addEventListener("click", e => { const b = e.target.closest("button[data-i]"); if (!b) return; const v = rows[+b.dataset.i], [x, y, z, flag] = v.hit; mapState.cx = v.x; mapState.cz = v.z; mapState.bpp = Math.min(mapState.bpp, 1); scheduleDraw(); openPop({ st: v.st, x, y, z, flag }, 0, 0); });
+})();
 // 칩 묶음: [제목, [[칩 이름(없으면 구조물 이름), 대표 id, 같이 켜고 끌 id들...], ...]]
 const CHIP_LAYOUT = [
   ["構造物", [[null, 5], [null, 9], [null, 8], [null, 7], [null, 6], [null, 14], [null, 2], [null, 1], [null, 3], [null, 4], [null, 10], [null, 11], [null, 24], [null, 26], [null, 16], [null, 206],
@@ -3355,7 +3414,15 @@ function shRoomTxt(hit) {   // 지도 계산 때 깃발에 넣어 둔 차원문 
   const rx = hit.x + (hit.flag & 511) - 256, rz = hit.z + ((hit.flag >> 9) & 511) - 256, ry = hit.flag & (1 << 28) ? ((hit.flag >> 19) & 511) - 64 : null;   // 베드락은 높이까지
   return `<span class="shroom"><span class="rlab">ポータル部屋</span>${ry === null ? coordBtn([`X ${rx}`, `Z ${rz}`], `${rx} ~ ${rz}`) : coordBtn([`X ${rx}`, `Y ${ry}`, `Z ${rz}`], `${rx} ${ry} ${rz}`)}</span><span class="d">ポータル・シルバーフィッシュのスポナー・階段を結ぶ線上で、一番下の段から2ブロック後ろです（部屋の床、下に溶岩なし）。${ry === null ? " 高さはまだ計算していません。" : " 高さは立つ位置です。"}</span>`;
 }
-function infoTxt(hit) { return cityTxt(hit) + shipTxt(hit) + entrTxt(hit) + featTxt(hit) + rpTxt(hit) + portalTxt(hit) + shRoomTxt(hit) + (ED ? edNote(hit.st, hit) : hit.st === 17 && !ED && MCV >= 22 ? '<br><span class="conf likely">おそらく</span><br><span class="d">洞窟・水・溶岩にかかってゲームが生成しないジオードは隠しています。実際のJavaワールドで158個中157個が一致しました。</span>' : ""); }
+// 자바: 비교한 수와 틀리는 까닭을 ? 안에 적음 (예전의 "거의 확실", "높은 확률" 문구 대신)
+const RATE_T = { a: "公式サーバーと比べた@か所がすべて一致しました。", s: "公式サーバーと比べた@か所のうち#か所が一致しました。", o: "外れた場所はすべて、チャンクが作られる順番によって変わる場所です。どのチャンクが先かはシードだけでは分かりません。", x: "外れた原因はまだ分かっていません。" };
+function rateInfo(hit, h) {
+  const st = hit.st, q = ED ? null : measOf(st, hit.flag); if (!q) return h; const n = v => v.toLocaleString(document.documentElement.lang || "ko"), old = [17, 202, 203, 204, 207].includes(st);
+  return h.replace(old ? /<br><span class="conf (?:sure|likely)">[^<]*<\/span>(?:<br><span class="d">[^<]*<\/span>)?/ : /<br><span class="conf (?:sure|likely)">[^<]*<\/span>/, "")
+    + `<br><span class="d">${RATE_T[q[0] === q[1] ? "a" : "s"].replace("@", n(q[1])).replace("#", n(q[0]))}${q[2] ? " " + RATE_T[q[2]] : ""}</span>`;
+}
+function infoTxt(hit) { return rateInfo(hit, infoTxt0(hit)); }
+function infoTxt0(hit) { return cityTxt(hit) + shipTxt(hit) + entrTxt(hit) + featTxt(hit) + rpTxt(hit) + portalTxt(hit) + shRoomTxt(hit) + (ED ? edNote(hit.st, hit) : hit.st === 17 && !ED && MCV >= 22 ? '<br><span class="conf likely">おそらく</span><br><span class="d">洞窟・水・溶岩にかかってゲームが生成しないジオードは隠しています。実際のJavaワールドで158個中157個が一致しました。</span>' : ""); }
 function featTxt(hit) {
   if (!flagOK(hit.st)) return "";
   const st0 = subTxt(hit); if (st0) return st0;
@@ -4239,6 +4306,7 @@ const PROB_K = { 201: 543 / 545, 100: .9935, c201: .9908, c15: .9931 };   // 던
 const pctTxt = p => new Intl.NumberFormat(document.documentElement.lang || "ko", { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(p);
 const pctTag = p => `<b class="pct ${p >= .9 ? "hi" : p >= .6 ? "mid" : "lo"}" title="${PROB_T.t}">${pctTxt(p)}</b>`;
 const splTag = p => `<b class="pct spl">${new Intl.NumberFormat(document.documentElement.lang || "ko", { style: "percent", maximumFractionDigits: 2 }).format(p)}</b>`;   // 후보 자리끼리 나뉘는 비율
+const measTag = hit => { const m = measOf(hit.st, hit.flag); return !m ? "" : m[0] === m[1] ? pctTag(1).replace(/>[^<]*</, ">" + new Intl.NumberFormat(document.documentElement.lang || "ko", { style: "percent" }).format(1) + "<") : pctTag(m[0] / m[1]); };   // 대조 기록의 비율. 모두 맞은 것은 100% (자리마다 계산한 확률이 있으면 probFill이 덮어씀)
 const probOK = st => can("prob", st) && !!hoverEx;
 function probRead(E, st, x, y, z) {   // 던전(201): [확률], 거미 생성기(100): 후보마다 [x, y, z, 확률]. 못 구하면 null
   E.set_seed_dim(mapState.lo, mapState.hi, E.mc_wd(), 0);
@@ -4370,7 +4438,7 @@ async function lootHtml(st, x, z) {
   if (!chests.length) return `<div class="loot"><span class="d">${ED && st === 7 && lootOK(7) ? "チェストのない船です。補給チェストと宝のチェストは半分ほどしか生成されません。" : st === 4 ? "このイグルーには地下室がないのでチェストもありません。" : !ED && (st === 11 || st === 12) ? "チェストの置かれる場所が溶岩の中なので、チェストはありません。" : "計算できるチェストがありません。"}</span></div>`;
   let h = `<div class="loot">`;
   const one = chestHtml;
-  const minor = c => /^(pots|dispensers)\//.test(c.t);   // 시련의 회당 항아리·발사기는 접어 둠
+  const minor = c => /^pots\/|dispenser/.test(c.t);   // 시련의 회당 항아리·발사기는 접어 둠
   const main = chests.filter(c => !minor(c)), sec = c => SECRET_T.test(c.t);
   [...main.filter(c => !sec(c)), ...main.filter(sec)].forEach(c => h += one(c));
   const mn = chests.filter(minor);
@@ -4399,17 +4467,45 @@ function planColor(st, p) {
   if (st === 19) { const n = p.el.l || ""; return /treasure/.test(n) ? "#d4a13a" : /hoglin_stable/.test(n) ? "#9a5a3a" : /bridge/.test(n) ? "#6b6f78" : /units/.test(n) ? "#7a4a8a" : "#5d636b"; }
   if (st === 21) { const n = p.el.l || ""; return /ship/.test(n) ? "#c9a227" : /bridge/.test(n) ? "#6b6f78" : /tower|fat_tower/.test(n) ? "#9b6bb0" : "#7a4a8a"; }
   if (st === 27) { const n = p.el.l; return n === "SHPR" ? "#2fa37a" : n === "SHLi" ? "#8a5a2b" : n === "SHCC" ? "#c9a227" : n === "SHPH" ? "#b0563f" : n === "SHRC" ? "#4a6fa5" : /SHSD|SHSSD/.test(n) ? "#7a7f86" : "#5d636b"; }
-  if (st === 15) return "#c08a4a";
+  if (st === 15) return MS_COL[p.el.ms];
+  if (st === 24) { const n = p.el.l || ""; return /roads\//.test(n) ? "#8a7a5a" : /decor\//.test(n) ? "#6b7680" : /tower\/tower_/.test(n) ? "#d4a13a" : "#a0613a"; }
+  if (st === 10) { const n = p.el.l || ""; return p.el.t === "l" ? "#d4a13a" : /tent/.test(n) ? "#4f9a5b" : /cage/.test(n) ? "#5a6f8a" : "#8a7a5a"; }
+  if (st === 26) return /\/tent\//.test(p.el.l || "") ? "#d4a13a" : "#4f9a5b";
   const n = p.el.t === "s" ? p.el.l : p.el.t === "l" ? (p.el.e[0].l || "") : "";
   if (st === 13) return /city_center\/walls|\/walls\//.test(n) ? "#4a5560" : /city_center/.test(n) ? "#7b5cc4" : /entrance/.test(n) ? "#9a7b4f" : "#2f8f8a";
   if (st === 25) return /spawner/.test(n) ? "#d04a4a" : /chambers\/chamber/.test(n) ? "#c97b3a" : /intersection/.test(n) ? "#4f9a5b" : /hallway|corridor/.test(n) ? "#5a6f8a" : /reward|vault/.test(n) ? "#d4b13a" : "#6b7680";
   return /streets|terminators/.test(n) ? "#8a7a5a" : /town_centers/.test(n) ? "#d4a13a" : /houses/.test(n) ? "#a0613a" : "#6b7680";
 }
 const PLAN_NAME = { 18: "ネザー要塞", 13: "古代都市", 25: "トライアルチャンバー", 5: "村", 15: "廃坑", 27: "要塞", 19: "砦の遺跡", 21: "エンドシティ" };
-function chestColor(t) { return /pots\//.test(t) ? "#e58fb0" : /dispensers\//.test(t) ? "#9aa3ab" : /barrel/.test(t) ? "#b07a3a" : "#ffd54a"; }
-const PLAN_TN = { 13: "ancient_city", 25: "trial_chambers", 5: "village", 19: "bastion", 21: "end_city" };
+for (const s of STRUCTS) if (s.id === 10 || s.id === 24 || s.id === 26 || [1, 2, 3, 4, 7].includes(s.id)) PLAN_NAME[s.id] = s.name;
+function chestColor(t) { return /pots\//.test(t) ? "#e58fb0" : /dispenser/.test(t) ? "#9aa3ab" : /barrel/.test(t) ? "#b07a3a" : "#ffd54a"; }
+const PLAN_TN = { 13: "ancient_city", 25: "trial_chambers", 5: "village", 19: "bastion", 21: "end_city", 10: "pillager_outpost", 24: "trail_ruins", 26: "abandoned_camp", 1: "fixed", 2: "fixed", 3: "fixed", 4: "fixed", 7: "fixed" };
+const PLAN_TOP = new Set([5, 10, 26, 1, 2, 3, 4, 7]);   // 땅 위에 있는 구조물: 주변 지형을 위에서 본 땅으로 그림
 // 조각만 조립 (상자 계산 없이) — 겹침 판단용
+// 모양이 정해진 구조물 (사막·정글 피라미드, 늪 오두막, 이글루, 난파선): 방향은 청크 난수의 첫 값. 26.4.1 게임 코드의 470곳과 방향·자리가 모두 같음
+const PLAN_FIX = new Set([1, 2, 3, 4, 7]), FIX_PIVOT = { "igloo/top": [3, 5], "igloo/middle": [1, 1], "igloo/bottom": [3, 7] };
+const SHIP_TPL = i => (i % 10 === 0 ? "with_mast" : ["upsidedown", "sideways", "rightsideup"][Math.floor((i % 10 - 1) / 3)] + "_" + ["full", "fronthalf", "backhalf"][(i % 10 - 1) % 3]) + (i >= 10 ? "_degraded" : "");
+const SHIP_ID = {}; for (let i = 0; i < 20; i++) SHIP_ID["shipwreck/" + SHIP_TPL(i)] = i;
+async function fixedPieces(st, x, z) {
+  const T = (await jigsawData("fixed")).d.T, E = hoverEx, lo = mapState.lo, hi = mapState.hi; E.set_seed_dim(lo, hi, E.mc_wd(), 0); x = x >> 4 << 4; z = z >> 4 << 4;
+  const r = new JRandom(0n); r.setLargeFeatureSeed(BigInt.asIntN(64, (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0)), x >> 4, z >> 4); const k = r.nextInt(4);
+  const area = (X, Z, w, l, f) => { let s = 0, m = 1e9; for (let i = 0; i < w; i++) for (let j = 0; j < l; j++) { const h = f(X + i, Z + j); s += h; m = Math.min(m, h); } return [Math.floor(s / (w * l)), m]; }, top = (a, b) => E.wg_height(a, b);
+  const first3 = salt => { const q = E.salt_longs(x, z, salt, 1), u = new Uint8Array(E.memory.buffer, q); let n = 0; while (u[n]) n++; return Number((BigInt.asUintN(64, BigInt(new TextDecoder().decode(u.slice(0, n)).trim().split(" ")[0])) >> 33n) % 3n); };
+  if (st < 4) { const l = ["", "desert_pyramid", "jungle_temple", "swamp_hut"][st] + "/" + k, t = T[l], [w, h, d] = t.s, [mean, low] = area(x, z, w, d, top), y = (st === 1 ? low - first3(40019) : mean) + t.y;   // 사막은 가장 낮은 땅에서 0~2칸 아래, 나머지는 평균
+    return [{ el: { t: "s", l, pr: "r" }, pos: [x, y, z], rot: 0, bb: [x, y, z, x + w - 1, y + h - 1, z + d - 1], depth: 0 }]; }
+  const put = (l, px, py, pz) => { const t = T[l], [a, b] = FIX_PIVOT[l] || [4, 15], [w, h, d] = t.s, o = [[0, 0], [a + b, b - a], [2 * a, 2 * b], [a - b, a + b]][k], pos = [px + o[0], py + t.y, pz + o[1]], e = [[w - 1, d - 1], [1 - d, w - 1], [1 - w, 1 - d], [d - 1, 1 - w]][k];
+    return { el: { t: "s", l, pr: "r" }, pos, rot: k, bb: [Math.min(pos[0], pos[0] + e[0]), pos[1], Math.min(pos[2], pos[2] + e[1]), Math.max(pos[0], pos[0] + e[0]), pos[1] + h - 1, Math.max(pos[2], pos[2] + e[1])], depth: 0 }; };
+  if (st === 4) { const q = [[3, 0], [8, 5], [3, 10], [-2, 5]][k], y = top(x + q[0], z + q[1]) - 91; return structPieces(4, x, z).filter((p, i, q) => !(/middle/.test(p.el.l) && /bottom/.test((q[i + 1] || p).el.l))).map(p => put(p.el.l, p.pos[0], p.pos[1] + y, p.pos[2])); }   // 문 앞의 땅 높이에 맞춤
+  const f = E.subtype_flag(7, x, z), l = "shipwreck/" + SHIP_TPL(f & 31); if (!T[l]) return []; const [w, h, d] = T[l].s, g = area(x, z, w, d, f & 32 ? top : (a, b) => E.floor_at(a, b, 0));
+  return [put(l, x, f & 32 ? g[1] - Math.floor(h / 2) - first3(40036) : g[0], z)];
+}
+async function fixedChestY(ch, pcs) {   // 상자 높이: 조각 안의 상자 칸에서
+  const T = (await jigsawData("fixed")).d.T;
+  for (const c of ch) for (const p of pcs) for (const [a, b, d] of T[p.el.l].c) { const q = [[a, d], [-d, a], [-a, -d], [d, -a]][p.rot]; if (p.pos[0] + q[0] === c.x && p.pos[2] + q[1] === c.z) c.y = p.pos[1] + b; }
+  return ch;
+}
 async function planPieces(st, x, z) {
+  if (PLAN_FIX.has(st)) return fixedPieces(st, x, z);
   const seed = BigInt.asIntN(64, (BigInt(mapState.hi >>> 0) << 32n) | BigInt(mapState.lo >>> 0));
   if (st === 13 && ED) return bedACPieces(x, z);
   if (st === 13) { const asm = ancientCityLoot.asm || (ancientCityLoot.asm = makeAssembler(AC_DATA)); return asm(seed, x >> 4, z >> 4, { startPool: "ancient_city/city_center", startJigsaw: "minecraft:city_anchor", y: -27, maxDepth: 7, maxDist: 116 }) || []; }
@@ -4417,6 +4513,9 @@ async function planPieces(st, x, z) {
   if (st === 19) return D.asm(mapState.lo, mapState.hi, x >> 4, z >> 4);   // 베드락 보루
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
   if (st === 25) return D.asm(seed, x >> 4, z >> 4, { startPool: "trial_chambers/chamber/end", yMin: -40, yMax: -20, maxDepth: 20, maxDist: 116, pad: [10, 10], aliases: D.d.A }) || [];
+  const land = { heightFn: (a, b) => hoverEx.wg_height(a, b), projectStart: true, maxDist: 80 };
+  if (st === 10) return D.asm(seed, x >> 4, z >> 4, { ...land, startPool: "pillager_outpost/base_plates", y: 0, maxDepth: 7, hack: true }) || [];
+  if (st === 24) return D.asm(seed, x >> 4, z >> 4, { ...land, startPool: "trail_ruins/tower", y: -15, maxDepth: 7 }) || [];
   const ty = ["plains", "desert", "savanna", "taiga", "snowy"][hoverEx.subtype_flag(5, x, z) & 7] || "plains";
   if (ED) return bedVillagePcs(hoverEx, mapState.lo, mapState.hi, x, z, D.asm);
   return D.asm(seed, x >> 4, z >> 4, { startPool: `village/${ty}/town_centers`, y: 0, heightFn: (a, b) => hoverEx.wg_height(a, b), projectStart: true, maxDepth: 6, maxDist: 80, hack: true }) || [];
@@ -4436,6 +4535,7 @@ function zonesMeet(A, B) {
 }
 // 폐광: 땅을 다듬지 않아서, 통로·방 상자가 다른 구조물 공간에 닿으면(파낸 범위 포함) 이어진 것으로 봄
 const MS_KO = ["通路", "交差点", "部屋", "階段"];
+const MS_COL = ["#a87f48", "#d0a560", "#6f5d48", "#7d8a66"];   // 통로·교차로·방·계단
 function mineMembers(x0, z0, x1, z1) {
   hoverEx.set_seed_dim(mapState.lo, mapState.hi, hoverEx.mc_wd(), 0);
   const q = hoverEx.mine_boxes(x0, z0, x1, z1) >> 2, I = new Int32Array(hoverEx.memory.buffer);
@@ -4474,14 +4574,15 @@ function structPieces(st, x, z) {
   return new TextDecoder().decode(u.slice(0, n)).split("\n").filter(l => l.startsWith("P|")).map((l, i) => { const f = l.split("|");
     return { el: { t: "b", l: f[1] }, bb: f.slice(2, 8).map(Number), rot: +f[8], kind: +f[9], pos: f.slice(10, 13).map(Number), v: +f[13] || 0, depth: i, pr: "r" }; });
 }
-const NONJIG = new Set([27, 21, 18]);
+const NONJIG = new Set([27, 21, 18, 15]);
 const NE_KO = { NeStart: "橋の交差点(開始)", NeBS: "橋", NeBCr: "橋の交差点", NeRC: "橋の上の部屋", NeSR: "橋の階段部屋", NeCE: "城の入口", NeSC: "城の通路", NeSCSC: "城の通路の交差点", NeCSR: "ネザーウォートの部屋", NeCCS: "城の通路の階段", NeCTB: "バルコニーの通路", NeSCLT: "城の通路の左折", NeSCRT: "城の通路の右折", NeMT: "ブレイズスポナーの部屋", NeBEF: "橋の端" };
 async function planGroup(st, x, z) {
-  const ch0 = await lootChests(st, x, z), p0 = NONJIG.has(st) ? structPieces(st, x, z) : (ch0.pcs || []);
+  const ch0 = st === 24 ? [] : await lootChests(st, x, z), p0 = st === 10 || st === 24 || PLAN_FIX.has(st) ? await planPieces(st, x, z) : st === 15 ? (mineMembers(x, z, x, z)[0] || { pcs: [] }).pcs : NONJIG.has(st) ? structPieces(st, x, z) : (ch0.pcs || []);
+  if (PLAN_FIX.has(st)) await fixedChestY(ch0, p0);
   const ctr = pcs => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const p of pcs) { a = Math.min(a, p.bb[0]); b = Math.max(b, p.bb[3]); c = Math.min(c, p.bb[2]); d = Math.max(d, p.bb[5]); } return [a, b, c, d]; };
   const mk = (t, x, z, pcs, ch) => { const e = ctr(pcs); return { st: t, x, z, pcs, ch, zones: beardZones(pcs), env: e, cx: (e[0] + e[1]) / 2, cz: (e[2] + e[3]) / 2 }; };
-  const members = [mk(st, x, z, p0, ch0)], seen = new Set([st + ":" + x + ":" + z]), tried = new Map();
-  for (let qi = 0; qi < members.length && members.length < 8 && mapState.dim === 0; qi++) {   // 겹침 찾기는 오버월드만
+  const members = [mk(st, x, z, p0, ch0)], seen = new Set([st === 15 ? `15:${x >> 4 << 4}:${z >> 4 << 4}` : st + ":" + x + ":" + z]), tried = new Map();
+  for (let qi = 0; qi < members.length && members.length < 8 && mapState.dim === 0 && !PLAN_FIX.has(st); qi++) {   // 겹침 찾기는 오버월드만
     const m = members[qi];
     for (const t of [13, 25, 5]) {
       if (!can("plan", t)) continue;   // 이 버전에서 평면도가 되는 구조물만
@@ -4519,7 +4620,7 @@ async function openPlan(st, x, z) {
     box.innerHTML = `<div class="ph"><b class="pt"></b><span class="d pc"></span><span class="sp"></span><button type="button" class="px" aria-label="閉じる">✕</button></div>
       <div class="ptool">
         <div class="tg"><span class="tl">層</span><input type="range" class="py"><span class="pyv"></span></div>
-        <div class="tg"><span class="tl">表示</span><label class="pchip" title="上から見た空撮。砦はタイプごとにチェストと溶岩がよく見える高さで切っています"><input type="checkbox" class="pall" checked>全体表示</label><label class="pchip"><input type="checkbox" class="pter">周りの地形</label><label class="pchip"><input type="checkbox" class="pol">パーツの輪郭</label><label class="pchip"><input type="checkbox" class="pic">チェストのアイコン</label><label class="pchip"><input type="checkbox" class="plb">部屋の名前</label><label class="pchip pgrpc"><input type="checkbox" class="pgrp">近くの構造物</label></div>
+        <div class="tg"><span class="tl">表示</span><label class="pchip" title="上から見た空撮。砦はタイプごとにチェストと溶岩がよく見える高さで切っています"><input type="checkbox" class="pall" checked>全体表示</label><label class="pchip"><input type="checkbox" class="pter">周りの地形</label><label class="pchip"><input type="checkbox" class="pol">パーツの輪郭</label><label class="pchip"><input type="checkbox" class="pic">チェストのアイコン</label><label class="pchip"><input type="checkbox" class="plb">部屋の名前</label><label class="pchip pgrpc"><input type="checkbox" class="pgrp">近くの構造物</label><label class="pchip p3c"><input type="checkbox" class="p3">3D</label></div>
       </div>
       <div class="pb"><div class="cv"><canvas></canvas><div class="tip"></div><div class="cpop" hidden></div><div class="zbox"><button type="button" class="pz" data-z="1.4" aria-label="拡大">＋</button><button type="button" class="pz" data-z="0.7" aria-label="縮小">－</button><button type="button" class="pfit" aria-label="全体表示">⤢</button></div></div>
         <div class="pi">
@@ -4527,16 +4628,16 @@ async function openPlan(st, x, z) {
           <section class="psec"><h4>構造物</h4><div class="pml"></div></section>
           <section class="psec pobs" hidden><h4>チェスト・オブジェクト</h4><div class="pob"></div></section>
           <section class="psec lgs" hidden><h4>色の凡例</h4><div class="lg"></div></section>
-          <details class="psec phelp"><summary>ヘルプ</summary><p><span class="phc">チェストの点をクリックすると中身が見られます。</span>「パーツの輪郭」をオンにしてパーツをクリックするとその情報が出ます。北(-Z)が上です。</p><p>「全体表示」は上から見た空撮です。砦だけはタイプごとにチェスト・溶岩・金ブロックがよく見える高さで別に切っています。スライダーで層を選ぶと「全体表示」がオフになり、すべてのパーツを同じ高さで切ります。</p><p>層を選ぶとその高さより上のブロックを取り除きます。ランダムに壊れたブロックや木などの飾りは表示しません。</p><p>周りの地形:地下の構造物は選んだ高さの断面(石・洞窟・水・溶岩)、村は上から見た地面です。構造物が掘ったり埋めたりする地形(ゲームの地形適応)も含みます。</p><p>構造物が重なる所では、上の構造物を半透明にして下の構造物が見えるようにしています。</p></details>
+          <details class="psec phelp"><summary>ヘルプ</summary><p><span class="phc">チェストの点をクリックすると中身が見られます。</span>「パーツの輪郭」をオンにしてパーツをクリックするとその情報が出ます。北(-Z)が上です。</p><p>「全体表示」は上から見た空撮です。砦だけはタイプごとにチェスト・溶岩・金ブロックがよく見える高さで別に切っています。スライダーで層を選ぶと「全体表示」がオフになり、すべてのパーツを同じ高さで切ります。</p><p>層を選ぶとその高さより上のブロックを取り除きます。ランダムに壊れたブロックや木などの飾りは表示しません。</p><p>周りの地形:地下の構造物は選んだ高さの断面(石・洞窟・水・溶岩)、村は上から見た地面です。構造物が掘ったり埋めたりする地形(ゲームの地形適応)も含みます。</p><p>構造物が重なる所では、上の構造物を半透明にして下の構造物が見えるようにしています。</p><p>村は「3D」をオンにすると、建物をブロックで立体的に表示します。1本指のドラッグで移動、2本指で拡大や回転ができます(パソコンはホイールと右ドラッグ)。層のスライダーを下げると屋根を外して中を見られます。ブロックをクリックすると建物の名前、チェストなら中身が出ます。木と村人は表示しません。</p></details>
         </div></div>`;
     document.body.appendChild(box);
-    box.querySelector(".px").onclick = () => { box.classList.remove("on"); PLAN.on = false; planJobStop(); };
+    box.querySelector(".px").onclick = () => { box.classList.remove("on"); PLAN.on = false; planJobStop(); p3Free(); };
     box.querySelectorAll(".pz").forEach(b => b.onclick = () => { PLAN.s *= +b.dataset.z; drawPlan(); });
     box.querySelector(".pfit").onclick = () => { PLAN.s = 0; PLAN.cx = PLAN.box[0] + PLAN.ext[0] / 2; PLAN.cz = PLAN.box[1] + PLAN.ext[1] / 2; drawPlan(); };
-    box.querySelector(".pdx").onclick = () => planDetail(null);
+    box.querySelector(".pdx").onclick = () => planDetail(null); box.querySelector(".p3").onchange = e => p3Set(e.target.checked);
     box.querySelector(".pgrp").onchange = e => { const all = PLAN.allMembers || []; PLAN.showSet = new Set(e.target.checked ? all.map((m, i) => i) : [0]); try { localStorage.setItem("planGrp", e.target.checked ? "1" : "0"); } catch (x) {} planDetail(null); planSetup(); };
     let pyRaf = 0; box.querySelector(".py").oninput = () => { box.querySelector(".pall").checked = false; if (!pyRaf) pyRaf = requestAnimationFrame(() => { pyRaf = 0; drawPlan(); }); };   // 막대를 빨리 끌어도 화면 한 번에 한 번만 그림
-    box.querySelector(".pall").onchange = drawPlan; box.querySelector(".pol").onchange = e => { if (PLAN.st0 === 5) try { localStorage.setItem("planOutV", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); planLegend(); }; box.querySelector(".pic").checked = lsGet("planIcon") === "1"; box.querySelector(".plb").checked = lsGet("planLbl") !== "0"; box.querySelector(".plb").onchange = e => { try { localStorage.setItem("planLbl", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pter").checked = lsGet("planTerr") === "1"; box.querySelector(".pter").onchange = e => { try { localStorage.setItem(PLAN.st0 === 5 ? "planTerrV" : "planTerr", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pic").onchange = e => { try { localStorage.setItem("planIcon", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); };
+    box.querySelector(".pall").onchange = drawPlan; box.querySelector(".pol").onchange = e => { if (PLAN.st0 === 5) try { localStorage.setItem("planOutV", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); planLegend(); }; box.querySelector(".pic").checked = lsGet("planIcon") === "1"; box.querySelector(".plb").checked = lsGet("planLbl") !== "0"; box.querySelector(".plb").onchange = e => { try { localStorage.setItem("planLbl", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pter").checked = lsGet("planTerr") === "1"; box.querySelector(".pter").onchange = e => { try { localStorage.setItem(PLAN_TOP.has(PLAN.st0) ? "planTerrV" : "planTerr", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); }; box.querySelector(".pic").onchange = e => { try { localStorage.setItem("planIcon", e.target.checked ? "1" : "0"); } catch (x) {} drawPlan(); };
     const cv = box.querySelector("canvas"), pts = new Map();
     let drag = null, moved = false, pinch = 0;
     let planMulti = false, pmid = null;
@@ -4569,14 +4670,17 @@ async function openPlan(st, x, z) {
   try { members = await planGroup(st, x, z); } catch (e) { if (!old()) fail(); return; }
   if (old()) return;
   if (!members[0].pcs.length) { fail(); return; }
-  PLAN.allMembers = members; PLAN.st0 = st;
+  PLAN.allMembers = members; PLAN.st0 = st; box.querySelector(".p3c").style.display = p3OK() ? "" : "none"; if (p3.on) p3Set(false);
   { let sub = "";   // 구조물 세부 종류를 제목에 (예: 보루 잔해 - 다리)
     if (st === 19) sub = BASTION_KO[bastionType(members[0].pcs)] || "";
     else if (st === 5) { const f = hoverEx.subtype_flag(5, x, z); sub = (VILLAGE_KO[f & 7] || "") + "の村" + (f & 8 ? "(廃村)" : ""); }
+    else if (st === 15) { const n = srect(hoverEx, 15, x - 8, z - 8, x + 8, z + 8, 4); if (n > 0) sub = new Int32Array(hoverEx.memory.buffer, hoverEx.rect_ptr(), 4)[3] & 1 ? IV.bad : IV.norm; }
+    else if (st === 7) { const i = SHIP_ID[members[0].pcs[0].el.l]; if (i >= 0) sub = SHIP_KO(i); }
+    else if (st === 26) { const t = campType(x, z), b = t >= 0 && BIOMES.find(v => v.en === BED_CAMP[t]); if (b) sub = b.name; }
     else if (st === 21) sub = members[0].pcs.some(p => /ship/.test(p.el.l || "")) ? "エンドシップあり" : "エンドシップなし";
     box.querySelector(".pt").textContent = (PLAN_NAME[st] || "") + (sub ? " - " + sub : "") + "の平面図"; }
   box.querySelector(".pter").parentNode.style.display = st === 27 || mapState.dim !== 0 ? "none" : "";   // 주변 지형은 오버월드만
-  box.querySelector(".pter").checked = lsGet(st === 5 ? "planTerrV" : "planTerr") === "1" || (st === 5 && lsGet("planTerrV") === null);   // 마을은 처음부터 켬 (따로 기억)
+  box.querySelector(".pter").checked = lsGet(PLAN_TOP.has(st) ? "planTerrV" : "planTerr") === "1" || (PLAN_TOP.has(st) && lsGet("planTerrV") === null);   // 마을은 처음부터 켬 (따로 기억)
   box.querySelector(".pol").checked = st === 5 && lsGet("planOutV") !== "0";
   box.querySelector(".pgrpc").style.display = members.length > 1 ? "" : "none";
   PLAN.showSet = new Set([0]); if (lsGet("planGrp") === "1") members.forEach((m, i) => PLAN.showSet.add(i));
@@ -4585,7 +4689,7 @@ async function openPlan(st, x, z) {
   for (const t of new Set(members.map(m => m.st))) {
     const tn = PLAN_TN[t]; if (!tn) continue;
     Object.assign(tsize, Object.fromEntries(Object.entries((t === 13 ? AC_DATA : (await jigsawData(planTN(t))).d).T).map(([k, v]) => [k, v.s])));
-    try { topsBy[t] = await topsData(t === 5 && ED ? "village_bedrock" : tn); } catch (e) {}
+    try { topsBy[t] = await topsData(t === 5 && ED ? "village_bedrock" : t === 26 ? jigFile(26) : tn); } catch (e) {}
   }
   } catch (e) { if (!old()) fail(); return; }
   if (old()) return;
@@ -4603,7 +4707,7 @@ function planSetup() {
   const full = [], chests = [];
   members.forEach(m => { const i = all.indexOf(m); for (const p of m.pcs) { p._st = m.st; p._m = i; full.push(p); } for (const c of m.ch) { c._m = i; chests.push(c); } });
   // 주민·동물 같은 1칸짜리 조각은 빼고 (몬스터 생성기는 남김)
-  const pcs = full.filter(p => p.el.t !== "f" && ((p.bb[3] - p.bb[0] + 1) * (p.bb[5] - p.bb[2] + 1) > 2 || /spawner/.test(p.el.l || "")));
+  const pcs = full.filter(p => p.el.t !== "f" && !/feature_plate$/.test(p.el.l || "") && ((p.bb[3] - p.bb[0] + 1) * (p.bb[5] - p.bb[2] + 1) > 2 || /spawner/.test(p.el.l || "")));
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9;
   for (const p of pcs) { x0 = Math.min(x0, p.bb[0]); x1 = Math.max(x1, p.bb[3]); z0 = Math.min(z0, p.bb[2]); z1 = Math.max(z1, p.bb[5]); y0 = Math.min(y0, p.bb[1]); y1 = Math.max(y1, p.bb[4]); }
   PLAN.tops = PLAN.topsBy[st] || null;
@@ -4626,23 +4730,23 @@ function planSetup() {
   box.querySelector(".pic").parentNode.style.display = box.querySelector(".phc").style.display = noCh ? "none" : "";
   { const cnt = {}; for (const m of all.slice(1)) cnt[m.st] = (cnt[m.st] || 0) + 1;
     PLAN.groupTxt = Object.entries(cnt).map(([t, n]) => `${PLAN_NAME[t]} ${n}個`).join(", ");
-    const main = c => c.ch.filter(q => !/^(pots|dispensers)\//.test(q.t)).length;
-    box.querySelector(".pml").innerHTML = (st === 27 && !ED ? `<p class="d">要塞の部屋は位置も高さも実際と同じです。周りの地形は描きません。</p>` : "") + (all.length > 1 ? `<p class="d">空間がつながっている、または地形適応が重なる構造物です。チェックすると一緒に描きます。</p>` : "") +
+    const main = c => c.ch.filter(q => !/^pots\/|dispenser/.test(q.t)).length;
+    box.querySelector(".pml").innerHTML = (st === 1 || st === 2 || (st === 4 && all[0].pcs.length > 1) ? `<p class="d">層のスライダーを下げると地下が見えます。</p>` : "") + (st === 1 || st === 7 ? `<p class="d">高さは数ブロックずれることがあります。</p>` : "") + (st === 26 ? `<p class="d">木は描いていません。</p>` : st === 24 ? `<p class="d">地中に埋まっています。塔の先だけが地上に出ることがあります。</p>` : "") + (st === 27 && !ED ? `<p class="d">要塞の部屋は位置も高さも実際と同じです。周りの地形は描きません。</p>` : "") + (all.length > 1 ? `<p class="d">空間がつながっている、または地形適応が重なる構造物です。チェックすると一緒に描きます。</p>` : "") +
       all.map((m, i) => `<label class="mrow"><input type="checkbox" data-m="${i}"${PLAN.showSet.has(i) ? " checked" : ""}${i === 0 ? " disabled" : ""}><span><a href="#" data-g="${i}">${PLAN_NAME[m.st]}</a>${i === 0 ? ' <span class="d">選択中</span>' : ""}<br><span class="d">${m.x}, ${m.z}${noCh || (!m.ch.length && !can("loot", m.st)) ? "" : ` · チェスト ${main(m)}個`}</span></span></label>`).join("");
     box.querySelectorAll(".pml input[data-m]").forEach(el => el.onchange = () => { const i = +el.dataset.m; el.checked ? PLAN.showSet.add(i) : PLAN.showSet.delete(i); try { localStorage.setItem("planGrp", PLAN.showSet.size > 1 ? "1" : "0"); } catch (x) {} planDetail(null); planSetup(); });
     box.querySelectorAll(".pml a[data-g]").forEach(el => el.onclick = ev => { ev.preventDefault(); const m = all[+el.dataset.g]; PLAN.cx = m.cx; PLAN.cz = m.cz; drawPlan(); });
   }
   const yr = box.querySelector(".py"); yr.min = y0; yr.max = y1; yr.value = st === 13 ? PLAN.repY : Math.round((y0 + y1) / 2); box.querySelector(".pall").checked = true;
-  const main = PLAN.chests.filter(c => !/^(pots|dispensers)\//.test(c.t)).length;
-  box.querySelector(".pc").textContent = noCh ? "" : `チェスト ${main}個${PLAN.chests.length > main ? `(+ 壺とディスペンサー ${PLAN.chests.length - main})` : ""}` + (PLAN.groupTxt ? ` · つながった構造物 ${all.length - 1}個` : "");
-  const LG = { 18: [["#7a2e2e", "橋"], ["#5a4646", "城の通路"], ["#c9a227", "曲がった通路(チェストがあることも)"], ["#3f7a4a", "ネザーウォートの部屋"], ["#c0263a", "ネザーウォート"], ["#d0772c", "ブレイズスポナーの部屋"]], 19: [["#d4a13a", "宝物庫"], ["#9a5a3a", "厩舎"], ["#7a4a8a", "居住区"], ["#6b6f78", "橋"]], 21: [["#7a4a8a", "層"], ["#9b6bb0", "塔"], ["#6b6f78", "橋"], ["#c9a227", "エンドシップ"]], 27: [["#2fa37a", "ポータルの部屋"], ["#8a5a2b", "図書室"], ["#c9a227", "チェストのある通路"], ["#4a6fa5", "部屋の交差点"], ["#b0563f", "牢屋"], ["#5d636b", "通路"]], 13: [["#7b5cc4", "都市の中心"], ["#2f8f8a", "建物"], ["#4a5560", "壁"], ["#9a7b4f", "入口"]], 25: [["#c97b3a", "部屋"], ["#5a6f8a", "通路"], ["#4f9a5b", "交差点"], ["#d4b13a", "報酬"], ["#d04a4a", "スポナー"]], 5: [["#d4a13a", "村の中心"], ["#a0613a", "建物"], ["#8a7a5a", "旅"]] };
-  const types = [...new Set(members.map(m => m.st))], lg = types.flatMap(t => t === 15 ? [["#9a7444", "廃坑", 15]] : (LG[t] || []).map(([c, n]) => [c, types.length > 1 ? `${PLAN_NAME[t]} ${n}` : n, t]));
+  const main = PLAN.chests.filter(c => !/^pots\/|dispenser/.test(c.t)).length;
+  box.querySelector(".pc").textContent = noCh || ((st === 24 || st === 3 || st === 4) && !PLAN.chests.length) ? "" : `チェスト ${main}個${PLAN.chests.length > main ? `(+ 壺とディスペンサー ${PLAN.chests.length - main})` : ""}` + (PLAN.groupTxt ? ` · つながった構造物 ${all.length - 1}個` : "");
+  const LG = { 18: [["#7a2e2e", "橋"], ["#5a4646", "城の通路"], ["#c9a227", "曲がった通路(チェストがあることも)"], ["#3f7a4a", "ネザーウォートの部屋"], ["#c0263a", "ネザーウォート"], ["#d0772c", "ブレイズスポナーの部屋"]], 19: [["#d4a13a", "宝物庫"], ["#9a5a3a", "厩舎"], ["#7a4a8a", "居住区"], ["#6b6f78", "橋"]], 21: [["#7a4a8a", "層"], ["#9b6bb0", "塔"], ["#6b6f78", "橋"], ["#c9a227", "エンドシップ"]], 27: [["#2fa37a", "ポータルの部屋"], ["#8a5a2b", "図書室"], ["#c9a227", "チェストのある通路"], ["#4a6fa5", "部屋の交差点"], ["#b0563f", "牢屋"], ["#5d636b", "通路"]], 13: [["#7b5cc4", "都市の中心"], ["#2f8f8a", "建物"], ["#4a5560", "壁"], ["#9a7b4f", "入口"]], 25: [["#c97b3a", "部屋"], ["#5a6f8a", "通路"], ["#4f9a5b", "交差点"], ["#d4b13a", "報酬"], ["#d04a4a", "スポナー"]], 5: [["#d4a13a", "村の中心"], ["#a0613a", "建物"], ["#8a7a5a", "道"]], 24: [["#d4a13a", "塔"], ["#a0613a", "建物"], ["#8a7a5a", "道"], ["#6b7680", "装飾"]], 10: [["#d4a13a", "監視塔"], ["#4f9a5b", "テント"], ["#5a6f8a", "檻"]], 26: [["#d4a13a", "テント"], ["#4f9a5b", "キャンプ跡"]] };
+  const types = [...new Set(members.map(m => m.st))], lg = types.flatMap(t => t === 15 ? MS_COL.map((c, i) => [c, types.length > 1 ? `${PLAN_NAME[15]} ${MS_KO[i]}` : MS_KO[i], 15]) : (LG[t] || []).map(([c, n]) => [c, types.length > 1 ? `${PLAN_NAME[t]} ${n}` : n, t]));
   PLAN.lg = lg; planObjects(); planLegend();
   drawPlan();
 }
 // 평면도에서 켜고 끄는 것: 상자·통·항아리·발사기. 끈 종류는 그리지 않고 눌리지도 않음 (다음에 열 때도 기억)
 const OBJ_KIND = { chest: "チェスト", barrel: "樽", pot: "壺", disp: "ディスペンサー" }, OBJ_COL = { chest: "#ffd54a", barrel: "#b07a3a", pot: "#e58fb0", disp: "#9aa3ab" };
-const objKind = t => /pots\//.test(t) ? "pot" : /dispensers\//.test(t) ? "disp" : /barrel/.test(t) ? "barrel" : "chest";
+const objKind = t => /pots\//.test(t) ? "pot" : /dispenser/.test(t) ? "disp" : /barrel/.test(t) ? "barrel" : "chest";
 const objOff = new Set((() => { try { return (localStorage.getItem("planHide") || "").split(",").filter(k => OBJ_KIND[k]); } catch (e) { return []; } })());
 const objVis = c => !objOff.has(objKind(c.t));
 function planObjects() {
@@ -4655,20 +4759,20 @@ function planObjects() {
 // 색 안내: 조각 테두리 색은 테두리를 켰을 때만. 블록 그림 없이 색 칸으로 그리는 구조물(지하 요새·네더 요새·폐광)은 늘 보여 줌
 function planLegend() {
   const box = $("planBox"), ol = box.querySelector(".pol").checked, ras = !!planRaster(), used = new Set(PLAN.pcs.map(p => planColor(p._st, p))), wart = PLAN.pcs.some(p => p.el.l === "NeCSR");
-  const L = (PLAN.lg || []).map(([c, n, t]) => [c, n, !ras || t === 15 || t === 18 || t === 27]).filter(([c, , fill], i) => !(ras && (PLAN.lg[i] || [])[2] === 5) && (fill || ol) && (c === "#9a7444" || (c === "#c0263a" ? wart : used.has(c))));
+  const L = (PLAN.lg || []).map(([c, n, t]) => [c, n, !ras || t === 15 || t === 18 || t === 27]).filter(([c, , fill], i) => !(ras && (PLAN.lg[i] || [])[2] === 5) && (fill || ol) && (c === "#c0263a" ? wart : used.has(c)));
   box.querySelector(".lgs").hidden = !L.length;
   box.querySelector(".lg").innerHTML = L.map(([c, n, fill]) => `<span><i${fill ? "" : ' class="ol"'} style="--c:${c}"></i>${n}</span>`).join("");
 }
 // 항공샷: 템플릿마다 위에서 보이는 블록(위가 빈 블록)을 받아 와서, 조각 위치·회전대로 깔고 높이로 음영
 const DYE = { white: "#e9ecec", orange: "#f07613", magenta: "#bd44b3", light_blue: "#3aafd9", yellow: "#f8c527", lime: "#70b919", pink: "#ed8dac", gray: "#3e4447", light_gray: "#8e8e86", cyan: "#158991", purple: "#792aac", blue: "#35399d", brown: "#724728", green: "#546d1b", red: "#a12722", black: "#141519" };
-const WOOD = { oak: "#a2824e", spruce: "#6b4f2e", dark_oak: "#4a321b", acacia: "#ad5d32", jungle: "#9c6e4a", birch: "#c8b77a", mangrove: "#773934", cherry: "#e2b2a8", bamboo: "#c4b04f" };
+const WOOD = { oak: "#a2824e", spruce: "#6b4f2e", dark_oak: "#4a321b", acacia: "#ad5d32", jungle: "#9c6e4a", birch: "#c8b77a", mangrove: "#773934", cherry: "#e2b2a8", bamboo: "#c4b04f", pale_oak: "#d9d0cb", poplar: "#b79a62" };
 function blockColor(n) {
   const dye = Object.keys(DYE).sort((a, b) => b.length - a.length).find(d => n.startsWith(d + "_"));
   if (dye && /wool|carpet|bed|terracotta|candle|banner|concrete|glass/.test(n)) return DYE[dye];
   const wd = Object.keys(WOOD).sort((a, b) => b.length - a.length).find(w => n.includes(w + "_"));
-  if (/leaves/.test(n)) return "#3f7f2f";
+  if (/leaves/.test(n)) return /orange_poplar/.test(n) ? "#d07a2a" : /red_poplar/.test(n) ? "#b0392e" : /yellow_poplar/.test(n) ? "#d9b23a" : /cherry/.test(n) ? "#e7a9c4" : /pale_oak/.test(n) ? "#8b938a" : "#3f7f2f";
   if (wd) return /log|wood/.test(n) && !/stripped/.test(n) ? shadeHex(WOOD[wd], 0.75) : WOOD[wd];
-  const R = [[/gilded_blackstone/, "#5a4526"], [/gold_block/, "#e6c23c"], [/blackstone/, "#35303a"], [/nether_wart_block/, "#7a1a1a"], [/crimson|warped/, "#6b2a3a"], [/soul_sand|soul_soil/, "#4e3b2e"], [/purpur/, "#a77ba7"], [/end_stone/, "#dbde9e"], [/end_rod/, "#f2ece0"], [/obsidian/, "#1b1426"], [/shulker/, "#8e5b8e"], [/dragon_head|banner/, "#6b2a6b"],
+  const R = [[/mud_brick/, "#8a6a50"], [/brewing_stand/, "#8a7a5a"], [/gravel/, "#857f7d"], [/red_sand/, "#b8622a"], [/pale_moss/, "#9aa08f"], [/coal_ore/, "#5c5c5c"], [/iron_ore/, "#a08a78"], [/resin/, "#e07a22"], [/straw/, "#c9a52d"], [/mushroom/, "#a05a45"], [/^brick_/, "#965a46"], [/allium|bluet|orchid|daisy|lily|lilac|peony|tulip|petals|rose|cornflower|eyeblossom|wildflowers|bush|litter|cocoa|carrots|potatoes|cane|seagrass|dry_grass/, "#5d9a3c"], [/gilded_blackstone/, "#5a4526"], [/gold_block/, "#e6c23c"], [/blackstone/, "#35303a"], [/nether_wart_block/, "#7a1a1a"], [/crimson|warped/, "#6b2a3a"], [/soul_sand|soul_soil/, "#4e3b2e"], [/purpur/, "#a77ba7"], [/end_stone/, "#dbde9e"], [/end_rod/, "#f2ece0"], [/obsidian/, "#1b1426"], [/shulker/, "#8e5b8e"], [/dragon_head|banner/, "#6b2a6b"],
     [/sculk/, "#15606a"], [/soul_(fire|lantern|torch)/, "#5fd3d7"], [/lantern|torch|lamp|campfire|glowstone|shroomlight/, "#f0c060"], [/reinforced_deepslate/, "#5a6160"],
     [/deepslate_tile/, "#55555e"], [/deepslate_brick/, "#64646d"], [/chiseled_deepslate/, "#6e6e77"], [/deepslate/, "#6a6a73"], [/basalt/, "#55565a"],
     [/oxidized/, "#4fa58c"], [/copper/, "#c06a45"], [/vault|trial_spawner/, "#3c4448"], [/tuff/, "#6c6d66"],
@@ -4744,7 +4848,7 @@ function planRaster() {
   const hy = new Int16Array(W * H).fill(-32768), cb = new Int16Array(W * H).fill(-1), cbT = new Array(W * H), cm = new Int8Array(W * H).fill(-1);
   // 겹친 구조물: 다른 구조물 중 가장 높은 블록도 기억해서, 위에 있는 구조물을 반투명하게 겹쳐 그림
   const hy2 = new Int16Array(W * H).fill(-32768), cb2 = new Int16Array(W * H).fill(-1), cbT2 = new Array(W * H), cm2 = new Int8Array(W * H).fill(-1);
-  const MSC = { col: [[154, 116, 68], [154, 116, 68], [107, 90, 69], [154, 116, 68]] };   // 폐광: 통로·교차로·방·계단
+  const MSC = { col: MS_COL.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))) };   // 폐광: 통로·교차로·방·계단
   const cpri = new Float32Array(W * H).fill(-1), cutK = new Uint8Array(W * H);
   // 같은 구조물 안에서 조각이 겹치면: "자동"일 땐 넓이당 볼거리가 많은 조각이 이김 (지붕·윗층이 상자를 가리지 않게), 같으면 높은 블록
   const setB = (k, Y, b, tp, m) => {
@@ -4824,7 +4928,7 @@ function biomeGround(id) {
 // 게임처럼 구조물이 주변 땅을 다듬은 결과를 반영 (마을 beard_thin, 고대 도시 beard_box, 시련의 회당 encapsulate)
 // gld = 조각 바닥에서 땅 높이까지. 단단한 조각은 모두 시작 조각의 땅 높이를 따르므로 0이나 음수일 수 있음 (|| 1로 쓰면 안 됨)
 function planBeard() {
-  const TY = { 5: 2, 13: 3, 25: 4 }, rig = [], jn = [];
+  const TY = { 5: 2, 13: 3, 25: 4, 10: 2, 24: 1, 26: 2 }, rig = [], jn = [];
   for (const m of PLAN.allMembers) { if (!TY[m.st]) continue; const g0 = m.pcs[0].bb[1] + 1;
     if (ED && m.st === 5) { for (const v of m.pcs[0].rg || []) rig.push(v); continue; }   // 베드락 마을은 bedVilBeard와 같은 자료
     for (const p of m.pcs) {
@@ -4869,16 +4973,16 @@ function planJob() {
   const P = PLAN, [rig, jn] = planBeard(), yr = $("planBox").querySelector(".py"), y = planFloor() === null ? P.repY : planFloor(), low = v => Math.max(-64, v - SLICE_DEEP);
   if (!planWorkURL) planWorkURL = URL.createObjectURL(new Blob([wasiImports + "\n(" + planWorker + ")();"], { type: "text/javascript" }));
   const w = P.job = new Worker(planWorkURL), end = () => { w.terminate(); P.terrWait = false; if (P.on) drawPlan(); }; P.vol = {};
-  const runs = P.st === 5 ? [] : [[y, low(y)], [Math.max(+yr.max, P.repY), low(Math.min(+yr.min, P.repY))]]; let left = runs.length;
+  const runs = PLAN_TOP.has(P.st) ? [] : [[y, low(y)], [Math.max(+yr.max, P.repY), low(Math.min(+yr.min, P.repY))]]; let left = runs.length;
   w.onerror = () => { if (P.job === w) end(); };
   w.onmessage = e => { if (P.job !== w) return; if (e.data.layers) { Object.assign(P.vol, e.data.layers); left--; } else { P.ground = e.data; left = 0; } if (left <= 0) end(); else if (P.on) drawPlan(); };
-  w.postMessage({ module: wasmModule, mcv: MCV, ed: ED, lo: mapState.lo, hi: mapState.hi, rig, jn, box: P.box, ext: P.ext, vil: P.st === 5, runs });
+  w.postMessage({ module: wasmModule, mcv: MCV, ed: ED, lo: mapState.lo, hi: mapState.hi, rig, jn, box: P.box, ext: P.ext, vil: PLAN_TOP.has(P.st), runs });
 }
 const SLICE_DEEP = 9;   // 동굴 바닥을 찾아 내려가는 칸 수
 function planTerrain() {   // 아직 계산 중이면 직전에 그린 지형을 그대로 보여 주고, 끝나면 일꾼이 다시 그리게 함
   const P = PLAN; if (P.st0 === 27 || mapState.dim !== 0) return null;   // 지하 요새는 높이를 정확히 몰라서 지형 단면을 그리지 않음
   if (!P.job) { P.terrWait = true; planJob(); }
-  if (P.st === 5) { if (!P.surf && P.ground) P.surf = planSurface(P.ground); return P.surf; }
+  if (PLAN_TOP.has(P.st)) { if (!P.surf && P.ground) P.surf = planSurface(P.ground); return P.surf; }
   const y = planFloor() === null ? P.repY : planFloor();
   if (!P.terr[y] && P.vol[y] && P.vol[Math.max(-64, y - SLICE_DEEP)]) P.terr[y] = planSlice(y);
   P.terrWait = !P.terr[y];
@@ -4974,9 +5078,172 @@ function planHouseNames(g, sx, sz, on) {
   }
   g.textBaseline = "alphabetic";
 }
+// 마을 3D: 평면도 창에서 마을을 색 블록으로 세움. 조각의 모든 층은 village_26_4_blocks(칸 종류 10가지), 위에서 보이는 블록의 색은 *_tops
+const p3 = { on: false, lock: true, ease: 2.5, yaw: .6, pitch: .75, dist: 1, tx: 0, tz: 0, key: "", n: 0 };
+const p3OK = () => PLAN.st0 === 5 && !ED && !!jigFile("v5") && mapState.dim === 0;
+const P3_HINT = "ドラッグで移動・2本指か右ドラッグで回転";
+const p3Home = () => { const c = p3.cv; return { yaw: .6, pitch: .75, dist: .7 * Math.max(1, Math.min(1.7, c.clientHeight / Math.max(1, c.clientWidth) * .8)), tx: 0, tz: 0 }; };   // 처음 보는 자리. 세로로 긴 화면은 조금 멀리서
+let p3St = null; const p3Data = () => p3St || (p3St = getJSON("../jigsaw/village_26_4_states.json").catch(e => { p3St = null; throw e; }));   // 조각의 모든 칸: 블록 이름과 방향·모양
+// 블록 상태(이름[방향, 모양…])가 이루는 상자들 [x0, y0, z0, x1, y1, z1] (1/16칸). 꽉 찬 칸은 null. 게임의 모양을 상자로 옮긴 것
+const P3_DIR = { east: [1, 0], south: [0, 1], west: [-1, 0], north: [0, -1] }, P3_CW = { north: "east", east: "south", south: "west", west: "north" };
+function p3Turn(st, r) {   // 상태를 시계 방향으로 90도씩 r번 돌림
+  const m = st.match(/^([^[]*)\[(.*)\]$/); if (!m || !r) return st; const p = {};
+  for (const e of m[2].split(",")) { let [k, v] = e.split("="); for (let i = 0; i < r; i++) { k = P3_CW[k] || k; v = P3_CW[v] || (k === "axis" ? { x: "z", z: "x" }[v] || v : v); } p[k] = v; }
+  return m[1] + "[" + Object.keys(p).sort().map(k => k + "=" + p[k]).join(",") + "]";
+}
+function p3Boxes(st) {
+  const [n, q] = st.split("["), p = Object.fromEntries((q || "").replace("]", "").split(",").filter(Boolean).map(e => e.split("="))), f = P3_DIR[p.facing] || [0, 1], B = (a, b, c, d, e, g) => [[a, b, c, d, e, g]], on = k => p[k] && p[k] !== "false" && p[k] !== "none";
+  const side = (v, t, y0 = 0, y1 = 16, a = 0, b = 16) => v[0] ? [v[0] > 0 ? 16 - t : 0, y0, a, v[0] > 0 ? 16 : t, y1, b] : [a, y0, v[1] > 0 ? 16 - t : 0, b, y1, v[1] > 0 ? 16 : t], back = [-f[0], -f[1]];   // 한쪽 면에 붙은 두께 t의 판
+  const arms = (w, rails, post) => { const o = post ? [post] : []; for (const k in P3_DIR) if (on(k)) for (const [lo, hi] of rails) { const [a, b] = P3_DIR[k]; o.push(a ? [a > 0 ? 8 : 0, lo, 8 - w, a > 0 ? 16 : 8, hi, 8 + w] : [8 - w, lo, b > 0 ? 8 : 0, 8 + w, hi, b > 0 ? 16 : 8]); } return o; };
+  if (/_stairs$/.test(n)) {
+    const sh = p.shape || "straight", L = [f[1], -f[0]], R = [-f[1], f[0]], qd = (a, b) => { const x = a[0] + b[0], z = a[1] + b[1]; return [x > 0 ? 8 : 0, 8, z > 0 ? 8 : 0, x > 0 ? 16 : 8, 16, z > 0 ? 16 : 8]; }, lr = sh.endsWith("left") ? L : R;   // 높은 쪽 = 바라보는 쪽
+    const o = [[0, 0, 0, 16, 8, 16], ...(sh.startsWith("outer") ? [qd(f, lr)] : [qd(f, L), qd(f, R), ...(sh.startsWith("inner") ? [qd(back, lr)] : [])])];
+    return p.half === "top" ? o.map(b => [b[0], 16 - b[4], b[2], b[3], 16 - b[1], b[5]]) : o;
+  }
+  if (/_slab$/.test(n)) return p.type === "double" ? null : p.type === "top" ? B(0, 8, 0, 16, 16, 16) : B(0, 0, 0, 16, 8, 16);
+  if (/_fence$/.test(n)) return arms(1, [[6, 9], [12, 15]], [6, 0, 6, 10, 16, 10]);
+  if (/_wall$/.test(n)) return arms(3, [[0, 14]], on("up") || !(on("east") && on("west") || on("north") && on("south")) ? [4, 0, 4, 12, 16, 12] : null);
+  if (/_pane$|^iron_bars$/.test(n)) return arms(1, [[0, 16]], [7, 0, 7, 9, 16, 9]);
+  if (/_fence_gate$/.test(n)) return f[0] ? [[7, 5, 0, 9, 16, 2], [7, 5, 14, 9, 16, 16], [7, 6, 2, 9, 9, 14], [7, 12, 2, 9, 15, 14]] : [[0, 5, 7, 2, 16, 9], [14, 5, 7, 16, 16, 9], [2, 6, 7, 14, 9, 9], [2, 12, 7, 14, 15, 9]];
+  if (/_door$/.test(n)) { const rt = p.hinge === "right"; return [side(p.open !== "true" ? back : rt ? [-f[1], f[0]] : [f[1], -f[0]], 3)]; }
+  if (/_trapdoor$/.test(n)) return p.open === "true" ? [side(back, 3)] : p.half === "top" ? B(0, 13, 0, 16, 16, 16) : B(0, 0, 0, 16, 3, 16);
+  if (n === "wall_torch") return [[7 + back[0] * 5, 4, 7 + back[1] * 5, 9 + back[0] * 5, 13, 9 + back[1] * 5]];
+  if (n === "torch") return B(7, 0, 7, 9, 10, 9); if (n === "ladder") return [side(back, 1)]; if (/_wall_sign$/.test(n)) return [side(back, 2, 4, 12)]; if (/_wall_banner$/.test(n)) return [side(back, 1, 0, 13, 1, 15)];
+  if (/_button$/.test(n)) return p.face === "wall" ? [side(back, 2, 6, 10, 5, 11)] : B(5, 0, 6, 11, 2, 10);
+  if (/_carpet$/.test(n)) return B(0, 0, 0, 16, 1, 16); if (/pressure_plate$/.test(n)) return B(1, 0, 1, 15, 1, 15); if (n === "snow") return B(0, 0, 0, 16, 2 * (+p.layers || 1), 16);
+  if (/_bed$/.test(n)) return B(0, 0, 0, 16, 9, 16); if (/^potted_/.test(n)) return [[5, 0, 5, 11, 6, 11], [6, 6, 6, 10, 14, 10]]; if (n === "chest") return B(1, 0, 1, 15, 14, 15); if (n === "cactus") return B(1, 0, 1, 15, 16, 15);
+  if (n === "lantern") return [[5, p.hanging === "true" ? 1 : 0, 5, 11, p.hanging === "true" ? 8 : 7, 11]]; if (n === "bell") return [[4, 5, 4, 12, 13, 12], ...(p.attachment === "floor" ? (f[0] ? [[6, 0, 0, 10, 15, 2], [6, 0, 14, 10, 15, 16]] : [[0, 0, 6, 2, 15, 10], [14, 0, 6, 16, 15, 10]]) : [[7, 13, 7, 9, 16, 9]])];
+  if (n === "campfire") return B(0, 0, 0, 16, 7, 16); if (n === "stonecutter") return B(0, 0, 0, 16, 9, 16); if (n === "grindstone") return B(3, 4, 3, 13, 16, 13); if (n === "brewing_stand") return [[1, 0, 1, 15, 2, 15], [7, 2, 7, 9, 14, 9]]; if (n === "lectern") return [[0, 0, 0, 16, 2, 16], [4, 2, 4, 12, 13, 12], [1, 12, 1, 15, 15, 15]]; if (n === "sea_pickle") return B(6, 0, 6, 10, 6, 10);
+  if (/^(wheat|dead_bush|poppy|short_grass|tall_grass|dandelion|oxeye_daisy|acacia_sapling|fern|large_fern)$/.test(n)) return n === "wheat" ? [3, 7, 11].flatMap(a => [3, 7, 11].map(b => [a, 0, b, a + 2, 11, b + 2])) : [[3, 0, 7, 13, p.half === "lower" ? 16 : 11, 9], [7, 0, 3, 9, p.half === "lower" ? 16 : 11, 13]]; if (/_stem$/.test(n)) return B(7, 0, 7, 9, 9, 9);
+  if (/^(dirt_path|farmland)$/.test(n)) return B(0, 0, 0, 16, 15, 16);
+  return null;
+}
+const P3_COL = { glass_pane: "#b5d3dc", white_stained_glass_pane: "#dfe7ea", yellow_stained_glass_pane: "#e0c850", orange_stained_glass_pane: "#d8812f", oak_door: "#8f6c3c", jungle_door: "#a8754f", acacia_door: "#a5552f", spruce_door: "#6b4c2c", torch: "#f0b545", wall_torch: "#f0b545" };   // 위에서 안 보여 색 표에 없던 것
+function p3Init() {
+  const box = $("planBox"), cv = document.createElement("canvas"); cv.className = "p3cv"; cv.hidden = true; box.querySelector(".cv canvas").after(cv);
+  const gl = cv.getContext("webgl", { antialias: true }); if (!gl || !gl.getExtension("OES_element_index_uint")) return false;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; }, pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec3 p;attribute vec4 c;uniform mat4 M;varying vec3 v;void main(){gl_Position=M*vec4(p/16.0,1.0);v=c.rgb;}"));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, "precision mediump float;varying vec3 v;void main(){gl_FragColor=vec4(v,1.0);}"));
+  gl.linkProgram(pr); gl.useProgram(pr); gl.enable(gl.DEPTH_TEST);
+  Object.assign(p3, { gl, cv, lp: gl.getAttribLocation(pr, "p"), lc: gl.getAttribLocation(pr, "c"), lm: gl.getUniformLocation(pr, "M"), vb: gl.createBuffer(), ib: gl.createBuffer() });
+  cv.addEventListener("webglcontextlost", e => { e.preventDefault(); p3.gl = null; cv.remove(); p3Set(false); });
+  // 조작은 지도와 같게: 왼쪽 끌기·한 손가락 = 옮기기, 오른쪽(Shift·Ctrl) 끌기 = 돌리기와 기울이기, 두 손가락 = 확대·돌리기·기울이기
+  const pts = new Map(); let last = null, base = null, mode = "", lastT = 0, moved = 0;
+  const pan = (dx, dy) => { const k = p3.R * p3.dist * .97 / cv.clientHeight, s = Math.sin(p3.yaw), c = Math.cos(p3.yaw), v = dy / Math.max(.35, Math.sin(p3.pitch)); p3.tx -= (dx * c + v * s) * k; p3.tz -= (-dx * s + v * c) * k; };
+  const turn = (dx, dy) => { p3.yaw -= dx * .008; p3.pitch = Math.max(.12, Math.min(1.55, p3.pitch + dy * .006)); };
+  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); last = null; lastT = performance.now(); if (pts.size === 1) moved = 0; });
+  cv.addEventListener("pointermove", e => { const o = pts.get(e.pointerId); if (!o) return; const n = [e.offsetX, e.offsetY], dx = n[0] - o[0], dy = n[1] - o[1]; pts.set(e.pointerId, n); moved += Math.abs(dx) + Math.abs(dy);
+    if (pts.size >= 2) { const [a, b] = [...pts.values()], q = [Math.hypot(a[0] - b[0], a[1] - b[1]), Math.atan2(b[1] - a[1], b[0] - a[0]), (a[1] + b[1]) / 2], wrap = v => v > Math.PI ? v - 2 * Math.PI : v < -Math.PI ? v + 2 * Math.PI : v; moved = 99;
+      // 한 번에 하나만: 처음 움직임으로 고르고, 손가락을 0.25초 멈추거나 떼면 다시 고름. 사람의 비틀기는 간격도 같이 변하므로 비튼 길이에 p3.ease를 곱해 돌리기 쪽을 너그럽게 봄
+      if (!last || (p3.lock && performance.now() - lastT > 250)) { mode = ""; base = q; last = q; }
+      if (p3.lock && mode !== "v") { const z = Math.abs(q[0] - base[0]), t = Math.abs(wrap(q[1] - base[1])) * base[0] / 2, v = Math.abs(q[2] - base[2]);   // 벌린 길이, 비튼 길이, 나란히 옮긴 길이 (px)
+        if (!mode) { if (v > 16 && v > z && v > t * 1.5) mode = "v"; else if (t > 10 && t * p3.ease > z) mode = "t"; else if (z > 26) mode = "z"; if (!mode) return; last = q; }
+        else if (mode === "z" && t > 45 && t * p3.ease > z * 1.5) { mode = "t"; last = q; } }   // 확대로 잘못 골랐어도 비틀기가 뚜렷해지면 바꿈
+      if (!p3.lock || mode === "z") p3.dist = Math.max(.08, Math.min(3, p3.dist * last[0] / Math.max(1, q[0]))); if (!p3.lock || mode === "t") p3.yaw += wrap(q[1] - last[1]); if (!p3.lock || mode === "v") turn(0, q[2] - last[2]);
+      if (Math.hypot(dx, dy) > .8) lastT = performance.now(); last = q; }
+    else if (e.buttons & 2 || e.shiftKey || e.ctrlKey) turn(dx, dy); else pan(dx, dy);
+    p3Draw(); });
+  const up = e => { const tap = pts.size === 1 && moved < 8 && e.type === "pointerup" && e.button === 0; pts.delete(e.pointerId); last = null; if (tap && p3.onPick) p3.onPick(p3Pick(e.offsetX, e.offsetY)); }; cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+  cv.addEventListener("contextmenu", e => e.preventDefault());
+  cv.addEventListener("wheel", e => { e.preventDefault(); p3.dist = Math.max(.08, Math.min(3, p3.dist * (e.deltaY < 0 ? 1 / 1.15 : 1.15))); p3Draw(); }, { passive: false });
+  box.querySelector(".zbox").addEventListener("click", e => { if (!p3.on) return; const b = e.target.closest("button"); if (!b) return; e.stopPropagation(); if (b.dataset.z) p3.dist = Math.max(.08, Math.min(3, p3.dist / +b.dataset.z)); else Object.assign(p3, p3Home()); p3Draw(); }, true);
+  return true;
+}
+const P3_CUT = 12;
+function p3Free() {   // 창을 닫으면 큰 자료를 비움
+  if (p3.on) p3Set(false); Object.assign(p3, { g: null, grid: null, vis: null, gk: "", key: "", n: 0 });
+  if (p3.gl) for (const [t, b] of [[p3.gl.ARRAY_BUFFER, p3.vb], [p3.gl.ELEMENT_ARRAY_BUFFER, p3.ib]]) { p3.gl.bindBuffer(t, b); p3.gl.bufferData(t, 4, p3.gl.STATIC_DRAW); }
+}
+p3.onPick = h => {   // 블록을 누르면 좌표와 그 건물의 이름. 상자면 내용물
+  const tip = $("planBox").querySelector(".tip"); if (!h) { tip.textContent = P3_HINT; planDetail(null); return; }
+  const V = p => (p.bb[3] - p.bb[0] + 1) * (p.bb[5] - p.bb[2] + 1), p = PLAN.pcs.filter(p => p._st === 5 && h.x >= p.bb[0] && h.x <= p.bb[3] && h.z >= p.bb[2] && h.z <= p.bb[5] && (p.el.pr === "t" || (h.y >= p.bb[1] && h.y <= p.bb[4]))).sort((a, b) => V(a) - V(b))[0];
+  tip.textContent = `X ${h.x}, Y ${h.y}, Z ${h.z}` + (p ? ` · ${pieceName(p).ko}` : "");
+  const i = PLAN.chests.findIndex(c => objVis(c) && c.x === h.x && +c.y === h.y && c.z === h.z); if (i >= 0) planOpenChest(i); else planDetail(null);
+};
+const p3Cut = () => { const y = $("planBox").querySelector(".py"); return planFloor() === null ? null : Math.max(1, Math.round((y.value - y.min) / Math.max(1, y.max - y.min) * P3_CUT)); };   // 층 막대: 3D에서는 건물 바닥에서 몇 칸까지
+function p3Set(on) {
+  const box = $("planBox"); if (!box) return; if (on && !p3.gl && !p3Init()) on = false;
+  p3.on = on; box.querySelector(".p3").checked = on; if (p3.cv) p3.cv.hidden = !on; box.classList.toggle("p3on", on); box.querySelector(".tip").textContent = on ? P3_HINT : ""; box.querySelector(".cpop").hidden = true;
+  if (on) { p3.key = ""; } drawPlan();
+}
+async function p3Sync() {   // drawPlan이 부름: 층, 켠 구조물, 땅이 바뀌었으면 다시 세움
+  const fy = p3Cut(), key = [PLAN.req, [...PLAN.showSet].join(), fy, !!PLAN.ground].join("|"), yv = $("planBox").querySelector(".pyv");
+  if (!PLAN.ground && !PLAN.job) { PLAN.terrWait = true; planJob(); }   // 켠 구조물이 바뀌면 땅을 다시 계산
+  yv.textContent = (fy === null ? "" : fy + " / " + P3_CUT) + (PLAN.ground ? "" : " · 計算中…");
+  if (key !== p3.key) { const V = await p3Data().catch(() => null); if (!V && p3.on && PLAN.on) { p3Set(false); return; } if (!V || !p3.on || !PLAN.on || [PLAN.req, [...PLAN.showSet].join(), p3Cut(), !!PLAN.ground].join("|") !== key) return; if (p3.req !== PLAN.req) Object.assign(p3, { req: PLAN.req, ...p3Home() }); p3.key = key; const gk = key.replace(/\|[^|]*(?=\|[^|]*$)/, ""); if (p3.gk !== gk) { p3.gk = gk; p3.g = p3Grid(V); } p3Build(p3.g, fy); }
+  p3Draw();
+}
+function p3Grid(V) {   // 마을 전체를 칸 모음으로: 땅, 조각, 상자
+  const P = PLAN, pcs = P.all.filter(p => p._st === 5), W0 = P.ext[0], [bx, bz] = P.box, G = P.ground, MG = 12;
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const p of pcs) { x0 = Math.min(x0, p.bb[0]); x1 = Math.max(x1, p.bb[3]); z0 = Math.min(z0, p.bb[2]); z1 = Math.max(z1, p.bb[5]); y0 = Math.min(y0, p.bb[1]); y1 = Math.max(y1, p.bb[4]); }
+  x0 = Math.max(bx, x0 - MG); z0 = Math.max(bz, z0 - MG); x1 = Math.min(bx + P.ext[0] - 1, x1 + MG); z1 = Math.min(bz + P.ext[1] - 1, z1 + MG);
+  const W = x1 - x0 + 1, H = z1 - z0 + 1, gh = (x, z) => G ? G.hy[(z - bz) * W0 + x - bx] : y0;
+  if (G) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const h = gh(x, z); y0 = Math.min(y0, h - 1); y1 = Math.max(y1, h); }
+  y0 -= 2; y1 += 8; const top = y1, D = top - y0 + 1;
+  const col = [[0, 0, 0]], shp = [null], nam = [""], idx = new Map(), ci = (c, name = "") => { const sp = p3Boxes(name), kk = c + name; let i = idx.get(kk); if (i === undefined) { i = col.length; idx.set(kk, i); shp.push(sp); nam.push(name); const v = parseInt(c.slice(1), 16); col.push([(v >> 16) & 255, (v >> 8) & 255, v & 255]); } return i; }, hx = a => "#" + a.map(v => Math.round(v).toString(16).padStart(2, "0")).join("");
+  const A = new Uint16Array(W * H * D), B = new Uint8Array(W * H * D), set = (x, y, z, c, up) => {   // B: 조각 바닥에서 몇 칸 위인지 (땅은 0)
+    if (x >= x0 && x <= x1 && z >= z0 && z <= z1 && y >= y0 && y <= top) { const k = ((y - y0) * H + z - z0) * W + x - x0; A[k] = c; if (up !== undefined) B[k] = up; } };
+  // 땅
+  const grass = (x, z) => G && bio[G.id[(z - bz) * W0 + x - bx]] || ci("#6aa84f", "grass_block"), dirt = ci("#80603f", "dirt"), stone = ci("#7a7876", "stone"), water = ci("#3f76d8", "water"), lava = ci("#e0611c", "lava"), bio = {};
+  if (G) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const k = (z - bz) * W0 + x - bx, h = G.hy[k], kd = G.kind[k], t = kd === 1 ? water : kd === 2 ? lava : kd === 3 ? stone : (bio[G.id[k]] = bio[G.id[k]] || ci(hx(biomeGround(G.id[k])), /^#d8/.test(hx(biomeGround(G.id[k]))) ? "sand" : "grass_block")), lo = Math.min(h - 1, top), sand = t !== stone && kd === 0 && /^#d8/.test(hx(col[t]));
+    for (let y = y0; y <= lo; y++) set(x, y, z, y === h - 1 ? t : y < h - 4 ? stone : sand ? t : dirt); }
+  // 조각
+  const memo = new Map(), colOf = new Map(), color = n => { let c = colOf.get(n); if (!c) colOf.set(n, c = P3_COL[n] || blockColor(n)); return c; };
+  const shape = (t, r) => {   // 조각 하나를 r번 돌린 것: [x, y, z, 색 번호] × n. 색 번호 0 = 그 자리의 잔디 색
+    const key = t + "|" + r; if (memo.has(key)) return memo.get(key); const b = V.T[t.replace("minecraft:", "")], o = []; memo.set(key, o); if (!b) return o;
+    const [w, h, l, s] = b, road = /\/(streets|terminators)\//.test(t), pi = [];
+    for (let i = 0, y = 0; y < h; y++) for (let z = 0; z < l; z++) for (let x = 0; x < w; x++, i++) { const q = s.charCodeAt(i) - 162; if (q < 0) continue; const st = V.P[q], n = st.split("[")[0]; if (road && (n === "grass_block" || n === "dirt")) continue;
+      if (pi[q] === undefined) pi[q] = n === "grass_block" ? 0 : ci(color(n), p3Turn(st, r)); o.push(x, y, z, pi[q]); }
+    return o; };
+  const bridge = ci("#8f7445", "oak_planks");
+  for (const p of pcs) { const soft = p.el.pr === "t", put = el => { if (el.t === "l") return el.e.forEach(put); if (el.t !== "s") return; const r = p.rot, a = shape(el.l, r);
+      for (let i = 0; i < a.length; i += 4) { const u = a[i], v = a[i + 2], X = (r === 0 ? u : r === 1 ? -v : r === 2 ? -u : v) + p.pos[0], Z = (r === 0 ? v : r === 1 ? u : r === 2 ? -v : -u) + p.pos[2]; if (X < x0 || X > x1 || Z < z0 || Z > z1) continue;
+        if (soft) { const k = (Z - bz) * W0 + X - bx; set(X, gh(X, Z) - 1 + a[i + 1], Z, G && G.kind[k] === 1 ? bridge : a[i + 3] || grass(X, Z), a[i + 1]); } else set(X, p.pos[1] + a[i + 1], Z, a[i + 3] || grass(X, Z), a[i + 1]); } };   // 길은 땅 높이를 따라감
+    put(p.el); }
+  const chest = ci("#ffb52e", "chest[facing=north]"); for (const c of P.chests) if (c.y && objVis(c)) set(c.x, c.y, c.z, chest);
+  const mid = G ? G.hy[((P.members[0].z | 0) - bz) * W0 + (P.members[0].x | 0) - bx] : 0;
+  return { A, B, W, H, D, x0, y0, z0, col, shp, nam, mid: (mid || (y0 + top) / 2) - y0 };
+}
+function p3Build(g, cut) {   // 칸 모음에서 보이는 면만 그림 자료로. cut = 건물마다 바닥에서 이 칸까지만 (지붕을 걷고 안을 들여다보기)
+  const { W, H, D, x0, z0, col, shp } = g; let A = g.A; if (cut !== null) { A = g.A.slice(); for (let i = 0; i < A.length; i++) if (g.B[i] > cut) A[i] = 0; }
+  // 보이는 면만. 모서리마다 둘레가 막혀 있으면 어둡게
+  const at = (x, y, z) => { if (x < 0 || z < 0 || y < 0 || x >= W || z >= H || y >= D) return 0; const c = A[(y * H + z) * W + x]; return shp[c] ? 0 : c; };
+  const F = [[0, -1, 0, .5, [[0, 0, 1], [0, 0, 0], [1, 0, 0], [1, 0, 1]]], [0, 1, 0, 1, [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]]], [0, 0, 1, .8, [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]], [0, 0, -1, .72, [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]]], [1, 0, 0, .62, [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]]], [-1, 0, 0, .88, [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]]]];
+  let cap = 1 << 16, n = 0, vb = new ArrayBuffer(cap * 48), sv = new Int16Array(vb), cv = new Uint8Array(vb); const grow = () => { cap *= 2; const b = new ArrayBuffer(cap * 48); new Uint8Array(b).set(cv); vb = b; sv = new Int16Array(b); cv = new Uint8Array(b); };
+  const quad = (x, y, z, q, b, C, f) => { if (n === cap) grow(); for (let i = 0; i < 4; i++) { const v = q[i], o = (n * 4 + i) * 12, t = typeof f === "function" ? f(v) : f; sv[o / 2] = x * 16 + b[v[0] ? 3 : 0]; sv[o / 2 + 1] = y * 16 + b[v[1] ? 4 : 1]; sv[o / 2 + 2] = z * 16 + b[v[2] ? 5 : 2]; cv[o + 8] = Math.min(255, C[0] * t); cv[o + 9] = Math.min(255, C[1] * t); cv[o + 10] = Math.min(255, C[2] * t); cv[o + 11] = 255; } n++; }, FULL = [0, 0, 0, 16, 16, 16];
+  for (let y = 0; y < D; y++) for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) { const c = A[(y * H + z) * W + x]; if (!c) continue; const C = col[c], nz = 1 + cellNoise(x0 + x + y * 7, z0 + z - y * 3) * .09;
+    if (shp[c]) { for (const b of shp[c]) for (const [, dy, , sh, q] of F) { if (dy < 0 && !b[1]) continue; quad(x, y, z, q, b, C, sh * nz); } continue; }
+    for (const [dx, dy, dz, sh, q] of F) { if (at(x + dx, y + dy, z + dz)) continue;
+      quad(x, y, z, q, FULL, C, v => { const sx = dx ? 0 : v[0] * 2 - 1, sy = dy ? 0 : v[1] * 2 - 1, sz = dz ? 0 : v[2] * 2 - 1, X = x + dx, Y = y + dy, Z = z + dz, a = dx ? at(X, Y + sy, Z) : at(X + sx, Y, Z), b = dz ? at(X, Y + sy, Z) : at(X, Y, Z + sz), e = at(X + sx, Y + sy, Z + sz); return sh * nz * (1 - ((a ? 1 : 0) + (b ? 1 : 0) + (a && b || e ? 1 : 0)) * .13); }); } }
+  const I = new Uint32Array(n * 6); for (let i = 0, k = 0; i < n; i++) { const b = i * 4; I[k++] = b; I[k++] = b + 1; I[k++] = b + 2; I[k++] = b; I[k++] = b + 2; I[k++] = b + 3; }
+  const gl = p3.gl; gl.bindBuffer(gl.ARRAY_BUFFER, p3.vb); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(vb, 0, n * 48), gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p3.ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I, gl.STATIC_DRAW);
+  Object.assign(p3, { n: n * 6, vis: A, grid: g, c: [W / 2, g.mid, H / 2], R: Math.max(W, H) * 1.05 });
+}
+function p3Draw() {
+  const { gl, cv } = p3; if (!p3.on || !gl) return; const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  gl.viewport(0, 0, w, h); gl.clearColor(.62, .76, .9, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); if (!p3.n) return;
+  const r = p3.R * p3.dist, cp = Math.cos(p3.pitch), sp = Math.sin(p3.pitch), sy = Math.sin(p3.yaw), cy = Math.cos(p3.yaw), T = [p3.c[0] + p3.tx, p3.c[1], p3.c[2] + p3.tz], E = [T[0] + r * cp * sy, T[1] + r * sp, T[2] + r * cp * cy];
+  const f = [-cp * sy, -sp, -cp * cy], s = [cy, 0, -sy], u = [s[1] * f[2] - s[2] * f[1], s[2] * f[0] - s[0] * f[2], s[0] * f[1] - s[1] * f[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const V = new Float32Array([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s, E), -dot(u, E), dot(f, E), 1]), near = Math.max(.5, r * .04), far = r + p3.R * 2.5, t = 1 / Math.tan(.45);
+  gl.uniformMatrix4fv(p3.lm, false, mat4mul(new Float32Array([t * h / w, 0, 0, 0, 0, t, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0]), V));
+  gl.bindBuffer(gl.ARRAY_BUFFER, p3.vb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p3.ib); gl.enableVertexAttribArray(p3.lp); gl.enableVertexAttribArray(p3.lc); gl.vertexAttribPointer(p3.lp, 3, gl.SHORT, false, 12, 0); gl.vertexAttribPointer(p3.lc, 4, gl.UNSIGNED_BYTE, true, 12, 8);
+  gl.drawElements(gl.TRIANGLES, p3.n, gl.UNSIGNED_INT, 0);
+}
+function p3Pick(px, py) {   // 화면의 점에서 쏜 선이 처음 닿는 블록 {x, y, z, c}
+  const g = p3.grid, A = p3.vis, { cv } = p3; if (!g) return null; const w = cv.clientWidth, h = cv.clientHeight, t = Math.tan(.45), a = (px / w * 2 - 1) * t * w / h, b = (1 - py / h * 2) * t;
+  const r = p3.R * p3.dist, cp = Math.cos(p3.pitch), sp = Math.sin(p3.pitch), sy = Math.sin(p3.yaw), cy = Math.cos(p3.yaw), E = [p3.c[0] + p3.tx + r * cp * sy, p3.c[1] + r * sp, p3.c[2] + p3.tz + r * cp * cy], f = [-cp * sy, -sp, -cp * cy], s = [cy, 0, -sy], u = [s[1] * f[2] - s[2] * f[1], s[2] * f[0] - s[0] * f[2], s[0] * f[1] - s[1] * f[0]];
+  const d = [0, 1, 2].map(i => f[i] + s[i] * a + u[i] * b), any = (x, y, z) => x < 0 || z < 0 || y < 0 || x >= g.W || z >= g.H || y >= g.D ? 0 : A[(y * g.H + z) * g.W + x];
+  const m = E.map(Math.floor), st = d.map(v => v > 0 ? 1 : -1), dt = d.map(v => Math.abs(1 / (v || 1e-9))), mx = [0, 1, 2].map(i => (d[i] > 0 ? m[i] + 1 - E[i] : E[i] - m[i]) * dt[i]);
+  const hitBox = (x, y, z, q) => { let lo = 0, hi = 1e9; for (let i = 0; i < 3; i++) { const o = [x, y, z][i], p = (o + (q[i] - 1) / 16 - E[i]) / (d[i] || 1e-9), v = (o + (q[i + 3] + 1) / 16 - E[i]) / (d[i] || 1e-9); lo = Math.max(lo, Math.min(p, v)); hi = Math.min(hi, Math.max(p, v)); } return lo <= hi; };   // 얇은 것은 1/16칸 넉넉하게
+  for (let i = 0; i < 2500; i++) { const c = any(...m); if (c && (!g.shp[c] || g.shp[c].some(q => hitBox(...m, q)))) return { x: m[0] + g.x0, y: m[1] + g.y0, z: m[2] + g.z0, c }; const k = mx[0] < mx[1] ? (mx[0] < mx[2] ? 0 : 2) : mx[1] < mx[2] ? 1 : 2; m[k] += st[k]; mx[k] += dt[k]; }
+  return null;
+}
 function drawPlan() {
   planLootCount();
   if (!PLAN.on || !PLAN.pcs) return;
+  if (p3.on) { p3Sync(); return; }
   const { cv, w, h, sx, sz } = planView(), dpr = window.devicePixelRatio || 1;
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
@@ -4986,7 +5253,7 @@ function drawPlan() {
   if ($("planBox").querySelector(".pter").checked) {
     let t = null; try { t = planTerrain(); } catch (e) {}
     if (t) { g.imageSmoothingEnabled = false; g.drawImage(t, sx(PLAN.box[0]), sz(PLAN.box[1]), PLAN.ext[0] * PLAN.s, PLAN.ext[1] * PLAN.s); }
-    if (PLAN.st !== 5 && PLAN.st0 !== 27 && mapState.dim === 0) $("planBox").querySelector(".pyv").textContent = "地形の断面 Y " + (fy === null ? PLAN.repY : fy);
+    if (!PLAN_TOP.has(PLAN.st) && PLAN.st0 !== 27 && mapState.dim === 0) $("planBox").querySelector(".pyv").textContent = "地形の断面 Y " + (fy === null ? PLAN.repY : fy);
     if (PLAN.terrWait) { const v = $("planBox").querySelector(".pyv"); v.textContent += (v.textContent ? " · " : "") + "計算中…"; }
   }
   for (const p of [...PLAN.pcs].filter(p => p._st === 27 || p._st === 18).sort((a, b) => a.bb[1] - b.bb[1])) {   // 지하 요새·네더 요새: 블록 그림이 없어서 방 종류별 색 칸
@@ -5010,7 +5277,7 @@ function drawPlan() {
     if (ras) { if (!on(p)) continue; g.globalAlpha = 0.8; g.strokeStyle = planColor(p._st, p); g.lineWidth = 1.5; g.strokeRect(sx(p.bb[0]) + .5, sz(p.bb[2]) + .5, (p.bb[3] - p.bb[0] + 1) * PLAN.s - 1, (p.bb[5] - p.bb[2] + 1) * PLAN.s - 1); continue; }
     const a = sx(p.bb[0]), b = sz(p.bb[2]), ww = (p.bb[3] - p.bb[0] + 1) * PLAN.s, hh = (p.bb[5] - p.bb[2] + 1) * PLAN.s;
     const street = p._st === 5 && /streets|terminators/.test(p.el.l || "");
-    g.globalAlpha = on(p) ? (fy === null ? (street ? 0.3 : 0.55) : 0.9) : 0.12;
+    g.globalAlpha = on(p) ? (fy === null ? (street ? 0.3 : p._st === 15 ? 0.9 : 0.55) : 0.9) : 0.12;
     g.fillStyle = planColor(p._st, p); g.fillRect(a, b, ww, hh);
     g.globalAlpha = on(p) ? 0.9 : 0.15; g.strokeStyle = "#0b0f12"; g.lineWidth = 1; g.strokeRect(a + .5, b + .5, ww - 1, hh - 1);
   }
@@ -5080,18 +5347,21 @@ function planHover(px, py) {
 function planTopY(X, Z) {
   const x = X - PLAN.box[0], z = Z - PLAN.box[1], W = PLAN.ext[0]; if (x < 0 || z < 0 || x >= W || z >= PLAN.ext[1]) return null;
   const k = z * W + x; if (planRaster() && PLAN.rb[k] >= 0) return PLAN.rh[k];
-  return PLAN.st === 5 && PLAN.surf && $("planBox").querySelector(".pter").checked ? PLAN.surfY[k] - 1 : null;
+  return PLAN_TOP.has(PLAN.st) && PLAN.surf && $("planBox").querySelector(".pter").checked ? PLAN.surfY[k] - 1 : null;
 }
 // 조각 이름을 대충 한국어로 (원래 이름도 같이 보여 줌)
 const PIECE_KO = [["city_center", "都市の中心"], ["barracks", "兵舎"], ["sauna", "サウナ"], ["ice_box", "氷室"], ["tall_ruin", "高い遺跡"], ["small_statue", "小さな像"], ["large_ruin", "大きな遺跡"], ["medium_ruin", "中くらいの遺跡"], ["small_ruin", "小さな遺跡"], ["camp", "キャンプ"], ["entrance", "入口"], ["walls", "壁"], ["wall", "壁"],
   ["corridor", "通路"], ["chamber", "戦闘の部屋"], ["intersection", "交差点"], ["reward", "報酬の部屋"], ["spawner", "スポナー"], ["decor", "飾り"], ["atrium", "アトリウム"], ["hallway", "通路"], ["dispenser", "ディスペンサー"], ["chests", "チェスト"], ["addon", "付属部"], ["assembly", "組み立て"], ["eruption", "噴火"], ["slanted", "スロープ"], ["pedestal", "台座"], ["ominous", "不吉"],
   ["meeting_point", "村の中心"], ["fountain", "噴水"], ["animal_pen", "動物の囲い"], ["armorer", "防具鍛冶の家"], ["butcher", "肉屋"], ["cartographer", "製図家の家"], ["fisher", "釣り人の家"], ["fletcher", "矢師の家"], ["library", "図書室"], ["mason", "石工の家"], ["shepherd", "羊飼いの家"], ["tannery", "革細工屋"], ["temple", "寺院"], ["tool_smith", "道具鍛冶の家"], ["weaponsmith", "武器鍛冶の家"], ["weapon_smith", "武器鍛冶の家"], ["stable", "厩舎"], ["farm", "畑"], ["house", "家"], ["hut", "小屋"],
-  ["straight", "まっすぐな道"], ["crossroad", "交差点"], ["corner", "角の道"], ["turn", "曲がる道"], ["terminator", "道の端"], ["lamp", "街灯"], ["streets", "旅"]];
+  ["straight", "まっすぐな道"], ["crossroad", "交差点"], ["corner", "角の道"], ["turn", "曲がる道"], ["terminator", "道の端"], ["lamp", "街灯"], ["streets", "道"]];
+const LAND_KO = { 24: [["roads/", "道"], ["decor/", "装飾"], ["tower/tower_", "塔"], ["", "建物"]], 10: [["watchtower", "監視塔"], ["tent", "テント"], ["cage", "檻"], ["logs", "丸太の山"], ["targets", "的"], ["", "床"]], 26: [["/tent/", "テント"], ["", "キャンプ跡"]] };
 function pieceName(p) {
   if (p._st === 18) return { ko: NE_KO[p.el.l] || p.el.l, raw: p.el.l };
   if (p._st === 27) return { ko: SH_KO[p.el.l] || p.el.l, raw: p.el.l };
   if (p._st === 15) return { ko: "廃坑 " + MS_KO[p.el.ms], raw: p.el.l };
   const n = p.el.t === "s" ? p.el.l : p.el.t === "l" ? p.el.e.map(e => e.l || "").find(Boolean) || "" : "";
+  if (PLAN_FIX.has(p._st)) { const k = p._st === 7 ? SHIP_KO(SHIP_ID[p.el.l]) : /middle/.test(p.el.l) ? koItem("ladder") : /bottom/.test(p.el.l) ? IL.base : PLAN_NAME[p._st]; return { ko: k, nm: k, raw: p.el.l }; }
+  if (LAND_KO[p._st]) { const k = LAND_KO[p._st].find(([k]) => n.includes(k))[1]; return { ko: k, nm: k, raw: n }; }
   const last = n.split("/").pop(), size = /small/.test(last) ? "小さな" : /medium/.test(last) ? "中くらいの" : /big|large/.test(last) ? "大きな" : "";
   const hit = PIECE_KO.find(([k]) => last.includes(k)) || PIECE_KO.find(([k]) => n.includes(k));
   const num = (last.match(/_(\d+)$/) || [])[1];
@@ -5219,8 +5489,8 @@ function edNote(st, hit) {
   if (st === 5) return '<br><span class="d">統合版の村の場所と種類：実際のワールドの村28か所の家のチェストの種類とすべて一致・廃村かどうかも実際のワールドの村58か所（廃村19か所）とすべて一致' + (planOK(5) ? (hit && hit.flag & 8 ? "・廃村の平面図は14か所、家197軒すべてが一致" : "・平面図は新しいシード3個の村74か所、家1,053軒すべてが一致") : "") + (lootOK(5) ? "・村のチェスト:実際のワールドの184個と位置がすべて一致、中身を計算した174個中172個が一致" : "") + '</span>';
   if (st === 4) return '<br><span class="conf likely">おそらく</span><br><span class="d">Bedrockのイグルーの地下室:実際のワールドの11個すべてが一致</span>';
   if (st === 17) return (verIn({ b: "26.71~" }) ? '<br><span class="conf sure">ほぼ確実</span>' : '<br><span class="conf likely">おそらく</span>') + '<br><span class="d">統合版のジオード：シード8個の26.71のワールドで、表示した1,697か所中1,692か所（99.7%）が実在し、実際のジオード1,692か所中1,691か所を発見しました。洞窟や水にかかる場所、廃坑・トライアルチャンバー・古代都市と重なってゲームが生成しない場所は除いています。氷の洞窟の中では異なることがあります。</span>';
-  if (st === 201) return '<br><span class="conf likely">おそらく</span><br><span class="d">統合版26.71のワールド8個と比べ、表示したダンジョンの96%が実在し、実在するダンジョンの98%を見つけました。</span>';
-  if (st === 20) return '<br><span class="conf likely">おそらく</span><br><span class="d">Bedrockのネザーの化石:印の97%は実在し、実在する化石の97%を見つけます(26.71のワールドの1,783個で確認)。砦の遺跡やネザー要塞と重なる場所にはないことがあります。</span>';
+  if (st === 201) return '<br><span class="conf likely">おそらく</span><br><span class="d">統合版26.71のワールド8個と比べ、表示したダンジョンの97%が実在し、実在するダンジョンの98%を見つけました。</span>';
+  if (st === 20) return '<br><span class="conf likely">おそらく</span><br><span class="d">Bedrockのネザーの化石:印の98%は実在し、実在する化石の97%を見つけます(26.71のワールドの1,996個で確認)。砦の遺跡やネザー要塞と重なる場所にはないことがあります。</span>';
   if (st === 202 || st === 203) return hit && hit.flag & 16 ? '<br><span class="conf likely">おそらく</span><br><span class="d">木に遮られて、ないことがあります。26.71のワールドでは、このような場所は80か所中61か所（76%）だけが実在しました。隣のチャンクの木が先に生えると、湖はできません。</span>' : '<br><span class="conf sure">ほぼ確実</span><br><span class="d">統合版の溶岩湖：26.71のワールド16個で表示した1,012か所中974か所（96%）が実在します。木に遮られることがある場所を除くと98%です。</span>';
   if (st === 204) return '<br><span class="conf likely">おそらく</span><br><span class="d">Bedrockの洞窟と峡谷の掘削は、実際のワールドの地下の空洞と96〜98%一致します</span>';
   if (st === 207) return '<br><span class="d">柱の順番と位置はBedrockのエンドで確認済みです。</span>';
@@ -5298,7 +5568,7 @@ function openPop(hit, px, py) {
   const yy = structY(hit); const yTxt = yy.y == null ? "~" : String(yy.y);
   const pop = $("pop");
   pop.innerHTML = `<button type="button" class="x" aria-label="閉じる">×</button>
-    <div class="hd">${iconTag(st, 16)}${SNAME[st]}<span class="pctn"></span></div>
+    <div class="hd">${iconTag(st, 16)}${SNAME[st]}<span class="pctn">${measTag(hit)}</span></div>
     <div class="co">${hit.st === 27 && hit.flag & (1 << 18) ? '<span class="clab">要塞</span>' : ""}${coordBtn([`X ${dx}`, `Y ${yTxt}`, `Z ${dz}`], `${dx} ${yTxt} ${dz}`)}${yy.note ? `<span class="d ynote">Y ${yy.note}</span>` : ""}${infoTxt(hit)}${linkTxt(x, z)}</div>
     <div class="row actrow"><label class="visb"><input type="checkbox" class="vis"${visitedSet().has(key) ? " checked" : ""}>訪問済み</label>${planOK(st) ? '<button type="button" class="planb" title="平面図を見る">平面図</button>' : ""}${lootOK(st) ? '<button type="button" class="lootb" title="チェストの中身を見る">チェスト</button>' : ""}</div><div class="lootout"></div>${bmRowHtml(SNAME[st] || "")}`;
   pop.querySelector(".x").onclick = closePop;
@@ -5419,8 +5689,9 @@ ready.then(() => {
 });
 renderTable();
 // ---------- 사이트 버전과 업데이트 기록 (새 버전은 맨 위에 추가) ----------
-const SITE_VER = "1.52.0";
+const SITE_VER = "1.53.0";
 const CHANGELOG = [
+  ["1.53.0", "2027-01-02", ["Java版26.3、26.4と統合版26.71の構造物名の横に実際に存在する確率を表示し、比較した数を説明に追加", "Java版26.3、26.4の廃坑、ピリジャーの前哨基地、旅路の遺跡、廃キャンプ、砂漠の寺院、ジャングルの寺院、ウィッチの小屋、イグルー、沈没船の平面図を追加", "Java版26.3、26.4の村を平面図ウィンドウで3D表示する機能を追加（層を下げて屋根を外し、チェストを押して中身を確認）", "アイテムやエンチャントの名前を入力すると、地図の中央に近いチェストから探す「アイテムを探す」を追加", "地形表示で地図を縮小すると海岸線の形が変わる問題を改善"]],
   ["1.52.0", "2027-01-02", ["村のようにすぐ計算できる構造物が、アメジストジオードのように時間のかかる構造物を待たずに先に表示されるよう改善。時間のかかる構造物は画面の中央から表示", "Java版のアメジストジオードの計算速度を4~7倍に改善", "構造物ボタンに、計算中は回る輪を、さらに拡大が必要なときは虫眼鏡を表示", "洞窟の入口の説明で、水の表示を「水没」「所々に水」「水なし」に分け、溶岩がある場合も表示", "大きく縮小すると古代都市と森の洋館が表示されない問題を修正", "統合版のエンドゲートウェイがまれに地図から抜ける問題を修正"]],
   ["1.51.0", "2027-01-02", ["スマートフォンの地図画面を一新：地図が画面いっぱいに広がり、よく使う構造物ボタンを下に表示", "スマートフォンで構造物一覧、表示設定、シード、メニューを地図の上に開くパネルに変更", "スマートフォンで戻るボタンを押すと、開いているパネルから閉じるように変更", "地図の移動や拡大・縮小のときに一瞬固まる問題を改善"]],
   ["1.50.0", "2027-01-02", ["構造物ボタンに種類の一覧を追加（矢印を押すと、村、沈没船、砦の遺跡、廃キャンプ、洞窟の入口などを種類ごとにオン・オフでき、画面内の数も表示）", "ゾンビ・スケルトン・クモのダンジョンのボタンとエンドシティのボタンをそれぞれ一つにまとめ、種類は一覧から選ぶように変更", "「種類別アイコン」をオフにして、同じ構造物をすべて同じアイコンで表示する機能を追加", "村の平面図の家の輪郭を見やすくし、建物の名前を追加、周りの地形を最初から表示", "3Dの操作を地図と同じに変更（ドラッグで移動、右ボタンか2本指で回転と傾き）、方位磁針と真上から見るボタンを追加", "3Dで水を抜いて海や川の底を見る機能を追加", "3Dを続けてドラッグすると画面が戻る問題と、3Dの洞窟で動きすぎる問題を修正"]],

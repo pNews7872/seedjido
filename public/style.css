@@ -237,6 +237,8 @@ body.mapfull .mapstage { position: fixed; inset: 0; z-index: 60; height: auto; m
 #planBox .cpop button span { color: #c8d0ca; white-space: nowrap; }
 #planBox .tip { display: block; transform: none; position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 70px); overflow: hidden; text-overflow: ellipsis; background: rgba(12,16,14,.82); padding: 5px 10px; border-radius: 6px; font: 12.5px var(--font-mono); pointer-events: none; }
 #planBox .tip:empty { display: none; }
+#planBox canvas.p3cv { touch-action: none; } #planBox canvas[hidden] { display: none; }
+#planBox.p3on .pchip:has(.pter, .pol, .pic, .plb) { display: none; }   /* 3D에서 쓰지 않는 보기 */
 @media (max-width: 640px) { #planBox { inset: 0; border-radius: 0; } #planBox .pb { flex-direction: column; } #planBox .pi { width: auto; height: 38%; border-left: 0; border-top: 1px solid #263038; } #planBox .ph .pc { display: none; } #planBox .py { width: 110px; } }
 .pop .lootb { margin-top: 6px; width: 100%; background: var(--tmain, #a9dba0); color: var(--tmainfg, #1f4224); border: 1px solid color-mix(in srgb, var(--tmain, #a9dba0) 80%, #000); border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .pop .loot { margin-top: 6px; max-height: 260px; overflow-y: auto; font-size: 12px; line-height: 1.5; border-top: 1px solid var(--pline); padding-top: 6px; }
